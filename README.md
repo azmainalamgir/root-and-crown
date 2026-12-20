@@ -15,7 +15,7 @@ python3 -m http.server 8000
 | Action | Controls |
 | --- | --- |
 | Move the King | WASD, arrow keys, or drag the on-screen stick |
-| Scout and collect caches | Walk near a cache to reveal it, then approach it |
+| Fell a tree | Approach the tree and press E or tap Fell tree |
 | Toggle Help | H or click Help |
 | Close Help | Esc |
 | Open Build | B or click Build |
@@ -26,7 +26,9 @@ On a touchscreen, drag the stick at bottom left to move and release it to stop. 
 
 To test on an iPhone, connect the phone and computer to the same Wi-Fi network, start the local server, and open `http://YOUR-COMPUTER-IP:8000` in Safari. Use your computer's local network IP address. This prototype runs in the browser.
 
-The camera follows the King. Trees and rocks block movement, and the bridge crosses the river. Two foxes automatically deliver food and wood along short routes near the town hall. Reload to choose another King.
+The camera follows the King. Trees and rocks block movement, and the bridge crosses the river. Two foxes automatically gather food and wood and deposit their loads at the town hall entrance. Reload to choose another King.
+
+Felling a tree clears the ground and leaves a lumber pile. The lumber fox prioritizes these piles and delivers four wood per felled tree.
 
 The settlement starts with **20 Food**, **40 Wood**, **20 Stone**, **3 Population**, and a **Population Capacity of 5**.
 
@@ -55,6 +57,6 @@ Construction and production use elapsed time while the page stays open. When you
 
 In `game.js`, change `WALK_SPEED` to tune movement and `landmarks` to place scenery. The terrain and all character art are drawn from shapes in Canvas 2D.
 
-The Stag speeds up gathering and building production by 20%. The Wolf adds 20% to the displayed warband strength. The Owl spots caches 35% farther away.
+The Stag speeds up gathering and building production by 20%. The Wolf adds 20% to the displayed warband strength. The Owl is playable, with its scouting perk on hold.
 
 The high overhead view uses broad roof planes and short front walls. The foxes share one silhouette and carry different supplies. Characters are drawn facing right with their feet at the origin.

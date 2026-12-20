@@ -273,6 +273,13 @@ kbd { padding: 1px 5px; border: 1px solid currentColor; border-radius: 4px; font
 .field-dock > div { padding: 0 4px; }
 .field-dock > div + div { border-left: 1px solid #d9c6a2; padding-left: 9px; }
 .field-dock small { display: block; margin-top: 3px; }
+#fell-tree {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  min-height: 44px;
+  background: #f7d792;
+}
 #king-portrait { width: 42px; height: 42px; border-radius: 6px; background: #d9e4b4; }
 
 @media (any-pointer: coarse) {

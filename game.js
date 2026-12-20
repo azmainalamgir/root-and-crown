@@ -2,22 +2,36 @@
 
 // World positions use CSS pixels. The camera converts them to screen positions.
 const WORLD = { width: 2240, height: 1520 };
-const WALK_SPEED = 172;
+const WALK_SPEED = 189.2;
 const BUILD_TIME_MS = 4000;
+const FELL_RANGE = 66;
+const TREE_YIELD = 4;
 const BRIDGE = { y: 795, halfHeight: 30 };
 const resources = { food: 20, wood: 40, stone: 20, population: 3, capacity: 5 };
 const king = { kind: "stag", x: 1110, y: 760, radius: 12, facing: 1, step: 0 };
+const townHall = { x: 1211, y: 648 };
+const HALL_SCALE = 1.1;
+const BUILDING_SCALE = 1.2;
 const rulers = {
-  stag: { name: "Stag King", trait: "+20% gathering speed", gathering: 1.2, might: 1, vision: 1 },
-  wolf: { name: "Wolf King", trait: "+20% warband strength", gathering: 1, might: 1.2, vision: 1 },
-  owl: { name: "Owl King", trait: "+35% scouting range", gathering: 1, might: 1, vision: 1.35 },
+  stag: { name: "Stag King", trait: "+20% gathering speed", gathering: 1.2, might: 1 },
+  wolf: { name: "Wolf King", trait: "+20% warband strength", gathering: 1, might: 1.2 },
+  owl: { name: "Owl King", trait: "Scout", gathering: 1, might: 1 },
 };
+// Routes start beside the hall's front door and end at the resource.
 const workers = [
-  { kind: "fox", gear: "basket", resource: "food", x: 1210, y: 842, homeX: 1210, sourceX: 1320,
-    radius: 11, facing: 1, step: 0, carrying: false, wait: .3 },
-  { kind: "fox", gear: "wood", resource: "wood", x: 1045, y: 755, homeX: 1045, sourceX: 952,
-    radius: 11, facing: -1, step: 0, carrying: false, wait: .6 },
-];
+  { gear: "basket", resource: "food", route: [[townHall.x + 9, townHall.y + 37], [1220, 842], [1320, 842]] },
+  { gear: "wood", resource: "wood", route: [[townHall.x - 9, townHall.y + 37], [1202, 755], [952, 755]] },
+].map((worker, index) => ({
+  ...worker, kind: "fox", x: worker.route[0][0], y: worker.route[0][1],
+  radius: 11, facing: -1, step: 0, waypoint: 1, carrying: false, wait: .3 + index * .3,
+}));
+const workerPaths = workers.flatMap(fox => fox.route.slice(1).map(([x, y], index) => {
+  const [previousX, previousY] = fox.route[index];
+  return {
+    left: Math.min(x, previousX) - fox.radius, right: Math.max(x, previousX) + fox.radius,
+    top: Math.min(y, previousY) - fox.radius, bottom: Math.max(y, previousY) + fox.radius,
+  };
+}));
 const animals = [king, ...workers];
 let ruler = null;
 const keys = new Set();
@@ -39,15 +53,14 @@ const placeButton = document.querySelector("#place-building");
 const kingPicker = document.querySelector("#king-picker");
 const moveStick = document.querySelector("#move-stick");
 const stickKnob = moveStick.querySelector("span");
-const caches = [
-  { x: 1380, y: 870 },
-  { x: 1265, y: 1115 },
-  { x: 428, y: 900 },
-  { x: 1650, y: 1050 },
-];
+const fellButton = document.querySelector("#fell-tree");
+const villageStatus = document.querySelector("#village-status");
 let needsDraw = true;
 let placement = null;
+let nearbyTree = null;
+let terrainVersion = 0;
 const constructionSites = [];
+const lumberPiles = [];
 
 function clamp(value, low, high) {
   return Math.max(low, Math.min(high, value));
@@ -81,25 +94,25 @@ const buildings = [
     production: { resource: "stone", intervalMs: 5000 } },
   { name: "Cottage", kind: "cottage", cost: { wood: 10, stone: 6 }, footprint: cottageFootprint },
   { name: "Barracks", kind: "barracks", cost: { wood: 16, stone: 10 }, footprint: [[-77, -38], [85, -38], [85, 23], [-77, 23]] },
-];
+].map(building => ({ ...building, size: BUILDING_SCALE }));
 
 const landmarks = [
-  { kind: "tree", x: 935, y: 572, radius: 24, size: 1.25, tone: 0 },
-  { kind: "pine", x: 1011, y: 624, radius: 17, size: .9, tone: 1 },
-  { kind: "tree", x: 1080, y: 519, radius: 20, size: 1.1, tone: 2 },
-  { kind: "hall", x: 1211, y: 648, footprint: cottageFootprint },
+  { kind: "tree", x: 935, y: 572, radius: 19 },
+  { kind: "tree", x: 1011, y: 624, radius: 19 },
+  { kind: "tree", x: 1080, y: 519, radius: 19 },
+  { kind: "hall", ...townHall, footprint: cottageFootprint, size: HALL_SCALE },
   { kind: "fountain", x: 1148, y: 706, radius: 23 },
-  { kind: "cottage", x: 1436, y: 723, radius: 36, size: .79 },
-  { kind: "cottage", x: 1009, y: 1000, radius: 36, size: .77 },
-  { kind: "pine", x: 1325, y: 558, radius: 19, size: 1.1, tone: 0 },
-  { kind: "tree", x: 1403, y: 625, radius: 21, size: 1.2, tone: 1 },
-  { kind: "garden", x: 1360, y: 805, footprint: gardenFootprint },
+  { kind: "cottage", x: 1436, y: 723, footprint: cottageFootprint, size: .79 * BUILDING_SCALE },
+  { kind: "cottage", x: 1009, y: 1000, footprint: cottageFootprint, size: .77 * BUILDING_SCALE },
+  { kind: "tree", x: 1325, y: 558, radius: 19 },
+  { kind: "tree", x: 1403, y: 625, radius: 19 },
+  { kind: "garden", x: 1360, y: 805, footprint: gardenFootprint, size: BUILDING_SCALE },
   { kind: "rock", x: 1170, y: 854, radius: 18, size: .95 },
   { kind: "rock", x: 1305, y: 923, radius: 28, size: 1.45 },
   { kind: "rock", x: 1355, y: 932, radius: 16, size: .9 },
-  { kind: "pine", x: 929, y: 948, radius: 20, size: 1.15, tone: 0 },
-  { kind: "tree", x: 1125, y: 1005, radius: 23, size: 1.3, tone: 2 },
-  { kind: "tree", x: 1512, y: 876, radius: 23, size: 1.2, tone: 0 },
+  { kind: "tree", x: 929, y: 948, radius: 19 },
+  { kind: "tree", x: 1125, y: 1005, radius: 19 },
+  { kind: "tree", x: 1512, y: 876, radius: 19 },
 ];
 
 // A repeatable random sequence keeps decorations from shifting between visits.
@@ -121,9 +134,9 @@ for (let row = 55; row < WORLD.height; row += 83) {
     if (random() < .53) continue;
 
     const size = .75 + random() * .57;
-    const choice = random();
-    const kind = choice < .11 ? "rock" : choice < .59 ? "pine" : "tree";
-    landmarks.push({ kind, x, y, size, radius: 18 * size, tone: Math.floor(random() * 3) });
+    const rock = random() < .11;
+    random(); // Preserve the generated scenery positions across the tree art update.
+    landmarks.push(rock ? { kind: "rock", x, y, size, radius: 18 * size } : { kind: "tree", x, y, radius: 19 });
   }
 }
 
@@ -152,9 +165,11 @@ function canStand(x, y, radius) {
     const angle = index * Math.PI / 4;
     if (inWater(x + Math.cos(angle) * radius, y + Math.sin(angle) * radius)) return false;
   }
-  return !solidLandmarks.some(item => item.footprint
-    ? overlapsFootprint(x - item.x, y - item.y, radius, item.footprint)
-    : Math.hypot(item.x - x, item.y - y) < radius + item.radius);
+  return !solidLandmarks.some(item => {
+    if (!item.footprint) return Math.hypot(item.x - x, item.y - y) < radius + item.radius;
+    const scale = item.size || 1;
+    return overlapsFootprint((x - item.x) / scale, (y - item.y) / scale, radius / scale, item.footprint);
+  });
 }
 
 function moveAnimal(animal, dx, dy) {
@@ -251,11 +266,8 @@ function circleOverlaps(bounds, item, radius) {
 
 function placementProblem(item) {
   const bounds = footprintBounds(item, item.footprint);
-  if (workers.some(fox => boundsOverlap(bounds, {
-    left: Math.min(fox.homeX, fox.sourceX) - fox.radius,
-    right: Math.max(fox.homeX, fox.sourceX) + fox.radius,
-    top: fox.y - fox.radius, bottom: fox.y + fox.radius,
-  }))) return "Keep the fox gathering route clear.";
+  if (workerPaths.some(path => boundsOverlap(bounds, path))) return "Keep the fox gathering route clear.";
+  if (lumberPiles.some(pile => circleOverlaps(bounds, pile, 13))) return "Wait for a fox to collect the lumber.";
   if (bounds.left < 0 || bounds.top < 0 || bounds.right > WORLD.width || bounds.bottom > WORLD.height) {
     return "Keep the whole building inside the map.";
   }
@@ -315,15 +327,16 @@ function confirmPlacement() {
     refreshPlacement();
     return;
   }
-  const { name, kind, x, y, footprint, cost } = placement;
+  const { name, kind, x, y, footprint, cost, size } = placement;
   const production = placement.production && {
     ...placement.production, intervalMs: placement.production.intervalMs / ruler.gathering,
   };
-  const landmark = { kind, x, y, footprint };
+  const landmark = { kind, x, y, footprint, size };
   const readyAt = performance.now() + BUILD_TIME_MS;
   const site = { ...landmark, ...getScenerySprite(landmark), name, production, readyAt, progress: 0 };
   if (production) site.nextYieldAt = readyAt + production.intervalMs;
   solidLandmarks.push(landmark);
+  terrainVersion++;
   scenery.push(site);
   constructionSites.push(site);
   for (const [resource, amount] of Object.entries(cost)) resources[resource] -= amount;
@@ -398,17 +411,171 @@ function walk(animal, dx, dy) {
   animal.step = distance ? animal.step + distance * .18 : 0;
 }
 
+function refreshTreeAction() {
+  let closest = null;
+  let range = FELL_RANGE;
+  if (ruler && !placement && help.hidden && buildMenu.hidden) {
+    for (const item of solidLandmarks) {
+      if (item.kind !== "tree") continue;
+      const distance = Math.hypot(item.x - king.x, item.y - king.y);
+      if (distance < range) {
+        closest = item;
+        range = distance;
+      }
+    }
+  }
+  if (nearbyTree !== closest) {
+    nearbyTree = closest;
+    fellButton.hidden = !closest;
+    needsDraw = true;
+  }
+}
+
+function fellTree() {
+  refreshTreeAction();
+  if (!nearbyTree) return;
+  const { x, y } = nearbyTree;
+  const spriteIndex = scenery.findIndex(item => item.kind === "tree" && item.x === x && item.y === y);
+  scenery.splice(spriteIndex, 1);
+  solidLandmarks.splice(solidLandmarks.indexOf(nearbyTree), 1);
+  lumberPiles.push({ x, y });
+  terrainVersion++;
+  villageStatus.textContent = "Lumber ready";
+  refreshTreeAction();
+  needsDraw = true;
+}
+
+function clearSegment([x, y], [targetX, targetY], radius) {
+  const steps = Math.max(1, Math.ceil(Math.hypot(targetX - x, targetY - y) / 5));
+  for (let step = 1; step <= steps; step++) {
+    const t = step / steps;
+    if (!canStand(x + (targetX - x) * t, y + (targetY - y) * t, radius)) return false;
+  }
+  return true;
+}
+
+function findFoxPath(fox, goal) {
+  const start = [fox.x, fox.y];
+  const radius = fox.radius;
+  if (clearSegment(start, goal, radius)) return [goal];
+
+  // Search a small grid using the same terrain and bridge collision as movement.
+  const spacing = 20;
+  const columns = Math.floor(WORLD.width / spacing);
+  const rows = Math.floor(WORLD.height / spacing);
+  const point = id => [(id % columns + .5) * spacing, (Math.floor(id / columns) + .5) * spacing];
+  const parent = new Int32Array(columns * rows).fill(-2);
+  const queue = [];
+  const column = Math.floor(fox.x / spacing);
+  const row = Math.floor(fox.y / spacing);
+  for (let y = Math.max(0, row - 1); y <= Math.min(rows - 1, row + 1); y++) {
+    for (let x = Math.max(0, column - 1); x <= Math.min(columns - 1, column + 1); x++) {
+      const id = y * columns + x;
+      if (!clearSegment(start, point(id), radius)) continue;
+      parent[id] = -1;
+      queue.push(id);
+    }
+  }
+  for (let head = 0; head < queue.length; head++) {
+    const id = queue[head];
+    const from = point(id);
+    if (Math.hypot(from[0] - goal[0], from[1] - goal[1]) <= spacing * 1.5 &&
+        clearSegment(from, goal, radius)) {
+      const path = [goal];
+      for (let cell = id; cell !== -1; cell = parent[cell]) path.push(point(cell));
+      return path.reverse();
+    }
+    const x = id % columns;
+    const y = Math.floor(id / columns);
+    const neighbors = [
+      x > 0 ? id - 1 : -1, x + 1 < columns ? id + 1 : -1,
+      y > 0 ? id - columns : -1, y + 1 < rows ? id + columns : -1,
+    ];
+    for (const next of neighbors) {
+      if (next < 0 || parent[next] !== -2 || !clearSegment(from, point(next), radius)) continue;
+      parent[next] = id;
+      queue.push(next);
+    }
+  }
+  return null;
+}
+
+function walkTo(fox, [x, y], dt) {
+  const dx = x - fox.x;
+  const dy = y - fox.y;
+  const distance = Math.hypot(dx, dy);
+  const fraction = distance ? Math.min(1, 67 * ruler.gathering * dt / distance) : 0;
+  walk(fox, dx * fraction, dy * fraction);
+  return Math.hypot(x - fox.x, y - fox.y) <= .01;
+}
+
+function startLumberJob(fox) {
+  for (const pile of lumberPiles) {
+    if (pile.blockedVersion === terrainVersion) continue;
+    const path = findFoxPath(fox, [pile.x, pile.y]);
+    if (!path) {
+      pile.blockedVersion = terrainVersion;
+      continue;
+    }
+    fox.lumberJob = { pile, path, version: terrainVersion };
+    villageStatus.textContent = "Fox hauling lumber";
+    return;
+  }
+}
+
+function updateLumberJob(fox, dt) {
+  const job = fox.lumberJob;
+  const goal = fox.carrying ? fox.route[0] : [job.pile.x, job.pile.y];
+  if (job.version !== terrainVersion) {
+    job.path = findFoxPath(fox, goal);
+    job.version = terrainVersion;
+  }
+  if (!job.path) {
+    if (!fox.carrying) {
+      job.pile.blockedVersion = terrainVersion;
+      fox.lumberJob = null;
+    }
+    villageStatus.textContent = "Lumber route blocked";
+    return;
+  }
+  if (!walkTo(fox, job.path[0], dt)) return;
+  job.path.shift();
+  if (job.path.length) return;
+
+  fox.step = 0;
+  if (fox.carrying) {
+    resources.wood += TREE_YIELD;
+    updateResourceHud();
+    fox.lumberJob = null;
+    fox.waypoint = 1;
+    villageStatus.textContent = lumberPiles.length ? "Lumber ready" : "Lumber delivered";
+  } else {
+    lumberPiles.splice(lumberPiles.indexOf(job.pile), 1);
+    job.path = findFoxPath(fox, fox.route[0]);
+    fox.wait = .55 / ruler.gathering;
+  }
+  fox.carrying = !fox.carrying;
+  needsDraw = true;
+}
+
 function updateWorkers(dt) {
   for (const fox of workers) {
     if (fox.wait > 0) {
       fox.wait -= dt;
       continue;
     }
-    const target = fox.carrying ? fox.homeX : fox.sourceX;
-    const dx = target - fox.x;
-    const speed = 67 * ruler.gathering;
-    walk(fox, Math.sign(dx) * Math.min(Math.abs(dx), speed * dt), 0);
-    if (Math.abs(target - fox.x) > .01) continue;
+    if (fox.resource === "wood" && !fox.carrying && !fox.lumberJob) startLumberJob(fox);
+    if (fox.lumberJob) {
+      updateLumberJob(fox, dt);
+      continue;
+    }
+    if (!walkTo(fox, fox.route[fox.waypoint], dt)) continue;
+
+    const endpoint = fox.waypoint === 0 || fox.waypoint === fox.route.length - 1;
+    if (!endpoint) {
+      fox.waypoint += fox.carrying ? -1 : 1;
+      continue;
+    }
 
     fox.step = 0;
     if (fox.carrying) {
@@ -417,7 +584,9 @@ function updateWorkers(dt) {
       refreshPlacement();
     }
     fox.carrying = !fox.carrying;
+    fox.waypoint += fox.carrying ? -1 : 1;
     fox.wait = .55 / ruler.gathering;
+    needsDraw = true;
   }
 }
 
@@ -429,25 +598,8 @@ function update(dt) {
   }
   const speed = WALK_SPEED * dt / Math.max(1, Math.hypot(x, y));
   walk(king, x * speed, y * speed);
+  refreshTreeAction();
   updateWorkers(dt);
-  for (const cache of caches) {
-    if (cache.collected) continue;
-    const distance = Math.hypot(cache.x - king.x, cache.y - king.y);
-    if (!cache.revealed && distance < 235 * ruler.vision) {
-      cache.revealed = true;
-      needsDraw = true;
-    }
-    if (distance < 34) {
-      cache.collected = true;
-      resources.food += 4;
-      resources.wood += 5;
-      resources.stone += 3;
-      updateResourceHud();
-      refreshPlacement();
-      document.querySelector("#village-status").textContent = "Cache collected";
-      needsDraw = true;
-    }
-  }
   refreshPlacement();
   updateCamera();
 }
@@ -522,12 +674,6 @@ function makeGround() {
   paint.fillStyle = "#8bc355";
   paint.fillRect(0, 0, WORLD.width, WORLD.height);
 
-  for (let index = 0; index < 145; index++) {
-    const x = random() * WORLD.width;
-    const y = random() * WORLD.height;
-    ellipse(paint, x, y, 10 + random() * 20, 4 + random() * 10, "#72ad48");
-  }
-
   // Keep the central lawn open and use a single path to show the crossing.
   line(paint, "#dfbe78", 42, [[390, 850], [535, BRIDGE.y], [905, BRIDGE.y],
     [1035, BRIDGE.y], [1115, 765]]);
@@ -555,19 +701,11 @@ function makeGround() {
 
 const ground = makeGround();
 
-function drawTree(paint, tree) {
-  const colors = ["#56a34d", "#47884b", "#6dae49"];
-  const green = colors[tree.tone];
+function drawTree(paint) {
   ellipse(paint, 0, 2, 29, 11, "#649640");
   block(paint, -8, -29, 16, 34, 4, "#a2683b");
-  if (tree.kind === "pine") {
-    for (const [y, width] of [[-20, 32], [-37, 27], [-53, 21]]) {
-      outlined(paint, green, [[-width, y], [0, y - 39], [width, y]]);
-    }
-  } else {
-    block(paint, -32, -74, 64, 64, 31, green);
-    ellipse(paint, -11, -58, 12, 7, "#ffffff23");
-  }
+  block(paint, -32, -74, 64, 64, 31, "#56a34d", "#384127", 4);
+  ellipse(paint, -9, -52, 19, 15, "#6cb851");
 }
 
 function drawRock(paint) {
@@ -576,29 +714,46 @@ function drawRock(paint) {
   polygon(paint, "#b8c1ad", [[-17, -12], [-5, -20], [13, -17], [19, -10], [-1, -7]]);
 }
 
+function drawRoof(paint, half, top, eave, light, shaded) {
+  const ridge = top + (eave - top) * .32;
+  outlined(paint, light, [[-half + 15, top], [half - 15, top], [half, ridge],
+    [half, eave], [-half, eave], [-half, ridge]], 5);
+  outlined(paint, shaded, [[-half, ridge], [half, ridge], [half, eave], [-half, eave]], 4);
+  for (const x of [-half * .5, 0, half * .5]) {
+    line(paint, ink + "55", 2, [[x, ridge + 3], [x, eave - 2]]);
+  }
+}
+
 function drawBuilding(paint, kind) {
   const hall = kind === "hall";
   const barracks = kind === "barracks";
-  const width = hall || barracks ? 144 : 122;
+  const width = hall || barracks ? 144 : 112;
   const left = -width / 2;
-  const roof = barracks ? ["#578ab5", "#35648d"] : ["#e47246", "#bd4936"];
+  const roof = barracks ? ["#6897c4", "#44759d"] : ["#ec8053", "#ce573d"];
 
   // The ridge runs horizontally across the screen. Two broad roof planes
   // project above the short south wall without rotating the map grid.
-  block(paint, left, -25, width, 44, 5, "#e1ae65");
-  block(paint, left - 7, -86, width + 14, 65, 9, roof[0]);
-  block(paint, left - 7, -59, width + 14, 38, 7, roof[1]);
-  line(paint, ink, 3, [[left - 5, -59], [-left + 5, -59]]);
-  block(paint, -10, -13, 20, 32, 4, "#885034");
+  block(paint, left, -29, width, 48, 6, "#edb96d", ink, 4);
+  block(paint, left, 8, width, 11, 3, barracks ? "#a5aba3" : "#a86a3f");
+  drawRoof(paint, -left + 7, hall || barracks ? -89 : -76, -26, ...roof);
+  block(paint, -12, -20, 24, 39, 5, "#885034", ink, 4);
+  ellipse(paint, 6, 1, 2, 2, "#edbd71");
+  block(paint, -16, 16, 32, 6, 3, barracks ? "#9ea59d" : "#c67e49");
   for (const x of [-width / 3, width / 3]) {
-    block(paint, x - 8, -12, 16, 15, 3, "#a5d9df");
+    block(paint, x - 9, -16, 18, 18, 4, "#a5d9df");
+    line(paint, "#628b99", 2, [[x, -14], [x, 0]]);
   }
-  if (hall || barracks) {
-    block(paint, -17, -51, 34, 23, 5, hall ? "#fff1b5" : "#e4eef0");
-    const emblem = hall
-      ? [[-10, -45], [-5, -41], [0, -47], [5, -41], [10, -45], [8, -34], [-8, -34]]
-      : [[-8, -46], [8, -46], [6, -37], [0, -32], [-6, -37]];
-    polygon(paint, hall ? "#be8027" : "#35648d", emblem);
+  if (hall) {
+    line(paint, ink, 4, [[0, -89], [0, -129]]);
+    outlined(paint, "#fff1bc", [[0, -126], [39, -126], [32, -116], [39, -106], [0, -106]]);
+    polygon(paint, "#bd802b", [[8, -121], [13, -117], [18, -123], [23, -117],
+      [28, -121], [26, -111], [10, -111]]);
+  } else if (barracks) {
+    outlined(paint, "#f2cb67", [[-15, -52], [15, -52], [13, -39], [0, -30], [-13, -39]]);
+    polygon(paint, "#5480ab", [[-9, -47], [9, -47], [7, -41], [0, -36], [-7, -41]]);
+  } else {
+    block(paint, -42, -79, 14, 31, 3, "#b87e59");
+    block(paint, -45, -82, 20, 8, 3, "#e6a474");
   }
 }
 
@@ -608,29 +763,51 @@ function drawFountain(paint) {
 }
 
 function drawGarden(paint) {
-  block(paint, -58, -49, 126, 61, 8, "#a86b40");
-  for (const y of [-36, -18, 0]) {
-    line(paint, "#845035", 4, [[-45, y], [55, y]]);
-    for (let x = -40; x < 55; x += 18) {
-      ellipse(paint, x, y, 5, 5, "#ed9c47");
-      ellipse(paint, x, y - 5, 6, 3, "#507c37");
-    }
+  // Gold gambrel roof and a compact, fenced strip of carrots beside the barn.
+  block(paint, 5, -36, 62, 47, 6, "#9b633b", ink, 4);
+  for (const x of [17, 35, 53]) {
+    block(paint, x - 5, -18, 10, 12, 5, "#ee9943", ink, 2);
+    line(paint, "#609643", 4, [[x, -17], [x - 4, -24]]);
+    line(paint, "#609643", 4, [[x, -17], [x + 4, -24]]);
   }
+  for (const y of [-32, 9]) {
+    line(paint, ink, 7, [[7, y], [65, y]]);
+    line(paint, "#c58c51", 3, [[7, y], [65, y]]);
+    for (const x of [7, 36, 65]) block(paint, x - 2, y - 6, 5, 12, 2, "#e2ae67", ink, 2);
+  }
+  paint.save();
+  paint.translate(-26, 0);
+  block(paint, -28, -37, 56, 47, 5, "#e9ad65", ink, 4);
+  outlined(paint, "#ffcf58", [[-32, -31], [-27, -52], [-16, -67], [0, -73],
+    [16, -67], [27, -52], [32, -31], [24, -27], [18, -44], [0, -53], [-18, -44], [-24, -27]], 4);
+  line(paint, "#ffe38d", 3, [[-23, -53], [-14, -64], [0, -69], [14, -64], [23, -53]]);
+  block(paint, -6, -38, 12, 9, 3, "#9dc8d3", ink, 2);
+  block(paint, -20, -23, 40, 33, 3, "#9c643b");
+  line(paint, ink, 2, [[0, -22], [0, 9]]);
+  for (const center of [-10, 10]) {
+    line(paint, "#e4b279", 2.5, [[center - 6, -18], [center + 6, 5]]);
+    line(paint, "#e4b279", 2.5, [[center + 6, -18], [center - 6, 5]]);
+  }
+  paint.restore();
 }
 
-function drawLumberMill(paint) {
-  block(paint, -56, -34, 107, 49, 6, "#956037");
-  block(paint, -61, -61, 116, 37, 6, "#e39a50");
-  line(paint, "#915330", 3, [[-59, -35], [53, -35]]);
-  for (const [x, y] of [[-43, 0], [-4, 0], [-23, -12]]) {
-    block(paint, x, y - 7, 42, 15, 7, "#bb7d46");
-    ellipse(paint, x + 34, y, 6, 5, "#f4ca86");
+function drawLumberCamp(paint) {
+  block(paint, -55, -36, 104, 49, 6, "#775038", ink, 4);
+  drawRoof(paint, 57, -67, -25, "#ec8053", "#c95036");
+  block(paint, -54, -26, 9, 38, 3, "#dfaa68");
+  block(paint, 39, -26, 9, 38, 3, "#dfaa68");
+  for (const [x, y] of [[-36, 1], [-1, 1], [-17, -11]]) {
+    block(paint, x, y - 7, 35, 15, 7, "#bb7d46");
+    ellipse(paint, x + 28, y, 5, 5, "#f4ca86");
   }
 }
 
 function drawQuarry(paint) {
-  block(paint, -49, -39, 100, 54, 9, "#b6a689", "#645648");
-  for (const [x, y, scale] of [[-23, -10, .75], [15, -13, 1], [30, 4, .53]]) {
+  outlined(paint, "#8f9897", [[-48, 11], [-43, -24], [-30, -47], [0, -56],
+    [29, -47], [47, -24], [51, 11]], 4);
+  block(paint, -27, -27, 53, 40, 7, "#5d4537");
+  drawRoof(paint, 33, -45, -25, "#dcab65", "#b57b45");
+  for (const [x, y, scale] of [[-40, 4, .48], [29, 2, .65], [43, 8, .36]]) {
     paint.save();
     paint.translate(x, y);
     paint.scale(scale, scale);
@@ -704,7 +881,7 @@ function isVisible(item) {
 // Share drawings between props of the same kind and palette.
 const scenerySprites = new Map();
 function getScenerySprite(item) {
-  const key = item.kind + ":" + (item.tone ?? "");
+  const key = item.kind;
   if (scenerySprites.has(key)) return scenerySprites.get(key);
   const sprite = document.createElement("canvas");
   const originX = 104;
@@ -714,13 +891,12 @@ function getScenerySprite(item) {
   const paint = sprite.getContext("2d");
   paint.translate(originX, originY);
   switch (item.kind) {
-    case "tree":
-    case "pine": drawTree(paint, { ...item, size: 1 }); break;
+    case "tree": drawTree(paint); break;
     case "rock": drawRock(paint); break;
     case "hall": drawBuilding(paint, "hall"); break;
     case "cottage": drawBuilding(paint, "cottage"); break;
     case "garden": drawGarden(paint); break;
-    case "mill": drawLumberMill(paint); break;
+    case "mill": drawLumberCamp(paint); break;
     case "quarry": drawQuarry(paint); break;
     case "barracks": drawBuilding(paint, "barracks"); break;
     case "fountain": drawFountain(paint); break;
@@ -757,16 +933,19 @@ function draw() {
   ctx.drawImage(ground, camera.x, camera.y, camera.width, camera.height, 0, 0, camera.width, camera.height);
   ctx.translate(-camera.x, -camera.y);
 
-  for (const cache of caches) {
-    if (!cache.revealed || cache.collected || !isVisible(cache)) continue;
-    block(ctx, cache.x - 12, cache.y - 15, 24, 16, 4, "#db9a47");
-    block(ctx, cache.x - 3, cache.y - 11, 6, 7, 2, "#ffe297", null);
-  }
   if (isVisible({ x: 932, y: 743 })) {
     block(ctx, 916, 737, 28, 9, 4, "#ad7241");
     block(ctx, 923, 730, 27, 9, 4, "#bf8750");
   }
+  for (const pile of lumberPiles) {
+    if (!isVisible(pile)) continue;
+    block(ctx, pile.x - 17, pile.y - 2, 34, 11, 5, "#ac6f3e");
+    block(ctx, pile.x - 11, pile.y - 10, 28, 11, 5, "#c99052");
+    ellipse(ctx, pile.x + 12, pile.y - 5, 3.5, 3, "#f6cd8e");
+    ellipse(ctx, pile.x + 12, pile.y + 3, 3.5, 3, "#ebba80");
+  }
   ellipse(ctx, king.x, king.y + 2, 23, 9, "#ffe28d");
+  if (nearbyTree) ellipse(ctx, nearbyTree.x, nearbyTree.y + 5, 33, 12, "#ffe28d");
 
   // Objects lower on the screen appear in front of objects behind them.
   const visible = [...scenery, ...animals].filter(isVisible).sort((a, b) => a.y - b.y);
@@ -802,6 +981,7 @@ function draw() {
   if (placement) {
     ctx.save();
     ctx.translate(placement.x, placement.y);
+    ctx.scale(placement.size, placement.size);
     const valid = !placeButton.disabled;
     polygon(ctx, valid ? "#709f4a9e" : "#bf594da1", placement.footprint);
     line(ctx, valid ? "#416433" : "#8a372b", 3, [...placement.footprint, placement.footprint[0]]);
@@ -834,6 +1014,7 @@ for (const building of buildings) {
   buildingOptions.append(button);
 }
 buildToggle.addEventListener("click", toggleBuild);
+fellButton.addEventListener("click", fellTree);
 placeButton.addEventListener("click", confirmPlacement);
 document.querySelector("#cancel-building").addEventListener("click", () => closeBuild(true));
 canvas.addEventListener("click", event => {
@@ -863,6 +1044,7 @@ window.addEventListener("keydown", event => {
     return;
   }
   if (event.repeat) return;
+  if (key === "e") fellTree();
   if (key === "b") toggleBuild();
   if (key === "h") setHelp(help.hidden);
   if (key === "escape") {
