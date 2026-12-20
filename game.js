@@ -234,8 +234,8 @@ function riverPath(extra, offset = 0) {
 
 function drawRiver(paint) {
   const water = riverPath(0);
-  fillShape(paint, riverPath(17), "#74834e");
-  fillShape(paint, riverPath(12), "#ac9565");
+  fillShape(paint, riverPath(19), "#628744");
+  fillShape(paint, riverPath(12), "#bd965e");
 
   // Slanted cuts give the earthen banks a top edge and exposed faces.
   for (const side of [-1, 1]) {
@@ -249,12 +249,12 @@ function drawRiver(paint) {
     }
   }
 
-  fillShape(paint, water, "#70adab");
+  fillShape(paint, water, "#92c6b7");
   paint.save();
   paint.clip(water);
-  fillShape(paint, riverPath(-5), "#599eaa");
-  fillShape(paint, riverPath(-16, -6), "#438b9c");
-  fillShape(paint, riverPath(-37, 5), "#377e92");
+  fillShape(paint, riverPath(-5), "#63b2b7");
+  fillShape(paint, riverPath(-16, -6), "#4e9faf");
+  fillShape(paint, riverPath(-37, 5), "#398b9f");
   for (let index = 0; index < 105; index++) {
     const y = random() * WORLD.height;
     const x = riverX(y) + (random() * 2 - 1) * riverHalfWidth(y);
@@ -298,13 +298,13 @@ function drawTrail(paint) {
   paint.bezierCurveTo(1240, 1010, 1298, 1110, 1465, 1150);
   paint.moveTo(1128, 765);
   paint.quadraticCurveTo(1147, 697, 1211, 660);
-  for (const [width, color] of [[79, "#a1a15c"], [70, "#c6aa70"], [59, "#dfbb81"]]) {
+  for (const [width, color] of [[79, "#9d9b57"], [70, "#c3a36a"], [59, "#e6c391"]]) {
     paint.strokeStyle = color;
     paint.lineWidth = width;
     paint.stroke();
   }
   const square = new Path2D("M 1028 777 Q 1031 741 1058 718 Q 1089 679 1154 670 Q 1202 662 1234 690 Q 1278 714 1245 749 Q 1228 775 1197 787 Q 1156 818 1109 811 Q 1053 817 1028 777 Z");
-  fillShape(paint, square, "#e6c58b");
+  fillShape(paint, square, "#e9ca98");
   // Inset stones create worn paving, with a quieter surface between buildings.
   const stones = [];
   paint.lineWidth = 44;
@@ -312,14 +312,14 @@ function drawTrail(paint) {
     for (let x = 300; x < 1850; x += 19) {
       const offset = x + random() * 13;
       const inSquare = paint.isPointInPath(square, offset, y);
-      if (random() < (inSquare ? .38 : .89) || (!inSquare && !paint.isPointInStroke(offset, y))) continue;
+      if (random() < (inSquare ? .26 : .73) || (!inSquare && !paint.isPointInStroke(offset, y))) continue;
       stones.push([offset, y, 8 + random() * 13]);
     }
   }
   for (const [x, y, width] of stones) {
-    polygon(paint, "#c8aa77", [[x - 1, y + 2], [x + 3, y - 2], [x + width, y - 1],
+    polygon(paint, "#be9e72", [[x - 1, y + 2], [x + 3, y - 2], [x + width, y - 1],
       [x + width + 3, y + 4], [x + width - 1, y + 8], [x + 2, y + 7]]);
-    polygon(paint, "#efd3a0", [[x - 1, y + 1], [x + 3, y - 3], [x + width, y - 2],
+    polygon(paint, "#f2dcb0", [[x - 1, y + 1], [x + 3, y - 3], [x + width, y - 2],
       [x + width + 2, y + 3], [x + width - 1, y + 6], [x + 2, y + 5]]);
   }
 }
@@ -328,12 +328,18 @@ function drawBridge(paint) {
   const width = bridgeRight - bridgeLeft;
   paint.fillStyle = "#284b4a70";
   paint.fillRect(bridgeLeft + 7, BRIDGE.y - 27, width, 66);
-  paint.fillStyle = "#795435";
-  paint.fillRect(bridgeLeft, BRIDGE.y - 33, width, 66);
+  paint.fillStyle = "#654530";
+  paint.fillRect(bridgeLeft, BRIDGE.y - 33, width, 74);
+  const plankColors = ["#cd9b62", "#b88752", "#c39259"];
   for (let plank = 0; plank < width - 2; plank += 11) {
-    paint.fillStyle = plank % 3 === 0 ? "#ba8852" : "#a97647";
-    paint.fillRect(bridgeLeft + plank, BRIDGE.y - 30, Math.min(10, width - plank), 60);
+    const x = bridgeLeft + plank;
+    paint.fillStyle = plankColors[Math.floor(plank / 11) % plankColors.length];
+    paint.fillRect(x, BRIDGE.y - 30, Math.min(10, width - plank), 60);
+    if (plank + 8 < width) {
+      line(paint, "#875c3f6e", 1.5, [[x + 3, BRIDGE.y - 16], [x + 5, BRIDGE.y - 2], [x + 4, BRIDGE.y + 13]]);
+    }
   }
+  line(paint, "#9e6c46", 2, [[bridgeLeft + 3, BRIDGE.y + 37], [bridgeRight - 3, BRIDGE.y + 37]]);
   for (const y of [BRIDGE.y - 32, BRIDGE.y + 32]) {
     line(paint, "#664a36", 8, [[bridgeLeft, y], [bridgeRight, y]]);
     line(paint, "#c49964", 3, [[bridgeLeft, y - 2], [bridgeRight, y - 2]]);
@@ -354,9 +360,9 @@ function makeGround() {
   paint.fillStyle = "#829457";
   paint.fillRect(0, 0, WORLD.width, WORLD.height);
   const lawn = paint.createRadialGradient(1140, 764, 75, 1140, 764, 960);
-  lawn.addColorStop(0, "#b5bd76");
-  lawn.addColorStop(.45, "#93a760");
-  lawn.addColorStop(1, "#5b7952");
+  lawn.addColorStop(0, "#b5c574");
+  lawn.addColorStop(.45, "#97b266");
+  lawn.addColorStop(1, "#658954");
   paint.fillStyle = lawn;
   paint.fillRect(0, 0, WORLD.width, WORLD.height);
 
@@ -368,7 +374,7 @@ function makeGround() {
   }
 
   drawTrail(paint);
-  for (let index = 0; index < 6800; index++) {
+  for (let index = 0; index < 4200; index++) {
     const x = random() * WORLD.width;
     const y = random() * WORLD.height;
     const color = random() < .55 ? "#fff3b82b" : "#486d3828";
@@ -387,12 +393,22 @@ function makeGround() {
     line(paint, "#6b944e", 2, [[x + 1, y], [x + 7, y - 6]]);
   }
   drawBridge(paint);
-  for (let index = 0; index < 2400; index++) {
+  for (let index = 0; index < 1800; index++) {
     const x = random() * WORLD.width;
     const y = random() * WORLD.height;
     if (Math.abs(x - riverX(y)) < riverHalfWidth(y) + 12) continue;
     if (!canStand(x, y, 5)) continue;
-    drawFlowers(paint, x, y, index % 7 === 0, index % 3 === 0 ? "#eaaa83" : "#fff0bb");
+    drawFlowers(paint, x, y, index % 8 === 0, index % 3 === 0 ? "#e9aa7f" : "#fff0bb");
+  }
+  // Low plantings frame the village entrances without changing walkable ground.
+  for (const [x, y] of [[884, 753], [935, 855], [1007, 650], [1081, 668], [1240, 544],
+    [1294, 677], [1281, 851], [1453, 818], [1410, 917], [1068, 963]]) {
+    ellipse(paint, x + 3, y + 1, 22, 7, "#4c6a404c");
+    for (const [dx, dy, size] of [[-12, -3, 7], [-4, -8, 10], [7, -5, 9], [15, -2, 6]]) {
+      ellipse(paint, x + dx, y + dy, size, size * .75, "#507b49");
+      ellipse(paint, x + dx - 2, y + dy - 3, size * .7, size * .47, "#7ea156");
+      ellipse(paint, x + dx + 1, y + dy - 4, 2.2, 1.8, dx < 0 ? "#f4cc7f" : "#d78161");
+    }
   }
   return ground;
 }
@@ -400,14 +416,10 @@ function makeGround() {
 const ground = makeGround();
 
 function drawFlowers(paint, x, y, petals, color) {
-  paint.fillStyle = "#56783a83";
-  paint.fillRect(x, y, 2, 4);
-  paint.fillRect(x - 2, y - 2, 2, 3);
-  paint.fillRect(x + 2, y - 3, 2, 4);
+  line(paint, "#618746a6", 1.5, [[x - 3, y - 3], [x, y], [x + 2, y - 5]]);
   if (!petals) return;
-  paint.fillStyle = color;
-  paint.fillRect(x - 4, y - 4, 4, 3);
-  paint.fillRect(x + 2, y - 6, 4, 3);
+  ellipse(paint, x - 3, y - 4, 2.8, 2.1, color);
+  ellipse(paint, x + 3, y - 6, 2.5, 2.1, color);
 }
 
 const pineBough = new Path2D("M -43 0 Q -33 -10 -32 -20 Q -22 -26 -20 -38 Q -9 -44 0 -63 Q 11 -45 21 -38 Q 21 -30 32 -21 Q 34 -9 43 -3 Q 36 6 23 3 Q 12 11 2 6 Q -10 12 -24 5 Q -37 8 -43 0 Z");
@@ -417,9 +429,9 @@ const oakSun = new Path2D("M -43 -56 C -46 -66 -35 -76 -27 -76 C -34 -87 -18 -94
 
 function drawTree(paint, tree) {
   const palettes = [
-    ["#31594a", "#416c54", "#5e855d", "#82a06b"],
-    ["#3b6246", "#50784b", "#779955", "#9daf65"],
-    ["#526c44", "#6e8a49", "#8da758", "#afbe71"],
+    ["#2f5b47", "#407554", "#629660", "#91b575"],
+    ["#3c6747", "#537f4c", "#7fa659", "#a9bd6e"],
+    ["#4a6f43", "#6f934d", "#99b664", "#bfcb7d"],
   ];
   const [edge, dark, middle, light] = palettes[tree.tone];
   paint.scale(tree.size, tree.size);
@@ -442,7 +454,7 @@ function drawTree(paint, tree) {
     return;
   }
 
-  fillShape(paint, oakCrown, edge);
+  fillShape(paint, oakCrown, edge, "#36543f");
   paint.save();
   paint.translate(-1, -5);
   paint.scale(.94, .93);
@@ -452,6 +464,10 @@ function drawTree(paint, tree) {
   for (const [x, y, width] of [[-20, -75, 11], [-6, -85, 9], [10, -71, 12], [-35, -57, 7]]) {
     ellipse(paint, x, y, width, 4, light);
     ellipse(paint, x - 3, y - 3, width * .55, 4.2, light);
+  }
+  for (const [x, y] of [[-19, -40], [3, -33], [29, -49]]) {
+    ellipse(paint, x, y, 7, 4, dark);
+    ellipse(paint, x - 2, y - 2, 4, 2.5, middle);
   }
 }
 
@@ -466,9 +482,9 @@ function drawRock(paint, rock) {
 }
 
 const roofColors = {
-  blue: ["#334b56", "#527d96", "#2e5066", "#79a0ae"],
-  clay: ["#693c32", "#b96146", "#8f4235", "#da8d65"],
-  ochre: ["#775332", "#c28b43", "#93602f", "#e6b56e"],
+  blue: ["#344c5b", "#517e9e", "#33566e", "#91b2c0"],
+  clay: ["#704137", "#c76b4b", "#98483b", "#e99c75"],
+  ochre: ["#765232", "#d4984f", "#a96c31", "#efc078"],
 };
 
 function drawWindow(paint, x, y, slope) {
@@ -586,9 +602,9 @@ function drawGarden(paint) {
 
 const animalInk = "#49372f";
 const costumes = {
-  fox: { jacket: "#57616b", light: "#83939b", boot: "#805139", stance: 3, stride: 7, lean: 3 },
-  rabbit: { jacket: "#60815a", light: "#9cab6f", boot: "#9d7352", stance: 0, stride: 6, lean: 1 },
-  badger: { jacket: "#486c84", light: "#7898a7", boot: "#655045", stance: 4, stride: 5, lean: 4 },
+  fox: { jacket: "#515056", light: "#847366", boot: "#805139", stance: 3, stride: 7, lean: 3 },
+  rabbit: { jacket: "#527c4d", light: "#a3b677", boot: "#9d7352", stance: 0, stride: 6, lean: 1 },
+  badger: { jacket: "#537f9c", light: "#90b3c5", boot: "#655045", stance: 4, stride: 5, lean: 4 },
 };
 
 // Reuse curved outlines for the world drawings and the roster portraits.
@@ -628,8 +644,8 @@ function drawFox(paint, swing) {
   ellipse(paint, 0, -1, 5, 4.5, "#a76442");
   paint.restore();
 
-  fillShape(paint, animalShapes.foxHead, "#d57843", animalInk);
-  fillShape(paint, animalShapes.foxBrow, "#e6955a");
+  fillShape(paint, animalShapes.foxHead, "#df8248", animalInk);
+  fillShape(paint, animalShapes.foxBrow, "#eea465");
   polygon(paint, "#a65740", [[-12, -60], [-5, -55], [-13, -48]]);
   polygon(paint, "#f0aa80", [[-11, -58], [-6, -54], [-12, -51]]);
   polygon(paint, "#a6533e", [[24, -60], [23, -50], [19, -51]]);
@@ -640,8 +656,8 @@ function drawFox(paint, swing) {
   ellipse(paint, 31, -37, 3.2, 2.4, animalInk);
   line(paint, "#874530", 1.6, [[8, -49], [11, -50], [15, -48]]);
   line(paint, "#895b47", 1.2, [[21, -34], [24, -32], [27, -33]]);
-  fillShape(paint, animalShapes.scarf, "#aa463a", "#723931");
-  line(paint, "#e38563", 1.7, [[-10, -28], [0, -24], [11, -25]]);
+  fillShape(paint, animalShapes.scarf, "#b94d40", "#723931");
+  line(paint, "#ef9270", 1.7, [[-10, -28], [0, -24], [11, -25]]);
 
   paint.save();
   paint.translate(18, -14 - swing);
@@ -678,6 +694,9 @@ function drawRabbit(paint, swing) {
   line(paint, "#bd9059", 2, [[-7, -49], [8, -50], [16, -49]]);
   line(paint, "#ebe1b0", 2.3, [[-6, -24], [-4, -16]]);
   line(paint, "#ebe1b0", 2.3, [[8, -24], [10, -17]]);
+  polygon(paint, "#7d9f5e", [[-4, -17], [8, -18], [7, -12], [-3, -11]]);
+  ellipse(paint, -4, -17, 1.1, 1.1, "#f4d18b");
+  ellipse(paint, 8, -18, 1.1, 1.1, "#f4d18b");
   ellipse(paint, -12, -13, 9, 7.5, "#8d5c42");
   ellipse(paint, -12, -17, 8, 3.6, "#bd8f59");
   ellipse(paint, -12, -19, 3, 4.3, "#7b994e");
@@ -719,26 +738,19 @@ function drawBadger(paint, swing) {
   paint.restore();
 }
 
-function drawAnimal(paint, animal, active = false, portrait = false) {
-  const { kind, facing } = animal;
-  const costume = costumes[kind];
-  const walking = animal.step > 0;
-  const phase = Math.floor(animal.step / (Math.PI / 2)) % 4;
-  const swing = walking ? [1, 0, -1, 0][phase] : 0;
-  const rise = walking ? [0, 2.4, 0, 2.4][phase] : 0;
-  if (!portrait) {
-    ellipse(paint, 3, 1, 22, 8, "#26392f55");
-    if (active) {
-      paint.beginPath();
-      paint.ellipse(0, 0, 23, 10, 0, 0, Math.PI * 2);
-      paint.strokeStyle = "#ffe397";
-      paint.lineWidth = 2.4;
-      paint.stroke();
-    }
-  }
+// Artwork callbacks draw at the animal's feet, facing right. A sprite renderer
+// can use the same idle pose (null) and four walking frame indices (0–3).
+const characterArtwork = {
+  fox: (paint, frame) => drawCostumedAnimal(paint, "fox", frame, drawFox),
+  rabbit: (paint, frame) => drawCostumedAnimal(paint, "rabbit", frame, drawRabbit),
+  badger: (paint, frame) => drawCostumedAnimal(paint, "badger", frame, drawBadger),
+};
 
-  paint.save();
-  paint.scale(facing, 1);
+function drawCostumedAnimal(paint, kind, frame, drawDetails) {
+  const costume = costumes[kind];
+  const walking = frame !== null;
+  const swing = walking ? [1, 0, -1, 0][frame] : 0;
+  const rise = walking ? [0, 2.4, 0, 2.4][frame] : 0;
   const stride = costume.stance + swing * costume.stride;
   line(paint, animalInk, 8, [[-5, -13], [-8 - stride, -3]]);
   ellipse(paint, -7 - stride, -2, 6, 3.7, animalInk);
@@ -754,6 +766,8 @@ function drawAnimal(paint, animal, active = false, portrait = false) {
     ellipse(paint, -15, -22, 10, 13, animalInk);
     ellipse(paint, -16, -23, 8, 11, "#a6754a");
     ellipse(paint, -18, -25, 5, 7, "#c28d58");
+    line(paint, "#694c39", 1.5, [[-23, -24], [-17, -21], [-11, -23]]);
+    ellipse(paint, -17, -20, 1.4, 2, "#e4bd79");
   }
   line(paint, costume.boot, 8, [[6, -13], [7 + stride, -3 - rise]]);
   ellipse(paint, 10 + stride, -2 - rise, 6.5, 4, animalInk);
@@ -762,9 +776,27 @@ function drawAnimal(paint, animal, active = false, portrait = false) {
   fillShape(paint, animalShapes.jacket, costume.jacket, animalInk);
   ellipse(paint, -6, -23, 5.5, 5, costume.light);
   line(paint, "#644836", 3.6, [[-9, -13], [2, -11], [12, -14]]);
-  if (kind === "fox") drawFox(paint, swing);
-  else if (kind === "rabbit") drawRabbit(paint, swing);
-  else drawBadger(paint, swing);
+  drawDetails(paint, swing);
+}
+
+function drawAnimal(paint, animal, active = false, portrait = false) {
+  const frame = animal.step > 0 ? Math.floor(animal.step / (Math.PI / 2)) % 4 : null;
+  if (!portrait) {
+    ellipse(paint, 3, 1, 22, 8, "#26392f55");
+    if (active) {
+      paint.beginPath();
+      paint.ellipse(0, 0, 23, 10, 0, 0, Math.PI * 2);
+      paint.strokeStyle = "#825529";
+      paint.lineWidth = 4;
+      paint.stroke();
+      paint.strokeStyle = "#ffe397";
+      paint.lineWidth = 2.4;
+      paint.stroke();
+    }
+  }
+  paint.save();
+  paint.scale(animal.facing, 1);
+  characterArtwork[animal.kind](paint, frame);
   paint.restore();
 }
 

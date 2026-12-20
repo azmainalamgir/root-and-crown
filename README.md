@@ -42,6 +42,8 @@ In `game.js`, change `WALK_SPEED` to tune movement, `animals` to move the starti
 
 The game uses smooth, layered Canvas shapes. Terrain and shared scenery drawings are cached, and the drawing buffer is capped at twice the screen's CSS resolution.
 
+To replace a character with original sprite artwork, change its callback in `characterArtwork` in `game.js`. The same callback draws the world character and its roster portrait. Draw the sprite facing right with its feet at the origin. The callback receives `null` for the idle pose or a frame index from 0 to 3 for walking. The caller handles facing, placement, and the selection ring.
+
 ## Suggested next milestone
 
 Add one interaction at the garden. Let the Rabbit harvest a ripe crop with a key press and increase the Food counter once per harvest. That gives you a small, testable loop before introducing automated work or construction.
