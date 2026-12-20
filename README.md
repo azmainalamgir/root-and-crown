@@ -36,7 +36,15 @@ The settlement starts with **20 Food**, **40 Wood**, **20 Stone**, **3 Populatio
 
 Choose a building in the Build menu. Move its preview to clear land and choose **Place**. The outline and status tell you whether the site is available. Water, the bridge, scenery, buildings, and animalfolk block construction. Wood and stone are deducted when you confirm a valid placement. Buildings cost the amounts shown in the menu and stay in the settlement for the current session.
 
-Construction adds the building to the map. Resource production and population changes are outside this milestone.
+Every new building takes **6 seconds** to complete. The gold bar below the site shows progress. Production starts after construction, with the first unit arriving after the interval below.
+
+| Completed building | Output |
+| --- | --- |
+| Farm | 1 Food every 3 seconds |
+| Lumber Mill | 1 Wood every 4 seconds |
+| Quarry | 1 Stone every 5 seconds |
+
+Construction and production use elapsed time while the page stays open. When you return to a background tab, the game counts the intervals that elapsed during the wait. Reloading starts a new settlement.
 
 ## Project files
 
@@ -52,7 +60,3 @@ In `game.js`, change `WALK_SPEED` to tune movement, `animals` to move the starti
 The game uses smooth, layered Canvas shapes. Terrain and shared scenery drawings are cached, and the drawing buffer is capped at twice the screen's CSS resolution.
 
 To replace a character with original sprite artwork, change its callback in `characterArtwork` in `game.js`. The same callback draws the world character and its roster portrait. Draw the sprite facing right with its feet at the origin. The callback receives `null` for the idle pose or a frame index from 0 to 3 for walking. The caller handles facing, placement, and the selection ring.
-
-## Suggested next milestone
-
-Add one interaction at the garden. Let the Rabbit harvest a ripe crop with a key press and increase the Food counter once per harvest. That gives you a small, testable loop before introducing automated work or construction.

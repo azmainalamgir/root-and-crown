@@ -3,6 +3,7 @@
 // World positions use CSS pixels. The camera converts them to screen positions.
 const WORLD = { width: 2240, height: 1520 };
 const WALK_SPEED = 172;
+const BUILD_TIME_MS = 6000;
 const BRIDGE = { y: 795, halfHeight: 30 };
 const resources = { food: 20, wood: 40, stone: 20, population: 3, capacity: 5 };
 const animals = [
@@ -29,6 +30,7 @@ const touch = { id: null, x: 0, y: 0 };
 let selected = 0;
 let needsDraw = true;
 let placement = null;
+const constructionSites = [];
 
 function clamp(value, low, high) {
   return Math.max(low, Math.min(high, value));
@@ -54,9 +56,12 @@ const bridgeRight = Math.max(...bridgeRows.map(y => riverX(y) + riverHalfWidth(y
 const gardenFootprint = [[-59, -42], [35, -50], [69, -6], [-25, 13]];
 const cottageFootprint = [[-71, -31], [81, -31], [81, 21], [-71, 21]];
 const buildings = [
-  { name: "Farm", kind: "garden", cost: { wood: 8 }, footprint: gardenFootprint },
-  { name: "Lumber Mill", kind: "mill", cost: { wood: 12, stone: 4 }, footprint: [[-59, -41], [53, -41], [53, 16], [-59, 16]] },
-  { name: "Quarry", kind: "quarry", cost: { wood: 10, stone: 6 }, footprint: [[-50, -40], [52, -40], [52, 15], [-50, 15]] },
+  { name: "Farm", kind: "garden", cost: { wood: 8 }, footprint: gardenFootprint,
+    production: { resource: "food", intervalMs: 3000 } },
+  { name: "Lumber Mill", kind: "mill", cost: { wood: 12, stone: 4 }, footprint: [[-59, -41], [53, -41], [53, 16], [-59, 16]],
+    production: { resource: "wood", intervalMs: 4000 } },
+  { name: "Quarry", kind: "quarry", cost: { wood: 10, stone: 6 }, footprint: [[-50, -40], [52, -40], [52, 15], [-50, 15]],
+    production: { resource: "stone", intervalMs: 5000 } },
   { name: "Cottage", kind: "cottage", cost: { wood: 10, stone: 6 }, footprint: cottageFootprint },
   { name: "Barracks", kind: "barracks", cost: { wood: 16, stone: 10 }, footprint: [[-77, -38], [85, -38], [85, 23], [-77, 23]] },
 ];
@@ -274,15 +279,45 @@ function confirmPlacement() {
     refreshPlacement();
     return;
   }
-  const { name, kind, x, y, footprint, cost } = placement;
+  const { name, kind, x, y, footprint, cost, production } = placement;
   const landmark = { kind, x, y, footprint };
-  const artwork = getScenerySprite(landmark);
+  const readyAt = performance.now() + BUILD_TIME_MS;
+  const site = { ...landmark, ...getScenerySprite(landmark), name, production, readyAt, progress: 0 };
+  if (production) site.nextYieldAt = readyAt + production.intervalMs;
   solidLandmarks.push(landmark);
-  scenery.push({ ...landmark, ...artwork });
+  scenery.push(site);
+  constructionSites.push(site);
   for (const [resource, amount] of Object.entries(cost)) resources[resource] -= amount;
   updateResourceHud();
-  document.querySelector("#build-announcement").textContent = name + " built.";
+  document.querySelector("#build-announcement").textContent = name + " construction started.";
   closeBuild(true);
+}
+
+function updateConstruction(now) {
+  const completed = [];
+  let suppliesChanged = false;
+  for (const site of constructionSites) {
+    if (site.progress < 1) {
+      site.progress = clamp(1 - (site.readyAt - now) / BUILD_TIME_MS, 0, 1);
+      if (site.progress === 1) completed.push(site.name);
+      if (isVisible(site)) needsDraw = true;
+    }
+    if (site.production && now >= site.nextYieldAt) {
+      // Count every elapsed interval and retain the time toward the next one.
+      const { resource, intervalMs } = site.production;
+      const units = 1 + Math.floor((now - site.nextYieldAt) / intervalMs);
+      resources[resource] += units;
+      site.nextYieldAt += units * intervalMs;
+      suppliesChanged = true;
+    }
+  }
+  if (completed.length) {
+    document.querySelector("#build-announcement").textContent = completed.join(", ") + " construction complete.";
+  }
+  if (suppliesChanged) {
+    updateResourceHud();
+    refreshPlacement();
+  }
 }
 
 function updateCamera() {
@@ -1049,7 +1084,9 @@ function draw() {
     if (item.sprite) {
       const size = item.size || 1;
       // Keep depth order and let the character show through foreground scenery.
-      if (animals.some(animal => obscuresAnimal(item, animal))) ctx.globalAlpha = .30;
+      const underConstruction = item.progress < 1;
+      ctx.globalAlpha = underConstruction ? .50 : 1;
+      if (animals.some(animal => obscuresAnimal(item, animal))) ctx.globalAlpha *= .30;
       ctx.drawImage(item.sprite, item.x - item.originX * size, item.y - item.originY * size,
         item.sprite.width * size, item.sprite.height * size);
       ctx.globalAlpha = 1;
@@ -1058,6 +1095,17 @@ function draw() {
       ctx.translate(item.x, item.y);
       drawAnimal(ctx, item, item === animals[selected]);
       ctx.restore();
+    }
+  }
+
+  for (const site of constructionSites) {
+    if (site.progress === 1 || !isVisible(site)) continue;
+    const bounds = footprintBounds(site, site.footprint);
+    const y = bounds.bottom + 8;
+    line(ctx, "#62452e", 10, [[site.x - 28, y], [site.x + 28, y]]);
+    line(ctx, "#d3b189", 5, [[site.x - 28, y], [site.x + 28, y]]);
+    if (site.progress > 0) {
+      line(ctx, "#f3cc73", 5, [[site.x - 28, y], [site.x - 28 + 56 * site.progress, y]]);
     }
   }
 
@@ -1190,6 +1238,7 @@ function frame(now) {
   const seconds = clamp((now - lastFrame) / 1000, 0, .05);
   lastFrame = now;
   update(seconds);
+  updateConstruction(now);
   if (needsDraw) {
     draw();
     needsDraw = false;
