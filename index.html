@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#223d32">
+  <link rel="icon" href="data:,">
+  <title>Root and Crown</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="game.js" defer></script>
+</head>
+<body>
+  <main class="game" aria-label="Root and Crown">
+    <canvas id="world" aria-label="A woodland settlement with a river, forest and three playable animalfolk">
+      Root and Crown requires a browser with Canvas 2D support.
+    </canvas>
+
+    <header class="top-bar">
+      <div class="brand">
+        <div class="crest" aria-hidden="true"><span></span></div>
+        <h1>Root <i>&amp;</i> Crown</h1>
+      </div>
+
+      <dl class="supplies" aria-label="Settlement resources">
+        <div><span class="resource-icon food" aria-hidden="true"></span><dt>Food</dt><dd id="food"></dd></div>
+        <div><span class="resource-icon wood" aria-hidden="true"></span><dt>Wood</dt><dd id="wood"></dd></div>
+        <div><span class="resource-icon stone" aria-hidden="true"></span><dt>Stone</dt><dd id="stone"></dd></div>
+        <div><span class="resource-icon population" aria-hidden="true"></span><dt>Population</dt><dd id="population"></dd></div>
+        <div><span class="resource-icon capacity" aria-hidden="true"></span><dt>Population <span>Capacity</span></dt><dd id="capacity"></dd></div>
+      </dl>
+
+      <button id="help-toggle" class="help-toggle" type="button" aria-controls="help" aria-expanded="false">
+        <span aria-hidden="true">?</span> Help
+      </button>
+    </header>
+
+    <aside id="help" class="help" aria-labelledby="help-title" hidden>
+      <h2 id="help-title">How to play</h2>
+      <p><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> or the arrow keys to walk.</p>
+      <p><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> or click a portrait to switch characters.</p>
+      <p>Follow the trail and use the bridge to cross the river.</p>
+      <p><kbd>H</kbd> toggles Help. <kbd>Esc</kbd> closes it.</p>
+    </aside>
+
+    <div class="bottom-bar">
+      <div class="movement-hint" aria-hidden="true"><kbd>WASD</kbd><span> / </span><kbd>↑ ↓ ← →</kbd> to move</div>
+      <div class="roster" role="group" aria-label="Select a character">
+        <button class="character fox" type="button" data-character="0" aria-pressed="true" aria-keyshortcuts="1">
+          <canvas class="portrait" width="64" height="64" aria-hidden="true"></canvas>
+          <span class="character-copy"><strong>Fox</strong><small>Warrior</small></span><kbd aria-hidden="true">1</kbd>
+        </button>
+        <button class="character rabbit" type="button" data-character="1" aria-pressed="false" aria-keyshortcuts="2">
+          <canvas class="portrait" width="64" height="64" aria-hidden="true"></canvas>
+          <span class="character-copy"><strong>Rabbit</strong><small>Farmer</small></span><kbd aria-hidden="true">2</kbd>
+        </button>
+        <button class="character badger" type="button" data-character="2" aria-pressed="false" aria-keyshortcuts="3">
+          <canvas class="portrait" width="64" height="64" aria-hidden="true"></canvas>
+          <span class="character-copy"><strong>Badger</strong><small>Builder</small></span><kbd aria-hidden="true">3</kbd>
+        </button>
+      </div>
+      <p id="selection" class="sr-only" role="status">Fox selected</p>
+    </div>
+  </main>
+</body>
+</html>
