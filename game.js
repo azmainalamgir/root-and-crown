@@ -6,11 +6,26 @@ const WALK_SPEED = 172;
 const BUILD_TIME_MS = 4000;
 const BRIDGE = { y: 795, halfHeight: 30 };
 const resources = { food: 20, wood: 40, stone: 20, population: 3, capacity: 5 };
-const animals = [
-  { kind: "stag", x: 1110, y: 760, radius: 12, facing: 1, step: 0 },
-  { kind: "fox", gear: "basket", x: 1241, y: 816, radius: 11, facing: -1, step: 0 },
-  { kind: "fox", gear: "shield", x: 1045, y: 868, radius: 13, facing: 1, step: 0 },
+const king = { kind: "stag", x: 1110, y: 760, radius: 12, facing: 1, step: 0 };
+const rulers = {
+  stag: { name: "Stag King", trait: "+20% gathering speed", gathering: 1.2, might: 1, vision: 1 },
+  wolf: { name: "Wolf King", trait: "+20% warband strength", gathering: 1, might: 1.2, vision: 1 },
+  owl: { name: "Owl King", trait: "+35% scouting range", gathering: 1, might: 1, vision: 1.35 },
+};
+const workers = [
+  { kind: "fox", gear: "basket", resource: "food", x: 1210, y: 842, homeX: 1210, sourceX: 1320,
+    radius: 11, facing: 1, step: 0, carrying: false, wait: .3 },
+  { kind: "fox", gear: "wood", resource: "wood", x: 1045, y: 755, homeX: 1045, sourceX: 952,
+    radius: 11, facing: -1, step: 0, carrying: false, wait: .6 },
 ];
+const animals = [king, ...workers];
+let ruler = null;
+const keys = new Set();
+const stick = { pointer: null, x: 0, y: 0 };
+const directions = {
+  KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1],
+  KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0],
+};
 const canvas = document.querySelector("#world");
 const ctx = canvas.getContext("2d", { alpha: false });
 const camera = { x: 0, y: 0, width: 0, height: 0 };
@@ -21,18 +36,14 @@ const buildMenu = document.querySelector("#build-menu");
 const placementPanel = document.querySelector("#placement-panel");
 const placementStatus = document.querySelector("#placement-status");
 const placeButton = document.querySelector("#place-building");
-const party = {
-  target: { x: 1145, y: 758 },
-  state: "At the hearth",
-  operation: null,
-  exploreIndex: 0,
-  completedBuildings: new Set(),
-};
-const expeditionSites = [
-  { x: 1540, y: 630, name: "Old watchtower" },
-  { x: 1265, y: 1115, name: "Sunken ruin" },
-  { x: 428, y: 900, name: "Mosswood edge" },
-  { x: 1650, y: 1050, name: "Amber grove" },
+const kingPicker = document.querySelector("#king-picker");
+const moveStick = document.querySelector("#move-stick");
+const stickKnob = moveStick.querySelector("span");
+const caches = [
+  { x: 1380, y: 870 },
+  { x: 1265, y: 1115 },
+  { x: 428, y: 900 },
+  { x: 1650, y: 1050 },
 ];
 let needsDraw = true;
 let placement = null;
@@ -152,56 +163,35 @@ function moveAnimal(animal, dx, dy) {
   if (canStand(animal.x, animal.y + dy, animal.radius)) animal.y += dy;
 }
 
-function partyCenter() {
-  return animals.reduce((center, animal) => ({ x: center.x + animal.x / animals.length, y: center.y + animal.y / animals.length }), { x: 0, y: 0 });
+function updateVillageHud() {
+  const barracks = constructionSites.filter(site => site.kind === "barracks" && site.progress === 1).length;
+  const strength = (1 + barracks * 2) * (ruler?.might ?? 1);
+  document.querySelector("#might").textContent = Number(strength.toFixed(1));
 }
 
-function updatePartyHud() {
-  const barracks = scenery.filter(item => item.kind === "barracks" && item.progress === 1).length;
-  document.querySelector("#might").textContent = 1 + barracks * 2;
-  document.querySelector("#party-status").textContent = party.state + " · " + resources.population + " folk";
-  const busy = Boolean(party.operation);
-  document.querySelector("#explore-command").disabled = busy;
-  document.querySelector("#skirmish-command").disabled = busy;
-}
-
-function orderParty(x, y, state = "Moving") {
-  party.target = { x: clamp(x, 30, WORLD.width - 30), y: clamp(y, 30, WORLD.height - 30) };
-  party.state = state;
-  document.querySelector("#selection").textContent = state + ".";
-  updatePartyHud();
+function chooseKing(kind) {
+  king.kind = kind;
+  ruler = rulers[kind];
+  document.querySelector("#king-name").textContent = ruler.name;
+  document.querySelector("#king-trait").textContent = ruler.trait;
+  drawPortrait(document.querySelector("#king-portrait"), kind);
+  kingPicker.close();
+  updateVillageHud();
   needsDraw = true;
 }
 
-function startExpedition(kind) {
-  if (party.operation) return;
-  const site = expeditionSites[party.exploreIndex++ % expeditionSites.length];
-  const barracks = scenery.filter(item => item.kind === "barracks" && item.progress === 1).length;
-  if (kind === "skirmish" && !barracks) {
-    party.state = "Build Barracks to skirmish";
-    updatePartyHud();
-    return;
-  }
-  party.operation = { kind, site, arrived: false, finishAt: 0 };
-  orderParty(site.x, site.y, kind === "explore" ? "Exploring " + site.name : "Marching to " + site.name);
-}
-
-function finishExpedition() {
-  const operation = party.operation;
-  if (!operation) return;
-  const loot = operation.kind === "explore"
-    ? { food: 5, wood: 7, stone: 4 }
-    : { food: 8, wood: 11, stone: 9 };
-  for (const [resource, amount] of Object.entries(loot)) resources[resource] += amount;
-  party.operation = null;
-  party.state = operation.kind === "explore" ? "Cache secured" : "Skirmish won";
-  party.target = { x: 1145, y: 758 };
-  document.querySelector("#build-announcement").textContent = party.state + ": supplies brought home.";
-  updateResourceHud();
-  updatePartyHud();
+function drawPortrait(icon, kind) {
+  const paint = icon.getContext("2d");
+  paint.setTransform(1, 0, 0, 1, 0, 0);
+  paint.clearRect(0, 0, icon.width, icon.height);
+  paint.translate(icon.width * .48, icon.height * .87);
+  const scale = icon.width / 88;
+  paint.scale(scale, scale);
+  drawAnimal(paint, { kind, facing: 1, step: 0 });
 }
 
 function setHelp(open) {
+  if (open) clearInput();
   if (!open && help.contains(document.activeElement)) helpToggle.focus();
   help.hidden = !open;
   helpToggle.setAttribute("aria-expanded", open);
@@ -261,6 +251,11 @@ function circleOverlaps(bounds, item, radius) {
 
 function placementProblem(item) {
   const bounds = footprintBounds(item, item.footprint);
+  if (workers.some(fox => boundsOverlap(bounds, {
+    left: Math.min(fox.homeX, fox.sourceX) - fox.radius,
+    right: Math.max(fox.homeX, fox.sourceX) + fox.radius,
+    top: fox.y - fox.radius, bottom: fox.y + fox.radius,
+  }))) return "Keep the fox gathering route clear.";
   if (bounds.left < 0 || bounds.top < 0 || bounds.right > WORLD.width || bounds.bottom > WORLD.height) {
     return "Keep the whole building inside the map.";
   }
@@ -296,8 +291,7 @@ function refreshPlacement() {
 }
 
 function startPlacement(building) {
-  const center = partyCenter();
-  placement = { ...building, x: center.x + 100, y: center.y + 46 };
+  placement = { ...building, x: king.x + 100, y: king.y + 46 };
   buildMenu.hidden = true;
   placementPanel.hidden = false;
   buildToggle.setAttribute("aria-expanded", "false");
@@ -321,7 +315,10 @@ function confirmPlacement() {
     refreshPlacement();
     return;
   }
-  const { name, kind, x, y, footprint, cost, production } = placement;
+  const { name, kind, x, y, footprint, cost } = placement;
+  const production = placement.production && {
+    ...placement.production, intervalMs: placement.production.intervalMs / ruler.gathering,
+  };
   const landmark = { kind, x, y, footprint };
   const readyAt = performance.now() + BUILD_TIME_MS;
   const site = { ...landmark, ...getScenerySprite(landmark), name, production, readyAt, progress: 0 };
@@ -343,14 +340,12 @@ function updateConstruction(now) {
       site.progress = clamp(1 - (site.readyAt - now) / BUILD_TIME_MS, 0, 1);
       if (site.progress === 1) {
         completed.push(site.name);
-        if (!party.completedBuildings.has(site)) {
-          party.completedBuildings.add(site);
-          if (site.kind === "cottage") {
-            resources.capacity += 2;
-            resources.population = Math.min(resources.population + 1, resources.capacity);
-          }
-          updatePartyHud();
+        if (site.kind === "cottage") {
+          resources.capacity += 2;
+          resources.population = Math.min(resources.population + 1, resources.capacity);
+          suppliesChanged = true;
         }
+        updateVillageHud();
       }
       if (isVisible(site)) needsDraw = true;
     }
@@ -373,9 +368,8 @@ function updateConstruction(now) {
 }
 
 function updateCamera() {
-  const center = partyCenter();
-  camera.x = clamp(center.x - camera.width / 2, 0, WORLD.width - camera.width);
-  camera.y = clamp(center.y - camera.height / 2, 0, WORLD.height - camera.height);
+  camera.x = clamp(king.x - camera.width / 2, 0, WORLD.width - camera.width);
+  camera.y = clamp(king.y - camera.height / 2, 0, WORLD.height - camera.height);
 }
 
 function resize() {
@@ -394,35 +388,67 @@ function resize() {
   needsDraw = true;
 }
 
-function update(dt) {
-  const center = partyCenter();
-  const distanceToTarget = Math.hypot(party.target.x - center.x, party.target.y - center.y);
-  const moving = distanceToTarget > 8;
-  for (const [index, animal] of animals.entries()) {
-    const formation = [[-22, 5], [17, 11], [4, -17]][index];
-    const goalX = party.target.x + formation[0];
-    const goalY = party.target.y + formation[1];
-    const dx = goalX - animal.x;
-    const dy = goalY - animal.y;
-    const length = Math.hypot(dx, dy);
-    const beforeX = animal.x;
-    const beforeY = animal.y;
-    if (length > 4) {
-      const step = Math.min(WALK_SPEED * dt, length);
-      moveAnimal(animal, dx / length * step, dy / length * step);
-      if (Math.abs(dx) > 1) animal.facing = Math.sign(dx);
+function walk(animal, dx, dy) {
+  const x = animal.x;
+  const y = animal.y;
+  moveAnimal(animal, dx, dy);
+  if (dx) animal.facing = Math.sign(dx);
+  const distance = Math.hypot(animal.x - x, animal.y - y);
+  if (distance || animal.step) needsDraw = true;
+  animal.step = distance ? animal.step + distance * .18 : 0;
+}
+
+function updateWorkers(dt) {
+  for (const fox of workers) {
+    if (fox.wait > 0) {
+      fox.wait -= dt;
+      continue;
     }
-    const walked = Math.hypot(animal.x - beforeX, animal.y - beforeY);
-    animal.step = walked > 0 ? animal.step + walked * .18 : 0;
-    if (walked > 0 || animal.step !== 0) needsDraw = true;
+    const target = fox.carrying ? fox.homeX : fox.sourceX;
+    const dx = target - fox.x;
+    const speed = 67 * ruler.gathering;
+    walk(fox, Math.sign(dx) * Math.min(Math.abs(dx), speed * dt), 0);
+    if (Math.abs(target - fox.x) > .01) continue;
+
+    fox.step = 0;
+    if (fox.carrying) {
+      resources[fox.resource] += 2;
+      updateResourceHud();
+      refreshPlacement();
+    }
+    fox.carrying = !fox.carrying;
+    fox.wait = .55 / ruler.gathering;
   }
-  if (!moving && party.operation && !party.operation.arrived) {
-    party.operation.arrived = true;
-    party.operation.finishAt = performance.now() + (party.operation.kind === "explore" ? 2600 : 3400);
-    party.state = party.operation.kind === "explore" ? "Searching the wilds" : "Skirmish underway";
-    updatePartyHud();
+}
+
+function update(dt) {
+  let { x, y } = stick;
+  for (const code of keys) {
+    x += directions[code][0];
+    y += directions[code][1];
   }
-  if (party.operation && party.operation.arrived && performance.now() >= party.operation.finishAt) finishExpedition();
+  const speed = WALK_SPEED * dt / Math.max(1, Math.hypot(x, y));
+  walk(king, x * speed, y * speed);
+  updateWorkers(dt);
+  for (const cache of caches) {
+    if (cache.collected) continue;
+    const distance = Math.hypot(cache.x - king.x, cache.y - king.y);
+    if (!cache.revealed && distance < 235 * ruler.vision) {
+      cache.revealed = true;
+      needsDraw = true;
+    }
+    if (distance < 34) {
+      cache.collected = true;
+      resources.food += 4;
+      resources.wood += 5;
+      resources.stone += 3;
+      updateResourceHud();
+      refreshPlacement();
+      document.querySelector("#village-status").textContent = "Cache collected";
+      needsDraw = true;
+    }
+  }
+  refreshPlacement();
   updateCamera();
 }
 
@@ -619,39 +645,52 @@ function drawAnimal(paint, animal) {
   paint.scale(animal.facing, 1);
   const sway = Math.sin(animal.step) * 3;
   const stag = animal.kind === "stag";
-  const tunic = stag ? "#c84f3b" : animal.gear === "shield" ? "#5381ae" : "#638f46";
+  const owl = animal.kind === "owl";
+  const wolf = animal.kind === "wolf";
+  const royal = stag || owl || wolf;
+  const tunic = stag ? "#c84f3b" : owl ? "#795895" : wolf ? "#48759c" : "#638f46";
 
-  if (!stag) {
-    outlined(paint, "#db793c", [[-10, -14], [-24, -9], [-34, -18], [-30, -3], [-19, 1], [-8, -5]]);
+  if (!stag && !owl) {
+    outlined(paint, wolf ? "#7d8995" : "#db793c", [[-10, -14], [-24, -9], [-34, -18], [-30, -3], [-19, 1], [-8, -5]]);
     polygon(paint, "#ffedc9", [[-34, -18], [-30, -3], [-25, -1], [-25, -7]]);
   }
   block(paint, -9 + sway, -8, 7, 9, 3, "#684736");
   block(paint, 4 - sway, -8, 7, 9, 3, "#684736");
   block(paint, -14, -29, 27, 25, 8, tunic);
 
-  const fur = stag ? "#bd854c" : "#ee863e";
-  if (stag) {
-    for (const x of [-10, 5]) {
-      line(paint, ink, 3.5, [[x, -44], [x - 4, -55], [x - 4, -62]]);
-      line(paint, ink, 3, [[x - 4, -54], [x - 11, -57], [x - 12, -61]]);
-    }
-    outlined(paint, fur, [[-8, -44], [-21, -49], [-18, -40], [-9, -36]]);
+  const fur = stag ? "#bd854c" : wolf ? "#8b97a1" : "#ee863e";
+  if (owl) {
+    block(paint, -16, -48, 34, 27, 10, "#a66d4f");
+    ellipse(paint, -2, -35, 7, 8, "#f7dfb4");
+    ellipse(paint, 10, -35, 7, 8, "#f7dfb4");
+    ellipse(paint, 0, -36, 2, 2, ink);
+    ellipse(paint, 12, -36, 2, 2, ink);
+    polygon(paint, "#e5a249", [[3, -34], [11, -34], [7, -27]]);
   } else {
-    outlined(paint, fur, [[-14, -35], [-14, -53], [-3, -43], [3, -43], [9, -54], [14, -36]]);
+    if (stag) {
+      for (const x of [-10, 5]) {
+        line(paint, ink, 3.5, [[x, -44], [x - 4, -55], [x - 4, -62]]);
+        line(paint, ink, 3, [[x - 4, -54], [x - 11, -57], [x - 12, -61]]);
+      }
+      outlined(paint, fur, [[-8, -44], [-21, -49], [-18, -40], [-9, -36]]);
+    } else {
+      outlined(paint, fur, [[-14, -35], [-14, -53], [-3, -43], [3, -43], [9, -54], [14, -36]]);
+    }
+    outlined(paint, fur, [[-15, -40], [-4, -45], [11, -42], [14, -36], [24, -33],
+      [21, -28], [9, -23], [-6, -24], [-15, -30]]);
+    polygon(paint, "#fff0ce", [[-11, -31], [2, -34], [12, -31], [22, -32], [18, -28], [8, -24], [-5, -25]]);
+    ellipse(paint, 9, -36, 2, 2, ink);
+    ellipse(paint, 23, -32, 2.2, 2, ink);
   }
-  outlined(paint, fur, [[-15, -40], [-4, -45], [11, -42], [14, -36], [24, -33],
-    [21, -28], [9, -23], [-6, -24], [-15, -30]]);
-  polygon(paint, "#fff0ce", [[-11, -31], [2, -34], [12, -31], [22, -32], [18, -28], [8, -24], [-5, -25]]);
-  ellipse(paint, 9, -36, 2, 2, ink);
-  ellipse(paint, 23, -32, 2.2, 2, ink);
-  if (stag) {
+  if (royal) {
     outlined(paint, "#f8cf56", [[-9, -48], [-11, -58], [-4, -54], [0, -62],
       [5, -55], [12, -59], [10, -48]], 2.5);
   } else if (animal.gear === "basket") {
     block(paint, 7, -17, 17, 12, 4, "#ba7e42");
-    ellipse(paint, 16, -18, 4, 3, "#e5814f");
-  } else if (animal.gear === "shield") {
-    outlined(paint, "#f1ca65", [[5, -21], [20, -21], [19, -10], [13, -5], [7, -10]]);
+    if (animal.carrying) ellipse(paint, 16, -18, 4, 3, "#e5814f");
+  } else if (animal.gear === "wood" && animal.carrying) {
+    block(paint, 3, -15, 22, 9, 4, "#ba7e42");
+    ellipse(paint, 21, -10, 3, 3, "#e2b174");
   }
   paint.restore();
 }
@@ -718,6 +757,17 @@ function draw() {
   ctx.drawImage(ground, camera.x, camera.y, camera.width, camera.height, 0, 0, camera.width, camera.height);
   ctx.translate(-camera.x, -camera.y);
 
+  for (const cache of caches) {
+    if (!cache.revealed || cache.collected || !isVisible(cache)) continue;
+    block(ctx, cache.x - 12, cache.y - 15, 24, 16, 4, "#db9a47");
+    block(ctx, cache.x - 3, cache.y - 11, 6, 7, 2, "#ffe297", null);
+  }
+  if (isVisible({ x: 932, y: 743 })) {
+    block(ctx, 916, 737, 28, 9, 4, "#ad7241");
+    block(ctx, 923, 730, 27, 9, 4, "#bf8750");
+  }
+  ellipse(ctx, king.x, king.y + 2, 23, 9, "#ffe28d");
+
   // Objects lower on the screen appear in front of objects behind them.
   const visible = [...scenery, ...animals].filter(isVisible).sort((a, b) => a.y - b.y);
   for (const item of visible) {
@@ -761,15 +811,16 @@ function draw() {
     ctx.restore();
   }
 
-  // A shared pennant marks the order destination rather than a selected individual.
-  const { x, y } = party.target;
-  line(ctx, "#624a36", 3, [[x, y], [x, y - 31]]);
-  polygon(ctx, party.operation ? "#ad4c3b" : "#e4bd67", [[x, y - 31], [x + 17, y - 25], [x, y - 17]]);
-  polygon(ctx, "#fff1b7", [[x + 2, y - 28], [x + 10, y - 25], [x + 2, y - 21]]);
 }
 
 updateResourceHud();
-updatePartyHud();
+for (const card of kingPicker.querySelectorAll("[data-king]")) {
+  const kind = card.dataset.king;
+  drawPortrait(card.querySelector("canvas"), kind);
+  card.addEventListener("click", () => chooseKing(kind));
+}
+kingPicker.addEventListener("cancel", event => event.preventDefault());
+kingPicker.showModal();
 const buildingOptions = document.querySelector("#building-options");
 for (const building of buildings) {
   const button = document.createElement("button");
@@ -786,18 +837,16 @@ buildToggle.addEventListener("click", toggleBuild);
 placeButton.addEventListener("click", confirmPlacement);
 document.querySelector("#cancel-building").addEventListener("click", () => closeBuild(true));
 canvas.addEventListener("click", event => {
+  if (!placement) return;
   const bounds = canvas.getBoundingClientRect();
   const x = camera.x + (event.clientX - bounds.left) * camera.width / bounds.width;
   const y = camera.y + (event.clientY - bounds.top) * camera.height / bounds.height;
-  if (placement) movePlacement(x, y);
-  else if (!party.operation) orderParty(x, y, "Rallying the party");
+  movePlacement(x, y);
 });
-document.querySelector("#explore-command").addEventListener("click", () => startExpedition("explore"));
-document.querySelector("#skirmish-command").addEventListener("click", () => startExpedition("skirmish"));
 helpToggle.addEventListener("click", () => setHelp(help.hidden));
 
 window.addEventListener("keydown", event => {
-  if (event.metaKey || event.ctrlKey || event.altKey) return;
+  if (!ruler || event.metaKey || event.ctrlKey || event.altKey) return;
   const key = event.key.toLowerCase();
   if (placement && event.shiftKey && key.startsWith("arrow")) {
     event.preventDefault();
@@ -808,6 +857,11 @@ window.addEventListener("keydown", event => {
       clamp(placement.y + dy, camera.y, camera.y + camera.height));
     return;
   }
+  if (Object.hasOwn(directions, event.code) && help.hidden) {
+    event.preventDefault();
+    keys.add(event.code);
+    return;
+  }
   if (event.repeat) return;
   if (key === "b") toggleBuild();
   if (key === "h") setHelp(help.hidden);
@@ -816,7 +870,46 @@ window.addEventListener("keydown", event => {
     else setHelp(false);
   }
 });
+window.addEventListener("keyup", event => keys.delete(event.code));
+
+function updateStick(event) {
+  if (event.pointerId !== stick.pointer) return;
+  const bounds = moveStick.getBoundingClientRect();
+  const reach = bounds.width * .3;
+  const x = event.clientX - bounds.left - bounds.width / 2;
+  const y = event.clientY - bounds.top - bounds.height / 2;
+  const radius = Math.hypot(x, y);
+  const strength = clamp((radius - 5) / (reach - 5), 0, 1);
+  stick.x = radius ? x / radius * strength : 0;
+  stick.y = radius ? y / radius * strength : 0;
+  stickKnob.style.transform = `translate(${stick.x * reach}px, ${stick.y * reach}px)`;
+}
+
+function releaseStick() {
+  const pointer = stick.pointer;
+  stick.pointer = null;
+  stick.x = 0;
+  stick.y = 0;
+  stickKnob.style.transform = "";
+  if (pointer !== null && moveStick.hasPointerCapture(pointer)) moveStick.releasePointerCapture(pointer);
+}
+
+moveStick.addEventListener("pointerdown", event => {
+  if (!ruler || !help.hidden || stick.pointer !== null || event.button !== 0) return;
+  stick.pointer = event.pointerId;
+  moveStick.setPointerCapture(event.pointerId);
+  updateStick(event);
+});
+moveStick.addEventListener("pointermove", updateStick);
+for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+  moveStick.addEventListener(type, event => {
+    if (event.pointerId === stick.pointer) releaseStick();
+  });
+}
+
 function clearInput() {
+  keys.clear();
+  releaseStick();
 }
 window.addEventListener("blur", clearInput);
 document.addEventListener("visibilitychange", clearInput);
@@ -829,8 +922,10 @@ function frame(now) {
   // Limit a long frame so returning to the tab cannot jump through an obstacle.
   const seconds = clamp((now - lastFrame) / 1000, 0, .05);
   lastFrame = now;
-  update(seconds);
-  updateConstruction(now);
+  if (ruler) {
+    update(seconds);
+    updateConstruction(now);
+  }
   if (needsDraw) {
     draw();
     needsDraw = false;
