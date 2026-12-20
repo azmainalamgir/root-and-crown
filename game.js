@@ -13,12 +13,16 @@ const animals = [
 const keys = new Set();
 const moveKeys = new Set(["w", "a", "s", "d", "arrowup", "arrowleft", "arrowdown", "arrowright"]);
 const canvas = document.querySelector("#world");
-const ctx = canvas.getContext("2d");
+const ctx = canvas.getContext("2d", { alpha: false });
 const camera = { x: 0, y: 0, width: 0, height: 0 };
 const buttons = [...document.querySelectorAll("[data-character]")];
 const help = document.querySelector("#help");
 const helpToggle = document.querySelector("#help-toggle");
+const thumbstick = document.querySelector("#thumbstick");
+const thumb = thumbstick.querySelector("span");
+const touch = { id: null, x: 0, y: 0 };
 let selected = 0;
+let needsDraw = true;
 
 function clamp(value, low, high) {
   return Math.max(low, Math.min(high, value));
@@ -41,15 +45,19 @@ function inWater(x, y) {
 const bridgeRows = [-1, -.5, 0, .5, 1].map(offset => BRIDGE.y + offset * BRIDGE.halfHeight);
 const bridgeLeft = Math.min(...bridgeRows.map(y => riverX(y) - riverHalfWidth(y))) - 18;
 const bridgeRight = Math.max(...bridgeRows.map(y => riverX(y) + riverHalfWidth(y))) + 18;
+const gardenFootprint = [[-59, -42], [35, -50], [69, -6], [-25, 13]];
 
 const landmarks = [
   { kind: "tree", x: 935, y: 572, radius: 24, size: 1.25, tone: 0 },
   { kind: "pine", x: 1011, y: 624, radius: 17, size: .9, tone: 1 },
   { kind: "tree", x: 1080, y: 519, radius: 20, size: 1.1, tone: 2 },
   { kind: "cottage", x: 1211, y: 648, radius: 49 },
+  { kind: "fountain", x: 1148, y: 706, radius: 23 },
+  { kind: "cottage", x: 1436, y: 723, radius: 36, size: .79, roof: "clay" },
+  { kind: "cottage", x: 1009, y: 1000, radius: 36, size: .77, roof: "ochre" },
   { kind: "pine", x: 1325, y: 558, radius: 19, size: 1.1, tone: 0 },
   { kind: "tree", x: 1403, y: 625, radius: 21, size: 1.2, tone: 1 },
-  { kind: "garden", x: 1360, y: 805, radius: 0 },
+  { kind: "garden", x: 1360, y: 805, footprint: gardenFootprint },
   { kind: "rock", x: 1170, y: 854, radius: 18, size: .95 },
   { kind: "rock", x: 1305, y: 923, radius: 28, size: 1.45 },
   { kind: "rock", x: 1355, y: 932, radius: 16, size: .9 },
@@ -83,7 +91,21 @@ for (let row = 55; row < WORLD.height; row += 83) {
   }
 }
 
-const solidLandmarks = landmarks.filter(item => item.radius > 0);
+const solidLandmarks = landmarks.filter(item => item.radius > 0 || item.footprint);
+
+function overlapsFootprint(x, y, radius, corners) {
+  let inside = true;
+  for (let index = 0; index < corners.length; index++) {
+    const [ax, ay] = corners[index];
+    const [bx, by] = corners[(index + 1) % corners.length];
+    const dx = bx - ax;
+    const dy = by - ay;
+    if (dx * (y - ay) - dy * (x - ax) < 0) inside = false;
+    const along = clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy), 0, 1);
+    if (Math.hypot(x - ax - along * dx, y - ay - along * dy) < radius) return true;
+  }
+  return inside;
+}
 
 function canStand(x, y, radius) {
   if (x < radius || y < radius || x > WORLD.width - radius || y > WORLD.height - radius) return false;
@@ -94,7 +116,9 @@ function canStand(x, y, radius) {
     const angle = index * Math.PI / 4;
     if (inWater(x + Math.cos(angle) * radius, y + Math.sin(angle) * radius)) return false;
   }
-  return !solidLandmarks.some(item => Math.hypot(item.x - x, item.y - y) < radius + item.radius);
+  return !solidLandmarks.some(item => item.footprint
+    ? overlapsFootprint(x - item.x, y - item.y, radius, item.footprint)
+    : Math.hypot(item.x - x, item.y - y) < radius + item.radius);
 }
 
 function moveAnimal(animal, dx, dy) {
@@ -107,6 +131,7 @@ function selectAnimal(index) {
   if (index === selected) return;
   animals[selected].step = 0;
   selected = index;
+  needsDraw = true;
 
   // Center immediately when switching, even if the next animal is far away.
   updateCamera();
@@ -118,6 +143,7 @@ function setHelp(open) {
   if (!open && help.contains(document.activeElement)) helpToggle.focus();
   help.hidden = !open;
   helpToggle.setAttribute("aria-expanded", open);
+  if (open) stopTouch();
 }
 
 function updateCamera() {
@@ -129,6 +155,7 @@ function updateCamera() {
 function resize() {
   const width = canvas.clientWidth;
   const height = canvas.clientHeight;
+  // Keep curves crisp on Retina screens while limiting the drawing buffer on phones.
   const density = Math.min(window.devicePixelRatio || 1, 2);
   canvas.width = Math.max(1, Math.round(width * density));
   canvas.height = Math.max(1, Math.round(height * density));
@@ -138,6 +165,7 @@ function resize() {
   camera.width = width / zoom;
   camera.height = height / zoom;
   updateCamera();
+  needsDraw = true;
 }
 
 function update(dt) {
@@ -146,17 +174,21 @@ function update(dt) {
   const left = keys.has("a") || keys.has("arrowleft");
   const down = keys.has("s") || keys.has("arrowdown");
   const up = keys.has("w") || keys.has("arrowup");
-  const dx = Number(right) - Number(left);
-  const dy = Number(down) - Number(up);
+  const dx = Number(right) - Number(left) + touch.x;
+  const dy = Number(down) - Number(up) + touch.y;
   const length = Math.hypot(dx, dy);
   const x = animal.x;
   const y = animal.y;
   if (length > 0) {
-    const distance = WALK_SPEED * dt / length;
+    const distance = WALK_SPEED * dt / Math.max(1, length);
     moveAnimal(animal, dx * distance, dy * distance);
-    if (dx !== 0) animal.facing = dx;
+    if (dx !== 0 && animal.facing !== Math.sign(dx)) {
+      animal.facing = Math.sign(dx);
+      needsDraw = true;
+    }
   }
   const walked = Math.hypot(animal.x - x, animal.y - y);
+  if (walked > 0 || animal.step !== 0) needsDraw = true;
   animal.step = walked > 0 ? animal.step + walked * .18 : 0;
   updateCamera();
 }
@@ -191,11 +223,64 @@ function line(paint, color, width, points) {
   paint.stroke();
 }
 
-function riverBand(paint, color, extra, offset = 0) {
-  const points = [];
-  for (let y = -12; y <= WORLD.height + 12; y += 4) points.push([riverX(y) - riverHalfWidth(y) - extra + offset, y]);
-  for (let y = WORLD.height + 12; y >= -12; y -= 4) points.push([riverX(y) + riverHalfWidth(y) + extra + offset, y]);
-  polygon(paint, color, points);
+function riverPath(extra, offset = 0) {
+  const path = new Path2D();
+  path.moveTo(riverX(-12) - riverHalfWidth(-12) - extra + offset, -12);
+  for (let y = -8; y <= WORLD.height + 12; y += 4) path.lineTo(riverX(y) - riverHalfWidth(y) - extra + offset, y);
+  for (let y = WORLD.height + 12; y >= -12; y -= 4) path.lineTo(riverX(y) + riverHalfWidth(y) + extra + offset, y);
+  path.closePath();
+  return path;
+}
+
+function drawRiver(paint) {
+  const water = riverPath(0);
+  fillShape(paint, riverPath(17), "#74834e");
+  fillShape(paint, riverPath(12), "#ac9565");
+
+  // Slanted cuts give the earthen banks a top edge and exposed faces.
+  for (const side of [-1, 1]) {
+    for (let y = -10; y < WORLD.height; y += 12 + random() * 10) {
+      const edge = riverX(y) + side * riverHalfWidth(y);
+      const next = riverX(y + 15) + side * riverHalfWidth(y + 15);
+      polygon(paint, side === 1 ? "#967949" : "#bea16d", [
+        [edge, y - 3], [edge + side * 11, y + 1], [next + side * 11, y + 13], [next, y + 16],
+      ]);
+      line(paint, "#d6b77c", 1.8, [[edge + side * 11, y + 1], [next + side * 11, y + 13]]);
+    }
+  }
+
+  fillShape(paint, water, "#70adab");
+  paint.save();
+  paint.clip(water);
+  fillShape(paint, riverPath(-5), "#599eaa");
+  fillShape(paint, riverPath(-16, -6), "#438b9c");
+  fillShape(paint, riverPath(-37, 5), "#377e92");
+  for (let index = 0; index < 105; index++) {
+    const y = random() * WORLD.height;
+    const x = riverX(y) + (random() * 2 - 1) * riverHalfWidth(y);
+    const length = 7 + random() * 26;
+    const ripple = new Path2D();
+    ripple.moveTo(x - length, y + 2);
+    ripple.bezierCurveTo(x - 6, y - 4, x + 6, y + 5, x + length, y - 1);
+    paint.strokeStyle = index % 4 === 0 ? "#b9dad09a" : "#89c6c361";
+    paint.lineWidth = index % 4 === 0 ? 2 : 1.5;
+    paint.stroke(ripple);
+  }
+  paint.restore();
+
+  // Anchor occasional stones into the banks with warm and cool facets.
+  for (let index = 0; index < 62; index++) {
+    const y = random() * WORLD.height;
+    if (Math.abs(y - BRIDGE.y) < 47) continue;
+    const side = index % 2 ? 1 : -1;
+    const x = riverX(y) + side * (riverHalfWidth(y) + 7 + random() * 9);
+    const size = 3 + random() * 8;
+    ellipse(paint, x + 2, y + 1, size + 1, size * .5, "#566d5b86");
+    polygon(paint, "#909988", [[x - size, y], [x - size * .65, y - size * .65],
+      [x + size * .4, y - size * .72], [x + size, y - 1], [x + size * .45, y + size * .4], [x - size * .5, y + 3]]);
+    polygon(paint, "#c0bea0", [[x - size * .9, y - 1], [x - size * .65, y - size * .65],
+      [x + size * .4, y - size * .72], [x + size * .5, y - size * .35]]);
+  }
 }
 
 function drawTrail(paint) {
@@ -213,10 +298,29 @@ function drawTrail(paint) {
   paint.bezierCurveTo(1240, 1010, 1298, 1110, 1465, 1150);
   paint.moveTo(1128, 765);
   paint.quadraticCurveTo(1147, 697, 1211, 660);
-  for (const [width, color] of [[78, "#a8ad69"], [66, "#c2b47b"], [55, "#d8c28b"]]) {
+  for (const [width, color] of [[79, "#a1a15c"], [70, "#c6aa70"], [59, "#dfbb81"]]) {
     paint.strokeStyle = color;
     paint.lineWidth = width;
     paint.stroke();
+  }
+  const square = new Path2D("M 1028 777 Q 1031 741 1058 718 Q 1089 679 1154 670 Q 1202 662 1234 690 Q 1278 714 1245 749 Q 1228 775 1197 787 Q 1156 818 1109 811 Q 1053 817 1028 777 Z");
+  fillShape(paint, square, "#e6c58b");
+  // Inset stones create worn paving, with a quieter surface between buildings.
+  const stones = [];
+  paint.lineWidth = 44;
+  for (let y = 516; y < 1165; y += 13) {
+    for (let x = 300; x < 1850; x += 19) {
+      const offset = x + random() * 13;
+      const inSquare = paint.isPointInPath(square, offset, y);
+      if (random() < (inSquare ? .38 : .89) || (!inSquare && !paint.isPointInStroke(offset, y))) continue;
+      stones.push([offset, y, 8 + random() * 13]);
+    }
+  }
+  for (const [x, y, width] of stones) {
+    polygon(paint, "#c8aa77", [[x - 1, y + 2], [x + 3, y - 2], [x + width, y - 1],
+      [x + width + 3, y + 4], [x + width - 1, y + 8], [x + 2, y + 7]]);
+    polygon(paint, "#efd3a0", [[x - 1, y + 1], [x + 3, y - 3], [x + width, y - 2],
+      [x + width + 2, y + 3], [x + width - 1, y + 6], [x + 2, y + 5]]);
   }
 }
 
@@ -246,13 +350,13 @@ function makeGround() {
   const ground = document.createElement("canvas");
   ground.width = WORLD.width;
   ground.height = WORLD.height;
-  const paint = ground.getContext("2d");
+  const paint = ground.getContext("2d", { alpha: false });
   paint.fillStyle = "#829457";
   paint.fillRect(0, 0, WORLD.width, WORLD.height);
   const lawn = paint.createRadialGradient(1140, 764, 75, 1140, 764, 960);
-  lawn.addColorStop(0, "#aebb73");
-  lawn.addColorStop(.45, "#9dab64");
-  lawn.addColorStop(1, "#677e4c");
+  lawn.addColorStop(0, "#b5bd76");
+  lawn.addColorStop(.45, "#93a760");
+  lawn.addColorStop(1, "#5b7952");
   paint.fillStyle = lawn;
   paint.fillRect(0, 0, WORLD.width, WORLD.height);
 
@@ -271,77 +375,84 @@ function makeGround() {
     ellipse(paint, x, y, 1 + random() * 3.5, 1 + random() * 1.2, color);
   }
 
-  riverBand(paint, "#5d784c", 13);
-  riverBand(paint, "#bdad7e", 8);
-  riverBand(paint, "#87bdb0", 2);
-  riverBand(paint, "#609f9e", 0);
-  riverBand(paint, "#518e95", -10);
-  riverBand(paint, "#4c858f", -32, -8);
-  for (let index = 0; index < 215; index++) {
-    const y = random() * WORLD.height;
-    const x = riverX(y) + (random() * 2 - 1) * (riverHalfWidth(y) - 19);
-    const width = 4 + random() * 15;
-    line(paint, index % 4 === 0 ? "#c5e2c68a" : "#8bc9bb70", 1.6,
-      [[x, y], [x + width * .6, y + 1.6], [x + width, y]]);
+  drawRiver(paint);
+  for (let index = 0; index < 82; index++) {
+    const y = 14 + random() * (WORLD.height - 28);
+    if (Math.abs(y - BRIDGE.y) < 43) continue;
+    const side = index % 2 ? 1 : -1;
+    const x = riverX(y) + side * (riverHalfWidth(y) + 5);
+    line(paint, "#355f49", 2, [[x, y], [x - 4, y - 7]]);
+    line(paint, "#608449", 2, [[x, y], [x + 2, y - 10]]);
+    line(paint, "#b29c59", 2, [[x + 2, y - 10], [x + 2, y - 13]]);
+    line(paint, "#6b944e", 2, [[x + 1, y], [x + 7, y - 6]]);
   }
   drawBridge(paint);
+  for (let index = 0; index < 2400; index++) {
+    const x = random() * WORLD.width;
+    const y = random() * WORLD.height;
+    if (Math.abs(x - riverX(y)) < riverHalfWidth(y) + 12) continue;
+    if (!canStand(x, y, 5)) continue;
+    drawFlowers(paint, x, y, index % 7 === 0, index % 3 === 0 ? "#eaaa83" : "#fff0bb");
+  }
   return ground;
 }
 
 const ground = makeGround();
 
-const flowers = [];
-for (let index = 0; index < 1100; index++) {
-  const x = random() * WORLD.width;
-  const y = random() * WORLD.height;
-  if (Math.abs(x - riverX(y)) < riverHalfWidth(y) + 8) continue;
-  if (!canStand(x, y, 5)) continue;
-  flowers.push({ x, y, petals: index % 5 === 0, color: index % 2 ? "#ead78a" : "#f7e9c5" });
+function drawFlowers(paint, x, y, petals, color) {
+  paint.fillStyle = "#56783a83";
+  paint.fillRect(x, y, 2, 4);
+  paint.fillRect(x - 2, y - 2, 2, 3);
+  paint.fillRect(x + 2, y - 3, 2, 4);
+  if (!petals) return;
+  paint.fillStyle = color;
+  paint.fillRect(x - 4, y - 4, 4, 3);
+  paint.fillRect(x + 2, y - 6, 4, 3);
 }
 
-function drawFlowers(paint, x, y, petals, color) {
-  line(paint, "#5b7e48a3", 1.6, [[x - 4, y - 4], [x, y], [x + 3, y - 6]]);
-  if (!petals) return;
-  ellipse(paint, x - 4, y - 5, 3.1, 2.2, color);
-  ellipse(paint, x + 3, y - 7, 2.8, 2.3, color);
-}
+const pineBough = new Path2D("M -43 0 Q -33 -10 -32 -20 Q -22 -26 -20 -38 Q -9 -44 0 -63 Q 11 -45 21 -38 Q 21 -30 32 -21 Q 34 -9 43 -3 Q 36 6 23 3 Q 12 11 2 6 Q -10 12 -24 5 Q -37 8 -43 0 Z");
+const pineLight = new Path2D("M -37 -2 Q -26 -13 -26 -24 Q -18 -28 -14 -41 Q -4 -47 0 -61 Q 5 -45 9 -41 Q 6 -34 17 -28 Q 12 -25 19 -21 Q 12 -13 3 -16 Q -5 -6 -16 -8 Q -27 2 -37 -2 Z");
+const oakCrown = new Path2D("M -41 -34 C -57 -43 -50 -59 -42 -64 C -48 -77 -36 -84 -24 -84 C -25 -96 -7 -104 7 -95 C 18 -100 34 -91 34 -79 C 49 -78 54 -62 48 -54 C 57 -45 51 -33 43 -30 C 40 -17 21 -14 12 -23 C 2 -14 -13 -17 -19 -24 C -30 -19 -42 -25 -41 -34 Z");
+const oakSun = new Path2D("M -43 -56 C -46 -66 -35 -76 -27 -76 C -34 -87 -18 -94 -10 -93 C -1 -100 12 -94 14 -87 C 26 -88 35 -79 30 -70 C 43 -67 44 -54 33 -49 C 29 -40 15 -42 10 -47 C 2 -38 -12 -41 -17 -49 C -29 -43 -42 -47 -43 -56 Z");
 
 function drawTree(paint, tree) {
   const palettes = [
-    ["#294f42", "#39684b", "#618457", "#86a167"],
-    ["#315740", "#477348", "#719451", "#9aaf66"],
-    ["#3d5c3f", "#5b7946", "#8b9b50", "#afba67"],
+    ["#31594a", "#416c54", "#5e855d", "#82a06b"],
+    ["#3b6246", "#50784b", "#779955", "#9daf65"],
+    ["#526c44", "#6e8a49", "#8da758", "#afbe71"],
   ];
   const [edge, dark, middle, light] = palettes[tree.tone];
   paint.scale(tree.size, tree.size);
-  ellipse(paint, 10, 1, 42, 15, "#344d3652");
-  line(paint, "#644e35", 12, [[-1, 1], [-1, -40]]);
-  line(paint, "#997550", 4, [[-4, -2], [-4, -36]]);
+  ellipse(paint, 16, 3, 40, 14, "#3c583e49");
+  ellipse(paint, 1, 2, 17, 7, "#3f573d42");
+  polygon(paint, "#76573c", [[-12, 4], [-7, -11], [-5, -46], [6, -51],
+    [8, -17], [12, 2], [6, 5], [0, 1], [-7, 5]]);
+  line(paint, "#b0885a", 3.5, [[-7, 0], [-3, -13], [-2, -36]]);
   if (tree.kind === "pine") {
-    for (let tier = 0; tier < 3; tier++) {
-      const bottom = -10 - tier * 17;
-      const width = 42 - tier * 7;
-      polygon(paint, edge, [[-width, bottom - 3], [-width * .73, bottom - 23], [0, bottom - 63],
-        [width * .74, bottom - 22], [width, bottom - 4], [width * .72, bottom + 3],
-        [0, bottom + 7], [-width * .75, bottom + 3]]);
-      polygon(paint, dark, [[-width + 3, bottom - 7], [0, bottom - 61], [width - 4, bottom - 8],
-        [width * .57, bottom - 3], [-width * .5, bottom]]);
-      polygon(paint, middle, [[-width + 5, bottom - 8], [0, bottom - 58], [width * .27, bottom - 17],
-        [-width * .2, bottom - 9]]);
-      line(paint, light, 1.5, [[-width * .7, bottom - 11], [-width * .46, bottom - 14]]);
+    for (const [x, y, width, height, shade] of [[0, -12, 1, .76, edge],
+      [-3, -30, .85, .83, dark], [2, -49, .67, .91, dark]]) {
+      paint.save();
+      paint.translate(x, y);
+      paint.scale(width, height);
+      fillShape(paint, pineBough, shade);
+      fillShape(paint, pineLight, middle);
+      ellipse(paint, -14, -20, 7, 3, light);
+      paint.restore();
     }
     return;
   }
 
-  ellipse(paint, 0, -44, 45, 34, edge);
-  ellipse(paint, -25, -49, 24, 26, dark);
-  ellipse(paint, 23, -48, 26, 27, dark);
-  ellipse(paint, -6, -68, 33, 28, dark);
-  ellipse(paint, -17, -69, 25, 22, middle);
-  ellipse(paint, 12, -68, 25, 21, middle);
-  ellipse(paint, -32, -50, 13, 12, middle);
-  line(paint, light, 2.5, [[-29, -73], [-23, -78], [-15, -79]]);
-  line(paint, light, 2, [[4, -80], [11, -83], [17, -81]]);
+  fillShape(paint, oakCrown, edge);
+  paint.save();
+  paint.translate(-1, -5);
+  paint.scale(.94, .93);
+  fillShape(paint, oakCrown, dark);
+  paint.restore();
+  fillShape(paint, oakSun, middle);
+  for (const [x, y, width] of [[-20, -75, 11], [-6, -85, 9], [10, -71, 12], [-35, -57, 7]]) {
+    ellipse(paint, x, y, width, 4, light);
+    ellipse(paint, x - 3, y - 3, width * .55, 4.2, light);
+  }
 }
 
 function drawRock(paint, rock) {
@@ -354,46 +465,104 @@ function drawRock(paint, rock) {
   polygon(paint, "#6e8051", [[-21, 0], [-11, 1], [-8, 6], [-17, 5]]);
 }
 
-function drawCottage(paint) {
-  ellipse(paint, 12, 1, 89, 24, "#414b3560");
-  polygon(paint, "#736044", [[-69, -42], [54, -41], [66, -5], [43, 8], [-60, 8], [-74, -2]]);
-  polygon(paint, "#edc88b", [[-61, -56], [-21, -89], [44, -62], [44, 0], [-61, 0]]);
-  polygon(paint, "#bd905f", [[44, -62], [66, -79], [66, -10], [44, 0]]);
-  line(paint, "#8e593e", 5, [[-57, -40], [-57, -1], [42, -1], [42, -43]]);
-  line(paint, "#8e593e", 4, [[-57, -13], [-18, -13], [-18, -45], [-57, -45]]);
-  polygon(paint, "#375454", [[-77, -51], [-32, -109], [29, -126], [76, -81], [32, -44], [-38, -37]]);
-  polygon(paint, "#587e78", [[-74, -55], [-32, -108], [29, -123], [37, -64], [-37, -41]]);
-  polygon(paint, "#476762", [[-32, -108], [29, -123], [74, -81], [35, -50]]);
-  polygon(paint, "#3c605d", [[-74, -54], [-32, -109], [35, -51], [-38, -37]]);
-  polygon(paint, "#cc9d6a", [[-62, -50], [-32, -92], [17, -50], [-38, -42]]);
-  line(paint, "#93a688", 3, [[-74, -55], [-32, -108], [28, -124]]);
-  line(paint, "#759389", 2, [[-18, -96], [41, -111], [52, -99], [-7, -84]]);
-  line(paint, "#759389", 2, [[5, -72], [63, -92], [72, -82], [16, -62]]);
-  polygon(paint, "#875b4b", [[42, -96], [42, -131], [53, -134], [60, -128], [60, -104]]);
-  line(paint, "#dc9b76", 5, [[40, -130], [53, -134], [61, -130]]);
-  paint.fillStyle = "#57473a";
-  paint.fillRect(1, -37, 25, 40);
-  ellipse(paint, 13.5, -36, 12.5, 10, "#57473a");
-  paint.fillStyle = "#86603f";
-  paint.fillRect(6, -36, 15, 35);
-  ellipse(paint, 18, -16, 2.5, 2.5, "#f1bf59");
-  paint.fillStyle = "#537375";
-  paint.fillRect(-47, -33, 19, 17);
-  line(paint, "#f0ce8a", 2, [[-38, -33], [-38, -17]]);
-  line(paint, "#f0ce8a", 2, [[-46, -25], [-29, -25]]);
-  line(paint, "#b4a382", 6, [[-1, 6], [30, 6]]);
-  line(paint, "#d6c198", 4, [[-7, 12], [33, 12]]);
+const roofColors = {
+  blue: ["#334b56", "#527d96", "#2e5066", "#79a0ae"],
+  clay: ["#693c32", "#b96146", "#8f4235", "#da8d65"],
+  ochre: ["#775332", "#c28b43", "#93602f", "#e6b56e"],
+};
 
-  for (const x of [-55, 48]) {
-    ellipse(paint, x, 4, 13, 7, "#587043");
-    ellipse(paint, x - 5, 0, 8, 6, "#77934f");
-    ellipse(paint, x + 6, -2, 7, 7, "#8fa25b");
-    ellipse(paint, x + 6, -5, 3, 2, "#e6a56e");
+function drawWindow(paint, x, y, slope) {
+  paint.save();
+  paint.transform(1, slope, 0, 1, x, y);
+  polygon(paint, "#704e38", [[-11, -13], [11, -13], [11, 11], [-11, 11]]);
+  polygon(paint, "#395359", [[-8, -10], [8, -10], [8, 8], [-8, 8]]);
+  polygon(paint, "#75949a", [[-7, -9], [7, -9], [-1, 0], [-7, 1]]);
+  line(paint, "#dfb580", 2, [[0, -9], [0, 8]]);
+  line(paint, "#dfb580", 2, [[-7, -1], [7, -1]]);
+  line(paint, "#a97b55", 4, [[-13, 11], [13, 11]]);
+  line(paint, "#ecc392", 2, [[-13, 9], [13, 9]]);
+  paint.restore();
+}
+
+function drawCottage(paint, roof) {
+  const [edge, sun, shade, trim] = roofColors[roof];
+  ellipse(paint, 14, 3, 88, 26, "#4d56394d");
+  polygon(paint, "#697366", [[-71, -13], [7, 9], [81, -18], [81, -7], [8, 21], [-71, -3]]);
+  polygon(paint, "#a4a38c", [[-71, -13], [7, 9], [81, -18], [75, -23], [8, 2], [-64, -19]]);
+  polygon(paint, "#d7a877", [[-64, -54], [8, -33], [8, 11], [-64, -10]]);
+  polygon(paint, "#f1d39b", [[8, -33], [42, -91], [75, -54], [75, -16], [8, 11]]);
+  polygon(paint, "#976b50", [[-64, -54], [8, -33], [8, -24], [-64, -45]]);
+  polygon(paint, "#ba9268", [[8, -33], [42, -91], [75, -54], [75, -46], [43, -76], [8, -24]]);
+  line(paint, "#774f3c", 5, [[-62, -51], [-62, -12], [8, 9], [73, -17], [73, -53]]);
+  line(paint, "#865a40", 5, [[8, -34], [8, 9]]);
+  line(paint, "#926347", 4, [[-27, -37], [-27, -2]]);
+  line(paint, "#b58259", 5, [[13, -28], [71, -49]]);
+  line(paint, "#a37551", 4, [[42, -77], [42, -40]]);
+  line(paint, "#ad7e56", 3, [[22, -40], [33, -32]]);
+  drawWindow(paint, -46, -29, .28);
+  drawWindow(paint, 60, -34, -.38);
+
+  // A recessed door and three offset stone treads share the gable's angle.
+  polygon(paint, "#604437", [[25, 3], [25, -22], [29, -30], [43, -35], [49, -31], [49, -6]]);
+  polygon(paint, "#a06b45", [[29, 0], [29, -23], [34, -28], [44, -32], [44, -6]]);
+  line(paint, "#83553d", 1.5, [[34, -23], [34, -3]]);
+  line(paint, "#bd885a", 1.5, [[41, -28], [41, -6]]);
+  ellipse(paint, 40, -13, 2, 2.5, "#efc170");
+  polygon(paint, "#797766", [[23, 6], [50, -4], [60, -1], [60, 8], [33, 18], [23, 14]]);
+  polygon(paint, "#b2a184", [[23, 6], [50, -4], [55, -2], [28, 8]]);
+  polygon(paint, "#ccbda0", [[28, 11], [55, 1], [60, 4], [33, 14]]);
+
+  // Tiles follow the roof's two receding axes.
+  polygon(paint, shade, [[-42, -117], [42, -93], [83, -56], [0, -79]]);
+  polygon(paint, edge, [[-76, -53], [4, -29], [42, -89], [80, -51], [84, -56],
+    [43, -97], [-42, -121], [-77, -59]]);
+  polygon(paint, sun, [[-75, -59], [-42, -121], [43, -97], [4, -35]]);
+  for (let row = 1; row <= 4; row++) {
+    const x = -42 - row * 6.8;
+    const y = -121 + row * 12.4;
+    line(paint, edge, 1.25, [[x + 1, y], [x + 82 - row, y + 24]]);
+    line(paint, trim, 1.3, [[x + 2, y + 2], [x + 80 - row, y + 25]]);
+    for (let tile = 1; tile <= 4; tile++) {
+      const offset = tile * 16 - (row % 2) * 7;
+      line(paint, edge, 1.25, [[x + offset, y + offset * .29],
+        [x + offset + 5, y + offset * .29 - 9]]);
+    }
+  }
+  line(paint, trim, 3, [[-42, -121], [43, -97], [81, -55]]);
+  line(paint, trim, 2, [[-74, -59], [4, -36], [43, -97]]);
+  polygon(paint, "#92644e", [[-18, -106], [-18, -133], [-3, -129], [-3, -102]]);
+  polygon(paint, "#6f4c43", [[-3, -129], [9, -134], [9, -108], [-3, -102]]);
+  polygon(paint, "#d69e78", [[-21, -134], [-8, -140], [12, -134], [-3, -127]]);
+  polygon(paint, "#674944", [[-15, -134], [-8, -137], [5, -134], [-3, -131]]);
+  line(paint, "#654a38", 3, [[54, -48], [54, -24]]);
+  polygon(paint, "#a7463a", [[51, -47], [66, -52], [66, -33], [59, -35], [51, -28]]);
+  polygon(paint, "#f2cc80", [[55, -39], [59, -43], [63, -42], [59, -37]]);
+
+  for (const [x, y] of [[-57, -7], [-39, 2], [70, -13]]) {
+    ellipse(paint, x, y, 12, 6, "#515b3b85");
+    ellipse(paint, x - 4, y - 3, 7, 6, "#628348");
+    ellipse(paint, x + 4, y - 5, 7, 6, "#87a25a");
+    ellipse(paint, x + 4, y - 8, 2.5, 2, "#ebad74");
   }
 }
 
+function drawFountain(paint) {
+  ellipse(paint, 8, 4, 38, 20, "#4e503638");
+  ellipse(paint, 0, 2, 34, 21, "#a58c62");
+  ellipse(paint, 0, -1, 33, 19, "#efd5a2");
+  ellipse(paint, 0, -4, 27, 16, "#818379");
+  ellipse(paint, 0, -10, 27, 16, "#dedbba");
+  ellipse(paint, 0, -10, 22, 12, "#65a3a4");
+  line(paint, "#b1d3c4", 1.5, [[-18, -8], [-13, -5], [-7, -4]]);
+  ellipse(paint, 1, -11, 9, 5, "#477c84");
+  line(paint, "#b7b8a5", 8, [[0, -11], [0, -30]]);
+  ellipse(paint, 0, -30, 12, 5, "#979e91");
+  ellipse(paint, 0, -33, 12, 4, "#d4d5c0");
+  line(paint, "#e1f5e4", 2, [[0, -34], [1, -42], [4, -37]]);
+}
+
 function drawGarden(paint) {
-  polygon(paint, "#82774c", [[-57, -42], [36, -47], [69, -3], [-25, 13]]);
+  polygon(paint, "#82774c", gardenFootprint);
   polygon(paint, "#a88155", [[-52, -39], [36, -43], [64, -6], [-24, 9]]);
   for (let row = 0; row < 3; row++) {
     line(paint, "#866443", 6, [[-39 + row * 8, -31 + row * 13], [34 + row * 9, -38 + row * 13]]);
@@ -405,17 +574,163 @@ function drawGarden(paint) {
       ellipse(paint, x + 3, y - 2, 2, 2, "#e9af59");
     }
   }
+  for (const offset of [-45, -38]) {
+    line(paint, "#875f40", 4, [[-59, offset], [35, offset - 8], [69, offset + 37]]);
+    line(paint, "#c09865", 2, [[-59, offset - 2], [35, offset - 10], [69, offset + 35]]);
+  }
+  for (const [x, y] of [[-59, -42], [-30, -45], [3, -48], [35, -50], [54, -27], [69, -6]]) {
+    line(paint, "#654a35", 5, [[x, y - 11], [x, y + 6]]);
+    line(paint, "#e0b478", 2, [[x - 1, y - 12], [x + 2, y - 12]]);
+  }
+}
+
+const animalInk = "#49372f";
+const costumes = {
+  fox: { jacket: "#57616b", light: "#83939b", boot: "#805139", stance: 3, stride: 7, lean: 3 },
+  rabbit: { jacket: "#60815a", light: "#9cab6f", boot: "#9d7352", stance: 0, stride: 6, lean: 1 },
+  badger: { jacket: "#486c84", light: "#7898a7", boot: "#655045", stance: 4, stride: 5, lean: 4 },
+};
+
+// Reuse curved outlines for the world drawings and the roster portraits.
+const animalShapes = {
+  tail: new Path2D("M -9 -15 C -19 4 -44 -5 -43 -29 C -37 -21 -23 -26 -17 -22 Z"),
+  tailTip: new Path2D("M -43 -29 C -39 -24 -34 -23 -30 -23 Q -32 -16 -37 -14 Q -44 -21 -43 -29 Z"),
+  jacket: new Path2D("M -10 -30 Q 0 -35 13 -27 L 17 -15 Q 17 -6 5 -5 L -9 -8 Q -16 -11 -15 -21 Z"),
+  foxHead: new Path2D("M -16 -41 Q -17 -57 -11 -67 Q -3 -64 2 -54 Q 10 -56 16 -53 Q 22 -66 26 -63 Q 30 -59 26 -46 Q 29 -39 34 -37 Q 27 -25 9 -26 Q -6 -25 -16 -32 L -13 -35 L -19 -38 Z"),
+  foxBrow: new Path2D("M -12 -53 Q -7 -51 1 -51 Q 8 -55 15 -50 Q 9 -49 5 -44 Q -1 -48 -11 -47 Z"),
+  foxCheek: new Path2D("M -16 -34 Q -6 -41 6 -36 Q 9 -32 15 -36 Q 23 -40 33 -37 Q 26 -27 10 -27 Q -5 -26 -16 -34 Z"),
+  scarf: new Path2D("M -13 -30 Q 0 -24 20 -29 L 17 -23 Q 3 -19 -6 -23 L -17 -15 L -15 -25 Z"),
+  shield: new Path2D("M -9 -9 Q 0 -14 9 -9 L 8 0 Q 6 8 0 12 Q -7 8 -9 0 Z"),
+  rabbitEar: new Path2D("M -4 1 C -10 -7 -8 -26 -2 -29 C 4 -31 9 -15 4 0 Z"),
+  badgerHead: new Path2D("M -18 -36 Q -22 -50 -10 -56 Q 1 -60 12 -52 Q 17 -49 19 -44 Q 22 -40 29 -39 Q 31 -34 22 -30 Q 7 -24 -9 -27 Q -18 -29 -18 -36 Z"),
+  badgerCheek: new Path2D("M -17 -37 Q -19 -47 -10 -51 Q -11 -43 -6 -38 Q -1 -35 2 -30 Q -10 -27 -17 -37 Z"),
+  badgerStripe: new Path2D("M -13 -53 Q -3 -60 8 -54 Q 13 -50 15 -45 Q 15 -41 24 -39 L 28 -37 Q 25 -29 13 -29 Q 9 -35 7 -43 Q 3 -52 -3 -50 Z"),
+};
+
+function fillShape(paint, shape, fill, outline) {
+  paint.fillStyle = fill;
+  paint.fill(shape);
+  if (outline) {
+    paint.strokeStyle = outline;
+    paint.lineWidth = 1.7;
+    paint.lineJoin = "round";
+    paint.stroke(shape);
+  }
+}
+
+function drawFox(paint, swing) {
+  paint.save();
+  paint.translate(-13, -20);
+  paint.rotate(.64 + swing * .18);
+  polygon(paint, "#555357", [[-4, 2], [4, 2], [4, 19], [-1, 27], [-5, 19]]);
+  polygon(paint, "#c0cbd0", [[-3, 5], [2, 5], [2, 18], [-1, 24]]);
+  line(paint, "#d9ad67", 3, [[-6, 3], [5, 3]]);
+  ellipse(paint, 0, -1, 5, 4.5, "#a76442");
+  paint.restore();
+
+  fillShape(paint, animalShapes.foxHead, "#d57843", animalInk);
+  fillShape(paint, animalShapes.foxBrow, "#e6955a");
+  polygon(paint, "#a65740", [[-12, -60], [-5, -55], [-13, -48]]);
+  polygon(paint, "#f0aa80", [[-11, -58], [-6, -54], [-12, -51]]);
+  polygon(paint, "#a6533e", [[24, -60], [23, -50], [19, -51]]);
+  fillShape(paint, animalShapes.foxCheek, "#f7e4c5");
+  ellipse(paint, 11, -43, 2.5, 3.7, animalInk);
+  ellipse(paint, 23, -44, 1.7, 2.9, animalInk);
+  ellipse(paint, 12, -44.2, .8, 1, "#fff2d7");
+  ellipse(paint, 31, -37, 3.2, 2.4, animalInk);
+  line(paint, "#874530", 1.6, [[8, -49], [11, -50], [15, -48]]);
+  line(paint, "#895b47", 1.2, [[21, -34], [24, -32], [27, -33]]);
+  fillShape(paint, animalShapes.scarf, "#aa463a", "#723931");
+  line(paint, "#e38563", 1.7, [[-10, -28], [0, -24], [11, -25]]);
+
+  paint.save();
+  paint.translate(18, -14 - swing);
+  paint.rotate(-.18);
+  fillShape(paint, animalShapes.shield, "#7f583e", animalInk);
+  paint.scale(.77, .78);
+  fillShape(paint, animalShapes.shield, "#536672", "#c6c2a6");
+  polygon(paint, "#e4b66a", [[0, -5], [4, 0], [0, 5], [-4, 0]]);
+  paint.restore();
+}
+
+function drawRabbit(paint, swing) {
+  for (const [x, angle] of [[1, -.28], [13, .24]]) {
+    paint.save();
+    paint.translate(x, -45);
+    paint.rotate(angle + swing * .09);
+    fillShape(paint, animalShapes.rabbitEar, "#e7c19a", animalInk);
+    ellipse(paint, 0, -13, 2.8, 11, "#d28f83");
+    paint.restore();
+  }
+  ellipse(paint, 8, -38, 18, 14, animalInk);
+  ellipse(paint, 8, -38, 17, 13, "#e8c7a1");
+  ellipse(paint, 15, -33, 11, 7, "#f9e6c5");
+  ellipse(paint, 3, -36, 3.3, 2, "#d99c82");
+  ellipse(paint, 10, -40, 2.1, 3, animalInk);
+  ellipse(paint, 21, -41, 1.7, 2.7, animalInk);
+  ellipse(paint, 10.5, -41, .7, .9, "#fff5dd");
+  ellipse(paint, 20, -35, 2.5, 1.7, "#9b5c53");
+  line(paint, "#9b6657", 1.25, [[19, -33], [16, -30], [13, -31]]);
+  ellipse(paint, 5, -49, 14, 8, "#a77a44");
+  ellipse(paint, 4, -51, 12, 6, "#e7b96d");
+  ellipse(paint, 5, -46, 22, 4.7, "#a77a44");
+  ellipse(paint, 5, -47.5, 21, 3.4, "#f1cc84");
+  line(paint, "#bd9059", 2, [[-7, -49], [8, -50], [16, -49]]);
+  line(paint, "#ebe1b0", 2.3, [[-6, -24], [-4, -16]]);
+  line(paint, "#ebe1b0", 2.3, [[8, -24], [10, -17]]);
+  ellipse(paint, -12, -13, 9, 7.5, "#8d5c42");
+  ellipse(paint, -12, -17, 8, 3.6, "#bd8f59");
+  ellipse(paint, -12, -19, 3, 4.3, "#7b994e");
+  ellipse(paint, -7.5, -18, 3.3, 2.7, "#dc954f");
+
+  paint.save();
+  paint.translate(19, -15 + swing);
+  paint.rotate(.24);
+  line(paint, "#654b39", 3.8, [[0, 14], [0, -22]]);
+  line(paint, "#acbfc0", 2.4, [[-5, -28], [-5, -22], [0, -19], [5, -22], [5, -28]]);
+  line(paint, "#acbfc0", 2.3, [[0, -20], [0, -29]]);
+  ellipse(paint, 0, 0, 5, 4.5, "#e4c29e");
+  paint.restore();
+}
+
+function drawBadger(paint, swing) {
+  ellipse(paint, -15, -48, 7, 7, animalInk);
+  ellipse(paint, -15, -48, 4, 4.3, "#8a8884");
+  ellipse(paint, 8, -53, 6.5, 6, animalInk);
+  fillShape(paint, animalShapes.badgerHead, "#606665", animalInk);
+  fillShape(paint, animalShapes.badgerCheek, "#4c5353");
+  fillShape(paint, animalShapes.badgerStripe, "#f0e7d0");
+  ellipse(paint, 11, -44, 2.4, 3.1, "#292827");
+  ellipse(paint, 12, -45, .8, 1, "#f3e7d0");
+  ellipse(paint, 27, -38, 3.2, 2.7, "#292827");
+  line(paint, "#786758", 1.2, [[18, -35], [22, -33], [25, -34]]);
+  line(paint, "#b48152", 4, [[-10, -24], [-5, -13], [3, -6]]);
+  line(paint, "#513e37", 4, [[-11, -11], [1, -8], [12, -11]]);
+  polygon(paint, "#edb878", [[0, -11], [5, -11], [5, -7], [0, -7]]);
+
+  paint.save();
+  paint.translate(19, -16 - swing);
+  paint.rotate(.56 + swing * .12);
+  line(paint, "#553f34", 5, [[0, 13], [0, -17]]);
+  line(paint, "#9f764d", 2.2, [[0, 11], [0, -15]]);
+  polygon(paint, "#44484a", [[-9, -22], [7, -22], [10, -19], [10, -12], [-8, -12], [-10, -15]]);
+  polygon(paint, "#9da9a8", [[-7, -21], [6, -21], [9, -18], [-7, -17]]);
+  ellipse(paint, 0, 2, 5.5, 5, "#676760");
+  paint.restore();
 }
 
 function drawAnimal(paint, animal, active = false, portrait = false) {
   const { kind, facing } = animal;
-  const bob = Math.sin(animal.step) * 2;
+  const costume = costumes[kind];
+  const walking = animal.step > 0;
+  const phase = Math.floor(animal.step / (Math.PI / 2)) % 4;
+  const swing = walking ? [1, 0, -1, 0][phase] : 0;
+  const rise = walking ? [0, 2.4, 0, 2.4][phase] : 0;
   if (!portrait) {
-    ellipse(paint, 3, 1, 21, 9, "#26392f55");
+    ellipse(paint, 3, 1, 22, 8, "#26392f55");
     if (active) {
-      ellipse(paint, 0, 0, 21, 10, "#5f61396b");
       paint.beginPath();
-      paint.ellipse(0, 0, 21, 10, 0, 0, Math.PI * 2);
+      paint.ellipse(0, 0, 23, 10, 0, 0, Math.PI * 2);
       paint.strokeStyle = "#ffe397";
       paint.lineWidth = 2.4;
       paint.stroke();
@@ -424,66 +739,32 @@ function drawAnimal(paint, animal, active = false, portrait = false) {
 
   paint.save();
   paint.scale(facing, 1);
-  paint.translate(0, -Math.abs(bob));
-  const outline = "#41372e";
-  const coat = { fox: "#a6473b", rabbit: "#71854d", badger: "#63848b" }[kind];
-  const fur = { fox: "#db793f", rabbit: "#e5c7a0", badger: "#676d68" }[kind];
-
+  const stride = costume.stance + swing * costume.stride;
+  line(paint, animalInk, 8, [[-5, -13], [-8 - stride, -3]]);
+  ellipse(paint, -7 - stride, -2, 6, 3.7, animalInk);
   if (kind === "fox") {
-    polygon(paint, outline, [[-8, -10], [-22, -8], [-30, -12], [-36, -23], [-32, -27], [-22, -23], [-12, -24]]);
-    polygon(paint, fur, [[-9, -12], [-22, -10], [-29, -14], [-33, -24], [-22, -21], [-12, -22]]);
-    polygon(paint, "#f8e5bc", [[-33, -24], [-27, -22], [-25, -17], [-29, -14]]);
+    paint.save();
+    paint.rotate(swing * .07);
+    fillShape(paint, animalShapes.tail, "#c76b41", animalInk);
+    fillShape(paint, animalShapes.tailTip, "#f2dbb7");
+    paint.restore();
   } else if (kind === "rabbit") {
-    ellipse(paint, -14, -13, 7, 6, "#f5dfb9");
-  }
-
-  ellipse(paint, -7, -4 + bob, 6, 5, outline);
-  ellipse(paint, 8, -4 - bob, 6, 5, outline);
-  ellipse(paint, 0, -15, kind === "badger" ? 17 : 14, 14, outline);
-  ellipse(paint, 0, -16, kind === "badger" ? 15 : 12, 12, coat);
-
-  if (kind === "fox") {
-    polygon(paint, outline, [[-18, -33], [-18, -52], [-15, -55], [-4, -46], [5, -47], [14, -56],
-      [17, -54], [19, -39], [25, -30], [15, -22], [-9, -21], [-21, -27]]);
-    polygon(paint, fur, [[-16, -34], [-16, -51], [-5, -44], [6, -45], [14, -53], [17, -39],
-      [22, -30], [14, -24], [-8, -23], [-19, -28]]);
-    polygon(paint, "#973e31", [[-14, -48], [-8, -43], [-14, -39]]);
-    polygon(paint, "#973e31", [[13, -49], [15, -41], [8, -43]]);
-    polygon(paint, "#fae5c2", [[-17, -30], [-6, -34], [4, -29], [15, -34], [22, -30],
-      [14, -24], [-8, -23]]);
-    ellipse(paint, 15, -13, 7, 9, "#523f37");
-    ellipse(paint, 15, -14, 5, 7, "#e0a459");
-    ellipse(paint, 15, -14, 2, 3, "#fff0c3");
-  } else if (kind === "rabbit") {
-    for (const x of [-7, 8]) {
-      ellipse(paint, x, -46, 6, 15, outline);
-      ellipse(paint, x, -46, 4, 13, fur);
-      ellipse(paint, x, -48, 2, 9, "#cf8a7a");
-    }
-    ellipse(paint, 0, -34, 17, 14, outline);
-    ellipse(paint, 0, -34, 15, 12, fur);
-    ellipse(paint, 4, -29, 11, 5, "#f8e6c6");
-    ellipse(paint, 0, -41, 18, 4.5, "#b7834f");
-    ellipse(paint, -1, -43, 13, 4, "#e9b864");
-    ellipse(paint, -5, -13, 6, 5, "#8e5e40");
-    ellipse(paint, -5, -15, 5, 2.8, "#d7a25f");
+    ellipse(paint, -16, -16, 6, 6, "#f3dcb9");
   } else {
-    ellipse(paint, -13, -44, 6.5, 6.5, outline);
-    ellipse(paint, 13, -44, 6.5, 6.5, outline);
-    ellipse(paint, -13, -44, 4, 4, "#969587");
-    ellipse(paint, 13, -44, 4, 4, "#969587");
-    ellipse(paint, 0, -34, 20, 15, outline);
-    ellipse(paint, 0, -34, 18, 13, fur);
-    polygon(paint, "#ede4c9", [[-8, -45], [7, -47], [13, -40], [7, -33], [17, -30], [12, -23],
-      [-4, -22], [-8, -28], [0, -34]]);
-    line(paint, "#503d32", 4, [[-10, -18], [8, -8], [13, -10]]);
-    line(paint, "#e2b26e", 3, [[-2, -15], [2, -13]]);
+    ellipse(paint, -15, -22, 10, 13, animalInk);
+    ellipse(paint, -16, -23, 8, 11, "#a6754a");
+    ellipse(paint, -18, -25, 5, 7, "#c28d58");
   }
-
-  const eye = kind === "badger" ? "#292922" : outline;
-  ellipse(paint, -7, -35, 2, 2.6, eye);
-  ellipse(paint, 11, -35, 2, 2.6, eye);
-  ellipse(paint, 6, -29, 2.5, 1.9, outline);
+  line(paint, costume.boot, 8, [[6, -13], [7 + stride, -3 - rise]]);
+  ellipse(paint, 10 + stride, -2 - rise, 6.5, 4, animalInk);
+  ellipse(paint, 10 + stride, -3 - rise, 5.3, 2.6, costume.boot);
+  paint.translate(walking ? costume.lean : 0, -rise);
+  fillShape(paint, animalShapes.jacket, costume.jacket, animalInk);
+  ellipse(paint, -6, -23, 5.5, 5, costume.light);
+  line(paint, "#644836", 3.6, [[-9, -13], [2, -11], [12, -14]]);
+  if (kind === "fox") drawFox(paint, swing);
+  else if (kind === "rabbit") drawRabbit(paint, swing);
+  else drawBadger(paint, swing);
   paint.restore();
 }
 
@@ -493,35 +774,82 @@ function isVisible(item) {
     item.y > camera.y - margin && item.y < camera.y + camera.height + margin;
 }
 
+// Share drawings between props of the same kind and palette.
+const scenerySprites = new Map();
+function getScenerySprite(item) {
+  const roof = item.roof || "blue";
+  const key = item.kind + ":" + (item.tone ?? roof);
+  if (scenerySprites.has(key)) return scenerySprites.get(key);
+  const sprite = document.createElement("canvas");
+  const originX = 104;
+  const originY = 152;
+  sprite.width = originX * 2;
+  sprite.height = originY + 32;
+  const paint = sprite.getContext("2d");
+  paint.translate(originX, originY);
+  switch (item.kind) {
+    case "tree":
+    case "pine": drawTree(paint, { ...item, size: 1 }); break;
+    case "rock": drawRock(paint, { size: 1 }); break;
+    case "cottage": drawCottage(paint, roof); break;
+    case "garden": drawGarden(paint); break;
+    case "fountain": drawFountain(paint); break;
+  }
+  // Sample the painted silhouette, including transparent gaps between fence posts.
+  const pixels = paint.getImageData(0, 0, sprite.width, sprite.height).data;
+  const opacity = Uint8Array.from({ length: sprite.width * sprite.height }, (_, index) => pixels[index * 4 + 3]);
+  const artwork = { sprite, originX, originY, opacity };
+  scenerySprites.set(key, artwork);
+  return artwork;
+}
+const scenery = landmarks.map(item => ({ ...item, ...getScenerySprite(item) }));
+
+function obscuresAnimal(item, animal) {
+  if (animal.y >= item.y) return false;
+  const size = item.size || 1;
+  const x = (animal.x - item.x) / size + item.originX;
+  const y = (animal.y - item.y) / size + item.originY;
+  if (x < -16 || x > item.sprite.width + 16 || y < 0) return false;
+  for (const height of [9, 23, 36, 48]) {
+    const row = Math.floor(y - height / size);
+    if (row < 0 || row >= item.sprite.height) continue;
+    for (const offset of [-9, 0, 10]) {
+      const column = Math.floor(x + offset / size);
+      if (column < 0 || column >= item.sprite.width) continue;
+      if (item.opacity[row * item.sprite.width + column] > 160) return true;
+    }
+  }
+  return false;
+}
+
 function draw() {
   ctx.setTransform(canvas.width / camera.width, 0, 0, canvas.height / camera.height, 0, 0);
   ctx.drawImage(ground, camera.x, camera.y, camera.width, camera.height, 0, 0, camera.width, camera.height);
   ctx.translate(-camera.x, -camera.y);
 
-  for (const flower of flowers) {
-    if (isVisible(flower)) drawFlowers(ctx, flower.x, flower.y, flower.petals, flower.color);
-  }
-
   // Objects lower on the screen appear in front of objects behind them.
-  const visible = [...landmarks, ...animals].filter(isVisible).sort((a, b) => a.y - b.y);
+  const visible = [...scenery, ...animals].filter(isVisible).sort((a, b) => a.y - b.y);
   for (const item of visible) {
-    ctx.save();
-    ctx.translate(item.x, item.y);
-    switch (item.kind) {
-      case "tree":
-      case "pine": drawTree(ctx, item); break;
-      case "rock": drawRock(ctx, item); break;
-      case "cottage": drawCottage(ctx); break;
-      case "garden": drawGarden(ctx); break;
-      default: drawAnimal(ctx, item, item === animals[selected]);
+    if (item.sprite) {
+      const size = item.size || 1;
+      // Keep depth order and let the character show through foreground scenery.
+      if (animals.some(animal => obscuresAnimal(item, animal))) ctx.globalAlpha = .30;
+      ctx.drawImage(item.sprite, item.x - item.originX * size, item.y - item.originY * size,
+        item.sprite.width * size, item.sprite.height * size);
+      ctx.globalAlpha = 1;
+    } else {
+      ctx.save();
+      ctx.translate(item.x, item.y);
+      drawAnimal(ctx, item, item === animals[selected]);
+      ctx.restore();
     }
-    ctx.restore();
   }
 
   // Keep the selection marker visible when a tree canopy hides the animal.
   const { x, y } = animals[selected];
-  polygon(ctx, "#635035", [[x - 8, y - 70], [x + 8, y - 70], [x, y - 59]]);
-  polygon(ctx, "#ffe194", [[x - 6, y - 70], [x + 6, y - 70], [x, y - 62]]);
+  const markerY = y - (animals[selected].kind === "rabbit" ? 88 : 79);
+  polygon(ctx, "#635035", [[x - 8, markerY], [x + 8, markerY], [x, markerY + 11]]);
+  polygon(ctx, "#ffe194", [[x - 6, markerY], [x + 6, markerY], [x, markerY + 8]]);
 }
 
 for (const [name, amount] of Object.entries(resources)) {
@@ -530,11 +858,47 @@ for (const [name, amount] of Object.entries(resources)) {
 buttons.forEach((button, index) => {
   button.addEventListener("click", () => selectAnimal(index));
   const portrait = button.querySelector(".portrait").getContext("2d");
-  portrait.translate(32, 61);
-  portrait.scale(.83, .83);
+  portrait.translate(32, 58);
+  portrait.scale(.72, .72);
   drawAnimal(portrait, animals[index], false, true);
 });
 helpToggle.addEventListener("click", () => setHelp(help.hidden));
+
+function moveThumb(event) {
+  if (event.pointerId !== touch.id) return;
+  const bounds = thumbstick.getBoundingClientRect();
+  const x = event.clientX - bounds.left - bounds.width / 2;
+  const y = event.clientY - bounds.top - bounds.height / 2;
+  const distance = Math.hypot(x, y);
+  const reach = bounds.width * .29;
+  const strength = clamp((distance - 5) / (reach - 5), 0, 1);
+  touch.x = distance ? x / distance * strength : 0;
+  touch.y = distance ? y / distance * strength : 0;
+  thumb.style.transform = "translate(" + touch.x * reach + "px, " + touch.y * reach + "px)";
+}
+
+function stopTouch() {
+  const id = touch.id;
+  touch.id = null;
+  touch.x = 0;
+  touch.y = 0;
+  thumb.style.transform = "";
+  if (id !== null && thumbstick.hasPointerCapture(id)) thumbstick.releasePointerCapture(id);
+}
+
+thumbstick.addEventListener("pointerdown", event => {
+  if (touch.id !== null || !help.hidden) return;
+  touch.id = event.pointerId;
+  thumbstick.setPointerCapture(event.pointerId);
+  moveThumb(event);
+});
+thumbstick.addEventListener("pointermove", moveThumb);
+for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+  thumbstick.addEventListener(type, event => {
+    if (event.pointerId === touch.id) stopTouch();
+  });
+}
+thumbstick.addEventListener("contextmenu", event => event.preventDefault());
 
 window.addEventListener("keydown", event => {
   if (event.metaKey || event.ctrlKey || event.altKey) return;
@@ -549,9 +913,16 @@ window.addEventListener("keydown", event => {
   if (key === "escape") setHelp(false);
 });
 window.addEventListener("keyup", event => keys.delete(event.key.toLowerCase()));
-window.addEventListener("blur", () => keys.clear());
-document.addEventListener("visibilitychange", () => keys.clear());
-window.addEventListener("resize", resize);
+function clearInput() {
+  keys.clear();
+  stopTouch();
+}
+window.addEventListener("blur", clearInput);
+document.addEventListener("visibilitychange", clearInput);
+window.addEventListener("resize", () => {
+  stopTouch();
+  resize();
+});
 
 let lastFrame = performance.now();
 function frame(now) {
@@ -559,7 +930,10 @@ function frame(now) {
   const seconds = clamp((now - lastFrame) / 1000, 0, .05);
   lastFrame = now;
   update(seconds);
-  draw();
+  if (needsDraw) {
+    draw();
+    needsDraw = false;
+  }
   requestAnimationFrame(frame);
 }
 

@@ -4,7 +4,7 @@ A playable movement prototype for a top-down woodland settlement game. Walk the 
 
 ## Play locally
 
-Open `index.html` in a desktop browser. A keyboard is needed to move. The game runs offline and needs no installation, build step, or account.
+Open `index.html` in a desktop browser. To play on a phone, serve the folder from your computer and open it in the phone's browser. The game needs no installation, build step, or account.
 
 If you prefer a local web server, run this command in the project folder with Python 3 and open [the local game](http://localhost:8000).
 
@@ -21,6 +21,10 @@ python3 -m http.server 8000
 | Toggle Help | H or click Help |
 | Close Help | Esc |
 
+On a touchscreen, drag the on-screen thumbstick to walk and tap a portrait to switch characters. The layout supports portrait and landscape.
+
+To test on an iPhone, connect the phone and computer to the same Wi-Fi network, start the local server, and open `http://YOUR-COMPUTER-IP:8000` in Safari. Use your computer's local network IP address. This prototype runs in the browser.
+
 The Fox starts selected. A gold ring marks the active character, and the camera follows them. Trees and rocks block your path. Cross the water at the bridge.
 
 The settlement starts with **20 Food**, **40 Wood**, **20 Stone**, **3 Population**, and a **Population Capacity of 5**. These values are fixed for the movement milestone.
@@ -35,6 +39,8 @@ The settlement starts with **20 Food**, **40 Wood**, **20 Stone**, **3 Populatio
 | `README.md` | Setup, controls, and project notes |
 
 In `game.js`, change `WALK_SPEED` to tune movement, `animals` to move the starting characters, and `landmarks` to place scenery. The terrain and all character art are drawn from shapes in Canvas 2D. The project uses the same broad loop structure as the Dam Beaver reference: read held keys, update positions and the camera, then draw the next frame.
+
+The game uses smooth, layered Canvas shapes. Terrain and shared scenery drawings are cached, and the drawing buffer is capped at twice the screen's CSS resolution.
 
 ## Suggested next milestone
 
