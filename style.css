@@ -116,10 +116,19 @@ button:focus-visible { outline: 3px solid #294632; outline-offset: 2px; box-shad
 .help-toggle { justify-self: end; padding: 8px 13px; border-radius: 12px; font-weight: 650; }
 .help-toggle:hover, .help-toggle[aria-expanded="true"] { background: #efd7a0; }
 .help-toggle span { display: inline-grid; place-items: center; width: 19px; height: 19px; margin-right: 4px; border-radius: 50%; background: #476849; color: #fff1cd; }
+.top-actions { display: flex; justify-self: end; gap: 6px; }
 .help { position: absolute; z-index: 2; top: 91px; right: 26px; width: min(320px, calc(100% - 32px)); padding: 17px 20px; border-radius: 14px; line-height: 1.55; }
 .help h2 { margin: 0 0 8px; font: bold 23px var(--serif); }
 .help p { margin: 8px 0 0; }
 kbd { padding: 1px 5px; border: 1px solid currentColor; border-radius: 4px; font: 600 10px/1.5 system-ui, sans-serif; white-space: nowrap; }
+.building-options { display: grid; gap: 5px; }
+.building-options button { display: flex; justify-self: stretch; justify-content: space-between; align-items: center; gap: 8px; text-align: left; }
+.building-options small { font-size: 11px; font-weight: 500; }
+.placement-actions { display: flex; gap: 8px; margin-top: 10px; }
+#place-building:enabled { background: #d9e5bb; border-color: #6c874d; }
+#place-building:disabled { opacity: .58; cursor: default; }
+#placement-status { font-weight: 650; }
+.game[data-placing] #world { cursor: crosshair; touch-action: manipulation; }
 
 .movement-hint { justify-self: start; padding: 7px 10px; border-radius: 8px; font-size: 11px; white-space: nowrap; }
 .roster {
@@ -155,7 +164,7 @@ kbd { padding: 1px 5px; border: 1px solid currentColor; border-radius: 4px; font
 .character kbd { position: absolute; top: 5px; right: 5px; padding: 0 4px; color: #6d4c32; background: #fff3cf; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-@media (max-width: 920px) {
+@media (max-width: 1000px) {
   .top-bar, .bottom-bar { left: 16px; right: 16px; }
   .top-bar { grid-template-columns: auto 1fr auto; gap: 12px; }
   .brand { gap: 7px; }
@@ -165,7 +174,7 @@ kbd { padding: 1px 5px; border: 1px solid currentColor; border-radius: 4px; font
   .help { right: 16px; }
 }
 
-@media (max-width: 830px) {
+@media (max-width: 900px) {
   .top-bar { top: 12px; grid-template-columns: 1fr auto; gap: 9px; }
   .supplies { grid-row: 2; grid-column: 1 / -1; }
   .supplies > div { column-gap: 3px; grid-template-columns: 19px auto; padding: 4px 5px; }
@@ -174,6 +183,7 @@ kbd { padding: 1px 5px; border: 1px solid currentColor; border-radius: 4px; font
   .supplies dt span { display: block; }
   .supplies dd { font-size: 17px; }
   .help { top: 137px; }
+  .top-actions .help-toggle { padding-inline: 8px; }
   .bottom-bar { bottom: 12px; display: flex; justify-content: center; }
   .movement-hint { display: none; }
   .roster { gap: 4px; }
@@ -185,11 +195,17 @@ kbd { padding: 1px 5px; border: 1px solid currentColor; border-radius: 4px; font
 }
 
 @media (max-width: 380px) {
+  .brand { gap: 5px; padding: 4px 7px 4px 4px; }
+  .brand h1 { font-size: 16px; }
+  .crest { width: 29px; height: 32px; }
+  .crest span { width: 19px; height: 15px; }
   .supplies { padding: 4px; gap: 0; }
   .supplies > div { grid-template-columns: 13px auto; column-gap: 2px; padding-inline: 3px; }
   .resource-icon { scale: .61; }
   .portrait { width: 25px; height: 25px; }
   .character { padding-left: 4px; }
+  .top-actions { gap: 4px; }
+  #help-toggle span { display: none; }
 }
 
 @media (max-height: 470px) {

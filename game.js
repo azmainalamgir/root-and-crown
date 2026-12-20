@@ -18,11 +18,17 @@ const camera = { x: 0, y: 0, width: 0, height: 0 };
 const buttons = [...document.querySelectorAll("[data-character]")];
 const help = document.querySelector("#help");
 const helpToggle = document.querySelector("#help-toggle");
+const buildToggle = document.querySelector("#build-toggle");
+const buildMenu = document.querySelector("#build-menu");
+const placementPanel = document.querySelector("#placement-panel");
+const placementStatus = document.querySelector("#placement-status");
+const placeButton = document.querySelector("#place-building");
 const thumbstick = document.querySelector("#thumbstick");
 const thumb = thumbstick.querySelector("span");
 const touch = { id: null, x: 0, y: 0 };
 let selected = 0;
 let needsDraw = true;
+let placement = null;
 
 function clamp(value, low, high) {
   return Math.max(low, Math.min(high, value));
@@ -46,6 +52,14 @@ const bridgeRows = [-1, -.5, 0, .5, 1].map(offset => BRIDGE.y + offset * BRIDGE.
 const bridgeLeft = Math.min(...bridgeRows.map(y => riverX(y) - riverHalfWidth(y))) - 18;
 const bridgeRight = Math.max(...bridgeRows.map(y => riverX(y) + riverHalfWidth(y))) + 18;
 const gardenFootprint = [[-59, -42], [35, -50], [69, -6], [-25, 13]];
+const cottageFootprint = [[-71, -31], [81, -31], [81, 21], [-71, 21]];
+const buildings = [
+  { name: "Farm", kind: "garden", cost: { wood: 8 }, footprint: gardenFootprint },
+  { name: "Lumber Mill", kind: "mill", cost: { wood: 12, stone: 4 }, footprint: [[-59, -41], [53, -41], [53, 16], [-59, 16]] },
+  { name: "Quarry", kind: "quarry", cost: { wood: 10, stone: 6 }, footprint: [[-50, -40], [52, -40], [52, 15], [-50, 15]] },
+  { name: "Cottage", kind: "cottage", cost: { wood: 10, stone: 6 }, footprint: cottageFootprint },
+  { name: "Barracks", kind: "barracks", cost: { wood: 16, stone: 10 }, footprint: [[-77, -38], [85, -38], [85, 23], [-77, 23]] },
+];
 
 const landmarks = [
   { kind: "tree", x: 935, y: 572, radius: 24, size: 1.25, tone: 0 },
@@ -144,6 +158,131 @@ function setHelp(open) {
   help.hidden = !open;
   helpToggle.setAttribute("aria-expanded", open);
   if (open) stopTouch();
+  if (open) closeBuild();
+}
+
+function updateResourceHud() {
+  for (const [name, amount] of Object.entries(resources)) {
+    document.getElementById(name).textContent = amount;
+  }
+}
+
+function costLabel(cost) {
+  return Object.entries(cost).map(([name, amount]) => amount + " " + name).join(" · ");
+}
+
+function closeBuild(restoreFocus = false) {
+  buildMenu.hidden = true;
+  placementPanel.hidden = true;
+  buildToggle.setAttribute("aria-expanded", "false");
+  delete canvas.parentElement.dataset.placing;
+  placement = null;
+  needsDraw = true;
+  if (restoreFocus) buildToggle.focus();
+}
+
+function toggleBuild() {
+  if (!buildMenu.hidden || placement) {
+    closeBuild(true);
+    return;
+  }
+  setHelp(false);
+  buildMenu.hidden = false;
+  buildToggle.setAttribute("aria-expanded", "true");
+  buildMenu.querySelector("button").focus();
+}
+
+function footprintBounds(item, footprint) {
+  const scale = item.size || 1;
+  return {
+    left: item.x + scale * Math.min(...footprint.map(([x]) => x)),
+    right: item.x + scale * Math.max(...footprint.map(([x]) => x)),
+    top: item.y + scale * Math.min(...footprint.map(([, y]) => y)),
+    bottom: item.y + scale * Math.max(...footprint.map(([, y]) => y)),
+  };
+}
+
+function boundsOverlap(a, b) {
+  return a.left <= b.right && a.right >= b.left && a.top <= b.bottom && a.bottom >= b.top;
+}
+
+function circleOverlaps(bounds, item, radius) {
+  const x = clamp(item.x, bounds.left, bounds.right);
+  const y = clamp(item.y, bounds.top, bounds.bottom);
+  return Math.hypot(x - item.x, y - item.y) <= radius;
+}
+
+function placementProblem(item) {
+  const bounds = footprintBounds(item, item.footprint);
+  if (bounds.left < 0 || bounds.top < 0 || bounds.right > WORLD.width || bounds.bottom > WORLD.height) {
+    return "Keep the whole building inside the map.";
+  }
+  const bridge = { left: bridgeLeft, right: bridgeRight, top: BRIDGE.y - 33, bottom: BRIDGE.y + 41 };
+  if (boundsOverlap(bounds, bridge)) return "Leave the bridge clear.";
+  // Sample the full depth of the footprint. A two-pixel margin covers bends between rows.
+  for (let row = bounds.top; ; row = Math.min(row + 4, bounds.bottom)) {
+    const reach = riverHalfWidth(row) + 2;
+    if (bounds.left <= riverX(row) + reach && bounds.right >= riverX(row) - reach) return "Build on dry land.";
+    if (row === bounds.bottom) break;
+  }
+  for (const obstacle of solidLandmarks) {
+    const footprint = obstacle.footprint || (obstacle.kind === "cottage" ? cottageFootprint : null);
+    const overlaps = footprint
+      ? boundsOverlap(bounds, footprintBounds(obstacle, footprint))
+      : circleOverlaps(bounds, obstacle, obstacle.kind === "fountain" ? 34 : obstacle.radius);
+    if (overlaps) return "Leave space around scenery and buildings.";
+  }
+  if (animals.some(animal => circleOverlaps(bounds, animal, animal.radius))) return "Move the animalfolk out of the way.";
+  if (Object.entries(item.cost).some(([name, amount]) => resources[name] < amount)) return "You need more supplies.";
+  return "";
+}
+
+function refreshPlacement() {
+  if (!placement) return;
+  const problem = placementProblem(placement);
+  const message = problem || "Ready to place.";
+  if (placementStatus.textContent !== message) {
+    placementStatus.textContent = message;
+    placeButton.disabled = Boolean(problem);
+    needsDraw = true;
+  }
+}
+
+function startPlacement(building) {
+  const animal = animals[selected];
+  placement = { ...building, x: animal.x + animal.facing * 100, y: animal.y + 46 };
+  buildMenu.hidden = true;
+  placementPanel.hidden = false;
+  buildToggle.setAttribute("aria-expanded", "false");
+  canvas.parentElement.dataset.placing = "";
+  document.querySelector("#placement-title").textContent = building.name + " · " + costLabel(building.cost);
+  refreshPlacement();
+  (placeButton.disabled ? document.querySelector("#cancel-building") : placeButton).focus();
+  needsDraw = true;
+}
+
+function movePlacement(x, y) {
+  placement.x = Math.round(x);
+  placement.y = Math.round(y);
+  refreshPlacement();
+  needsDraw = true;
+}
+
+function confirmPlacement() {
+  if (!placement) return;
+  if (placementProblem(placement)) {
+    refreshPlacement();
+    return;
+  }
+  const { name, kind, x, y, footprint, cost } = placement;
+  const landmark = { kind, x, y, footprint };
+  const artwork = getScenerySprite(landmark);
+  solidLandmarks.push(landmark);
+  scenery.push({ ...landmark, ...artwork });
+  for (const [resource, amount] of Object.entries(cost)) resources[resource] -= amount;
+  updateResourceHud();
+  document.querySelector("#build-announcement").textContent = name + " built.";
+  closeBuild(true);
 }
 
 function updateCamera() {
@@ -189,6 +328,7 @@ function update(dt) {
   }
   const walked = Math.hypot(animal.x - x, animal.y - y);
   if (walked > 0 || animal.step !== 0) needsDraw = true;
+  if (walked > 0) refreshPlacement();
   animal.step = walked > 0 ? animal.step + walked * .18 : 0;
   updateCamera();
 }
@@ -600,6 +740,47 @@ function drawGarden(paint) {
   }
 }
 
+function drawLumberMill(paint) {
+  ellipse(paint, 1, -5, 59, 22, "#be945f");
+  paint.save();
+  paint.translate(13, -13);
+  paint.scale(.54, .54);
+  drawCottage(paint, "ochre");
+  paint.restore();
+  for (const [x, y] of [[-44, -11], [-36, -5], [-27, 1], [-41, -18], [-32, -12]]) {
+    line(paint, "#74513a", 10, [[x, y], [x + 28, y - 8]]);
+    line(paint, "#b37b4a", 3, [[x, y - 3], [x + 26, y - 10]]);
+    ellipse(paint, x, y, 4.5, 5, "#e3b475");
+    ellipse(paint, x, y, 2.1, 2.5, "#b07a4f");
+  }
+}
+
+function drawQuarry(paint) {
+  ellipse(paint, 0, -5, 54, 22, "#9c927a");
+  ellipse(paint, -4, -11, 46, 19, "#baaf96");
+  for (const [x, y, size] of [[13, -19, .9], [-17, -11, 1.05], [37, -5, .49], [16, 5, .58]]) {
+    paint.save();
+    paint.translate(x, y);
+    drawRock(paint, { size });
+    paint.restore();
+  }
+  line(paint, "#92653c", 5, [[-42, 8], [-29, -7]]);
+  line(paint, "#5a6460", 5, [[-37, -12], [-24, -4], [-22, 2]]);
+  line(paint, "#aab6aa", 2, [[-37, -13], [-25, -6]]);
+}
+
+function drawBarracks(paint) {
+  drawCottage(paint, "clay");
+  line(paint, "#624a38", 4, [[-45, 1], [-45, -58]]);
+  polygon(paint, "#385c70", [[-44, -56], [-21, -50], [-23, -31], [-33, -37], [-44, -36]]);
+  line(paint, "#f1ce8b", 2, [[-43, -55], [-23, -50]]);
+  polygon(paint, "#e8c47b", [[-36, -49], [-31, -46], [-36, -42], [-40, -46]]);
+  line(paint, "#775237", 3, [[-53, 8], [-43, -7]]);
+  ellipse(paint, -48, -6, 10, 11, "#684636");
+  ellipse(paint, -48, -6, 8, 9, "#d1a475");
+  ellipse(paint, -48, -6, 4.3, 5, "#aa533c");
+}
+
 const animalInk = "#49372f";
 const costumes = {
   fox: { jacket: "#515056", light: "#847366", boot: "#805139", stance: 3, stride: 7, lean: 3 },
@@ -825,6 +1006,9 @@ function getScenerySprite(item) {
     case "rock": drawRock(paint, { size: 1 }); break;
     case "cottage": drawCottage(paint, roof); break;
     case "garden": drawGarden(paint); break;
+    case "mill": drawLumberMill(paint); break;
+    case "quarry": drawQuarry(paint); break;
+    case "barracks": drawBarracks(paint); break;
     case "fountain": drawFountain(paint); break;
   }
   // Sample the painted silhouette, including transparent gaps between fence posts.
@@ -877,6 +1061,18 @@ function draw() {
     }
   }
 
+  if (placement) {
+    ctx.save();
+    ctx.translate(placement.x, placement.y);
+    const valid = !placeButton.disabled;
+    polygon(ctx, valid ? "#709f4a9e" : "#bf594da1", placement.footprint);
+    line(ctx, valid ? "#416433" : "#8a372b", 3, [...placement.footprint, placement.footprint[0]]);
+    const art = getScenerySprite(placement);
+    ctx.globalAlpha = .60;
+    ctx.drawImage(art.sprite, -art.originX, -art.originY);
+    ctx.restore();
+  }
+
   // Keep the selection marker visible when a tree canopy hides the animal.
   const { x, y } = animals[selected];
   const markerY = y - (animals[selected].kind === "rabbit" ? 88 : 79);
@@ -884,9 +1080,28 @@ function draw() {
   polygon(ctx, "#ffe194", [[x - 6, markerY], [x + 6, markerY], [x, markerY + 8]]);
 }
 
-for (const [name, amount] of Object.entries(resources)) {
-  document.getElementById(name).textContent = amount;
+updateResourceHud();
+const buildingOptions = document.querySelector("#building-options");
+for (const building of buildings) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "help-toggle";
+  button.textContent = building.name;
+  const price = document.createElement("small");
+  price.textContent = costLabel(building.cost);
+  button.append(price);
+  button.addEventListener("click", () => startPlacement(building));
+  buildingOptions.append(button);
 }
+buildToggle.addEventListener("click", toggleBuild);
+placeButton.addEventListener("click", confirmPlacement);
+document.querySelector("#cancel-building").addEventListener("click", () => closeBuild(true));
+canvas.addEventListener("click", event => {
+  if (!placement) return;
+  const bounds = canvas.getBoundingClientRect();
+  movePlacement(camera.x + (event.clientX - bounds.left) * camera.width / bounds.width,
+    camera.y + (event.clientY - bounds.top) * camera.height / bounds.height);
+});
 buttons.forEach((button, index) => {
   button.addEventListener("click", () => selectAnimal(index));
   const portrait = button.querySelector(".portrait").getContext("2d");
@@ -935,14 +1150,27 @@ thumbstick.addEventListener("contextmenu", event => event.preventDefault());
 window.addEventListener("keydown", event => {
   if (event.metaKey || event.ctrlKey || event.altKey) return;
   const key = event.key.toLowerCase();
+  if (placement && event.shiftKey && key.startsWith("arrow")) {
+    event.preventDefault();
+    const distance = 12;
+    const dx = (Number(key === "arrowright") - Number(key === "arrowleft")) * distance;
+    const dy = (Number(key === "arrowdown") - Number(key === "arrowup")) * distance;
+    movePlacement(clamp(placement.x + dx, camera.x, camera.x + camera.width),
+      clamp(placement.y + dy, camera.y, camera.y + camera.height));
+    return;
+  }
   if (moveKeys.has(key)) {
     event.preventDefault();
     keys.add(key);
   }
   if (event.repeat) return;
   if (key === "1" || key === "2" || key === "3") selectAnimal(Number(key) - 1);
+  if (key === "b") toggleBuild();
   if (key === "h") setHelp(help.hidden);
-  if (key === "escape") setHelp(false);
+  if (key === "escape") {
+    if (placement || !buildMenu.hidden) closeBuild(true);
+    else setHelp(false);
+  }
 });
 window.addEventListener("keyup", event => keys.delete(event.key.toLowerCase()));
 function clearInput() {

@@ -20,6 +20,9 @@ python3 -m http.server 8000
 | Select the Badger (Builder) | 3 or click the Badger portrait |
 | Toggle Help | H or click Help |
 | Close Help | Esc |
+| Open Build | B or click Build |
+| Move the building preview | Click or tap the map, or use Shift + arrow keys |
+| Cancel placement | Esc or click Cancel |
 
 On a touchscreen, drag the on-screen thumbstick to walk and tap a portrait to switch characters. The layout supports portrait and landscape.
 
@@ -27,7 +30,13 @@ To test on an iPhone, connect the phone and computer to the same Wi-Fi network, 
 
 The Fox starts selected. A gold ring marks the active character, and the camera follows them. Trees and rocks block your path. Cross the water at the bridge.
 
-The settlement starts with **20 Food**, **40 Wood**, **20 Stone**, **3 Population**, and a **Population Capacity of 5**. These values are fixed for the movement milestone.
+The settlement starts with **20 Food**, **40 Wood**, **20 Stone**, **3 Population**, and a **Population Capacity of 5**.
+
+## Build
+
+Choose a building in the Build menu. Move its preview to clear land and choose **Place**. The outline and status tell you whether the site is available. Water, the bridge, scenery, buildings, and animalfolk block construction. Wood and stone are deducted when you confirm a valid placement. Buildings cost the amounts shown in the menu and stay in the settlement for the current session.
+
+Construction adds the building to the map. Resource production and population changes are outside this milestone.
 
 ## Project files
 

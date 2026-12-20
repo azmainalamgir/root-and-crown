@@ -29,9 +29,12 @@
         <div><span class="resource-icon capacity" aria-hidden="true"></span><dt>Population <span>Capacity</span></dt><dd id="capacity"></dd></div>
       </dl>
 
-      <button id="help-toggle" class="help-toggle" type="button" aria-controls="help" aria-expanded="false">
-        <span aria-hidden="true">?</span> Help
-      </button>
+      <div class="top-actions">
+        <button id="build-toggle" class="help-toggle" type="button" aria-controls="build-menu" aria-expanded="false">Build</button>
+        <button id="help-toggle" class="help-toggle" type="button" aria-controls="help" aria-expanded="false">
+          <span aria-hidden="true">?</span> Help
+        </button>
+      </div>
     </header>
 
     <aside id="help" class="help" aria-labelledby="help-title" hidden>
@@ -39,8 +42,26 @@
       <p class="touch-help">Drag the thumbstick to walk. Tap a portrait to switch characters.</p>
       <p class="keyboard-help"><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> or the arrow keys to walk. Use <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> to switch characters.</p>
       <p>Follow the trail and use the bridge to cross the river.</p>
+      <p>Choose Build, click or tap the map to move the preview, then choose Place.</p>
+      <p class="keyboard-help"><kbd>B</kbd> opens Build. Hold <kbd>Shift</kbd> and use the arrow keys to move a building preview.</p>
       <p class="keyboard-help"><kbd>H</kbd> toggles Help. <kbd>Esc</kbd> closes it.</p>
     </aside>
+
+    <section id="build-menu" class="help build-panel" aria-labelledby="build-title" hidden>
+      <h2 id="build-title">Build</h2>
+      <div id="building-options" class="building-options"></div>
+    </section>
+
+    <section id="placement-panel" class="help build-panel" aria-labelledby="placement-title" hidden>
+      <h2 id="placement-title"></h2>
+      <p>Click or tap the map to move the preview.</p>
+      <p id="placement-status" role="status"></p>
+      <div class="placement-actions">
+        <button class="help-toggle" id="place-building" type="button">Place</button>
+        <button class="help-toggle" id="cancel-building" type="button">Cancel</button>
+      </div>
+    </section>
+    <p id="build-announcement" class="sr-only" role="status"></p>
 
     <div class="bottom-bar">
       <div class="movement-hint" aria-hidden="true"><kbd>WASD</kbd><span> / </span><kbd>↑ ↓ ← →</kbd> to move</div>
