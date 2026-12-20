@@ -131,6 +131,26 @@ kbd { padding: 1px 5px; border: 1px solid currentColor; border-radius: 4px; font
 .game[data-placing] #world { cursor: crosshair; touch-action: manipulation; }
 
 .movement-hint { justify-self: start; padding: 7px 10px; border-radius: 8px; font-size: 11px; white-space: nowrap; }
+.command-dock {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  padding: 6px;
+  border: 1px solid var(--paper-edge);
+  border-radius: 14px;
+  background: var(--paper);
+  box-shadow: var(--panel-shadow);
+}
+.warband { display: grid; min-width: 122px; padding: 5px 8px; border-right: 1px solid #d9c6a2; }
+.warband strong { font: bold 15px var(--serif); }
+.warband strong span { color: #994d2d; }
+.warband small { margin-top: 3px; font-size: 10px; color: #66503a; }
+.command-button { min-width: 92px; padding: 5px 10px; border: 1px solid #b58b59; border-radius: 9px; background: #dbe7bd; font: bold 14px var(--serif); }
+.command-button:hover:not(:disabled) { background: #eef4d4; }
+.command-button.danger { background: #efd1a7; border-color: #a76742; }
+.command-button.danger:hover:not(:disabled) { background: #f9e0b9; }
+.command-button small { display: block; margin-top: 2px; font: 10px system-ui, sans-serif; }
+.command-button:disabled { opacity: .52; cursor: default; }
 .roster {
   display: flex;
   gap: 6px;
@@ -187,6 +207,9 @@ kbd { padding: 1px 5px; border: 1px solid currentColor; border-radius: 4px; font
   .bottom-bar { bottom: 12px; display: flex; justify-content: center; }
   .movement-hint { display: none; }
   .roster { gap: 4px; }
+  .command-dock { gap: 3px; }
+  .warband { min-width: 102px; }
+  .command-button { min-width: 74px; padding-inline: 6px; font-size: 13px; }
   .character { min-width: 0; gap: 4px; padding-right: 17px; }
   .portrait { width: 30px; height: 30px; }
   .character strong { font-size: 14px; }
@@ -231,7 +254,7 @@ kbd { padding: 1px 5px; border: 1px solid currentColor; border-radius: 4px; font
     max-height: calc(100% - 145px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
     overflow: auto;
   }
-  .help-toggle, .character { min-height: 44px; touch-action: manipulation; }
+  .help-toggle, .character, .command-button { min-height: 44px; touch-action: manipulation; }
   .character { padding-right: 8px; min-width: 0; }
   .keyboard-help, .movement-hint, .character kbd { display: none; }
   .touch-help { display: block; }

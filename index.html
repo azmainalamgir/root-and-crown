@@ -11,7 +11,7 @@
 </head>
 <body>
   <main class="game" aria-label="Root and Crown">
-    <canvas id="world" aria-label="A woodland settlement with a river, forest and three playable animalfolk">
+    <canvas id="world" aria-label="A woodland settlement commanded from above">
       Root and Crown requires a browser with Canvas 2D support.
     </canvas>
 
@@ -39,9 +39,9 @@
 
     <aside id="help" class="help" aria-labelledby="help-title" hidden>
       <h2 id="help-title">How to play</h2>
-      <p class="touch-help">Drag the thumbstick to walk. Tap a portrait to switch characters.</p>
-      <p class="keyboard-help"><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> or the arrow keys to walk. Use <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> to switch characters.</p>
-      <p>Follow the trail and use the bridge to cross the river.</p>
+      <p>Issue orders from the command bar. Your animalfolk travel and work as one party—there is no individual character to steer.</p>
+      <p>Click or tap clear ground to set a rally point. The party will find its way there together.</p>
+      <p>Explore reveals caches; Skirmish turns discovered danger into fast rewards. Barracks improve your warband.</p>
       <p>Choose Build, click or tap the map to move the preview, then choose Place.</p>
       <p class="keyboard-help"><kbd>B</kbd> opens Build. Hold <kbd>Shift</kbd> and use the arrow keys to move a building preview.</p>
       <p class="keyboard-help"><kbd>H</kbd> toggles Help. <kbd>Esc</kbd> closes it.</p>
@@ -64,23 +64,13 @@
     <p id="build-announcement" class="sr-only" role="status"></p>
 
     <div class="bottom-bar">
-      <div class="movement-hint" aria-hidden="true"><kbd>WASD</kbd><span> / </span><kbd>↑ ↓ ← →</kbd> to move</div>
-      <div id="thumbstick" class="thumbstick" aria-hidden="true"><span></span></div>
-      <div class="roster" role="group" aria-label="Select a character">
-        <button class="character fox" type="button" data-character="0" aria-pressed="true" aria-keyshortcuts="1">
-          <canvas class="portrait" width="64" height="64" aria-hidden="true"></canvas>
-          <span class="character-copy"><strong>Fox</strong><small>Warrior</small></span><kbd aria-hidden="true">1</kbd>
-        </button>
-        <button class="character rabbit" type="button" data-character="1" aria-pressed="false" aria-keyshortcuts="2">
-          <canvas class="portrait" width="64" height="64" aria-hidden="true"></canvas>
-          <span class="character-copy"><strong>Rabbit</strong><small>Farmer</small></span><kbd aria-hidden="true">2</kbd>
-        </button>
-        <button class="character badger" type="button" data-character="2" aria-pressed="false" aria-keyshortcuts="3">
-          <canvas class="portrait" width="64" height="64" aria-hidden="true"></canvas>
-          <span class="character-copy"><strong>Badger</strong><small>Builder</small></span><kbd aria-hidden="true">3</kbd>
-        </button>
-      </div>
-      <p id="selection" class="sr-only" role="status">Fox selected</p>
+      <div class="movement-hint" aria-hidden="true">Click the land to <strong>rally</strong> your party</div>
+      <section class="command-dock" aria-label="Master commands">
+        <div class="warband"><strong>Warband <span id="might">1</span></strong><small id="party-status">At the hearth · 3 folk</small></div>
+        <button id="explore-command" class="command-button" type="button">Explore <small>find supplies</small></button>
+        <button id="skirmish-command" class="command-button danger" type="button">Skirmish <small>win spoils</small></button>
+      </section>
+      <p id="selection" class="sr-only" role="status">The party awaits an order</p>
     </div>
   </main>
 </body>

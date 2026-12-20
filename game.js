@@ -3,20 +3,17 @@
 // World positions use CSS pixels. The camera converts them to screen positions.
 const WORLD = { width: 2240, height: 1520 };
 const WALK_SPEED = 172;
-const BUILD_TIME_MS = 6000;
+const BUILD_TIME_MS = 4000;
 const BRIDGE = { y: 795, halfHeight: 30 };
 const resources = { food: 20, wood: 40, stone: 20, population: 3, capacity: 5 };
 const animals = [
-  { kind: "fox", name: "Fox", x: 1110, y: 760, radius: 12, facing: 1, step: 0 },
-  { kind: "rabbit", name: "Rabbit", x: 1241, y: 816, radius: 11, facing: -1, step: 0 },
-  { kind: "badger", name: "Badger", x: 1045, y: 868, radius: 13, facing: 1, step: 0 },
+  { kind: "stag", x: 1110, y: 760, radius: 12, facing: 1, step: 0 },
+  { kind: "fox", gear: "basket", x: 1241, y: 816, radius: 11, facing: -1, step: 0 },
+  { kind: "fox", gear: "shield", x: 1045, y: 868, radius: 13, facing: 1, step: 0 },
 ];
-const keys = new Set();
-const moveKeys = new Set(["w", "a", "s", "d", "arrowup", "arrowleft", "arrowdown", "arrowright"]);
 const canvas = document.querySelector("#world");
 const ctx = canvas.getContext("2d", { alpha: false });
 const camera = { x: 0, y: 0, width: 0, height: 0 };
-const buttons = [...document.querySelectorAll("[data-character]")];
 const help = document.querySelector("#help");
 const helpToggle = document.querySelector("#help-toggle");
 const buildToggle = document.querySelector("#build-toggle");
@@ -24,10 +21,19 @@ const buildMenu = document.querySelector("#build-menu");
 const placementPanel = document.querySelector("#placement-panel");
 const placementStatus = document.querySelector("#placement-status");
 const placeButton = document.querySelector("#place-building");
-const thumbstick = document.querySelector("#thumbstick");
-const thumb = thumbstick.querySelector("span");
-const touch = { id: null, x: 0, y: 0 };
-let selected = 0;
+const party = {
+  target: { x: 1145, y: 758 },
+  state: "At the hearth",
+  operation: null,
+  exploreIndex: 0,
+  completedBuildings: new Set(),
+};
+const expeditionSites = [
+  { x: 1540, y: 630, name: "Old watchtower" },
+  { x: 1265, y: 1115, name: "Sunken ruin" },
+  { x: 428, y: 900, name: "Mosswood edge" },
+  { x: 1650, y: 1050, name: "Amber grove" },
+];
 let needsDraw = true;
 let placement = null;
 const constructionSites = [];
@@ -53,12 +59,12 @@ function inWater(x, y) {
 const bridgeRows = [-1, -.5, 0, .5, 1].map(offset => BRIDGE.y + offset * BRIDGE.halfHeight);
 const bridgeLeft = Math.min(...bridgeRows.map(y => riverX(y) - riverHalfWidth(y))) - 18;
 const bridgeRight = Math.max(...bridgeRows.map(y => riverX(y) + riverHalfWidth(y))) + 18;
-const gardenFootprint = [[-59, -42], [35, -50], [69, -6], [-25, 13]];
+const gardenFootprint = [[-59, -50], [69, -50], [69, 13], [-59, 13]];
 const cottageFootprint = [[-71, -31], [81, -31], [81, 21], [-71, 21]];
 const buildings = [
   { name: "Farm", kind: "garden", cost: { wood: 8 }, footprint: gardenFootprint,
     production: { resource: "food", intervalMs: 3000 } },
-  { name: "Lumber Mill", kind: "mill", cost: { wood: 12, stone: 4 }, footprint: [[-59, -41], [53, -41], [53, 16], [-59, 16]],
+  { name: "Lumber Camp", kind: "mill", cost: { wood: 12, stone: 4 }, footprint: [[-59, -41], [53, -41], [53, 16], [-59, 16]],
     production: { resource: "wood", intervalMs: 4000 } },
   { name: "Quarry", kind: "quarry", cost: { wood: 10, stone: 6 }, footprint: [[-50, -40], [52, -40], [52, 15], [-50, 15]],
     production: { resource: "stone", intervalMs: 5000 } },
@@ -70,10 +76,10 @@ const landmarks = [
   { kind: "tree", x: 935, y: 572, radius: 24, size: 1.25, tone: 0 },
   { kind: "pine", x: 1011, y: 624, radius: 17, size: .9, tone: 1 },
   { kind: "tree", x: 1080, y: 519, radius: 20, size: 1.1, tone: 2 },
-  { kind: "cottage", x: 1211, y: 648, radius: 49 },
+  { kind: "hall", x: 1211, y: 648, footprint: cottageFootprint },
   { kind: "fountain", x: 1148, y: 706, radius: 23 },
-  { kind: "cottage", x: 1436, y: 723, radius: 36, size: .79, roof: "clay" },
-  { kind: "cottage", x: 1009, y: 1000, radius: 36, size: .77, roof: "ochre" },
+  { kind: "cottage", x: 1436, y: 723, radius: 36, size: .79 },
+  { kind: "cottage", x: 1009, y: 1000, radius: 36, size: .77 },
   { kind: "pine", x: 1325, y: 558, radius: 19, size: 1.1, tone: 0 },
   { kind: "tree", x: 1403, y: 625, radius: 21, size: 1.2, tone: 1 },
   { kind: "garden", x: 1360, y: 805, footprint: gardenFootprint },
@@ -101,7 +107,7 @@ for (let row = 55; row < WORLD.height; row += 83) {
     if (x < 930 && Math.abs(y - BRIDGE.y) < 52) continue;
     if (x > 1440 && Math.abs(y - 720) < 60) continue;
     if (landmarks.some(item => Math.hypot(item.x - x, item.y - y) < 58)) continue;
-    if (random() < .20) continue;
+    if (random() < .53) continue;
 
     const size = .75 + random() * .57;
     const choice = random();
@@ -146,23 +152,59 @@ function moveAnimal(animal, dx, dy) {
   if (canStand(animal.x, animal.y + dy, animal.radius)) animal.y += dy;
 }
 
-function selectAnimal(index) {
-  if (index === selected) return;
-  animals[selected].step = 0;
-  selected = index;
-  needsDraw = true;
+function partyCenter() {
+  return animals.reduce((center, animal) => ({ x: center.x + animal.x / animals.length, y: center.y + animal.y / animals.length }), { x: 0, y: 0 });
+}
 
-  // Center immediately when switching, even if the next animal is far away.
-  updateCamera();
-  buttons.forEach((button, number) => button.setAttribute("aria-pressed", number === index));
-  document.querySelector("#selection").textContent = animals[index].name + " selected";
+function updatePartyHud() {
+  const barracks = scenery.filter(item => item.kind === "barracks" && item.progress === 1).length;
+  document.querySelector("#might").textContent = 1 + barracks * 2;
+  document.querySelector("#party-status").textContent = party.state + " · " + resources.population + " folk";
+  const busy = Boolean(party.operation);
+  document.querySelector("#explore-command").disabled = busy;
+  document.querySelector("#skirmish-command").disabled = busy;
+}
+
+function orderParty(x, y, state = "Moving") {
+  party.target = { x: clamp(x, 30, WORLD.width - 30), y: clamp(y, 30, WORLD.height - 30) };
+  party.state = state;
+  document.querySelector("#selection").textContent = state + ".";
+  updatePartyHud();
+  needsDraw = true;
+}
+
+function startExpedition(kind) {
+  if (party.operation) return;
+  const site = expeditionSites[party.exploreIndex++ % expeditionSites.length];
+  const barracks = scenery.filter(item => item.kind === "barracks" && item.progress === 1).length;
+  if (kind === "skirmish" && !barracks) {
+    party.state = "Build Barracks to skirmish";
+    updatePartyHud();
+    return;
+  }
+  party.operation = { kind, site, arrived: false, finishAt: 0 };
+  orderParty(site.x, site.y, kind === "explore" ? "Exploring " + site.name : "Marching to " + site.name);
+}
+
+function finishExpedition() {
+  const operation = party.operation;
+  if (!operation) return;
+  const loot = operation.kind === "explore"
+    ? { food: 5, wood: 7, stone: 4 }
+    : { food: 8, wood: 11, stone: 9 };
+  for (const [resource, amount] of Object.entries(loot)) resources[resource] += amount;
+  party.operation = null;
+  party.state = operation.kind === "explore" ? "Cache secured" : "Skirmish won";
+  party.target = { x: 1145, y: 758 };
+  document.querySelector("#build-announcement").textContent = party.state + ": supplies brought home.";
+  updateResourceHud();
+  updatePartyHud();
 }
 
 function setHelp(open) {
   if (!open && help.contains(document.activeElement)) helpToggle.focus();
   help.hidden = !open;
   helpToggle.setAttribute("aria-expanded", open);
-  if (open) stopTouch();
   if (open) closeBuild();
 }
 
@@ -254,8 +296,8 @@ function refreshPlacement() {
 }
 
 function startPlacement(building) {
-  const animal = animals[selected];
-  placement = { ...building, x: animal.x + animal.facing * 100, y: animal.y + 46 };
+  const center = partyCenter();
+  placement = { ...building, x: center.x + 100, y: center.y + 46 };
   buildMenu.hidden = true;
   placementPanel.hidden = false;
   buildToggle.setAttribute("aria-expanded", "false");
@@ -299,7 +341,17 @@ function updateConstruction(now) {
   for (const site of constructionSites) {
     if (site.progress < 1) {
       site.progress = clamp(1 - (site.readyAt - now) / BUILD_TIME_MS, 0, 1);
-      if (site.progress === 1) completed.push(site.name);
+      if (site.progress === 1) {
+        completed.push(site.name);
+        if (!party.completedBuildings.has(site)) {
+          party.completedBuildings.add(site);
+          if (site.kind === "cottage") {
+            resources.capacity += 2;
+            resources.population = Math.min(resources.population + 1, resources.capacity);
+          }
+          updatePartyHud();
+        }
+      }
       if (isVisible(site)) needsDraw = true;
     }
     if (site.production && now >= site.nextYieldAt) {
@@ -321,9 +373,9 @@ function updateConstruction(now) {
 }
 
 function updateCamera() {
-  const animal = animals[selected];
-  camera.x = clamp(animal.x - camera.width / 2, 0, WORLD.width - camera.width);
-  camera.y = clamp(animal.y - camera.height / 2, 0, WORLD.height - camera.height);
+  const center = partyCenter();
+  camera.x = clamp(center.x - camera.width / 2, 0, WORLD.width - camera.width);
+  camera.y = clamp(center.y - camera.height / 2, 0, WORLD.height - camera.height);
 }
 
 function resize() {
@@ -343,32 +395,38 @@ function resize() {
 }
 
 function update(dt) {
-  const animal = animals[selected];
-  const right = keys.has("d") || keys.has("arrowright");
-  const left = keys.has("a") || keys.has("arrowleft");
-  const down = keys.has("s") || keys.has("arrowdown");
-  const up = keys.has("w") || keys.has("arrowup");
-  const dx = Number(right) - Number(left) + touch.x;
-  const dy = Number(down) - Number(up) + touch.y;
-  const length = Math.hypot(dx, dy);
-  const x = animal.x;
-  const y = animal.y;
-  if (length > 0) {
-    const distance = WALK_SPEED * dt / Math.max(1, length);
-    moveAnimal(animal, dx * distance, dy * distance);
-    if (dx !== 0 && animal.facing !== Math.sign(dx)) {
-      animal.facing = Math.sign(dx);
-      needsDraw = true;
+  const center = partyCenter();
+  const distanceToTarget = Math.hypot(party.target.x - center.x, party.target.y - center.y);
+  const moving = distanceToTarget > 8;
+  for (const [index, animal] of animals.entries()) {
+    const formation = [[-22, 5], [17, 11], [4, -17]][index];
+    const goalX = party.target.x + formation[0];
+    const goalY = party.target.y + formation[1];
+    const dx = goalX - animal.x;
+    const dy = goalY - animal.y;
+    const length = Math.hypot(dx, dy);
+    const beforeX = animal.x;
+    const beforeY = animal.y;
+    if (length > 4) {
+      const step = Math.min(WALK_SPEED * dt, length);
+      moveAnimal(animal, dx / length * step, dy / length * step);
+      if (Math.abs(dx) > 1) animal.facing = Math.sign(dx);
     }
+    const walked = Math.hypot(animal.x - beforeX, animal.y - beforeY);
+    animal.step = walked > 0 ? animal.step + walked * .18 : 0;
+    if (walked > 0 || animal.step !== 0) needsDraw = true;
   }
-  const walked = Math.hypot(animal.x - x, animal.y - y);
-  if (walked > 0 || animal.step !== 0) needsDraw = true;
-  if (walked > 0) refreshPlacement();
-  animal.step = walked > 0 ? animal.step + walked * .18 : 0;
+  if (!moving && party.operation && !party.operation.arrived) {
+    party.operation.arrived = true;
+    party.operation.finishAt = performance.now() + (party.operation.kind === "explore" ? 2600 : 3400);
+    party.state = party.operation.kind === "explore" ? "Searching the wilds" : "Skirmish underway";
+    updatePartyHud();
+  }
+  if (party.operation && party.operation.arrived && performance.now() >= party.operation.finishAt) finishExpedition();
   updateCamera();
 }
 
-// Drawing helpers work with any 2D context so portraits can reuse the animals.
+// The ground, cached scenery and moving characters share these drawing helpers.
 function ellipse(paint, x, y, rx, ry, color) {
   paint.fillStyle = color;
   paint.beginPath();
@@ -398,621 +456,203 @@ function line(paint, color, width, points) {
   paint.stroke();
 }
 
-function riverPath(extra, offset = 0) {
+const ink = "#443224";
+
+function block(paint, x, y, width, height, radius, color, border = ink, weight = 3) {
+  paint.beginPath();
+  paint.roundRect(x, y, width, height, radius);
+  paint.fillStyle = color;
+  paint.fill();
+  if (border) {
+    paint.strokeStyle = border;
+    paint.lineWidth = weight;
+    paint.stroke();
+  }
+}
+
+function outlined(paint, color, points, weight = 3) {
+  polygon(paint, color, points);
+  line(paint, ink, weight, [...points, points[0]]);
+}
+
+function riverPath(extra) {
   const path = new Path2D();
-  path.moveTo(riverX(-12) - riverHalfWidth(-12) - extra + offset, -12);
-  for (let y = -8; y <= WORLD.height + 12; y += 4) path.lineTo(riverX(y) - riverHalfWidth(y) - extra + offset, y);
-  for (let y = WORLD.height + 12; y >= -12; y -= 4) path.lineTo(riverX(y) + riverHalfWidth(y) + extra + offset, y);
+  path.moveTo(riverX(0) - riverHalfWidth(0) - extra, 0);
+  for (let y = 4; y <= WORLD.height; y += 4) {
+    path.lineTo(riverX(y) - riverHalfWidth(y) - extra, y);
+  }
+  for (let y = WORLD.height; y >= 0; y -= 4) {
+    path.lineTo(riverX(y) + riverHalfWidth(y) + extra, y);
+  }
   path.closePath();
   return path;
 }
 
-function drawRiver(paint) {
-  const water = riverPath(0);
-  fillShape(paint, riverPath(19), "#628744");
-  fillShape(paint, riverPath(12), "#bd965e");
-
-  // Slanted cuts give the earthen banks a top edge and exposed faces.
-  for (const side of [-1, 1]) {
-    for (let y = -10; y < WORLD.height; y += 12 + random() * 10) {
-      const edge = riverX(y) + side * riverHalfWidth(y);
-      const next = riverX(y + 15) + side * riverHalfWidth(y + 15);
-      polygon(paint, side === 1 ? "#967949" : "#bea16d", [
-        [edge, y - 3], [edge + side * 11, y + 1], [next + side * 11, y + 13], [next, y + 16],
-      ]);
-      line(paint, "#d6b77c", 1.8, [[edge + side * 11, y + 1], [next + side * 11, y + 13]]);
-    }
-  }
-
-  fillShape(paint, water, "#92c6b7");
-  paint.save();
-  paint.clip(water);
-  fillShape(paint, riverPath(-5), "#63b2b7");
-  fillShape(paint, riverPath(-16, -6), "#4e9faf");
-  fillShape(paint, riverPath(-37, 5), "#398b9f");
-  for (let index = 0; index < 105; index++) {
-    const y = random() * WORLD.height;
-    const x = riverX(y) + (random() * 2 - 1) * riverHalfWidth(y);
-    const length = 7 + random() * 26;
-    const ripple = new Path2D();
-    ripple.moveTo(x - length, y + 2);
-    ripple.bezierCurveTo(x - 6, y - 4, x + 6, y + 5, x + length, y - 1);
-    paint.strokeStyle = index % 4 === 0 ? "#b9dad09a" : "#89c6c361";
-    paint.lineWidth = index % 4 === 0 ? 2 : 1.5;
-    paint.stroke(ripple);
-  }
-  paint.restore();
-
-  // Anchor occasional stones into the banks with warm and cool facets.
-  for (let index = 0; index < 62; index++) {
-    const y = random() * WORLD.height;
-    if (Math.abs(y - BRIDGE.y) < 47) continue;
-    const side = index % 2 ? 1 : -1;
-    const x = riverX(y) + side * (riverHalfWidth(y) + 7 + random() * 9);
-    const size = 3 + random() * 8;
-    ellipse(paint, x + 2, y + 1, size + 1, size * .5, "#566d5b86");
-    polygon(paint, "#909988", [[x - size, y], [x - size * .65, y - size * .65],
-      [x + size * .4, y - size * .72], [x + size, y - 1], [x + size * .45, y + size * .4], [x - size * .5, y + 3]]);
-    polygon(paint, "#c0bea0", [[x - size * .9, y - 1], [x - size * .65, y - size * .65],
-      [x + size * .4, y - size * .72], [x + size * .5, y - size * .35]]);
-  }
-}
-
-function drawTrail(paint) {
-  paint.lineCap = "round";
-  paint.lineJoin = "round";
-  paint.beginPath();
-  paint.moveTo(282, 840);
-  paint.bezierCurveTo(450, 900, 480, 791, bridgeLeft, BRIDGE.y);
-  paint.lineTo(bridgeRight, BRIDGE.y);
-  paint.bezierCurveTo(954, 799, 1048, 830, 1103, 785);
-  paint.bezierCurveTo(1217, 692, 1312, 723, 1410, 736);
-  paint.bezierCurveTo(1525, 755, 1610, 667, 1830, 671);
-  paint.moveTo(1085, 798);
-  paint.bezierCurveTo(1124, 829, 1202, 839, 1218, 913);
-  paint.bezierCurveTo(1240, 1010, 1298, 1110, 1465, 1150);
-  paint.moveTo(1128, 765);
-  paint.quadraticCurveTo(1147, 697, 1211, 660);
-  for (const [width, color] of [[79, "#9d9b57"], [70, "#c3a36a"], [59, "#e6c391"]]) {
-    paint.strokeStyle = color;
-    paint.lineWidth = width;
-    paint.stroke();
-  }
-  const square = new Path2D("M 1028 777 Q 1031 741 1058 718 Q 1089 679 1154 670 Q 1202 662 1234 690 Q 1278 714 1245 749 Q 1228 775 1197 787 Q 1156 818 1109 811 Q 1053 817 1028 777 Z");
-  fillShape(paint, square, "#e9ca98");
-  // Inset stones create worn paving, with a quieter surface between buildings.
-  const stones = [];
-  paint.lineWidth = 44;
-  for (let y = 516; y < 1165; y += 13) {
-    for (let x = 300; x < 1850; x += 19) {
-      const offset = x + random() * 13;
-      const inSquare = paint.isPointInPath(square, offset, y);
-      if (random() < (inSquare ? .26 : .73) || (!inSquare && !paint.isPointInStroke(offset, y))) continue;
-      stones.push([offset, y, 8 + random() * 13]);
-    }
-  }
-  for (const [x, y, width] of stones) {
-    polygon(paint, "#be9e72", [[x - 1, y + 2], [x + 3, y - 2], [x + width, y - 1],
-      [x + width + 3, y + 4], [x + width - 1, y + 8], [x + 2, y + 7]]);
-    polygon(paint, "#f2dcb0", [[x - 1, y + 1], [x + 3, y - 3], [x + width, y - 2],
-      [x + width + 2, y + 3], [x + width - 1, y + 6], [x + 2, y + 5]]);
-  }
-}
-
-function drawBridge(paint) {
-  const width = bridgeRight - bridgeLeft;
-  paint.fillStyle = "#284b4a70";
-  paint.fillRect(bridgeLeft + 7, BRIDGE.y - 27, width, 66);
-  paint.fillStyle = "#654530";
-  paint.fillRect(bridgeLeft, BRIDGE.y - 33, width, 74);
-  const plankColors = ["#cd9b62", "#b88752", "#c39259"];
-  for (let plank = 0; plank < width - 2; plank += 11) {
-    const x = bridgeLeft + plank;
-    paint.fillStyle = plankColors[Math.floor(plank / 11) % plankColors.length];
-    paint.fillRect(x, BRIDGE.y - 30, Math.min(10, width - plank), 60);
-    if (plank + 8 < width) {
-      line(paint, "#875c3f6e", 1.5, [[x + 3, BRIDGE.y - 16], [x + 5, BRIDGE.y - 2], [x + 4, BRIDGE.y + 13]]);
-    }
-  }
-  line(paint, "#9e6c46", 2, [[bridgeLeft + 3, BRIDGE.y + 37], [bridgeRight - 3, BRIDGE.y + 37]]);
-  for (const y of [BRIDGE.y - 32, BRIDGE.y + 32]) {
-    line(paint, "#664a36", 8, [[bridgeLeft, y], [bridgeRight, y]]);
-    line(paint, "#c49964", 3, [[bridgeLeft, y - 2], [bridgeRight, y - 2]]);
-    for (const x of [bridgeLeft, bridgeLeft + width / 3, bridgeRight - width / 3, bridgeRight]) {
-      paint.fillStyle = "#6c4f35";
-      paint.fillRect(x - 4, y - 7, 8, 11);
-      ellipse(paint, x, y - 7, 5, 3, "#ddad73");
-    }
-  }
-}
-
-// Paint the static terrain once; each frame only draws the portion the camera sees.
 function makeGround() {
   const ground = document.createElement("canvas");
   ground.width = WORLD.width;
   ground.height = WORLD.height;
   const paint = ground.getContext("2d", { alpha: false });
-  paint.fillStyle = "#829457";
-  paint.fillRect(0, 0, WORLD.width, WORLD.height);
-  const lawn = paint.createRadialGradient(1140, 764, 75, 1140, 764, 960);
-  lawn.addColorStop(0, "#b5c574");
-  lawn.addColorStop(.45, "#97b266");
-  lawn.addColorStop(1, "#658954");
-  paint.fillStyle = lawn;
+  paint.fillStyle = "#8bc355";
   paint.fillRect(0, 0, WORLD.width, WORLD.height);
 
-  for (let index = 0; index < 360; index++) {
+  for (let index = 0; index < 145; index++) {
     const x = random() * WORLD.width;
     const y = random() * WORLD.height;
-    const color = random() < .5 ? "#d3cc861a" : "#3c62331a";
-    ellipse(paint, x, y, 12 + random() * 82, 8 + random() * 44, color);
+    ellipse(paint, x, y, 10 + random() * 20, 4 + random() * 10, "#72ad48");
   }
 
-  drawTrail(paint);
-  for (let index = 0; index < 4200; index++) {
-    const x = random() * WORLD.width;
-    const y = random() * WORLD.height;
-    const color = random() < .55 ? "#fff3b82b" : "#486d3828";
-    ellipse(paint, x, y, 1 + random() * 3.5, 1 + random() * 1.2, color);
+  // Keep the central lawn open and use a single path to show the crossing.
+  line(paint, "#dfbe78", 42, [[390, 850], [535, BRIDGE.y], [905, BRIDGE.y],
+    [1035, BRIDGE.y], [1115, 765]]);
+  ellipse(paint, 1190, 719, 126, 61, "#e6c684");
+
+  paint.fillStyle = "#efcf86";
+  paint.fill(riverPath(8));
+  paint.fillStyle = "#3b96c6";
+  paint.fill(riverPath(0));
+  for (let y = 42; y < WORLD.height; y += 51) {
+    const x = riverX(y) + (random() - .5) * riverHalfWidth(y);
+    line(paint, "#68b0d5", 2.5, [[x, y], [x + 13, y]]);
   }
 
-  drawRiver(paint);
-  for (let index = 0; index < 82; index++) {
-    const y = 14 + random() * (WORLD.height - 28);
-    if (Math.abs(y - BRIDGE.y) < 43) continue;
-    const side = index % 2 ? 1 : -1;
-    const x = riverX(y) + side * (riverHalfWidth(y) + 5);
-    line(paint, "#355f49", 2, [[x, y], [x - 4, y - 7]]);
-    line(paint, "#608449", 2, [[x, y], [x + 2, y - 10]]);
-    line(paint, "#b29c59", 2, [[x + 2, y - 10], [x + 2, y - 13]]);
-    line(paint, "#6b944e", 2, [[x + 1, y], [x + 7, y - 6]]);
+  const width = bridgeRight - bridgeLeft;
+  block(paint, bridgeLeft, BRIDGE.y - 29, width, 58, 5, "#be894f");
+  for (let x = bridgeLeft + 15; x < bridgeRight - 5; x += 16) {
+    line(paint, "#a2693f", 2, [[x, BRIDGE.y - 24], [x, BRIDGE.y + 24]]);
   }
-  drawBridge(paint);
-  for (let index = 0; index < 1800; index++) {
-    const x = random() * WORLD.width;
-    const y = random() * WORLD.height;
-    if (Math.abs(x - riverX(y)) < riverHalfWidth(y) + 12) continue;
-    if (!canStand(x, y, 5)) continue;
-    drawFlowers(paint, x, y, index % 8 === 0, index % 3 === 0 ? "#e9aa7f" : "#fff0bb");
-  }
-  // Low plantings frame the village entrances without changing walkable ground.
-  for (const [x, y] of [[884, 753], [935, 855], [1007, 650], [1081, 668], [1240, 544],
-    [1294, 677], [1281, 851], [1453, 818], [1410, 917], [1068, 963]]) {
-    ellipse(paint, x + 3, y + 1, 22, 7, "#4c6a404c");
-    for (const [dx, dy, size] of [[-12, -3, 7], [-4, -8, 10], [7, -5, 9], [15, -2, 6]]) {
-      ellipse(paint, x + dx, y + dy, size, size * .75, "#507b49");
-      ellipse(paint, x + dx - 2, y + dy - 3, size * .7, size * .47, "#7ea156");
-      ellipse(paint, x + dx + 1, y + dy - 4, 2.2, 1.8, dx < 0 ? "#f4cc7f" : "#d78161");
-    }
+  for (const y of [BRIDGE.y - 29, BRIDGE.y + 29]) {
+    line(paint, "#62412d", 5, [[bridgeLeft, y], [bridgeRight, y]]);
   }
   return ground;
 }
 
 const ground = makeGround();
 
-function drawFlowers(paint, x, y, petals, color) {
-  line(paint, "#618746a6", 1.5, [[x - 3, y - 3], [x, y], [x + 2, y - 5]]);
-  if (!petals) return;
-  ellipse(paint, x - 3, y - 4, 2.8, 2.1, color);
-  ellipse(paint, x + 3, y - 6, 2.5, 2.1, color);
-}
-
-const pineBough = new Path2D("M -43 0 Q -33 -10 -32 -20 Q -22 -26 -20 -38 Q -9 -44 0 -63 Q 11 -45 21 -38 Q 21 -30 32 -21 Q 34 -9 43 -3 Q 36 6 23 3 Q 12 11 2 6 Q -10 12 -24 5 Q -37 8 -43 0 Z");
-const pineLight = new Path2D("M -37 -2 Q -26 -13 -26 -24 Q -18 -28 -14 -41 Q -4 -47 0 -61 Q 5 -45 9 -41 Q 6 -34 17 -28 Q 12 -25 19 -21 Q 12 -13 3 -16 Q -5 -6 -16 -8 Q -27 2 -37 -2 Z");
-const oakCrown = new Path2D("M -41 -34 C -57 -43 -50 -59 -42 -64 C -48 -77 -36 -84 -24 -84 C -25 -96 -7 -104 7 -95 C 18 -100 34 -91 34 -79 C 49 -78 54 -62 48 -54 C 57 -45 51 -33 43 -30 C 40 -17 21 -14 12 -23 C 2 -14 -13 -17 -19 -24 C -30 -19 -42 -25 -41 -34 Z");
-const oakSun = new Path2D("M -43 -56 C -46 -66 -35 -76 -27 -76 C -34 -87 -18 -94 -10 -93 C -1 -100 12 -94 14 -87 C 26 -88 35 -79 30 -70 C 43 -67 44 -54 33 -49 C 29 -40 15 -42 10 -47 C 2 -38 -12 -41 -17 -49 C -29 -43 -42 -47 -43 -56 Z");
-
 function drawTree(paint, tree) {
-  const palettes = [
-    ["#2f5b47", "#407554", "#629660", "#91b575"],
-    ["#3c6747", "#537f4c", "#7fa659", "#a9bd6e"],
-    ["#4a6f43", "#6f934d", "#99b664", "#bfcb7d"],
-  ];
-  const [edge, dark, middle, light] = palettes[tree.tone];
-  paint.scale(tree.size, tree.size);
-  ellipse(paint, 16, 3, 40, 14, "#3c583e49");
-  ellipse(paint, 1, 2, 17, 7, "#3f573d42");
-  polygon(paint, "#76573c", [[-12, 4], [-7, -11], [-5, -46], [6, -51],
-    [8, -17], [12, 2], [6, 5], [0, 1], [-7, 5]]);
-  line(paint, "#b0885a", 3.5, [[-7, 0], [-3, -13], [-2, -36]]);
+  const colors = ["#56a34d", "#47884b", "#6dae49"];
+  const green = colors[tree.tone];
+  ellipse(paint, 0, 2, 29, 11, "#649640");
+  block(paint, -8, -29, 16, 34, 4, "#a2683b");
   if (tree.kind === "pine") {
-    for (const [x, y, width, height, shade] of [[0, -12, 1, .76, edge],
-      [-3, -30, .85, .83, dark], [2, -49, .67, .91, dark]]) {
-      paint.save();
-      paint.translate(x, y);
-      paint.scale(width, height);
-      fillShape(paint, pineBough, shade);
-      fillShape(paint, pineLight, middle);
-      ellipse(paint, -14, -20, 7, 3, light);
-      paint.restore();
+    for (const [y, width] of [[-20, 32], [-37, 27], [-53, 21]]) {
+      outlined(paint, green, [[-width, y], [0, y - 39], [width, y]]);
     }
-    return;
-  }
-
-  fillShape(paint, oakCrown, edge, "#36543f");
-  paint.save();
-  paint.translate(-1, -5);
-  paint.scale(.94, .93);
-  fillShape(paint, oakCrown, dark);
-  paint.restore();
-  fillShape(paint, oakSun, middle);
-  for (const [x, y, width] of [[-20, -75, 11], [-6, -85, 9], [10, -71, 12], [-35, -57, 7]]) {
-    ellipse(paint, x, y, width, 4, light);
-    ellipse(paint, x - 3, y - 3, width * .55, 4.2, light);
-  }
-  for (const [x, y] of [[-19, -40], [3, -33], [29, -49]]) {
-    ellipse(paint, x, y, 7, 4, dark);
-    ellipse(paint, x - 2, y - 2, 4, 2.5, middle);
+  } else {
+    block(paint, -32, -74, 64, 64, 31, green);
+    ellipse(paint, -11, -58, 12, 7, "#ffffff23");
   }
 }
 
-function drawRock(paint, rock) {
-  paint.scale(rock.size, rock.size);
-  ellipse(paint, 6, 2, 25, 11, "#344d3650");
-  polygon(paint, "#586865", [[-22, 1], [-21, -12], [-10, -25], [8, -29], [23, -19], [26, -3],
-    [16, 7], [-6, 10]]);
-  polygon(paint, "#7e8c80", [[-20, -12], [-10, -24], [8, -28], [22, -19], [12, -12], [-8, -7]]);
-  polygon(paint, "#a3aa92", [[-10, -23], [6, -26], [17, -20], [6, -15], [-7, -14]]);
-  polygon(paint, "#6e8051", [[-21, 0], [-11, 1], [-8, 6], [-17, 5]]);
+function drawRock(paint) {
+  outlined(paint, "#8d9996", [[-23, 5], [-19, -14], [-5, -22], [14, -19],
+    [24, -7], [19, 7], [-10, 10]]);
+  polygon(paint, "#b8c1ad", [[-17, -12], [-5, -20], [13, -17], [19, -10], [-1, -7]]);
 }
 
-const roofColors = {
-  blue: ["#344c5b", "#517e9e", "#33566e", "#91b2c0"],
-  clay: ["#704137", "#c76b4b", "#98483b", "#e99c75"],
-  ochre: ["#765232", "#d4984f", "#a96c31", "#efc078"],
-};
+function drawBuilding(paint, kind) {
+  const hall = kind === "hall";
+  const barracks = kind === "barracks";
+  const width = hall || barracks ? 144 : 122;
+  const left = -width / 2;
+  const roof = barracks ? ["#578ab5", "#35648d"] : ["#e47246", "#bd4936"];
 
-function drawWindow(paint, x, y, slope) {
-  paint.save();
-  paint.transform(1, slope, 0, 1, x, y);
-  polygon(paint, "#704e38", [[-11, -13], [11, -13], [11, 11], [-11, 11]]);
-  polygon(paint, "#395359", [[-8, -10], [8, -10], [8, 8], [-8, 8]]);
-  polygon(paint, "#75949a", [[-7, -9], [7, -9], [-1, 0], [-7, 1]]);
-  line(paint, "#dfb580", 2, [[0, -9], [0, 8]]);
-  line(paint, "#dfb580", 2, [[-7, -1], [7, -1]]);
-  line(paint, "#a97b55", 4, [[-13, 11], [13, 11]]);
-  line(paint, "#ecc392", 2, [[-13, 9], [13, 9]]);
-  paint.restore();
-}
-
-function drawCottage(paint, roof) {
-  const [edge, sun, shade, trim] = roofColors[roof];
-  ellipse(paint, 14, 3, 88, 26, "#4d56394d");
-  polygon(paint, "#697366", [[-71, -13], [7, 9], [81, -18], [81, -7], [8, 21], [-71, -3]]);
-  polygon(paint, "#a4a38c", [[-71, -13], [7, 9], [81, -18], [75, -23], [8, 2], [-64, -19]]);
-  polygon(paint, "#d7a877", [[-64, -54], [8, -33], [8, 11], [-64, -10]]);
-  polygon(paint, "#f1d39b", [[8, -33], [42, -91], [75, -54], [75, -16], [8, 11]]);
-  polygon(paint, "#976b50", [[-64, -54], [8, -33], [8, -24], [-64, -45]]);
-  polygon(paint, "#ba9268", [[8, -33], [42, -91], [75, -54], [75, -46], [43, -76], [8, -24]]);
-  line(paint, "#774f3c", 5, [[-62, -51], [-62, -12], [8, 9], [73, -17], [73, -53]]);
-  line(paint, "#865a40", 5, [[8, -34], [8, 9]]);
-  line(paint, "#926347", 4, [[-27, -37], [-27, -2]]);
-  line(paint, "#b58259", 5, [[13, -28], [71, -49]]);
-  line(paint, "#a37551", 4, [[42, -77], [42, -40]]);
-  line(paint, "#ad7e56", 3, [[22, -40], [33, -32]]);
-  drawWindow(paint, -46, -29, .28);
-  drawWindow(paint, 60, -34, -.38);
-
-  // A recessed door and three offset stone treads share the gable's angle.
-  polygon(paint, "#604437", [[25, 3], [25, -22], [29, -30], [43, -35], [49, -31], [49, -6]]);
-  polygon(paint, "#a06b45", [[29, 0], [29, -23], [34, -28], [44, -32], [44, -6]]);
-  line(paint, "#83553d", 1.5, [[34, -23], [34, -3]]);
-  line(paint, "#bd885a", 1.5, [[41, -28], [41, -6]]);
-  ellipse(paint, 40, -13, 2, 2.5, "#efc170");
-  polygon(paint, "#797766", [[23, 6], [50, -4], [60, -1], [60, 8], [33, 18], [23, 14]]);
-  polygon(paint, "#b2a184", [[23, 6], [50, -4], [55, -2], [28, 8]]);
-  polygon(paint, "#ccbda0", [[28, 11], [55, 1], [60, 4], [33, 14]]);
-
-  // Tiles follow the roof's two receding axes.
-  polygon(paint, shade, [[-42, -117], [42, -93], [83, -56], [0, -79]]);
-  polygon(paint, edge, [[-76, -53], [4, -29], [42, -89], [80, -51], [84, -56],
-    [43, -97], [-42, -121], [-77, -59]]);
-  polygon(paint, sun, [[-75, -59], [-42, -121], [43, -97], [4, -35]]);
-  for (let row = 1; row <= 4; row++) {
-    const x = -42 - row * 6.8;
-    const y = -121 + row * 12.4;
-    line(paint, edge, 1.25, [[x + 1, y], [x + 82 - row, y + 24]]);
-    line(paint, trim, 1.3, [[x + 2, y + 2], [x + 80 - row, y + 25]]);
-    for (let tile = 1; tile <= 4; tile++) {
-      const offset = tile * 16 - (row % 2) * 7;
-      line(paint, edge, 1.25, [[x + offset, y + offset * .29],
-        [x + offset + 5, y + offset * .29 - 9]]);
-    }
+  // The ridge runs horizontally across the screen. Two broad roof planes
+  // project above the short south wall without rotating the map grid.
+  block(paint, left, -25, width, 44, 5, "#e1ae65");
+  block(paint, left - 7, -86, width + 14, 65, 9, roof[0]);
+  block(paint, left - 7, -59, width + 14, 38, 7, roof[1]);
+  line(paint, ink, 3, [[left - 5, -59], [-left + 5, -59]]);
+  block(paint, -10, -13, 20, 32, 4, "#885034");
+  for (const x of [-width / 3, width / 3]) {
+    block(paint, x - 8, -12, 16, 15, 3, "#a5d9df");
   }
-  line(paint, trim, 3, [[-42, -121], [43, -97], [81, -55]]);
-  line(paint, trim, 2, [[-74, -59], [4, -36], [43, -97]]);
-  polygon(paint, "#92644e", [[-18, -106], [-18, -133], [-3, -129], [-3, -102]]);
-  polygon(paint, "#6f4c43", [[-3, -129], [9, -134], [9, -108], [-3, -102]]);
-  polygon(paint, "#d69e78", [[-21, -134], [-8, -140], [12, -134], [-3, -127]]);
-  polygon(paint, "#674944", [[-15, -134], [-8, -137], [5, -134], [-3, -131]]);
-  line(paint, "#654a38", 3, [[54, -48], [54, -24]]);
-  polygon(paint, "#a7463a", [[51, -47], [66, -52], [66, -33], [59, -35], [51, -28]]);
-  polygon(paint, "#f2cc80", [[55, -39], [59, -43], [63, -42], [59, -37]]);
-
-  for (const [x, y] of [[-57, -7], [-39, 2], [70, -13]]) {
-    ellipse(paint, x, y, 12, 6, "#515b3b85");
-    ellipse(paint, x - 4, y - 3, 7, 6, "#628348");
-    ellipse(paint, x + 4, y - 5, 7, 6, "#87a25a");
-    ellipse(paint, x + 4, y - 8, 2.5, 2, "#ebad74");
+  if (hall || barracks) {
+    block(paint, -17, -51, 34, 23, 5, hall ? "#fff1b5" : "#e4eef0");
+    const emblem = hall
+      ? [[-10, -45], [-5, -41], [0, -47], [5, -41], [10, -45], [8, -34], [-8, -34]]
+      : [[-8, -46], [8, -46], [6, -37], [0, -32], [-6, -37]];
+    polygon(paint, hall ? "#be8027" : "#35648d", emblem);
   }
 }
 
 function drawFountain(paint) {
-  ellipse(paint, 8, 4, 38, 20, "#4e503638");
-  ellipse(paint, 0, 2, 34, 21, "#a58c62");
-  ellipse(paint, 0, -1, 33, 19, "#efd5a2");
-  ellipse(paint, 0, -4, 27, 16, "#818379");
-  ellipse(paint, 0, -10, 27, 16, "#dedbba");
-  ellipse(paint, 0, -10, 22, 12, "#65a3a4");
-  line(paint, "#b1d3c4", 1.5, [[-18, -8], [-13, -5], [-7, -4]]);
-  ellipse(paint, 1, -11, 9, 5, "#477c84");
-  line(paint, "#b7b8a5", 8, [[0, -11], [0, -30]]);
-  ellipse(paint, 0, -30, 12, 5, "#979e91");
-  ellipse(paint, 0, -33, 12, 4, "#d4d5c0");
-  line(paint, "#e1f5e4", 2, [[0, -34], [1, -42], [4, -37]]);
+  block(paint, -21, -22, 42, 35, 15, "#dfcfaa");
+  block(paint, -15, -17, 30, 23, 11, "#6bb7cf", "#667971", 2);
 }
 
 function drawGarden(paint) {
-  polygon(paint, "#82774c", gardenFootprint);
-  polygon(paint, "#a88155", [[-52, -39], [36, -43], [64, -6], [-24, 9]]);
-  for (let row = 0; row < 3; row++) {
-    line(paint, "#866443", 6, [[-39 + row * 8, -31 + row * 13], [34 + row * 9, -38 + row * 13]]);
-    for (let column = 0; column < 5; column++) {
-      const x = -35 + column * 16 + row * 8;
-      const y = -34 + row * 13 - column * 1.5;
-      ellipse(paint, x, y, 6, 4, "#4f7346");
-      ellipse(paint, x - 2, y - 3, 3, 3, "#8b9b4c");
-      ellipse(paint, x + 3, y - 2, 2, 2, "#e9af59");
+  block(paint, -58, -49, 126, 61, 8, "#a86b40");
+  for (const y of [-36, -18, 0]) {
+    line(paint, "#845035", 4, [[-45, y], [55, y]]);
+    for (let x = -40; x < 55; x += 18) {
+      ellipse(paint, x, y, 5, 5, "#ed9c47");
+      ellipse(paint, x, y - 5, 6, 3, "#507c37");
     }
-  }
-  for (const offset of [-45, -38]) {
-    line(paint, "#875f40", 4, [[-59, offset], [35, offset - 8], [69, offset + 37]]);
-    line(paint, "#c09865", 2, [[-59, offset - 2], [35, offset - 10], [69, offset + 35]]);
-  }
-  for (const [x, y] of [[-59, -42], [-30, -45], [3, -48], [35, -50], [54, -27], [69, -6]]) {
-    line(paint, "#654a35", 5, [[x, y - 11], [x, y + 6]]);
-    line(paint, "#e0b478", 2, [[x - 1, y - 12], [x + 2, y - 12]]);
   }
 }
 
 function drawLumberMill(paint) {
-  ellipse(paint, 1, -5, 59, 22, "#be945f");
-  paint.save();
-  paint.translate(13, -13);
-  paint.scale(.54, .54);
-  drawCottage(paint, "ochre");
-  paint.restore();
-  for (const [x, y] of [[-44, -11], [-36, -5], [-27, 1], [-41, -18], [-32, -12]]) {
-    line(paint, "#74513a", 10, [[x, y], [x + 28, y - 8]]);
-    line(paint, "#b37b4a", 3, [[x, y - 3], [x + 26, y - 10]]);
-    ellipse(paint, x, y, 4.5, 5, "#e3b475");
-    ellipse(paint, x, y, 2.1, 2.5, "#b07a4f");
+  block(paint, -56, -34, 107, 49, 6, "#956037");
+  block(paint, -61, -61, 116, 37, 6, "#e39a50");
+  line(paint, "#915330", 3, [[-59, -35], [53, -35]]);
+  for (const [x, y] of [[-43, 0], [-4, 0], [-23, -12]]) {
+    block(paint, x, y - 7, 42, 15, 7, "#bb7d46");
+    ellipse(paint, x + 34, y, 6, 5, "#f4ca86");
   }
 }
 
 function drawQuarry(paint) {
-  ellipse(paint, 0, -5, 54, 22, "#9c927a");
-  ellipse(paint, -4, -11, 46, 19, "#baaf96");
-  for (const [x, y, size] of [[13, -19, .9], [-17, -11, 1.05], [37, -5, .49], [16, 5, .58]]) {
+  block(paint, -49, -39, 100, 54, 9, "#b6a689", "#645648");
+  for (const [x, y, scale] of [[-23, -10, .75], [15, -13, 1], [30, 4, .53]]) {
     paint.save();
     paint.translate(x, y);
-    drawRock(paint, { size });
+    paint.scale(scale, scale);
+    drawRock(paint);
     paint.restore();
   }
-  line(paint, "#92653c", 5, [[-42, 8], [-29, -7]]);
-  line(paint, "#5a6460", 5, [[-37, -12], [-24, -4], [-22, 2]]);
-  line(paint, "#aab6aa", 2, [[-37, -13], [-25, -6]]);
 }
 
-function drawBarracks(paint) {
-  drawCottage(paint, "clay");
-  line(paint, "#624a38", 4, [[-45, 1], [-45, -58]]);
-  polygon(paint, "#385c70", [[-44, -56], [-21, -50], [-23, -31], [-33, -37], [-44, -36]]);
-  line(paint, "#f1ce8b", 2, [[-43, -55], [-23, -50]]);
-  polygon(paint, "#e8c47b", [[-36, -49], [-31, -46], [-36, -42], [-40, -46]]);
-  line(paint, "#775237", 3, [[-53, 8], [-43, -7]]);
-  ellipse(paint, -48, -6, 10, 11, "#684636");
-  ellipse(paint, -48, -6, 8, 9, "#d1a475");
-  ellipse(paint, -48, -6, 4.3, 5, "#aa533c");
-}
-
-const animalInk = "#49372f";
-const costumes = {
-  fox: { jacket: "#515056", light: "#847366", boot: "#805139", stance: 3, stride: 7, lean: 3 },
-  rabbit: { jacket: "#527c4d", light: "#a3b677", boot: "#9d7352", stance: 0, stride: 6, lean: 1 },
-  badger: { jacket: "#537f9c", light: "#90b3c5", boot: "#655045", stance: 4, stride: 5, lean: 4 },
-};
-
-// Reuse curved outlines for the world drawings and the roster portraits.
-const animalShapes = {
-  tail: new Path2D("M -9 -15 C -19 4 -44 -5 -43 -29 C -37 -21 -23 -26 -17 -22 Z"),
-  tailTip: new Path2D("M -43 -29 C -39 -24 -34 -23 -30 -23 Q -32 -16 -37 -14 Q -44 -21 -43 -29 Z"),
-  jacket: new Path2D("M -10 -30 Q 0 -35 13 -27 L 17 -15 Q 17 -6 5 -5 L -9 -8 Q -16 -11 -15 -21 Z"),
-  foxHead: new Path2D("M -16 -41 Q -17 -57 -11 -67 Q -3 -64 2 -54 Q 10 -56 16 -53 Q 22 -66 26 -63 Q 30 -59 26 -46 Q 29 -39 34 -37 Q 27 -25 9 -26 Q -6 -25 -16 -32 L -13 -35 L -19 -38 Z"),
-  foxBrow: new Path2D("M -12 -53 Q -7 -51 1 -51 Q 8 -55 15 -50 Q 9 -49 5 -44 Q -1 -48 -11 -47 Z"),
-  foxCheek: new Path2D("M -16 -34 Q -6 -41 6 -36 Q 9 -32 15 -36 Q 23 -40 33 -37 Q 26 -27 10 -27 Q -5 -26 -16 -34 Z"),
-  scarf: new Path2D("M -13 -30 Q 0 -24 20 -29 L 17 -23 Q 3 -19 -6 -23 L -17 -15 L -15 -25 Z"),
-  shield: new Path2D("M -9 -9 Q 0 -14 9 -9 L 8 0 Q 6 8 0 12 Q -7 8 -9 0 Z"),
-  rabbitEar: new Path2D("M -4 1 C -10 -7 -8 -26 -2 -29 C 4 -31 9 -15 4 0 Z"),
-  badgerHead: new Path2D("M -18 -36 Q -22 -50 -10 -56 Q 1 -60 12 -52 Q 17 -49 19 -44 Q 22 -40 29 -39 Q 31 -34 22 -30 Q 7 -24 -9 -27 Q -18 -29 -18 -36 Z"),
-  badgerCheek: new Path2D("M -17 -37 Q -19 -47 -10 -51 Q -11 -43 -6 -38 Q -1 -35 2 -30 Q -10 -27 -17 -37 Z"),
-  badgerStripe: new Path2D("M -13 -53 Q -3 -60 8 -54 Q 13 -50 15 -45 Q 15 -41 24 -39 L 28 -37 Q 25 -29 13 -29 Q 9 -35 7 -43 Q 3 -52 -3 -50 Z"),
-};
-
-function fillShape(paint, shape, fill, outline) {
-  paint.fillStyle = fill;
-  paint.fill(shape);
-  if (outline) {
-    paint.strokeStyle = outline;
-    paint.lineWidth = 1.7;
-    paint.lineJoin = "round";
-    paint.stroke(shape);
-  }
-}
-
-function drawFox(paint, swing) {
-  paint.save();
-  paint.translate(-13, -20);
-  paint.rotate(.64 + swing * .18);
-  polygon(paint, "#555357", [[-4, 2], [4, 2], [4, 19], [-1, 27], [-5, 19]]);
-  polygon(paint, "#c0cbd0", [[-3, 5], [2, 5], [2, 18], [-1, 24]]);
-  line(paint, "#d9ad67", 3, [[-6, 3], [5, 3]]);
-  ellipse(paint, 0, -1, 5, 4.5, "#a76442");
-  paint.restore();
-
-  fillShape(paint, animalShapes.foxHead, "#df8248", animalInk);
-  fillShape(paint, animalShapes.foxBrow, "#eea465");
-  polygon(paint, "#a65740", [[-12, -60], [-5, -55], [-13, -48]]);
-  polygon(paint, "#f0aa80", [[-11, -58], [-6, -54], [-12, -51]]);
-  polygon(paint, "#a6533e", [[24, -60], [23, -50], [19, -51]]);
-  fillShape(paint, animalShapes.foxCheek, "#f7e4c5");
-  ellipse(paint, 11, -43, 2.5, 3.7, animalInk);
-  ellipse(paint, 23, -44, 1.7, 2.9, animalInk);
-  ellipse(paint, 12, -44.2, .8, 1, "#fff2d7");
-  ellipse(paint, 31, -37, 3.2, 2.4, animalInk);
-  line(paint, "#874530", 1.6, [[8, -49], [11, -50], [15, -48]]);
-  line(paint, "#895b47", 1.2, [[21, -34], [24, -32], [27, -33]]);
-  fillShape(paint, animalShapes.scarf, "#b94d40", "#723931");
-  line(paint, "#ef9270", 1.7, [[-10, -28], [0, -24], [11, -25]]);
-
-  paint.save();
-  paint.translate(18, -14 - swing);
-  paint.rotate(-.18);
-  fillShape(paint, animalShapes.shield, "#7f583e", animalInk);
-  paint.scale(.77, .78);
-  fillShape(paint, animalShapes.shield, "#536672", "#c6c2a6");
-  polygon(paint, "#e4b66a", [[0, -5], [4, 0], [0, 5], [-4, 0]]);
-  paint.restore();
-}
-
-function drawRabbit(paint, swing) {
-  for (const [x, angle] of [[1, -.28], [13, .24]]) {
-    paint.save();
-    paint.translate(x, -45);
-    paint.rotate(angle + swing * .09);
-    fillShape(paint, animalShapes.rabbitEar, "#e7c19a", animalInk);
-    ellipse(paint, 0, -13, 2.8, 11, "#d28f83");
-    paint.restore();
-  }
-  ellipse(paint, 8, -38, 18, 14, animalInk);
-  ellipse(paint, 8, -38, 17, 13, "#e8c7a1");
-  ellipse(paint, 15, -33, 11, 7, "#f9e6c5");
-  ellipse(paint, 3, -36, 3.3, 2, "#d99c82");
-  ellipse(paint, 10, -40, 2.1, 3, animalInk);
-  ellipse(paint, 21, -41, 1.7, 2.7, animalInk);
-  ellipse(paint, 10.5, -41, .7, .9, "#fff5dd");
-  ellipse(paint, 20, -35, 2.5, 1.7, "#9b5c53");
-  line(paint, "#9b6657", 1.25, [[19, -33], [16, -30], [13, -31]]);
-  ellipse(paint, 5, -49, 14, 8, "#a77a44");
-  ellipse(paint, 4, -51, 12, 6, "#e7b96d");
-  ellipse(paint, 5, -46, 22, 4.7, "#a77a44");
-  ellipse(paint, 5, -47.5, 21, 3.4, "#f1cc84");
-  line(paint, "#bd9059", 2, [[-7, -49], [8, -50], [16, -49]]);
-  line(paint, "#ebe1b0", 2.3, [[-6, -24], [-4, -16]]);
-  line(paint, "#ebe1b0", 2.3, [[8, -24], [10, -17]]);
-  polygon(paint, "#7d9f5e", [[-4, -17], [8, -18], [7, -12], [-3, -11]]);
-  ellipse(paint, -4, -17, 1.1, 1.1, "#f4d18b");
-  ellipse(paint, 8, -18, 1.1, 1.1, "#f4d18b");
-  ellipse(paint, -12, -13, 9, 7.5, "#8d5c42");
-  ellipse(paint, -12, -17, 8, 3.6, "#bd8f59");
-  ellipse(paint, -12, -19, 3, 4.3, "#7b994e");
-  ellipse(paint, -7.5, -18, 3.3, 2.7, "#dc954f");
-
-  paint.save();
-  paint.translate(19, -15 + swing);
-  paint.rotate(.24);
-  line(paint, "#654b39", 3.8, [[0, 14], [0, -22]]);
-  line(paint, "#acbfc0", 2.4, [[-5, -28], [-5, -22], [0, -19], [5, -22], [5, -28]]);
-  line(paint, "#acbfc0", 2.3, [[0, -20], [0, -29]]);
-  ellipse(paint, 0, 0, 5, 4.5, "#e4c29e");
-  paint.restore();
-}
-
-function drawBadger(paint, swing) {
-  ellipse(paint, -15, -48, 7, 7, animalInk);
-  ellipse(paint, -15, -48, 4, 4.3, "#8a8884");
-  ellipse(paint, 8, -53, 6.5, 6, animalInk);
-  fillShape(paint, animalShapes.badgerHead, "#606665", animalInk);
-  fillShape(paint, animalShapes.badgerCheek, "#4c5353");
-  fillShape(paint, animalShapes.badgerStripe, "#f0e7d0");
-  ellipse(paint, 11, -44, 2.4, 3.1, "#292827");
-  ellipse(paint, 12, -45, .8, 1, "#f3e7d0");
-  ellipse(paint, 27, -38, 3.2, 2.7, "#292827");
-  line(paint, "#786758", 1.2, [[18, -35], [22, -33], [25, -34]]);
-  line(paint, "#b48152", 4, [[-10, -24], [-5, -13], [3, -6]]);
-  line(paint, "#513e37", 4, [[-11, -11], [1, -8], [12, -11]]);
-  polygon(paint, "#edb878", [[0, -11], [5, -11], [5, -7], [0, -7]]);
-
-  paint.save();
-  paint.translate(19, -16 - swing);
-  paint.rotate(.56 + swing * .12);
-  line(paint, "#553f34", 5, [[0, 13], [0, -17]]);
-  line(paint, "#9f764d", 2.2, [[0, 11], [0, -15]]);
-  polygon(paint, "#44484a", [[-9, -22], [7, -22], [10, -19], [10, -12], [-8, -12], [-10, -15]]);
-  polygon(paint, "#9da9a8", [[-7, -21], [6, -21], [9, -18], [-7, -17]]);
-  ellipse(paint, 0, 2, 5.5, 5, "#676760");
-  paint.restore();
-}
-
-// Artwork callbacks draw at the animal's feet, facing right. A sprite renderer
-// can use the same idle pose (null) and four walking frame indices (0–3).
-const characterArtwork = {
-  fox: (paint, frame) => drawCostumedAnimal(paint, "fox", frame, drawFox),
-  rabbit: (paint, frame) => drawCostumedAnimal(paint, "rabbit", frame, drawRabbit),
-  badger: (paint, frame) => drawCostumedAnimal(paint, "badger", frame, drawBadger),
-};
-
-function drawCostumedAnimal(paint, kind, frame, drawDetails) {
-  const costume = costumes[kind];
-  const walking = frame !== null;
-  const swing = walking ? [1, 0, -1, 0][frame] : 0;
-  const rise = walking ? [0, 2.4, 0, 2.4][frame] : 0;
-  const stride = costume.stance + swing * costume.stride;
-  line(paint, animalInk, 8, [[-5, -13], [-8 - stride, -3]]);
-  ellipse(paint, -7 - stride, -2, 6, 3.7, animalInk);
-  if (kind === "fox") {
-    paint.save();
-    paint.rotate(swing * .07);
-    fillShape(paint, animalShapes.tail, "#c76b41", animalInk);
-    fillShape(paint, animalShapes.tailTip, "#f2dbb7");
-    paint.restore();
-  } else if (kind === "rabbit") {
-    ellipse(paint, -16, -16, 6, 6, "#f3dcb9");
-  } else {
-    ellipse(paint, -15, -22, 10, 13, animalInk);
-    ellipse(paint, -16, -23, 8, 11, "#a6754a");
-    ellipse(paint, -18, -25, 5, 7, "#c28d58");
-    line(paint, "#694c39", 1.5, [[-23, -24], [-17, -21], [-11, -23]]);
-    ellipse(paint, -17, -20, 1.4, 2, "#e4bd79");
-  }
-  line(paint, costume.boot, 8, [[6, -13], [7 + stride, -3 - rise]]);
-  ellipse(paint, 10 + stride, -2 - rise, 6.5, 4, animalInk);
-  ellipse(paint, 10 + stride, -3 - rise, 5.3, 2.6, costume.boot);
-  paint.translate(walking ? costume.lean : 0, -rise);
-  fillShape(paint, animalShapes.jacket, costume.jacket, animalInk);
-  ellipse(paint, -6, -23, 5.5, 5, costume.light);
-  line(paint, "#644836", 3.6, [[-9, -13], [2, -11], [12, -14]]);
-  drawDetails(paint, swing);
-}
-
-function drawAnimal(paint, animal, active = false, portrait = false) {
-  const frame = animal.step > 0 ? Math.floor(animal.step / (Math.PI / 2)) % 4 : null;
-  if (!portrait) {
-    ellipse(paint, 3, 1, 22, 8, "#26392f55");
-    if (active) {
-      paint.beginPath();
-      paint.ellipse(0, 0, 23, 10, 0, 0, Math.PI * 2);
-      paint.strokeStyle = "#825529";
-      paint.lineWidth = 4;
-      paint.stroke();
-      paint.strokeStyle = "#ffe397";
-      paint.lineWidth = 2.4;
-      paint.stroke();
-    }
-  }
+function drawAnimal(paint, animal) {
+  ellipse(paint, 0, 0, 18, 6, "#4f773d80");
   paint.save();
   paint.scale(animal.facing, 1);
-  characterArtwork[animal.kind](paint, frame);
+  const sway = Math.sin(animal.step) * 3;
+  const stag = animal.kind === "stag";
+  const tunic = stag ? "#c84f3b" : animal.gear === "shield" ? "#5381ae" : "#638f46";
+
+  if (!stag) {
+    outlined(paint, "#db793c", [[-10, -14], [-24, -9], [-34, -18], [-30, -3], [-19, 1], [-8, -5]]);
+    polygon(paint, "#ffedc9", [[-34, -18], [-30, -3], [-25, -1], [-25, -7]]);
+  }
+  block(paint, -9 + sway, -8, 7, 9, 3, "#684736");
+  block(paint, 4 - sway, -8, 7, 9, 3, "#684736");
+  block(paint, -14, -29, 27, 25, 8, tunic);
+
+  const fur = stag ? "#bd854c" : "#ee863e";
+  if (stag) {
+    for (const x of [-10, 5]) {
+      line(paint, ink, 3.5, [[x, -44], [x - 4, -55], [x - 4, -62]]);
+      line(paint, ink, 3, [[x - 4, -54], [x - 11, -57], [x - 12, -61]]);
+    }
+    outlined(paint, fur, [[-8, -44], [-21, -49], [-18, -40], [-9, -36]]);
+  } else {
+    outlined(paint, fur, [[-14, -35], [-14, -53], [-3, -43], [3, -43], [9, -54], [14, -36]]);
+  }
+  outlined(paint, fur, [[-15, -40], [-4, -45], [11, -42], [14, -36], [24, -33],
+    [21, -28], [9, -23], [-6, -24], [-15, -30]]);
+  polygon(paint, "#fff0ce", [[-11, -31], [2, -34], [12, -31], [22, -32], [18, -28], [8, -24], [-5, -25]]);
+  ellipse(paint, 9, -36, 2, 2, ink);
+  ellipse(paint, 23, -32, 2.2, 2, ink);
+  if (stag) {
+    outlined(paint, "#f8cf56", [[-9, -48], [-11, -58], [-4, -54], [0, -62],
+      [5, -55], [12, -59], [10, -48]], 2.5);
+  } else if (animal.gear === "basket") {
+    block(paint, 7, -17, 17, 12, 4, "#ba7e42");
+    ellipse(paint, 16, -18, 4, 3, "#e5814f");
+  } else if (animal.gear === "shield") {
+    outlined(paint, "#f1ca65", [[5, -21], [20, -21], [19, -10], [13, -5], [7, -10]]);
+  }
   paint.restore();
 }
 
@@ -1025,8 +665,7 @@ function isVisible(item) {
 // Share drawings between props of the same kind and palette.
 const scenerySprites = new Map();
 function getScenerySprite(item) {
-  const roof = item.roof || "blue";
-  const key = item.kind + ":" + (item.tone ?? roof);
+  const key = item.kind + ":" + (item.tone ?? "");
   if (scenerySprites.has(key)) return scenerySprites.get(key);
   const sprite = document.createElement("canvas");
   const originX = 104;
@@ -1038,12 +677,13 @@ function getScenerySprite(item) {
   switch (item.kind) {
     case "tree":
     case "pine": drawTree(paint, { ...item, size: 1 }); break;
-    case "rock": drawRock(paint, { size: 1 }); break;
-    case "cottage": drawCottage(paint, roof); break;
+    case "rock": drawRock(paint); break;
+    case "hall": drawBuilding(paint, "hall"); break;
+    case "cottage": drawBuilding(paint, "cottage"); break;
     case "garden": drawGarden(paint); break;
     case "mill": drawLumberMill(paint); break;
     case "quarry": drawQuarry(paint); break;
-    case "barracks": drawBarracks(paint); break;
+    case "barracks": drawBuilding(paint, "barracks"); break;
     case "fountain": drawFountain(paint); break;
   }
   // Sample the painted silhouette, including transparent gaps between fence posts.
@@ -1093,7 +733,7 @@ function draw() {
     } else {
       ctx.save();
       ctx.translate(item.x, item.y);
-      drawAnimal(ctx, item, item === animals[selected]);
+      drawAnimal(ctx, item);
       ctx.restore();
     }
   }
@@ -1121,14 +761,15 @@ function draw() {
     ctx.restore();
   }
 
-  // Keep the selection marker visible when a tree canopy hides the animal.
-  const { x, y } = animals[selected];
-  const markerY = y - (animals[selected].kind === "rabbit" ? 88 : 79);
-  polygon(ctx, "#635035", [[x - 8, markerY], [x + 8, markerY], [x, markerY + 11]]);
-  polygon(ctx, "#ffe194", [[x - 6, markerY], [x + 6, markerY], [x, markerY + 8]]);
+  // A shared pennant marks the order destination rather than a selected individual.
+  const { x, y } = party.target;
+  line(ctx, "#624a36", 3, [[x, y], [x, y - 31]]);
+  polygon(ctx, party.operation ? "#ad4c3b" : "#e4bd67", [[x, y - 31], [x + 17, y - 25], [x, y - 17]]);
+  polygon(ctx, "#fff1b7", [[x + 2, y - 28], [x + 10, y - 25], [x + 2, y - 21]]);
 }
 
 updateResourceHud();
+updatePartyHud();
 const buildingOptions = document.querySelector("#building-options");
 for (const building of buildings) {
   const button = document.createElement("button");
@@ -1145,55 +786,15 @@ buildToggle.addEventListener("click", toggleBuild);
 placeButton.addEventListener("click", confirmPlacement);
 document.querySelector("#cancel-building").addEventListener("click", () => closeBuild(true));
 canvas.addEventListener("click", event => {
-  if (!placement) return;
   const bounds = canvas.getBoundingClientRect();
-  movePlacement(camera.x + (event.clientX - bounds.left) * camera.width / bounds.width,
-    camera.y + (event.clientY - bounds.top) * camera.height / bounds.height);
+  const x = camera.x + (event.clientX - bounds.left) * camera.width / bounds.width;
+  const y = camera.y + (event.clientY - bounds.top) * camera.height / bounds.height;
+  if (placement) movePlacement(x, y);
+  else if (!party.operation) orderParty(x, y, "Rallying the party");
 });
-buttons.forEach((button, index) => {
-  button.addEventListener("click", () => selectAnimal(index));
-  const portrait = button.querySelector(".portrait").getContext("2d");
-  portrait.translate(32, 58);
-  portrait.scale(.72, .72);
-  drawAnimal(portrait, animals[index], false, true);
-});
+document.querySelector("#explore-command").addEventListener("click", () => startExpedition("explore"));
+document.querySelector("#skirmish-command").addEventListener("click", () => startExpedition("skirmish"));
 helpToggle.addEventListener("click", () => setHelp(help.hidden));
-
-function moveThumb(event) {
-  if (event.pointerId !== touch.id) return;
-  const bounds = thumbstick.getBoundingClientRect();
-  const x = event.clientX - bounds.left - bounds.width / 2;
-  const y = event.clientY - bounds.top - bounds.height / 2;
-  const distance = Math.hypot(x, y);
-  const reach = bounds.width * .29;
-  const strength = clamp((distance - 5) / (reach - 5), 0, 1);
-  touch.x = distance ? x / distance * strength : 0;
-  touch.y = distance ? y / distance * strength : 0;
-  thumb.style.transform = "translate(" + touch.x * reach + "px, " + touch.y * reach + "px)";
-}
-
-function stopTouch() {
-  const id = touch.id;
-  touch.id = null;
-  touch.x = 0;
-  touch.y = 0;
-  thumb.style.transform = "";
-  if (id !== null && thumbstick.hasPointerCapture(id)) thumbstick.releasePointerCapture(id);
-}
-
-thumbstick.addEventListener("pointerdown", event => {
-  if (touch.id !== null || !help.hidden) return;
-  touch.id = event.pointerId;
-  thumbstick.setPointerCapture(event.pointerId);
-  moveThumb(event);
-});
-thumbstick.addEventListener("pointermove", moveThumb);
-for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
-  thumbstick.addEventListener(type, event => {
-    if (event.pointerId === touch.id) stopTouch();
-  });
-}
-thumbstick.addEventListener("contextmenu", event => event.preventDefault());
 
 window.addEventListener("keydown", event => {
   if (event.metaKey || event.ctrlKey || event.altKey) return;
@@ -1207,12 +808,7 @@ window.addEventListener("keydown", event => {
       clamp(placement.y + dy, camera.y, camera.y + camera.height));
     return;
   }
-  if (moveKeys.has(key)) {
-    event.preventDefault();
-    keys.add(key);
-  }
   if (event.repeat) return;
-  if (key === "1" || key === "2" || key === "3") selectAnimal(Number(key) - 1);
   if (key === "b") toggleBuild();
   if (key === "h") setHelp(help.hidden);
   if (key === "escape") {
@@ -1220,15 +816,11 @@ window.addEventListener("keydown", event => {
     else setHelp(false);
   }
 });
-window.addEventListener("keyup", event => keys.delete(event.key.toLowerCase()));
 function clearInput() {
-  keys.clear();
-  stopTouch();
 }
 window.addEventListener("blur", clearInput);
 document.addEventListener("visibilitychange", clearInput);
 window.addEventListener("resize", () => {
-  stopTouch();
   resize();
 });
 
