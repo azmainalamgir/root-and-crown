@@ -129,6 +129,31 @@ kbd { padding: 1px 5px; border: 1px solid currentColor; border-radius: 4px; font
 #place-building:disabled { opacity: .58; cursor: default; }
 #placement-status { font-weight: 650; }
 .game[data-placing] #world { cursor: crosshair; touch-action: manipulation; }
+.game .build-panel {
+  left: 16px;
+  right: auto;
+  top: 91px;
+  width: min(250px, 35vw);
+}
+.game[data-placing] .movement-hint,
+.game[data-placing] .field-dock { visibility: hidden; }
+@media (max-width: 600px) {
+  .game .build-panel {
+    left: auto;
+    right: max(8px, env(safe-area-inset-right));
+    top: auto;
+    bottom: calc(8px + env(safe-area-inset-bottom));
+    width: min(270px, calc(100% - 112px));
+    max-height: min(42vh, 280px);
+    padding: 8px 10px;
+    line-height: 1.25;
+  }
+  .game .build-panel h2 { font-size: 18px; }
+  .game .build-panel p { font-size: 12px; margin-top: 4px; }
+  .game .build-panel .placement-actions { margin-top: 5px; }
+  .game .build-panel .help-toggle { min-height: 36px; padding: 5px 8px; }
+  .game[data-build-menu] .field-dock { visibility: hidden; }
+}
 
 .movement-hint { justify-self: start; padding: 7px 10px; border-radius: 8px; font-size: 11px; white-space: nowrap; }
 .command-dock {

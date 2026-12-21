@@ -33,7 +33,7 @@ On a touchscreen, drag the stick at bottom left to move and release it to stop. 
 
 To test on an iPhone, connect the phone and computer to the same Wi-Fi network, start the local server, and open `http://YOUR-COMPUTER-IP:8000` in Safari. Use your computer's local network IP address. This prototype runs in the browser.
 
-The camera follows the King. Trees and rocks block movement, and the bridge crosses the river. Two foxes start assigned to food and wood. Food goes to the town hall, and wood goes to the nearest reachable lumber camp or the town hall. Reload to choose another King.
+The camera follows the King. Trees and rocks block movement, and the bridge crosses the river. Three foxes start at the town hall: one gathers food, one gathers wood, and one is idle. The King does not count toward the five-fox capacity. Each resource goes to the nearest reachable eligible drop-off: the town hall accepts all supplies, farms accept food, lumber camps accept wood, and quarries accept stone. Reload to choose another King.
 
 An idle fox takes a one-time harvest order first. A busy fox can pause a regular job once they have no load to deliver. The 10-second timer starts when the King issues the order; the tree or rock clears once the timer has elapsed and a fox has arrived. The resulting pile holds 100 wood or stone and shrinks as foxes take 10 units per trip. Idle foxes haul first, then wood and stone workers can pick up matching piles between deliveries.
 
@@ -53,7 +53,7 @@ Construction takes **4 seconds after a fox arrives**. An idle fox is preferred, 
 | Lumber Camp | Accepts wood deliveries; no passive production |
 | Quarry | 1 Stone per delivery, at least 5 seconds between pickups |
 
-Supplies are credited when a fox reaches the appropriate drop-off, so longer trips can reduce production. Fox movement and deliveries run during active play. Reloading starts a new settlement.
+Supplies are credited when a fox reaches the appropriate drop-off. Fox movement and deliveries run during active play. Reloading starts a new settlement.
 
 ## Project files
 

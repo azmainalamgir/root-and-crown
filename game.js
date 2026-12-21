@@ -38,6 +38,7 @@ function createWorker(x, y, assignment = "idle") {
 
 createWorker(1220, 703, "food");
 createWorker(1202, 685, "wood");
+createWorker(1248, 704, "idle");
 let ruler = null;
 const keys = new Set();
 const stick = { pointer: null, x: 0, y: 0 };
@@ -114,13 +115,9 @@ const landmarks = [
   { kind: "tree", x: 1011, y: 624, radius: 19 },
   { kind: "tree", x: 1080, y: 519, radius: 19 },
   { kind: "hall", ...townHall, footprint: cottageFootprint, size: HALL_SCALE },
-  { kind: "fountain", x: 1148, y: 706, radius: 23 },
-  { kind: "cottage", x: 1436, y: 723, footprint: cottageFootprint, size: .79 * BUILDING_SCALE },
-  { kind: "cottage", x: 1009, y: 1000, footprint: cottageFootprint, size: .77 * BUILDING_SCALE },
   { kind: "tree", x: 1325, y: 558, radius: 19 },
   { kind: "tree", x: 1403, y: 625, radius: 19 },
   { ...buildings[0], x: 1360, y: 805 },
-  { ...buildings[1], x: 986, y: 716, size: .86 },
   { kind: "rock", x: 1170, y: 854, radius: 18, size: .95 },
   { kind: "rock", x: 1305, y: 923, radius: 28, size: 1.45 },
   { kind: "rock", x: 1355, y: 932, radius: 16, size: .9 },
@@ -247,7 +244,9 @@ function closeBuild(restoreFocus = false) {
   placementPanel.hidden = true;
   buildToggle.setAttribute("aria-expanded", "false");
   delete canvas.parentElement.dataset.placing;
+  delete canvas.parentElement.dataset.buildMenu;
   placement = null;
+  resize();
   needsDraw = true;
   if (restoreFocus) buildToggle.focus();
 }
@@ -260,6 +259,7 @@ function toggleBuild() {
   clearInput();
   setHelp(false);
   buildMenu.hidden = false;
+  canvas.parentElement.dataset.buildMenu = "";
   buildToggle.setAttribute("aria-expanded", "true");
   buildMenu.querySelector("button").focus();
 }
@@ -329,9 +329,11 @@ function startPlacement(building) {
   placement = { ...building, x: king.x, y: king.y };
   followKingWithPlacement();
   buildMenu.hidden = true;
+  delete canvas.parentElement.dataset.buildMenu;
   placementPanel.hidden = false;
   buildToggle.setAttribute("aria-expanded", "false");
   canvas.parentElement.dataset.placing = "";
+  resize();
   document.querySelector("#placement-title").textContent = building.name + " · " + costLabel(building.cost);
   refreshPlacement();
   placementPanel.setAttribute("tabindex", "-1");
@@ -377,8 +379,22 @@ function completeConstruction(site) {
 }
 
 function updateCamera() {
-  camera.x = clamp(king.x - camera.width / 2, 0, WORLD.width - camera.width);
-  camera.y = clamp(king.y - camera.height / 2, 0, WORLD.height - camera.height);
+  if (placement) {
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+    const panel = placementPanel.getBoundingClientRect();
+    const bounds = canvas.getBoundingClientRect();
+    const mobile = width <= 600;
+    const safeLeft = mobile ? 0 : Math.min(width * .45, panel.right - bounds.left + 12);
+    const safeBottom = mobile ? Math.max(0, bounds.bottom - panel.top + 12) : 0;
+    const focusX = (king.x + placement.x) / 2;
+    const focusY = king.y - 38;
+    camera.x = focusX - ((safeLeft + width) / 2 / width) * camera.width;
+    camera.y = focusY - ((height - safeBottom) / 2 / height) * camera.height;
+  } else {
+    camera.x = clamp(king.x - camera.width / 2, 0, WORLD.width - camera.width);
+    camera.y = clamp(king.y - camera.height / 2, 0, WORLD.height - camera.height);
+  }
 }
 
 function resize() {
@@ -389,8 +405,19 @@ function resize() {
   canvas.width = Math.max(1, Math.round(width * density));
   canvas.height = Math.max(1, Math.round(height * density));
   // Zoom in on big displays while keeping the camera inside the world.
-  const zoom = Math.max(clamp(Math.min(width / 1250, height / 730), .76, 1.4),
+  let zoom = Math.max(clamp(Math.min(width / 1250, height / 730), .76, 1.4),
     width / WORLD.width, height / WORLD.height);
+  if (placement) {
+    const mobile = width <= 600;
+    const panel = placementPanel.getBoundingClientRect();
+    const availableWidth = mobile ? width - 24 : width - panel.width - 36;
+    const availableHeight = mobile ? height - panel.height - 105 : height - 150;
+    const size = placement.size;
+    const buildingLeft = Math.min(...placement.footprint.map(([x]) => x)) * size;
+    const gap = king.radius + 10 - buildingLeft;
+    const span = gap + 104 * size + king.radius + 20;
+    zoom = Math.min(zoom, Math.max(.25, availableWidth / span), Math.max(.25, availableHeight / (190 * size)));
+  }
   camera.width = width / zoom;
   camera.height = height / zoom;
   updateCamera();
@@ -614,11 +641,13 @@ function startDelivery(fox, resource, amount) {
   releaseTask(fox);
   fox.load = { resource, amount };
   const destinations = [{ name: "Town Hall", goal: deliveryPoint }];
-  if (resource === "wood") {
-    const camps = landmarks.filter(item => item.kind === "mill")
-      .concat(constructionSites.filter(item => item.kind === "mill" && item.progress === 1));
-    for (const camp of camps) {
-      for (const goal of workTargets(camp)) destinations.push({ name: "Lumber Camp", goal });
+  const accepted = { wood: "mill", stone: "quarry", food: "garden" };
+  const kind = accepted[resource];
+  if (kind) {
+    const sites = landmarks.filter(item => item.kind === kind)
+      .concat(constructionSites.filter(item => item.kind === kind && item.progress === 1));
+    for (const site of sites) {
+      for (const goal of workTargets(site)) destinations.push({ name: site.name, goal });
     }
   }
   destinations.sort((a, b) => Math.hypot(a.goal[0] - fox.x, a.goal[1] - fox.y) -
@@ -769,7 +798,7 @@ function nearTownHall() {
 function refreshHallAction() {
   hallButton.hidden = !ruler || !help.hidden || !buildMenu.hidden || Boolean(placement) ||
     villageDialog.open || !nearTownHall();
-  hallButton.innerHTML = "Recruit fox <kbd>E</kbd>";
+  hallButton.innerHTML = "Town Hall <kbd>T</kbd> · Recruit <kbd>E</kbd>";
 }
 
 function recruitmentSpot() {
@@ -1245,6 +1274,24 @@ function getScenerySprite(item) {
   return artwork;
 }
 const scenery = landmarks.map(item => item.kind === "rock" ? item : ({ ...item, source: item, ...getScenerySprite(item) }));
+const previewSprites = new Map();
+
+function getPreviewSprite(item, valid) {
+  const key = item.kind + (valid ? ":valid" : ":invalid");
+  if (previewSprites.has(key)) return previewSprites.get(key);
+  const art = getScenerySprite(item);
+  const sprite = document.createElement("canvas");
+  sprite.width = art.sprite.width;
+  sprite.height = art.sprite.height;
+  const paint = sprite.getContext("2d");
+  paint.drawImage(art.sprite, 0, 0);
+  paint.globalCompositeOperation = "source-atop";
+  paint.globalAlpha = .6;
+  paint.fillStyle = valid ? "#57c668" : "#e54e46";
+  paint.fillRect(0, 0, sprite.width, sprite.height);
+  previewSprites.set(key, sprite);
+  return sprite;
+}
 
 function isTimedWork(task) {
   return (task?.type === "build" || task?.type === "extract") && task.readyAt !== null;
@@ -1319,6 +1366,8 @@ function obscuresAnimal(item, animal) {
 
 function draw(now = 0) {
   ctx.setTransform(canvas.width / camera.width, 0, 0, canvas.height / camera.height, 0, 0);
+  ctx.fillStyle = "#8bc355";
+  ctx.fillRect(0, 0, camera.width, camera.height);
   ctx.drawImage(ground, camera.x, camera.y, camera.width, camera.height, 0, 0, camera.width, camera.height);
   ctx.translate(-camera.x, -camera.y);
   drawRiverRipples(now);
@@ -1398,11 +1447,9 @@ function draw(now = 0) {
     ctx.translate(placement.x, placement.y);
     ctx.scale(placement.size, placement.size);
     const valid = !placeButton.disabled;
-    polygon(ctx, valid ? "#709f4a9e" : "#bf594da1", placement.footprint);
-    line(ctx, valid ? "#416433" : "#8a372b", 3, [...placement.footprint, placement.footprint[0]]);
     const art = getScenerySprite(placement);
-    ctx.globalAlpha = .60;
-    ctx.drawImage(art.sprite, -art.originX, -art.originY);
+    ctx.globalAlpha = .72;
+    ctx.drawImage(getPreviewSprite(placement, valid), -art.originX, -art.originY);
     ctx.restore();
   }
 
