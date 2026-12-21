@@ -664,3 +664,33 @@ kbd { padding: 1px 5px; border: 1px solid currentColor; border-radius: 4px; font
   text-shadow:none;
   text-align:right;
 }
+
+/* Keep the minimap and thumb-friendly controls out of each other's way. */
+.minimap-frame { position:absolute; z-index:2; top:calc(10px + env(safe-area-inset-top)); right:max(10px,env(safe-area-inset-right)); width:150px; height:102px; border:3px solid #593f2c; border-radius:13px; overflow:hidden; background:#9fc57c; box-shadow:0 4px 0 #3b2b20,0 6px 15px #192b2466; pointer-events:none; }
+#minimap { display:block; width:100%; height:100%; }
+.top-actions { position:fixed; z-index:3; left:max(12px,env(safe-area-inset-left)); bottom:calc(14px + env(safe-area-inset-bottom)); right:auto; display:flex; flex-wrap:nowrap; max-width:none; }
+.game .build-anchor #build-menu { top:auto; bottom:calc(100% + 10px); left:0; right:auto; max-height:min(60dvh,450px); }
+.bottom-bar .movement-hint { left:12px; bottom:calc(72px + env(safe-area-inset-bottom)); }
+.context-actions { max-height:45dvh; overflow-y:auto; padding-bottom:4px; scrollbar-width:thin; }
+.village-notice[hidden] { display:none; }
+#village-dialog .village-notice { position:sticky; top:0; z-index:4; margin:0; padding:10px 14px; background:#865339; color:#fff5df; border-bottom:2px solid #563b2a; font-size:14px; font-weight:750; }
+.game[data-placing] .action-stack { visibility:hidden; }
+@media (any-pointer:coarse) {
+  .game kbd { display:none !important; }
+  .top-actions { gap:5px; }
+  .top-actions .help-toggle { min-height:44px; padding:7px 10px; }
+  .game[data-placing] #world { touch-action:none; }
+  .game[data-placing] .top-actions { visibility:hidden; }
+}
+@media (max-width:600px) {
+  .minimap-frame { width:112px; height:78px; }
+  .hud-stack { max-width:calc(100vw - 138px); }
+  .supplies { max-width:100%; }
+  .supplies > div { padding-inline:3px; }
+  .supplies dd { font-size:13px; }
+  .population-summary { max-width:100%; }
+  .top-actions { max-width:48vw; }
+  .top-actions .help-toggle { padding:7px 8px; font-size:12px; }
+  .action-stack { width:min(185px,47vw); }
+  .game[data-placing] #placement-panel { top:auto; right:max(8px,env(safe-area-inset-right)); bottom:calc(12px + env(safe-area-inset-bottom)); width:min(240px,65vw); }
+}

@@ -18,7 +18,7 @@ python3 -m http.server 8000
 | Settlement action | Press E near the hall to recruit, or near a barracks to manage training |
 | Field action | Press F to fight a nearby enemy, or order felling or mining; fighting takes priority |
 | Village management | Press V for Villagers Info or G for Barracks from anywhere |
-| Navigate Village tabs | Focus a tab, then use left/right arrows (Home/End select the first/last tab) |
+| Navigate Village tabs | Use left/right arrows while the Village menu is open (Home/End select the first/last tab) |
 | Set a gathering area | Approach a tree or rock, press R or tap Gather area, then confirm |
 | Recruit an idle fox | Click or tap the town hall, then Recruit fox |
 | Open town hall by keyboard | Approach the town hall and press T |
@@ -33,7 +33,7 @@ python3 -m http.server 8000
 | Place the preview | Press Enter or click Place |
 | Cancel placement | Esc or click Cancel |
 
-On a touchscreen, drag on the world to move using a floating stick. Tap a fox or town hall to interact; during building placement, tap the world to position the preview. The Village button opens a two-tab management panel; V opens Villagers Info and G opens Barracks remotely. A completed barracks is required for training; if there are multiple, the nearest is used. Menus do not pause the game. The layout supports portrait and landscape.
+On a touchscreen, drag on the world to move using a floating stick, including while positioning a building. Tap a fox or town hall to interact; during building placement, tap the world to position the preview. The Village button opens a two-tab management panel; V opens Villagers Info and G opens Barracks remotely. A completed barracks is required for training; if there are multiple, the nearest is used. Menus do not pause the game. The layout supports portrait and landscape.
 
 To test on an iPhone, connect the phone and computer to the same Wi-Fi network, start the local server, and open `http://YOUR-COMPUTER-IP:8000` in Safari. Use your computer's local network IP address. This prototype runs in the browser.
 
@@ -89,3 +89,5 @@ Near the boar, tap **Fight boar** or press F to send the squad in, including fro
 The boar has an elongated, rounded woodland silhouette with a dark mane and pale tusks. It wanders to reachable points 40–115 pixels from its territory center. Steak drops are drawn fully opaque with stronger color contrast.
 
 The enlarged dirt clearing in front of the Town Hall is the campfire healing area. Enter it with the King to gather warriors around the fire; the King and warriors inside recover 10 HP per second. The clearing shows group healing progress, then briefly turns green when everyone present is fully healed. Leaving interrupts recovery.
+
+The minimap shows the King, settlement buildings, river, bridge, enemies, and the current camera view. The campfire clearing must remain unobstructed when placing buildings. A stone assignment shows a notice if the current gathering area has no stone and no usable quarry.

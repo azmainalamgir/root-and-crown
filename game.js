@@ -83,7 +83,9 @@ const notice = document.querySelector("#game-notice");
 let noticeTimeout;
 function showNotice(message) {
   notice.textContent = message; notice.hidden = false;
-  clearTimeout(noticeTimeout); noticeTimeout = setTimeout(() => { notice.hidden = true; }, 3500);
+  const panelNotice = document.querySelector("#village-notice");
+  panelNotice.textContent = message; panelNotice.hidden = !villageDialog.open;
+  clearTimeout(noticeTimeout); noticeTimeout = setTimeout(() => { notice.hidden = true; panelNotice.hidden = true; }, 4500);
 }
 let needsDraw = true;
 let placement = null;
@@ -325,6 +327,9 @@ function circleOverlaps(bounds, item, radius) {
 
 function placementProblem(item) {
   const bounds = footprintBounds(item, item.footprint);
+  const closestX = clamp(clearing.x, bounds.left, bounds.right);
+  const closestY = clamp(clearing.y, bounds.top, bounds.bottom);
+  if (((closestX - clearing.x) / (clearing.rx + 20)) ** 2 + ((closestY - clearing.y) / (clearing.ry + 20)) ** 2 <= 1) return "Keep the campfire clearing visible and clear.";
   if (circleOverlaps(bounds, { x: deliveryPoint[0], y: deliveryPoint[1] + 12 }, 30)) return "Keep the town hall entrance clear.";
   if (workers.some(fox => circleOverlaps(bounds, { x: fox.parking[0], y: fox.parking[1] }, fox.radius))) {
     return "Leave room for foxes at the town hall.";
@@ -965,12 +970,14 @@ function updateWorkers(dt) {
     const piles = supplyPiles.some(pile => pile.resource === resource && inWorkArea(area, pile));
     const loads = workers.some(fox => fox.load?.area === area);
     if (sources || piles || loads) continue;
+    const hadWorkers = workers.some(fox => fox.assignment === resource);
     workAreas[resource] = null;
     for (const fox of workers) {
       if (fox.assignment !== resource) continue;
       assignWorker(fox, "idle");
     }
     villageStatus.textContent = (resource === "wood" ? "Wood" : "Stone") + " area depleted";
+    if (resource === "stone" && hadWorkers) showNotice("Stone in the gathering area is depleted. Set a new area or build a quarry.");
     needsDraw = true;
   }
   if (villageDialog.open && !selectedFox && villageTime >= nextStaffRefresh) {
@@ -982,7 +989,7 @@ function updateWorkers(dt) {
 
 function nearBarracks() {
   return constructionSites.filter(site => site.kind === "barracks" && site.progress === 1 &&
-    circleOverlaps(footprintBounds(site, site.footprint), king, 62))
+    circleOverlaps(footprintBounds(site, site.footprint), king, 92))
     .sort((a, b) => Math.hypot(a.x-king.x,a.y-king.y)-Math.hypot(b.x-king.x,b.y-king.y))[0] || null;
 }
 function refreshBarracksAction() {
@@ -1393,7 +1400,7 @@ function updateCombat(dt) {
       villageStatus.textContent = "King defeated · returned home";
     } else if (target.hp <= 0) {
       workers.splice(workers.indexOf(target),1); animals.splice(animals.indexOf(target),1); boar.target = null;
-      resources.population--; updateResourceHud(); villageStatus.textContent = "A warrior has fallen";
+      resources.population--; updateResourceHud(); villageStatus.textContent = `${target.name} (${target.assignment}) has fallen`; showNotice(villageStatus.textContent);
     }
   }
   if (boar.hurtUntil > villageTime || boar.biteUntil > villageTime || boar.pounceUntil > villageTime || fighters.some(f => f.attackUntil > villageTime)) needsDraw = true;
@@ -1412,7 +1419,7 @@ function setSquadOrder(order) {
 function refreshFightAction() {
   const b = [combat.boar, combat.wildcat].filter(enemy => enemy && enemy.hp > 0)
     .sort((a,b) => Math.hypot(a.x-king.x,a.y-king.y)-Math.hypot(b.x-king.x,b.y-king.y))[0];
-  fightButton.textContent = b?.kind === "wildcat" ? "Fight wildcat · F" : "Fight boar · F";
+  fightButton.innerHTML = b?.kind === "wildcat" ? "Fight wildcat <kbd>F</kbd>" : "Fight boar <kbd>F</kbd>";
   fightButton.hidden = !ruler || !b || b.hp <= 0 || !!placement || !help.hidden ||
     !buildMenu.hidden || villageDialog.open || (villageDialog.open && !barracksPanel.hidden) || areaDialog.open ||
     Math.hypot(king.x-b.x, king.y-b.y) > FIGHT_COMMAND_RANGE;
@@ -1614,7 +1621,22 @@ function refreshStaffing() {
   }));
 }
 
+function stoneWorkAvailable() {
+  const area = workAreas.stone;
+  if (!area && constructionSites.some(site => site.kind === "quarry" && site.progress === 1)) return true;
+  const region = area || { x: townHall.x, y: townHall.y, radius: DEFAULT_AREA_RADIUS };
+  return solidLandmarks.some(item => wildResource(item) === "stone" && inWorkArea(region, item)) ||
+    supplyPiles.some(pile => pile.resource === "stone" && inWorkArea(region, pile)) ||
+    workers.some(fox => fox.load?.resource === "stone" && fox.load?.area === area);
+}
+function canAssignStone() {
+  if (stoneWorkAvailable()) return true;
+  showNotice("No stone remains in this gathering area. Set a new area or build a quarry.");
+  return false;
+}
+
 function changeStaffing(job, change) {
+  if (job === "stone" && change > 0 && !canAssignStone()) return;
   const previous = change > 0 ? "idle" : job;
   const candidates = workers.filter(fox => fox.assignment === previous);
   const fox = candidates.find(candidate => !candidate.task) ?? candidates[0];
@@ -2493,6 +2515,7 @@ villageDialog.addEventListener("close", () => { selectedFox = null; selectedBarr
 for (const button of villageDialog.querySelectorAll("[data-job]")) {
   button.addEventListener("click", () => {
     if (!selectedFox || selectedFox.assignment === "training" || isWarrior(selectedFox)) return;
+    if (button.dataset.job === "stone" && !canAssignStone()) return;
     assignWorker(selectedFox, button.dataset.job);
     refreshFoxJobs();
   });
@@ -2538,8 +2561,8 @@ window.addEventListener("keydown", event => {
   if (!ruler || kingPicker.open || event.metaKey || event.ctrlKey || event.altKey) return;
   const key = event.key.toLowerCase();
   if (villageDialog.open) {
-    const focusOnTabs = villageTabs.contains(document.activeElement);
-    if (!event.repeat && !villageTabs.hidden && focusOnTabs && ["arrowleft", "arrowright", "home", "end"].includes(key)) {
+    const canSwitchTabs = !selectedFox && !villageTabs.hidden;
+    if (!event.repeat && canSwitchTabs && ["arrowleft", "arrowright", "home", "end"].includes(key)) {
       event.preventDefault();
       const tab = key === "home" ? "villagers" : key === "end" ? "barracks" : (barracksPanel.hidden ? "barracks" : "villagers");
       showVillageTab(tab);
@@ -2627,7 +2650,7 @@ function releaseStick() {
 
 let touchOrigin = null;
 canvas.addEventListener("pointerdown", event => {
-  if (event.pointerType !== "touch" || !ruler || placement || villageDialog.open || (villageDialog.open && !barracksPanel.hidden) || areaDialog.open || !help.hidden || !buildMenu.hidden || stick.pointer !== null) return;
+  if (event.pointerType !== "touch" || !ruler || villageDialog.open || (villageDialog.open && !barracksPanel.hidden) || areaDialog.open || !help.hidden || !buildMenu.hidden || stick.pointer !== null) return;
   stick.pointer = event.pointerId;
   touchOrigin = { x: event.clientX, y: event.clientY, moved: false };
   moveStick.style.left = `${event.clientX}px`;
@@ -2661,6 +2684,29 @@ window.addEventListener("resize", () => {
   resize();
 });
 
+const minimap = document.querySelector("#minimap");
+const mapCtx = minimap.getContext("2d");
+function drawMinimap() {
+  const w = minimap.width, h = minimap.height;
+  const sx = w / WORLD.width, sy = h / WORLD.height;
+  mapCtx.clearRect(0, 0, w, h);
+  mapCtx.fillStyle = "#a4c878"; mapCtx.fillRect(0, 0, w, h);
+  mapCtx.beginPath();
+  for (let y = 0; y <= WORLD.height; y += 20) {
+    const x = (riverX(y) - riverHalfWidth(y)) * sx;
+    if (y === 0) mapCtx.moveTo(x, y * sy); else mapCtx.lineTo(x, y * sy);
+  }
+  for (let y = WORLD.height; y >= 0; y -= 20) mapCtx.lineTo((riverX(y) + riverHalfWidth(y)) * sx, y * sy);
+  mapCtx.closePath(); mapCtx.fillStyle = "#76b9cf"; mapCtx.fill();
+  mapCtx.fillStyle = "#95734d"; mapCtx.fillRect(bridgeLeft * sx, (BRIDGE.y - 15) * sy, (bridgeRight - bridgeLeft) * sx, 30 * sy);
+  function dot(item, color, radius) { mapCtx.beginPath(); mapCtx.fillStyle = color; mapCtx.arc(item.x * sx, item.y * sy, radius, 0, Math.PI * 2); mapCtx.fill(); }
+  for (const site of constructionSites) dot(site, "#806043", 2.5);
+  dot(townHall, "#f5e3a4", 3.5);
+  for (const enemy of [combat.boar, combat.wildcat]) if (enemy && enemy.hp > 0) dot(enemy, "#b54e40", 2.5);
+  mapCtx.strokeStyle = "#fff9dd"; mapCtx.lineWidth = 1; mapCtx.strokeRect(camera.x * sx, camera.y * sy, camera.width * sx, camera.height * sy);
+  dot(king, "#fff8d9", 3.5); dot(king, "#344d35", 1.5);
+}
+let lastMapDraw = -Infinity;
 let lastFrame = performance.now();
 let lastDraw = -Infinity;
 function frame(now) {
@@ -2670,6 +2716,7 @@ function frame(now) {
   if (ruler) {
     update(seconds);
   }
+  if (now - lastMapDraw >= 250) { drawMinimap(); lastMapDraw = now; }
   if (isVisible(clearing)) needsDraw = true;
   const riverVisible = camera.x < 758 && camera.x + camera.width > 328;
   if (needsDraw || (riverVisible && now - lastDraw >= 30)) {
