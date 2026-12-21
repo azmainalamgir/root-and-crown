@@ -15,7 +15,9 @@ python3 -m http.server 8000
 | Action | Controls |
 | --- | --- |
 | Move the King | WASD, arrow keys, or drag the on-screen stick |
-| Fell a tree | Approach the tree and press E or tap Fell tree |
+| Order felling or mining | Approach a tree or rock and press E or tap the order button |
+| Recruit an idle fox | Click or tap the town hall, then Recruit fox |
+| Change a fox's job | Click or tap the fox, or approach them and press V |
 | Toggle Help | H or click Help |
 | Close Help | Esc |
 | Open Build | B or click Build |
@@ -26,9 +28,11 @@ On a touchscreen, drag the stick at bottom left to move and release it to stop. 
 
 To test on an iPhone, connect the phone and computer to the same Wi-Fi network, start the local server, and open `http://YOUR-COMPUTER-IP:8000` in Safari. Use your computer's local network IP address. This prototype runs in the browser.
 
-The camera follows the King. Trees and rocks block movement, and the bridge crosses the river. Two foxes automatically gather food and wood and deposit their loads at the town hall entrance. Reload to choose another King.
+The camera follows the King. Trees and rocks block movement, and the bridge crosses the river. Two foxes start assigned to the farm and lumber camp. They deposit their supplies at the town hall entrance. Reload to choose another King.
 
-Felling a tree clears the ground and leaves a lumber pile. The lumber fox prioritizes these piles and delivers four wood per felled tree.
+An idle fox takes a one-time harvest order first. A busy fox can pause a regular job once they have no load to deliver, then resume that assignment after clearing the tree or rock. The pile is a separate pickup and adds 10 wood or stone when delivered.
+
+Recruitment costs 10 food and requires an available population slot. New foxes start idle. Assign wood, stone, or food to send a fox to the nearest available source they can reach. Without a completed quarry, a stone worker mines wild rocks.
 
 The settlement starts with **20 Food**, **40 Wood**, **20 Stone**, **3 Population**, and a **Population Capacity of 5**.
 
@@ -36,15 +40,15 @@ The settlement starts with **20 Food**, **40 Wood**, **20 Stone**, **3 Populatio
 
 Choose a building in the Build menu. Move its preview to clear land and choose **Place**. The outline and status tell you whether the site is available. Water, the bridge, scenery, buildings, and animalfolk block construction. Wood and stone are deducted when you confirm a valid placement. Buildings cost the amounts shown in the menu and stay in the settlement for the current session.
 
-Every new building takes **4 seconds** to complete. The gold bar below the site shows progress. Production starts after construction, with the first unit arriving after the interval below. Cottages increase the population and capacity counters. Barracks raise warband strength, which this prototype displays in the HUD.
+Every new building takes **4 seconds** to complete. The gold bar below the site shows progress. Completed resource buildings provide recurring work when staffed. Cottages add two population slots, and barracks raise the warband strength displayed in the HUD.
 
 | Completed building | Output |
 | --- | --- |
-| Farm | 1 Food every 3 seconds |
-| Lumber Camp | 1 Wood every 4 seconds |
-| Quarry | 1 Stone every 5 seconds |
+| Farm | About 10 Food per minute at the base rate |
+| Lumber Camp | 1 Wood per delivery, at least 5 seconds between pickups |
+| Quarry | 1 Stone per delivery, at least 5 seconds between pickups |
 
-Construction and production use elapsed time while the page stays open. When you return to a background tab, the game counts the intervals that elapsed during the wait. Reloading starts a new settlement.
+Supplies are credited when a fox reaches the town hall, so longer trips can reduce production. Fox movement and deliveries run during active play. Reloading starts a new settlement.
 
 ## Project files
 
