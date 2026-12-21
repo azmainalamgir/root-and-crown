@@ -257,6 +257,27 @@ kbd { padding: 1px 5px; border: 1px solid currentColor; border-radius: 4px; font
 #fox-jobs:not([hidden]) { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
 #fox-jobs button { justify-self: stretch; }
 #fox-jobs [aria-pressed="true"] { background: #d4dfa9; }
+.staffing { margin-top: 16px; text-align: left; }
+.staffing h3 { margin: 0; font: bold 19px var(--serif); }
+#village-dialog #staffing-summary { margin: 3px 0 8px; font-size: 13px; }
+.staffing-controls > div {
+  display: grid;
+  grid-template-columns: 1fr 44px 30px 44px;
+  gap: 4px;
+  align-items: center;
+  padding: 2px 0;
+}
+.staffing-controls button {
+  min-height: 44px;
+  border: 1px solid var(--paper-edge);
+  border-radius: 8px;
+  background: #f6e3b7;
+  font-weight: bold;
+}
+.staffing-controls button:disabled { opacity: .45; }
+.staffing-controls output { text-align: center; font-variant-numeric: tabular-nums; }
+#staffing-roster { list-style: none; margin: 10px 0 0; padding: 0; }
+#staffing-roster li { padding: 5px 0; border-bottom: 1px solid #b88c574a; font-size: 13px; }
 .king-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
 .king-card {
   display: grid;

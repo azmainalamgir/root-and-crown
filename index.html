@@ -94,6 +94,16 @@
     <p id="village-details"></p>
     <div id="recruit-panel">
       <button id="recruit-fox" class="help-toggle" type="button">Recruit fox · 10 Food</button>
+      <section class="staffing" aria-labelledby="staffing-title">
+        <h3 id="staffing-title">Workers</h3>
+        <p id="staffing-summary"></p>
+        <div class="staffing-controls">
+          <div data-staff="wood"><span>Wood</span><button type="button" data-change="-1" aria-label="Assign one fewer fox to wood">−</button><output></output><button type="button" data-change="1" aria-label="Assign one more fox to wood">+</button></div>
+          <div data-staff="stone"><span>Stone</span><button type="button" data-change="-1" aria-label="Assign one fewer fox to stone">−</button><output></output><button type="button" data-change="1" aria-label="Assign one more fox to stone">+</button></div>
+          <div data-staff="food"><span>Food</span><button type="button" data-change="-1" aria-label="Assign one fewer fox to food">−</button><output></output><button type="button" data-change="1" aria-label="Assign one more fox to food">+</button></div>
+        </div>
+        <ul id="staffing-roster"></ul>
+      </section>
     </div>
     <div id="fox-jobs" role="group" aria-label="Fox assignment" hidden>
       <button class="help-toggle" type="button" data-job="wood">Wood</button>
