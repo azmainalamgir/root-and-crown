@@ -17,7 +17,7 @@ const FOX_SPEED = 81.07;
 const BRIDGE = { y: 795, halfHeight: 30 };
 const resources = { food: 20, wood: 40, stone: 20, population: 3, capacity: 5 };
 const king = { kind: "stag", x: 1110, y: 760, radius: 12, facing: 1, step: 0 };
-const townHall = { x: 1211, y: 620 };
+const townHall = { x: 1211, y: 611 };
 const HALL_SCALE = 1.1;
 const BUILDING_SCALE = 1.2;
 const rulers = {
@@ -25,7 +25,7 @@ const rulers = {
   wolf: { name: "Wolf King", trait: "+20% warband strength", gathering: 1, might: 1.2 },
   owl: { name: "Owl King", trait: "Scout", gathering: 1, might: 1 },
 };
-const deliveryPoint = [townHall.x, townHall.y + 37];
+const deliveryPoint = [townHall.x, townHall.y + 35];
 const workers = [];
 const animals = [king];
 
@@ -99,7 +99,7 @@ king.attackAt = 0;
 const TRAIN_SECONDS = 10, BOAR_RESPAWN = 45;
 const FIGHT_COMMAND_RANGE = 230, TOWN_HEAL_PER_SECOND = 10;
 // The ellipse is both the visible clearing and the exact healing boundary.
-const clearing = { x: townHall.x, y: 719, rx: 126 * Math.SQRT2 * Math.sqrt(1.1), ry: 61 * Math.SQRT2 * Math.sqrt(1.1) };
+const clearing = { x: townHall.x, y: 719, rx: 126 * Math.SQRT2 * Math.sqrt(1.1 * 1.2), ry: 61 * Math.SQRT2 * Math.sqrt(1.1 * 1.2) };
 const healingDisplay = { active: false, initialRemaining: 0, progress: 0, completedAt: -Infinity };
 const inClearing = unit => ((unit.x-clearing.x)/clearing.rx)**2 + ((unit.y-clearing.y)/clearing.ry)**2 <= 1;
 const isWarrior = fox => ["swordsman", "archer"].includes(fox.assignment);
@@ -150,7 +150,7 @@ const landmarks = [
   { kind: "hall", ...townHall, footprint: cottageFootprint, size: HALL_SCALE },
   { kind: "tree", x: 1325, y: 558, radius: 19 },
   { kind: "tree", x: 1403, y: 625, radius: 19 },
-  { ...buildings[0], x: 1535, y: 735 },
+  { ...buildings[0], x: 1553, y: 735 },
   { kind: "rock", x: 1170, y: 854, radius: 18, size: .95 },
   { kind: "rock", x: 1305, y: 923, radius: 28, size: 1.45 },
   { kind: "rock", x: 1355, y: 932, radius: 16, size: .9 },
@@ -1540,7 +1540,7 @@ function makeGround() {
     const v = Math.sin(x * 127.1 + y * 311.7 + n * 74.7) * 43758.5453;
     return v - Math.floor(v);
   };
-  // Blend two scales so the green shifts in irregular layers across the ground.
+  // Stable variation in tuft density keeps the grass evenly colored.
   const smooth = t => t * t * (3 - 2 * t);
   const valueNoise = (x, y, spacing, channel) => {
     const gx = x / spacing, gy = y / spacing;
@@ -1550,18 +1550,6 @@ function makeGround() {
     const bottom = noise(ix, iy + 1, channel) * (1 - fx) + noise(ix + 1, iy + 1, channel) * fx;
     return top * (1 - fy) + bottom * fy;
   };
-  for (let y = 0; y < WORLD.height; y += 6) {
-    for (let x = 0; x < WORLD.width; x += 6) {
-      const broad = valueNoise(x, y, 142, 11);
-      const local = valueNoise(x, y, 35, 12);
-      const tone = smooth(clamp((broad * .7 + local * .3 - .17) / .66, 0, 1)) - .5;
-      paint.fillStyle = tone < 0
-        ? `rgba(52,105,39,${-tone * .54})`
-        : `rgba(202,211,105,${tone * .49})`;
-      paint.fillRect(x, y, 6, 6);
-    }
-  }
-
   // Short, stepped tufts appear more often in the darker layers, with open gaps.
   for (let y = 0; y < WORLD.height; y += 28) {
     for (let x = 0; x < WORLD.width; x += 28) {
@@ -1593,7 +1581,7 @@ function makeGround() {
   for (let y = clearing.y-clearing.ry; y < clearing.y+clearing.ry; y += 28) {
     for (let x = clearing.x-clearing.rx; x < clearing.x+clearing.rx; x += 34) {
       const px=x+noise(x,y,5)*30, py=y+noise(x,y,6)*24, n=noise(x,y,7);
-      paint.fillStyle = n < .5 ? "rgba(154,111,60,.055)" : "rgba(255,238,183,.11)";
+      paint.fillStyle = n < .5 ? "rgba(139,93,45,.19)" : "rgba(255,243,191,.24)";
       paint.fillRect(px,py,5+n*8,3); paint.fillRect(px+3,py+3,7,2);
     }
   }
@@ -1631,8 +1619,12 @@ function drawRiverRipples(now) {
 function drawTree(paint) {
   ellipse(paint, 0, 2, 29, 11, "#649640");
   block(paint, -8, -29, 16, 34, 4, "#a2683b");
-  block(paint, -32, -74, 64, 64, 31, "#56a34d", "#384127", 4);
-  ellipse(paint, -9, -52, 19, 15, "#6cb851");
+  outlined(paint, "#56a34d", [[-31,-46],[-30,-61],[-22,-71],[-9,-75],[5,-74],
+    [17,-69],[27,-59],[32,-45],[29,-29],[19,-16],[7,-12],[-11,-13],[-24,-22],[-31,-33]], 4);
+  polygon(paint, "#6cb851", [[-25,-51],[-21,-63],[-11,-69],[1,-67],[9,-60],
+    [7,-51],[-2,-46],[-12,-44],[-21,-46]]);
+  polygon(paint, "#82bf61", [[8,-60],[13,-63],[17,-61],[15,-57],[10,-57]]);
+  polygon(paint, "#82bf61", [[-18,-35],[-13,-38],[-9,-36],[-11,-33],[-16,-32]]);
 }
 
 function drawRock(paint, size = 1, weight = 3) {
@@ -1640,6 +1632,8 @@ function drawRock(paint, size = 1, weight = 3) {
   outlined(paint, "#8d9996", scale([[-23, 5], [-19, -14], [-5, -22], [14, -19],
     [24, -7], [19, 7], [-10, 10]]), weight);
   polygon(paint, "#b8c1ad", scale([[-17, -12], [-5, -20], [13, -17], [19, -10], [-1, -7]]));
+  polygon(paint, "#a1aca3", scale([[-16,-10],[-6,-13],[1,-9],[-3,-6],[-13,-7]]));
+  polygon(paint, "#7f8c88", scale([[7,3],[14,1],[18,3],[12,5]]));
 }
 
 function drawRoof(paint, half, top, eave, light, shaded) {
@@ -2077,7 +2071,7 @@ function drawClearingLabel() {
   ctx.restore();
 }
 function drawCampfire(paint) {
-  paint.save(); paint.scale(1.25, 1.25);
+  paint.save(); paint.scale(1.875, 1.875);
   ellipse(paint,0,3,25,9,"#60472f66");
   for (let i=0;i<8;i++) { const a=i*Math.PI/4; ellipse(paint,Math.cos(a)*16,Math.sin(a)*6,5,3,"#8f8f7d"); }
   line(paint,"#67442d",6,[[-11,-1],[11,-8]]); line(paint,"#91603a",6,[[-11,-8],[11,-1]]);
@@ -2180,7 +2174,7 @@ function draw(now = 0) {
       if (isWarrior(item) && combat.boar && combat.order !== "retreat" && Math.hypot(item.x-combat.boar.x,item.y-combat.boar.y)<160) {
         ctx.translate(Math.sin(villageTime * 12 + item.x * .03) * 2.5, 0);
       }
-      if (item.healing) ctx.filter = `brightness(${1.25 + .55 * (1 + Math.sin(villageTime * 3)) / 2}) drop-shadow(0 0 7px #ffe46b)`;
+      if (item.healing) ctx.filter = `brightness(${1.25 + .55 * (1 + Math.sin(villageTime * 3)) / 2})`;
       if (item.kind === "boar") drawBoar(ctx, item);
       else if (item.kind === "campfire") drawCampfire(ctx);
       else drawAnimal(ctx, item);
