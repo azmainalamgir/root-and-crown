@@ -997,6 +997,8 @@ function showVillageTab(tab) {
   barracksPanel.hidden = !barracks;
   document.querySelector("#tab-villagers").setAttribute("aria-selected", String(!barracks));
   document.querySelector("#tab-barracks").setAttribute("aria-selected", String(barracks));
+  document.querySelector("#tab-villagers").tabIndex = barracks ? -1 : 0;
+  document.querySelector("#tab-barracks").tabIndex = barracks ? 0 : -1;
   document.querySelector("#village-title").textContent = "Village";
   document.querySelector("#recruit-panel").hidden = false;
   document.querySelector("#fox-jobs").hidden = true;
@@ -2536,6 +2538,14 @@ window.addEventListener("keydown", event => {
   if (!ruler || kingPicker.open || event.metaKey || event.ctrlKey || event.altKey) return;
   const key = event.key.toLowerCase();
   if (villageDialog.open) {
+    const focusOnTabs = villageTabs.contains(document.activeElement);
+    if (!event.repeat && !villageTabs.hidden && focusOnTabs && ["arrowleft", "arrowright", "home", "end"].includes(key)) {
+      event.preventDefault();
+      const tab = key === "home" ? "villagers" : key === "end" ? "barracks" : (barracksPanel.hidden ? "barracks" : "villagers");
+      showVillageTab(tab);
+      document.querySelector(tab === "villagers" ? "#tab-villagers" : "#tab-barracks").focus();
+      return;
+    }
     if (!event.repeat && (key === "v" || key === "g")) {
       event.preventDefault();
       showVillageTab(key === "v" ? "villagers" : "barracks");

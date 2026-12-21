@@ -599,3 +599,22 @@ kbd { padding: 1px 5px; border: 1px solid currentColor; border-radius: 4px; font
   .action-stack { width:min(200px,55vw); gap:7px; }
   #village-dialog { max-height:80dvh; padding:0; }
 }
+
+/* Keep each nearby action in the vertical flow, overriding the older HUD positions. */
+.context-actions > #resource-order,
+.context-actions > #area-order,
+.context-actions > #town-hall-action,
+.context-actions > #barracks-action,
+.context-actions > #fight-boar { position:static; right:auto; bottom:auto; }
+
+/* The building list opens immediately below its toolbar button. */
+.build-anchor { position:relative; }
+.game .build-anchor #build-menu {
+  position:absolute; left:auto; right:0; top:calc(100% + 9px); bottom:auto;
+  width:min(270px, calc(100vw - 20px)); max-height:min(65dvh, 450px); overflow:auto;
+  padding:14px; border:2px solid #65492f; border-radius:14px;
+  background:#f8edd1; box-shadow:0 5px 0 #513929, 0 10px 22px #1f302858;
+  line-height:1.35;
+}
+.game .build-anchor #build-menu h2 { margin:0 0 8px; color:#513c2b; font:700 20px var(--serif); }
+.game .build-anchor #build-menu .help-toggle { width:100%; min-height:44px; padding:8px 10px; background:#fff8e6; border:1px solid #c0a477; box-shadow:0 2px 0 #c9b389; }

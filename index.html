@@ -33,7 +33,13 @@
 
       <div class="top-actions">
         <button id="village-shortcut" class="help-toggle" type="button">Village</button>
-        <button id="build-toggle" class="help-toggle" type="button" aria-controls="build-menu" aria-expanded="false">Build</button>
+        <div class="build-anchor">
+          <button id="build-toggle" class="help-toggle" type="button" aria-controls="build-menu" aria-expanded="false">Build</button>
+          <section id="build-menu" class="help build-panel" aria-labelledby="build-title" hidden>
+            <h2 id="build-title">Build</h2>
+            <div id="building-options" class="building-options"></div>
+          </section>
+        </div>
         <button id="help-toggle" class="help-toggle" type="button" aria-controls="help" aria-expanded="false">
           <span aria-hidden="true">?</span> Help
         </button>
@@ -50,13 +56,9 @@
       <p>Approach an enemy and choose Fight to send warriors in. Injured warriors heal near the town hall.</p>
       <p>Choose Build, click or tap the map to move the preview, then choose Place.</p>
       <p class="keyboard-help"><kbd>B</kbd> opens Build. Use <kbd>↑</kbd> <kbd>↓</kbd> to choose and <kbd>Enter</kbd> to preview. Walk to move the preview and press <kbd>Enter</kbd> to place.</p>
+      <p class="keyboard-help">In the Village menu, focus a tab and use <kbd>←</kbd> or <kbd>→</kbd> to switch tabs.</p>
       <p class="keyboard-help"><kbd>H</kbd> toggles Help. <kbd>Esc</kbd> closes it.</p>
     </aside>
-
-    <section id="build-menu" class="help build-panel" aria-labelledby="build-title" hidden>
-      <h2 id="build-title">Build</h2>
-      <div id="building-options" class="building-options"></div>
-    </section>
 
     <section id="placement-panel" class="help build-panel" aria-labelledby="placement-title" hidden>
       <h2 id="placement-title"></h2>
@@ -110,7 +112,7 @@
   </dialog>
   <dialog id="village-dialog" aria-labelledby="village-title">
     <div class="village-heading"><div><span class="village-eyebrow">ROOT AND CROWN</span><h2 id="village-title">Village</h2></div><form method="dialog"><button class="dialog-close" type="submit" aria-label="Close village menu">×</button></form></div>
-    <div id="village-tabs" class="village-tabs" role="tablist" aria-label="Village management"><button type="button" role="tab" id="tab-villagers" aria-controls="villagers-panel" aria-selected="true">Villagers Info</button><button type="button" role="tab" id="tab-barracks" aria-controls="barracks-panel" aria-selected="false">Barracks</button></div>
+    <div id="village-tabs" class="village-tabs" role="tablist" aria-label="Village management"><button type="button" role="tab" id="tab-villagers" aria-controls="villagers-panel" aria-selected="true" tabindex="0">Villagers Info</button><button type="button" role="tab" id="tab-barracks" aria-controls="barracks-panel" aria-selected="false" tabindex="-1">Barracks</button></div>
     <div id="villagers-panel" role="tabpanel" aria-labelledby="tab-villagers">
     <p id="village-details"></p>
     <div id="recruit-panel">

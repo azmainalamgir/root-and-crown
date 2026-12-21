@@ -18,6 +18,7 @@ python3 -m http.server 8000
 | Settlement action | Press E near the hall to recruit, or near a barracks to manage training |
 | Field action | Press F to fight a nearby enemy, or order felling or mining; fighting takes priority |
 | Village management | Press V for Villagers Info or G for Barracks from anywhere |
+| Navigate Village tabs | Focus a tab, then use left/right arrows (Home/End select the first/last tab) |
 | Set a gathering area | Approach a tree or rock, press R or tap Gather area, then confirm |
 | Recruit an idle fox | Click or tap the town hall, then Recruit fox |
 | Open town hall by keyboard | Approach the town hall and press T |
