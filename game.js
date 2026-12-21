@@ -9,6 +9,8 @@ const WORK_RANGE = 70;
 const WILD_YIELD = 100;
 const HAUL_LIMIT = 10;
 const RECRUIT_COST = 10;
+const RECRUIT_SECONDS = 30;
+const FOX_SPEED = 73.7;
 const BRIDGE = { y: 795, halfHeight: 30 };
 const resources = { food: 20, wood: 40, stone: 20, population: 3, capacity: 5 };
 const king = { kind: "stag", x: 1110, y: 760, radius: 12, facing: 1, step: 0 };
@@ -66,6 +68,7 @@ let nearbyResource = null;
 let terrainVersion = 0;
 let villageTime = 0;
 let selectedFox = null;
+let recruitment = null;
 let nextStaffRefresh = 0;
 let staffSnapshot = "";
 const constructionSites = [];
@@ -98,8 +101,7 @@ const cottageFootprint = [[-71, -31], [81, -31], [81, 21], [-71, 21]];
 const buildings = [
   { name: "Farm", kind: "garden", cost: { wood: 8 }, footprint: gardenFootprint,
     production: { resource: "food", interval: 6 } },
-  { name: "Lumber Camp", kind: "mill", cost: { wood: 12, stone: 4 }, footprint: [[-59, -41], [53, -41], [53, 16], [-59, 16]],
-    production: { resource: "wood", interval: 5 } },
+  { name: "Lumber Camp", kind: "mill", cost: { wood: 12, stone: 4 }, footprint: [[-59, -41], [53, -41], [53, 16], [-59, 16]] },
   { name: "Quarry", kind: "quarry", cost: { wood: 10, stone: 6 }, footprint: [[-50, -40], [52, -40], [52, 15], [-50, 15]],
     production: { resource: "stone", interval: 5 } },
   { name: "Cottage", kind: "cottage", cost: { wood: 10, stone: 6 }, footprint: cottageFootprint },
@@ -423,6 +425,8 @@ function orderHarvest() {
   refreshResourceAction();
   if (!nearbyResource) return;
   nearbyResource.queued = true;
+  nearbyResource.deadline = villageTime + CLEAR_SECONDS;
+  nearbyResource.progress = 0;
   harvestOrders.push(nearbyResource);
   villageStatus.textContent = nearbyResource.kind === "tree" ? "Tree felling ordered" : "Rock mining ordered";
   refreshResourceAction();
@@ -499,7 +503,7 @@ function walkTo(fox, [x, y], dt) {
   const dx = x - fox.x;
   const dy = y - fox.y;
   const distance = Math.hypot(dx, dy);
-  const fraction = distance ? Math.min(1, 67 * ruler.gathering * dt / distance) : 0;
+  const fraction = distance ? Math.min(1, FOX_SPEED * ruler.gathering * dt / distance) : 0;
   walk(fox, dx * fraction, dy * fraction);
   return Math.hypot(x - fox.x, y - fox.y) <= .01;
 }
@@ -543,7 +547,7 @@ function releaseTask(fox) {
   if (task?.type === "pickup") task.target.reserved -= task.load;
   else if (task?.target) {
     task.target.claimed = null;
-    if (task.type === "extract") task.target.progress = 0;
+    if (task.type === "extract" && !task.target.queued) task.target.progress = 0;
   }
   fox.task = null;
 }
@@ -562,8 +566,11 @@ function assignRecurringTask(fox) {
   if (fox.assignment === "idle") return false;
   const matches = site => site.production?.resource === fox.assignment;
   const sites = landmarks.filter(matches).concat(constructionSites.filter(site => site.progress === 1 && matches(site)));
-  const type = fox.assignment === "stone" && !sites.length ? "extract" : "work";
-  const targets = type === "extract" ? solidLandmarks.filter(item => item.kind === "rock") : sites;
+  const harvestWild = fox.assignment === "wood" || (fox.assignment === "stone" && !sites.length);
+  const type = harvestWild ? "extract" : "work";
+  const targets = harvestWild
+    ? solidLandmarks.filter(item => wildResource(item) === fox.assignment)
+    : sites;
   const nearest = targets.filter(item => !item.claimed && !item.queued && item.blockedVersion !== terrainVersion)
     .sort((a, b) => Math.hypot(a.x - fox.x, a.y - fox.y) - Math.hypot(b.x - fox.x, b.y - fox.y));
   return startNearestTask(fox, type, nearest);
@@ -594,8 +601,29 @@ function dispatchWorkOrders(targets, type) {
 function startDelivery(fox, resource, amount) {
   releaseTask(fox);
   fox.load = { resource, amount };
+  const destinations = [{ name: "Town Hall", goal: deliveryPoint }];
+  if (resource === "wood") {
+    const camps = landmarks.filter(item => item.kind === "mill")
+      .concat(constructionSites.filter(item => item.kind === "mill" && item.progress === 1));
+    for (const camp of camps) {
+      for (const goal of workTargets(camp)) destinations.push({ name: "Lumber Camp", goal });
+    }
+  }
+  destinations.sort((a, b) => Math.hypot(a.goal[0] - fox.x, a.goal[1] - fox.y) -
+    Math.hypot(b.goal[0] - fox.x, b.goal[1] - fox.y));
+  let chosen = null;
+  for (const destination of destinations) {
+    if (!canStand(...destination.goal, fox.radius)) continue;
+    const path = findFoxPath(fox, destination.goal);
+    if (!path) continue;
+    const points = [[fox.x, fox.y], ...path];
+    const length = points.slice(1).reduce((total, point, index) =>
+      total + Math.hypot(point[0] - points[index][0], point[1] - points[index][1]), 0);
+    if (!chosen || length < chosen.length) chosen = { ...destination, path, length };
+  }
   fox.task = {
-    type: "deliver", goal: deliveryPoint, version: terrainVersion, path: findFoxPath(fox, deliveryPoint),
+    type: "deliver", goal: chosen?.goal ?? deliveryPoint, destination: chosen?.name ?? "Town Hall",
+    version: terrainVersion, path: chosen?.path ?? null,
   };
   needsDraw = true;
 }
@@ -638,7 +666,8 @@ function updateWorkerTask(fox, dt) {
     startDelivery(fox, pile.resource, task.load);
   } else if (task.type === "extract" || task.type === "build") {
     const duration = task.type === "build" ? BUILD_SECONDS : CLEAR_SECONDS;
-    task.readyAt ??= villageTime + duration;
+    task.readyAt ??= task.type === "extract" && task.target.queued
+      ? task.target.deadline : villageTime + duration;
     task.target.progress = clamp(1 - (task.readyAt - villageTime) / duration, 0, 1);
     needsDraw = true;
     if (villageTime + 1e-8 < task.readyAt) return;
@@ -660,6 +689,22 @@ function updateWorkerTask(fox, dt) {
 
 function updateWorkers(dt) {
   villageTime += dt;
+  for (const order of harvestOrders) {
+    order.progress = clamp(1 - (order.deadline - villageTime) / CLEAR_SECONDS, 0, 1);
+    if (isVisible(order)) needsDraw = true;
+  }
+  if (recruitment && villageTime >= recruitment.readyAt) {
+    const spot = recruitmentSpot();
+    if (spot) {
+      createWorker(...spot);
+      resources.population++;
+      recruitment = null;
+      updateResourceHud();
+      villageStatus.textContent = "New fox arrived";
+      needsDraw = true;
+    }
+  }
+  if (recruitment && isVisible(townHall)) needsDraw = true;
   dispatchWorkOrders(constructionSites.filter(site => site.progress < 1), "build");
   dispatchWorkOrders(harvestOrders, "extract");
   const byHaulPriority = [...workers].sort((a, b) => Number(a.assignment !== "idle") - Number(b.assignment !== "idle"));
@@ -681,6 +726,7 @@ function updateWorkers(dt) {
   }
   if (villageDialog.open && !selectedFox && villageTime >= nextStaffRefresh) {
     refreshStaffing();
+    refreshRecruitment();
     nextStaffRefresh = villageTime + .25;
   }
 }
@@ -716,11 +762,15 @@ function refreshRecruitment() {
   const full = resources.population >= resources.capacity;
   const canAfford = resources.food >= RECRUIT_COST;
   const space = recruitmentSpot();
-  if (full) details += " · Build a cottage for more room.";
+  if (recruitment) {
+    const remaining = Math.max(0, Math.ceil(recruitment.readyAt - villageTime));
+    details += remaining ? " · Recruiting: " + remaining + "s" : " · Clear space at the entrance.";
+  } else if (full) details += " · Build a cottage for more room.";
   else if (!space) details += " · Clear space near the entrance.";
   else if (!canAfford) details += " · Recruitment costs 10 food.";
   document.querySelector("#village-details").textContent = details;
-  recruitButton.disabled = full || !canAfford || !space;
+  recruitButton.disabled = Boolean(recruitment) || full || !canAfford || !space;
+  recruitButton.textContent = recruitment ? "Recruiting…" : "Recruit fox · 10 Food";
 }
 
 const assignmentNames = { wood: "Wood", stone: "Stone", food: "Food", idle: "Idle" };
@@ -791,7 +841,7 @@ function openVillageDialog(fox = null) {
 
 function refreshFoxJobs() {
   const descriptions = {
-    wood: "Wood · nearest available lumber camp",
+    wood: "Wood · clears nearby wild trees and hauls wood",
     stone: "Stone · quarry or wild rocks if there is no quarry",
     food: "Food · nearest available farm",
     idle: "Idle · available for one-time orders",
@@ -804,12 +854,11 @@ function refreshFoxJobs() {
 
 function recruitFox() {
   const spot = recruitmentSpot();
-  if (!spot || resources.population >= resources.capacity || resources.food < RECRUIT_COST) return;
-  createWorker(...spot);
-  resources.population++;
+  if (recruitment || !spot || resources.population >= resources.capacity || resources.food < RECRUIT_COST) return;
+  recruitment = { readyAt: villageTime + RECRUIT_SECONDS };
   resources.food -= RECRUIT_COST;
   updateResourceHud();
-  refreshStaffing();
+  villageStatus.textContent = "Recruiting fox · 30s";
   needsDraw = true;
 }
 
@@ -946,7 +995,7 @@ function drawBuilding(paint, kind) {
   const barracks = kind === "barracks";
   const width = hall || barracks ? 144 : 112;
   const left = -width / 2;
-  const roof = barracks ? ["#6897c4", "#44759d"] : ["#ec8053", "#ce573d"];
+  const roof = ["#ec8053", "#c8523e"];
 
   // The ridge runs horizontally across the screen. Two broad roof planes
   // project above the short south wall without rotating the map grid.
@@ -960,14 +1009,31 @@ function drawBuilding(paint, kind) {
     block(paint, x - 9, -16, 18, 18, 4, "#a5d9df");
     line(paint, "#628b99", 2, [[x, -14], [x, 0]]);
   }
-  if (hall) {
-    line(paint, ink, 4, [[0, -89], [0, -129]]);
-    outlined(paint, "#fff1bc", [[0, -126], [39, -126], [32, -116], [39, -106], [0, -106]]);
-    polygon(paint, "#bd802b", [[8, -121], [13, -117], [18, -123], [23, -117],
-      [28, -121], [26, -111], [10, -111]]);
-  } else if (barracks) {
-    outlined(paint, "#f2cb67", [[-15, -52], [15, -52], [13, -39], [0, -30], [-13, -39]]);
-    polygon(paint, "#5480ab", [[-9, -47], [9, -47], [7, -41], [0, -36], [-7, -41]]);
+  if (hall || barracks) {
+    // A compact raised central gable makes the civic buildings distinct from cottages.
+    outlined(paint, "#eec98a", [[-30, -22], [-30, -49], [0, -71], [30, -49], [30, -22]], 4);
+    line(paint, "#a13f32", 9, [[-34, -46], [0, -72], [34, -46]]);
+    line(paint, "#f39465", 3, [[-33, -49], [0, -74], [33, -49]]);
+    block(paint, -11, -19, 22, 38, 9, "#885034", ink, 3);
+    if (hall) {
+      block(paint, -18, -94, 36, 32, 4, "#f0d29a");
+      ellipse(paint, 0, -78, 9, 9, ink);
+      ellipse(paint, 0, -78, 7, 7, "#fff2cf");
+      line(paint, "#795039", 2, [[0, -84], [0, -78], [4, -75]]);
+      line(paint, ink, 3, [[0, -94], [0, -125]]);
+      outlined(paint, "#d95840", [[0, -124], [26, -120], [20, -109], [0, -112]], 2);
+    } else {
+      outlined(paint, "#f6d287", [[-10, -51], [10, -51], [9, -39], [0, -34], [-9, -39]]);
+      line(paint, "#aa603d", 3, [[-5, -47], [5, -38]]);
+      line(paint, "#aa603d", 3, [[5, -47], [-5, -38]]);
+      for (const x of [-55, 55]) {
+        line(paint, ink, 3, [[x, -85], [x, -112]]);
+        polygon(paint, "#d95840", [[x, -111], [x + 15, -108], [x, -101]]);
+      }
+    }
+    for (const x of [-42, 42]) {
+      outlined(paint, "#b95038", [[x - 6, -23], [x + 6, -23], [x + 6, -7], [x, -3], [x - 6, -7]], 2);
+    }
   } else {
     block(paint, -42, -79, 14, 31, 3, "#b87e59");
     block(paint, -45, -82, 20, 8, 3, "#e6a474");
@@ -1006,6 +1072,13 @@ function drawGarden(paint) {
     line(paint, "#e4b279", 2.5, [[center + 6, -18], [center - 6, 5]]);
   }
   paint.restore();
+  // Farm C's windmill rises from the roof; the blades are kept simple and static.
+  line(paint, ink, 4, [[-25, -66], [-25, -99]]);
+  for (const [dx, dy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    outlined(paint, "#f8e7b6", [[-25, -99], [-25 + dx * 17, -99 + dy * 20],
+      [-25 + dx * 23, -99 + dy * 14]], 2);
+  }
+  ellipse(paint, -25, -99, 4, 4, "#a66a3b");
 }
 
 function drawLumberCamp(paint) {
@@ -1017,6 +1090,9 @@ function drawLumberCamp(paint) {
     block(paint, x, y - 7, 35, 15, 7, "#bb7d46");
     ellipse(paint, x + 28, y, 5, 5, "#f4ca86");
   }
+  block(paint, -13, -46, 26, 19, 4, "#fff1c7");
+  block(paint, -7, -41, 14, 7, 3, "#b47a45", ink, 2);
+  ellipse(paint, 4, -38, 2.5, 2, "#edc88b");
 }
 
 function drawQuarry(paint) {
@@ -1024,6 +1100,8 @@ function drawQuarry(paint) {
     [29, -47], [47, -24], [51, 11]], 3 / BUILDING_SCALE);
   block(paint, -27, -27, 53, 40, 7, "#5d4537");
   drawRoof(paint, 33, -45, -25, "#dcab65", "#b57b45");
+  block(paint, -11, -37, 22, 13, 3, "#f5d8a3", ink, 2);
+  polygon(paint, "#8e9993", [[-6, -28], [-4, -33], [3, -34], [7, -30], [4, -27]]);
   for (const [x, y, scale] of [[-40, 4, .48], [29, 2, .65], [43, 8, .36]]) {
     paint.save();
     paint.translate(x, y);
@@ -1249,9 +1327,14 @@ function draw(now = 0) {
     if (isTimedWork(site.claimed?.task)) drawWorkChips(site, "#e6bd82");
   }
   for (const target of solidLandmarks) {
-    if (!wildResource(target) || !isVisible(target) || !isTimedWork(target.claimed?.task)) continue;
+    if (!wildResource(target) || !isVisible(target) ||
+        (!target.queued && !isTimedWork(target.claimed?.task))) continue;
     drawWorkTimer(target, target.y + 17, CLEAR_SECONDS);
-    drawWorkChips(target, target.kind === "tree" ? "#deb17b" : "#b9c2b9");
+    if (isTimedWork(target.claimed?.task)) drawWorkChips(target, target.kind === "tree" ? "#deb17b" : "#b9c2b9");
+  }
+  if (recruitment) {
+    drawWorkTimer({ x: townHall.x, progress: clamp(1 - (recruitment.readyAt - villageTime) / RECRUIT_SECONDS, 0, 1) },
+      townHall.y + 32, RECRUIT_SECONDS);
   }
 
   if (placement) {

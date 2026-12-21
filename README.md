@@ -29,11 +29,11 @@ On a touchscreen, drag the stick at bottom left to move and release it to stop. 
 
 To test on an iPhone, connect the phone and computer to the same Wi-Fi network, start the local server, and open `http://YOUR-COMPUTER-IP:8000` in Safari. Use your computer's local network IP address. This prototype runs in the browser.
 
-The camera follows the King. Trees and rocks block movement, and the bridge crosses the river. Two foxes start assigned to the farm and lumber camp. They deposit their supplies at the town hall entrance. Reload to choose another King.
+The camera follows the King. Trees and rocks block movement, and the bridge crosses the river. Two foxes start assigned to food and wood. Food goes to the town hall, and wood goes to the nearest reachable lumber camp or the town hall. Reload to choose another King.
 
-An idle fox takes a one-time harvest order first. A busy fox can pause a regular job once they have no load to deliver. Trees and rocks take 10 seconds to clear after the fox arrives. The resulting pile holds 100 wood or stone and shrinks as foxes take 10 units per trip. Idle foxes haul first, then wood and stone workers can pick up matching piles between deliveries.
+An idle fox takes a one-time harvest order first. A busy fox can pause a regular job once they have no load to deliver. The 10-second timer starts when the King issues the order; the tree or rock clears once the timer has elapsed and a fox has arrived. The resulting pile holds 100 wood or stone and shrinks as foxes take 10 units per trip. Idle foxes haul first, then wood and stone workers can pick up matching piles between deliveries.
 
-Recruitment costs 10 food and requires an available population slot. New foxes start idle. Assign wood, stone, or food to send a fox to the nearest available source they can reach. Without a completed quarry, a stone worker mines wild rocks. The town hall roster lists each fox's assignment and current activity. Use + to assign an idle fox to a job and − to release one from it.
+Recruitment costs 10 food, takes 30 seconds, and requires an available population slot. One fox can be recruited at a time. New foxes start idle; if the entrance is blocked, the fox arrives when it is clear. Assign wood, stone, or food to send a fox to the nearest available source they can reach. Wood workers fell wild trees. Without a completed quarry, a stone worker mines wild rocks. The town hall roster lists each fox's assignment and current activity. Use + to assign an idle fox to a job and − to release one from it.
 
 The settlement starts with **20 Food**, **40 Wood**, **20 Stone**, **3 Population**, and a **Population Capacity of 5**.
 
@@ -41,15 +41,15 @@ The settlement starts with **20 Food**, **40 Wood**, **20 Stone**, **3 Populatio
 
 Choose a building in the Build menu. Move its preview to clear land and choose **Place**. The outline and status tell you whether the site is available. Water, the bridge, scenery, buildings, and animalfolk block construction. Wood and stone are deducted when you confirm a valid placement. Buildings cost the amounts shown in the menu and stay in the settlement for the current session.
 
-Construction takes **4 seconds after a fox arrives**. An idle fox is preferred, followed by the nearest available fox without a load. The timer below the site shows the remaining time, and the fox resumes their previous job afterward. Completed resource buildings provide recurring work when staffed. Cottages add two population slots, and barracks raise the warband strength displayed in the HUD.
+Construction takes **4 seconds after a fox arrives**. An idle fox is preferred, followed by the nearest available fox without a load. The timer below the site shows the remaining time, and the fox resumes their previous job afterward. Farms and quarries provide recurring work when staffed. Lumber camps are wood drop-off points. Cottages add two population slots, and barracks raise the warband strength displayed in the HUD.
 
 | Completed building | Output |
 | --- | --- |
 | Farm | About 10 Food per minute at the base rate |
-| Lumber Camp | 1 Wood per delivery, at least 5 seconds between pickups |
+| Lumber Camp | Accepts wood deliveries; no passive production |
 | Quarry | 1 Stone per delivery, at least 5 seconds between pickups |
 
-Supplies are credited when a fox reaches the town hall, so longer trips can reduce production. Fox movement and deliveries run during active play. Reloading starts a new settlement.
+Supplies are credited when a fox reaches the appropriate drop-off, so longer trips can reduce production. Fox movement and deliveries run during active play. Reloading starts a new settlement.
 
 ## Project files
 
