@@ -150,7 +150,7 @@ const landmarks = [
   { kind: "hall", ...townHall, footprint: cottageFootprint, size: HALL_SCALE },
   { kind: "tree", x: 1325, y: 558, radius: 19 },
   { kind: "tree", x: 1403, y: 625, radius: 19 },
-  { ...buildings[0], x: 1400, y: 850 },
+  { ...buildings[0], x: 1535, y: 735 },
   { kind: "rock", x: 1170, y: 854, radius: 18, size: .95 },
   { kind: "rock", x: 1305, y: 923, radius: 28, size: 1.45 },
   { kind: "rock", x: 1355, y: 932, radius: 16, size: .9 },
@@ -1296,6 +1296,10 @@ function healWarriorsAtTownHall(dt) {
     healingDisplay.completedAt = -Infinity;
     needsDraw = true;
   }
+  // All warriors inside the clearing share the visual pulse while anyone heals.
+  if (healingDisplay.active) {
+    for (const fox of eligible) if (isWarrior(fox)) fox.healing = true;
+  }
   if (villageTime - healingDisplay.completedAt < 3) needsDraw = true;
 }
 
@@ -1531,10 +1535,36 @@ function makeGround() {
   paint.fillStyle = "#8bc355";
   paint.fillRect(0, 0, WORLD.width, WORLD.height);
 
+  // Fixed-coordinate texture: does not consume the scenery seed or change between frames.
+  const noise = (x, y, n) => {
+    const v = Math.sin(x * 127.1 + y * 311.7 + n * 74.7) * 43758.5453;
+    return v - Math.floor(v);
+  };
+  for (let y = 0; y < WORLD.height; y += 80) for (let x = 0; x < WORLD.width; x += 80) {
+    const px = x + noise(x,y,1)*80, py = y + noise(x,y,2)*80;
+    const shade = noise(x,y,3);
+    paint.fillStyle = shade < .52 ? "rgba(40,100,34,.055)" : "rgba(227,241,152,.075)";
+    paint.beginPath(); paint.ellipse(px,py,22+shade*18,9+shade*8,0,0,Math.PI*2); paint.fill();
+    if (noise(x,y,4) > .72) {
+      paint.fillStyle = "rgba(48,105,33,.16)";
+      paint.fillRect(px,py,3,5); paint.fillRect(px+4,py+2,3,3);
+    }
+  }
+
   // Keep the central lawn open and use a single path to show the crossing.
   line(paint, "#dfbe78", 42, [[230, 850], [bridgeLeft - 30, BRIDGE.y], [bridgeRight + 30, BRIDGE.y],
     [905, BRIDGE.y], [1035, BRIDGE.y], [1115, 765]]);
   ellipse(paint, clearing.x, clearing.y, clearing.rx, clearing.ry, "#e6c684");
+  paint.save(); paint.beginPath();
+  paint.ellipse(clearing.x,clearing.y,clearing.rx,clearing.ry,0,0,Math.PI*2); paint.clip();
+  for (let y = clearing.y-clearing.ry; y < clearing.y+clearing.ry; y += 28) {
+    for (let x = clearing.x-clearing.rx; x < clearing.x+clearing.rx; x += 34) {
+      const px=x+noise(x,y,5)*30, py=y+noise(x,y,6)*24, n=noise(x,y,7);
+      paint.fillStyle = n < .5 ? "rgba(154,111,60,.055)" : "rgba(255,238,183,.11)";
+      paint.fillRect(px,py,5+n*8,3); paint.fillRect(px+3,py+3,7,2);
+    }
+  }
+  paint.restore();
 
   paint.fillStyle = "#efcf86";
   paint.fill(riverPath(8));
@@ -1930,7 +1960,7 @@ function drawTrainingIndicator(site) {
   block(ctx,x-20,y-34,40,36,7,"#795333",null);
   block(ctx,x-17,y-31,34,30,6,"#f5d79c",null);
   ctx.textAlign="center"; ctx.textBaseline="middle"; ctx.font="22px system-ui, sans-serif";
-  ctx.fillStyle="#fff"; ctx.fillText(queue[0].job === "swordsman" ? "⚔️" : "🏹",x,y-16);
+  ctx.fillStyle="#fff"; ctx.fillText(queue[0].job === "swordsman" ? "🗡️" : "🏹",x,y-16);
   block(ctx,x-27,y+5,54,7,3,"#493524",null);
   if (progress) block(ctx,x-25,y+7,50*progress,3,1,"#f7c962",null);
   ctx.font="bold 10px system-ui"; ctx.fillStyle="#fff1c7";
@@ -1941,7 +1971,7 @@ function drawTrainingIndicator(site) {
     block(ctx,bx-13,y-30,26,24,5,"#795333",null);
     block(ctx,bx-11,y-28,22,20,4,"#f5d79c",null);
     ctx.font="15px system-ui, sans-serif"; ctx.fillStyle="#fff";
-    ctx.fillText(group.job === "swordsman" ? "⚔️" : "🏹",bx,y-18);
+    ctx.fillText(group.job === "swordsman" ? "🗡️" : "🏹",bx,y-18);
     block(ctx,bx+7,y-18,22,16,5,"#493524",null);
     ctx.font="bold 10px system-ui"; ctx.fillStyle="#fff1c7";
     ctx.fillText(`×${group.count}`,bx+18,y-10);
@@ -2090,9 +2120,6 @@ function draw(now = 0) {
     if (isVisible(order)) ellipse(ctx, order.x, order.y + 8, 10, 5, "#ffc76c");
   }
 
-  if (combat.home) {
-    ellipse(ctx, combat.home.x, combat.home.y + 5, 35, 14, "#9a794455");
-  }
   // Objects lower on the screen appear in front of objects behind them.
   const visible = [...scenery, ...animals, {kind:"campfire", x:clearing.x, y:clearing.y}, ...(combat.boar ? [combat.boar] : [])].filter(isVisible).sort((a, b) => a.y - b.y);
   for (const item of visible) {
