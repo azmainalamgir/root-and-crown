@@ -36,7 +36,7 @@ To test on an iPhone, connect the phone and computer to the same Wi-Fi network, 
 
 The camera follows the King. Trees and rocks block movement, and the bridge crosses the river. Three foxes start at the town hall: one farms and two are idle. The King does not count toward the five-fox capacity. Each resource goes to the nearest reachable eligible drop-off: the town hall accepts all supplies, farms accept food, lumber camps accept wood, and quarries accept stone. Reload to choose another King.
 
-An available idle fox takes a one-time harvest order first, followed by an available fox assigned to the matching resource. A fox working on another resource is not interrupted. If neither is available the order waits. The 10-second timer starts when the King issues the order; the tree or rock clears once the timer has elapsed and a fox has arrived. The resulting pile holds 100 wood or stone and shrinks as foxes take 10 units per trip.
+An available idle fox takes a one-time harvest order first, followed by an available fox assigned to the matching resource. A fox working on another resource is not interrupted. If neither is available the order waits. The 10-second timer starts when the worker arrives. The resulting pile holds 100 wood or stone and shrinks as foxes take 10 units per trip.
 
 Recruitment costs 10 food and reserves a population slot when queued. Foxes arrive one at a time, 30 seconds apart, and the indicator includes the current recruit. If the entrance is blocked, the completed recruit waits until it is clear. New foxes start idle. When assigned to wood or stone, a fox automatically searches a hidden 346-pixel-radius area around the town hall. A completed lumber camp establishes that area around itself for wood, unless the King has set a manual area. Stone foxes work at a completed quarry.
 
@@ -56,7 +56,7 @@ Construction takes **4 seconds after a fox arrives**. An idle fox is preferred, 
 | Lumber Camp | Accepts wood deliveries; no passive production |
 | Quarry | 1 Stone per delivery, at least 5 seconds between pickups |
 
-Supplies are credited when a fox reaches the appropriate drop-off. Fox movement and deliveries run during active play. Reloading starts a new settlement.
+Supplies are credited when a fox reaches the appropriate drop-off. After delivering, the fox chooses its next task from that location. A fox assigned Idle finishes a carried load, then returns to its town hall parking position. Fox movement and deliveries run during active play. Reloading starts a new settlement.
 
 ## Project files
 
