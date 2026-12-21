@@ -2,16 +2,17 @@
 
 // World positions use CSS pixels. The camera converts them to screen positions.
 const WORLD = { width: 2240, height: 1520 };
-const WALK_SPEED = 189.2;
+const WALK_SPEED = 208.12;
 const BUILD_SECONDS = 4;
 const CLEAR_SECONDS = 10;
 const WORK_RANGE = 70;
 const WORK_AREA_RADIUS = 200;
+const DEFAULT_AREA_RADIUS = 346;
 const WILD_YIELD = 100;
 const HAUL_LIMIT = 10;
 const RECRUIT_COST = 10;
 const RECRUIT_SECONDS = 30;
-const FOX_SPEED = 73.7;
+const FOX_SPEED = 81.07;
 const BRIDGE = { y: 795, halfHeight: 30 };
 const resources = { food: 20, wood: 40, stone: 20, population: 3, capacity: 5 };
 const king = { kind: "stag", x: 1110, y: 760, radius: 12, facing: 1, step: 0 };
@@ -237,7 +238,8 @@ function setHelp(open) {
 
 function updateResourceHud() {
   for (const [name, amount] of Object.entries(resources)) {
-    document.getElementById(name).textContent = amount;
+    const element = document.getElementById(name);
+    element.textContent = name === "capacity" ? "/ " + amount : amount;
   }
   if (villageDialog.open && !selectedFox) refreshRecruitment();
 }
@@ -380,6 +382,16 @@ function confirmPlacement() {
 function completeConstruction(site) {
   site.progress = 1;
   if (site.kind === "cottage") resources.capacity += 2;
+  if (site.kind === "mill" && workAreas.wood?.mode !== "manual") {
+    setAutomaticArea("wood", site);
+  }
+  if (site.kind === "quarry" && workAreas.stone?.mode !== "manual") {
+    workAreas.stone = null;
+    for (const fox of workers) {
+      if (fox.assignment === "stone" && fox.task?.type === "extract" && !fox.task.target.queued) releaseTask(fox);
+      if (fox.assignment === "stone") fox.retryAt = 0;
+    }
+  }
   updateVillageHud();
   updateResourceHud();
   document.querySelector("#build-announcement").textContent = site.name + " construction complete.";
@@ -479,10 +491,10 @@ function setWorkArea() {
   if (!areaPreview) return;
   const { resource } = areaPreview;
   const replacing = workAreas[resource];
-  workAreas[resource] = { ...areaPreview };
+  workAreas[resource] = { ...areaPreview, radius: WORK_AREA_RADIUS, mode: "manual", showUntil: villageTime + 3 };
   for (const fox of workers) {
     if (fox.assignment !== resource) continue;
-    if (fox.task?.type === "extract" && !fox.task.target.queued) releaseTask(fox);
+    if (fox.task?.type === "work" || (fox.task?.type === "extract" && !fox.task.target.queued)) releaseTask(fox);
     fox.retryAt = 0;
   }
   if (!workers.some(fox => fox.assignment === resource)) {
@@ -498,7 +510,16 @@ function setWorkArea() {
 }
 
 function inWorkArea(area, item) {
-  return area && Math.hypot(item.x - area.x, item.y - area.y) <= WORK_AREA_RADIUS;
+  return area && Math.hypot(item.x - area.x, item.y - area.y) <= (area.radius ?? WORK_AREA_RADIUS);
+}
+
+function setAutomaticArea(resource, center) {
+  workAreas[resource] = { x: center.x, y: center.y, resource, radius: DEFAULT_AREA_RADIUS, mode: "automatic" };
+  for (const fox of workers) {
+    if (fox.assignment !== resource) continue;
+    if (fox.task?.type === "extract" && !fox.task.target.queued) releaseTask(fox);
+    fox.retryAt = 0;
+  }
 }
 
 function wildResource(item) {
@@ -641,6 +662,14 @@ function releaseTask(fox) {
 function assignWorker(fox, assignment) {
   if (fox.assignment === assignment) return;
   fox.assignment = assignment;
+  if ((assignment === "wood" || assignment === "stone") && !workAreas[assignment]) {
+    const quarries = constructionSites.filter(site => site.kind === "quarry" && site.progress === 1);
+    if (assignment !== "stone" || !quarries.length) {
+      const camps = constructionSites.filter(site => site.kind === "mill" && site.progress === 1);
+      const center = assignment === "wood" && camps.length ? camps[camps.length - 1] : townHall;
+      setAutomaticArea(assignment, center);
+    }
+  }
   if (fox.task?.type === "work" || (fox.task?.type === "extract" && !fox.task.target.queued)) {
     releaseTask(fox);
   }
@@ -785,7 +814,10 @@ function updateWorkerTask(fox, dt) {
 }
 
 function updateWorkers(dt) {
+  const previousTime = villageTime;
   villageTime += dt;
+  if (Object.values(workAreas).some(area => area?.mode === "manual" &&
+      previousTime <= area.showUntil && villageTime > area.showUntil)) needsDraw = true;
   for (const order of harvestOrders) {
     order.progress = clamp(1 - (order.deadline - villageTime) / CLEAR_SECONDS, 0, 1);
     if (isVisible(order)) needsDraw = true;
@@ -1448,13 +1480,15 @@ function draw(now = 0) {
 
   for (const area of [...Object.values(workAreas), areaPreview]) {
     if (!area) continue;
+    const radius = area.radius ?? WORK_AREA_RADIUS;
+    const distance = Math.hypot(king.x - area.x, king.y - area.y);
+    if (area !== areaPreview && (area.mode !== "manual" ||
+        (distance > radius + 90 && villageTime > area.showUntil))) continue;
     ctx.save();
     ctx.beginPath();
-    ctx.arc(area.x, area.y, WORK_AREA_RADIUS, 0, Math.PI * 2);
-    ctx.fillStyle = area.resource === "wood" ? "#48914b2e" : "#798fa83b";
-    ctx.fill();
-    ctx.strokeStyle = area.resource === "wood" ? "#357b3f" : "#526c89";
-    ctx.lineWidth = 3;
+    ctx.arc(area.x, area.y, radius, 0, Math.PI * 2);
+    ctx.strokeStyle = area.resource === "wood" ? "#357b3faa" : "#526c89aa";
+    ctx.lineWidth = 2;
     ctx.setLineDash([10, 8]);
     ctx.stroke();
     ctx.restore();

@@ -25,8 +25,7 @@
         <div><span class="resource-icon food" aria-hidden="true"></span><dt>Food</dt><dd id="food"></dd></div>
         <div><span class="resource-icon wood" aria-hidden="true"></span><dt>Wood</dt><dd id="wood"></dd></div>
         <div><span class="resource-icon stone" aria-hidden="true"></span><dt>Stone</dt><dd id="stone"></dd></div>
-        <div><span class="resource-icon population" aria-hidden="true"></span><dt>Population</dt><dd id="population"></dd></div>
-        <div><span class="resource-icon capacity" aria-hidden="true"></span><dt>Population <span>Capacity</span></dt><dd id="capacity"></dd></div>
+        <div><span class="resource-icon population" aria-hidden="true"></span><dt>Population / capacity</dt><dd><span id="population"></span> <span id="capacity"></span></dd></div>
       </dl>
 
       <div class="top-actions">
@@ -67,8 +66,10 @@
     <div class="bottom-bar">
       <div class="movement-hint" aria-hidden="true"><kbd>WASD</kbd> or <kbd>↑ ↓ ← →</kbd> to move</div>
       <div id="move-stick" class="thumbstick" aria-hidden="true"><span></span></div>
-      <button id="resource-order" class="help-toggle" type="button" aria-keyshortcuts="E" hidden>Fell tree</button>
-      <button id="area-order" class="help-toggle" type="button" aria-keyshortcuts="R" hidden>Gather area <kbd>R</kbd></button>
+      <div class="resource-actions" aria-label="Nearby resource actions">
+        <button id="resource-order" class="help-toggle" type="button" aria-keyshortcuts="E" hidden>Fell tree</button>
+        <button id="area-order" class="help-toggle" type="button" aria-keyshortcuts="R" hidden>Gather area <kbd>R</kbd></button>
+      </div>
       <button id="town-hall-action" class="help-toggle" type="button" aria-keyshortcuts="T" hidden>Town Hall <kbd>T</kbd> · Recruit <kbd>E</kbd></button>
       <section class="command-dock field-dock" aria-label="King and village status">
         <canvas id="king-portrait" width="64" height="64" aria-hidden="true"></canvas>
