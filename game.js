@@ -1540,26 +1540,48 @@ function makeGround() {
     const v = Math.sin(x * 127.1 + y * 311.7 + n * 74.7) * 43758.5453;
     return v - Math.floor(v);
   };
-  // Smooth fixed-coordinate value noise gives the lawn a very faint blended variation.
-  const smooth = t => t*t*(3-2*t);
-  const valueNoise = (x,y) => {
-    const gx = x / 180, gy = y / 180, ix = Math.floor(gx), iy = Math.floor(gy);
-    const fx = smooth(gx-ix), fy = smooth(gy-iy);
-    const top = noise(ix,iy,11)*(1-fx) + noise(ix+1,iy,11)*fx;
-    const bottom = noise(ix,iy+1,11)*(1-fx) + noise(ix+1,iy+1,11)*fx;
-    return top*(1-fy) + bottom*fy;
+  // Blend two scales so the green shifts in irregular layers across the ground.
+  const smooth = t => t * t * (3 - 2 * t);
+  const valueNoise = (x, y, spacing, channel) => {
+    const gx = x / spacing, gy = y / spacing;
+    const ix = Math.floor(gx), iy = Math.floor(gy);
+    const fx = smooth(gx - ix), fy = smooth(gy - iy);
+    const top = noise(ix, iy, channel) * (1 - fx) + noise(ix + 1, iy, channel) * fx;
+    const bottom = noise(ix, iy + 1, channel) * (1 - fx) + noise(ix + 1, iy + 1, channel) * fx;
+    return top * (1 - fy) + bottom * fy;
   };
-  for (let y=0; y<WORLD.height; y+=8) for (let x=0; x<WORLD.width; x+=8) {
-    const v=valueNoise(x,y)-.5;
-    paint.fillStyle = v < 0 ? `rgba(35,90,30,${-v*.08})` : `rgba(230,245,170,${v*.09})`;
-    paint.fillRect(x,y,8,8);
+  for (let y = 0; y < WORLD.height; y += 6) {
+    for (let x = 0; x < WORLD.width; x += 6) {
+      const broad = valueNoise(x, y, 142, 11);
+      const local = valueNoise(x, y, 35, 12);
+      const tone = smooth(clamp((broad * .7 + local * .3 - .17) / .66, 0, 1)) - .5;
+      paint.fillStyle = tone < 0
+        ? `rgba(52,105,39,${-tone * .54})`
+        : `rgba(202,211,105,${tone * .49})`;
+      paint.fillRect(x, y, 6, 6);
+    }
   }
-  // Fine sparse stepped grass accents, stable between visits.
-  for (let y=0; y<WORLD.height; y+=70) for (let x=0; x<WORLD.width; x+=70) {
-    if (noise(x,y,4) < .76) continue;
-    const px=x+noise(x,y,1)*70, py=y+noise(x,y,2)*70;
-    paint.fillStyle="rgba(48,105,33,.14)";
-    paint.fillRect(px,py,2,4); paint.fillRect(px+3,py+2,2,2);
+
+  // Short, stepped tufts appear more often in the darker layers, with open gaps.
+  for (let y = 0; y < WORLD.height; y += 28) {
+    for (let x = 0; x < WORLD.width; x += 28) {
+      const px = Math.floor(x + noise(x, y, 1) * 28);
+      const py = Math.floor(y + noise(x, y, 2) * 28);
+      const growth = valueNoise(px, py, 76, 13);
+      if (noise(x, y, 4) > .12 + growth * .44) continue;
+
+      const tall = noise(x, y, 14) > .58;
+      paint.fillStyle = "rgba(61,105,38,.28)";
+      paint.fillRect(px - 4, py - 4, 2, 3);
+      paint.fillRect(px - 2, py - 2, 2, 3);
+      paint.fillRect(px + 1, py - (tall ? 7 : 5), 2, tall ? 8 : 6);
+      if (tall) {
+        paint.fillRect(px + 4, py - 3, 2, 4);
+        paint.fillRect(px + 6, py - 5, 2, 3);
+      }
+      paint.fillStyle = "rgba(211,219,111,.24)";
+      paint.fillRect(px + 1, py - (tall ? 7 : 5), 1, 3);
+    }
   }
 
   // Keep the central lawn open and use a single path to show the crossing.
