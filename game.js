@@ -1480,7 +1480,10 @@ function update(dt) {
     else if (fox.assignment === "idle") counts.idle++;
     else counts.workers++;
   }
-  document.querySelector("#population-summary").textContent = `Workers ${counts.workers} · Warriors ${counts.warriors} · Idle ${counts.idle}` + (counts.training ? ` · Training ${counts.training}` : "");
+  for (const [role, count] of Object.entries(counts)) {
+    document.querySelector(`[data-count="${role}"]`).textContent = count;
+  }
+  document.querySelector('[data-role="training"]').hidden = counts.training === 0;
 
   updateWorkers(dt);
   updateTrainingQueues();

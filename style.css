@@ -496,3 +496,106 @@ kbd { padding: 1px 5px; border: 1px solid currentColor; border-radius: 4px; font
   #village-dialog { padding:15px; max-height:80dvh; }
   .population-summary { top:calc(96px + env(safe-area-inset-top)); max-width:calc(100% - 24px); }
 }
+
+/* Woodland storybook HUD: compact, warm timber with legible resource counters. */
+.top-bar { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+.hud-stack { display:flex; flex-direction:column; align-items:flex-start; gap:6px; min-width:0; }
+.supplies {
+  display:flex; width:auto; max-width:100%; gap:0; padding:5px 8px;
+  color:#fff4d8; background:linear-gradient(#6a4a32,#4b3428); border:2px solid #3f2b21;
+  border-radius:14px; box-shadow:0 4px 0 #2d211b, inset 0 1px 0 #c49b6980, 0 7px 15px #17271f55;
+}
+.supplies > div { display:flex; gap:7px; min-width:0; padding:4px 10px; }
+.supplies > div + div { border-left:1px solid #d3b58b50; }
+.supplies dt { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+.supplies dd { margin:0; font:800 20px/1.1 system-ui,sans-serif; color:#fff3d6; white-space:nowrap; text-shadow:0 2px #2f211a; }
+.resource-icon { flex:none; }
+.population-summary {
+  position:static; display:flex; flex-wrap:wrap; align-items:center; gap:4px; max-width:100%;
+  padding:5px; border:2px solid #3f2b21; border-radius:12px; background:#47372adf;
+  color:#fff8e9; box-shadow:0 3px 0 #2d211b, 0 5px 12px #17271f44;
+}
+.hud-role { display:flex; align-items:center; gap:5px; padding:3px 7px; border-radius:7px; font-size:12px; font-weight:700; white-space:nowrap; }
+.hud-role[hidden] { display:none; }
+.hud-role i { width:8px; height:8px; border-radius:50%; background:#b7c584; box-shadow:0 0 0 2px #ffffff28; }
+.hud-role strong { color:#fff4ce; font-size:14px; }
+.workers-role i { background:#9cc9d4; } .warriors-role i { background:#e99674; }
+.idle-role i { background:#e4d09e; } .training-role i { background:#d5b3dd; }
+.top-actions { display:flex; gap:6px; }
+.top-actions .help-toggle {
+  min-height:44px; padding:8px 14px; color:#fff3d7; font-weight:800;
+  background:linear-gradient(#987248,#745133); border:2px solid #513825; border-radius:12px;
+  box-shadow:0 4px 0 #3d291c, inset 0 1px #e7ca8a88; text-shadow:0 1px #39271e;
+}
+.top-actions #village-shortcut { background:linear-gradient(#76915a,#526c43); border-color:#405237; box-shadow:0 4px 0 #30422c,inset 0 1px #d6e8b588; }
+.top-actions .help-toggle:hover { filter:brightness(1.1); }
+
+/* The field actions always form one vertical stack above the squad controls. */
+.bottom-bar { left:auto; right:26px; bottom:22px; display:block; width:max-content; max-width:calc(100% - 24px); pointer-events:none; }
+.bottom-bar .movement-hint { position:fixed; left:26px; bottom:22px; }
+.action-stack { display:flex; flex-direction:column; align-items:stretch; gap:8px; width:min(230px, 53vw); pointer-events:auto; }
+.context-actions { display:flex; flex-direction:column; align-items:stretch; gap:6px; }
+.context-actions:empty { display:none; }
+.context-actions .help-toggle, .squad-actions .help-toggle {
+  position:static; width:100%; min-height:44px; padding:8px 12px; border:2px solid #62492f; border-radius:12px;
+  color:#3e3023; background:linear-gradient(#fff1cf,#e8d3a5); box-shadow:0 4px 0 #60482f, inset 0 1px #fffdf2;
+  font-size:14px; font-weight:800; text-align:center;
+}
+.context-actions .help-toggle[hidden] { display:none; }
+.context-actions .primary-action { background:linear-gradient(#e5edc5,#c9d9a7); border-color:#617b4e; box-shadow:0 4px 0 #485d3a,inset 0 1px #fffdf2; }
+.context-actions #fight-boar { position:static; }
+.context-actions #fight-boar.primary-action { background:linear-gradient(#f3d4b3,#e8b990); border-color:#97613f; box-shadow:0 4px 0 #794b34,inset 0 1px #fff9e8; }
+.squad-actions { display:grid; grid-template-columns:1fr 1fr; gap:7px; }
+.squad-actions .help-toggle[aria-pressed="true"] { color:#fff8e4; background:linear-gradient(#819758,#617d4a); border-color:#40573a; box-shadow:0 4px 0 #40543a,inset 0 1px #dceab8; outline:none; }
+.context-actions kbd { display:inline-block; margin-left:5px; padding:1px 5px; border:1px solid currentColor; border-radius:5px; font:700 11px system-ui,sans-serif; opacity:.85; }
+.context-actions kbd[hidden] { display:none; }
+
+/* A stronger but simple parchment-and-wood treatment for the unified panel. */
+#village-dialog {
+  width:min(450px,calc(100% - 24px)); max-height:min(84dvh,720px); padding:0; overflow:auto;
+  border:3px solid #513728; border-radius:20px; color:#483627;
+  background:#eadab6; box-shadow:0 8px 0 #3d2c22,0 18px 40px #17291e77,inset 0 0 0 3px #b89563;
+}
+#village-dialog::backdrop { background:#17291e80; }
+.village-heading { padding:16px 18px; background:linear-gradient(#715037,#553a2b); border-bottom:3px solid #402b21; }
+.village-eyebrow { color:#d8bd82; font-size:10px; letter-spacing:.16em; }
+#village-dialog .village-heading h2 { color:#fff2d1; font:800 29px/1.1 var(--serif); text-shadow:0 2px #3b281e; }
+.dialog-close { color:#fff1d2; background:#8d6847; border:2px solid #493326; box-shadow:0 3px 0 #3b2a20; }
+.village-tabs { margin:12px 14px 0; padding:4px; gap:5px; background:#c6b28c; border:1px solid #a18a66; }
+.village-tabs button { color:#5a4732; font-size:14px; font-weight:800; }
+.village-tabs button[aria-selected="true"] { color:#fff9e5; background:linear-gradient(#7c985f,#5a7548); border-color:#4c663d; box-shadow:0 3px 0 #445b38,inset 0 1px #dceab5; }
+#villagers-panel, #barracks-panel { padding:12px 16px 18px; }
+#village-dialog #village-details, #barracks-summary {
+  margin:0 0 12px; padding:12px 14px; color:#fdf3d7; background:#65503a; border:1px solid #4b3829; border-radius:11px; font-weight:750;
+}
+#village-dialog #recruit-fox { min-height:48px; color:#fff9e5; background:linear-gradient(#819b60,#607e4b); border:2px solid #4f6b3f; box-shadow:0 4px 0 #405a36,inset 0 1px #dcebb9; }
+#village-dialog .staffing { margin-top:20px; }
+#village-dialog .staffing h3, #barracks-title { color:#5c4931; font:bold 21px var(--serif); }
+#village-dialog #staffing-summary, #village-dialog #staffing-breakdown { color:#6b5b43; line-height:1.4; margin:5px 0 8px; }
+#village-dialog .staffing-controls > div, #village-dialog .warrior-rows > div {
+  margin:7px 0; padding:9px 10px; background:#f8eed5; border:1px solid #bea982; border-radius:11px; box-shadow:0 2px 0 #baa27b,inset 0 1px #fffaf0;
+}
+.staff-label { display:flex; align-items:center; gap:9px; font-weight:800; }
+.staff-label small { display:block; margin-top:2px; color:#887356; font-size:11px; font-weight:600; }
+.staff-mark { display:grid; place-items:center; width:34px; height:34px; flex:none; border-radius:9px; font-size:18px; background:#e3d2ad; color:#8b603d; }
+.stone-mark { color:#75867f; background:#d9dfd5; } .food-mark { color:#b35e42; background:#eddbbb; }
+#village-dialog .staffing-controls button, #village-dialog .warrior-rows button { color:#465a39; background:#dce8c8; border:1px solid #9aad83; box-shadow:0 2px 0 #9aaa83; font-size:20px; }
+#village-dialog .staffing-controls button:disabled, #village-dialog .warrior-rows button:disabled { opacity:.45; box-shadow:none; }
+#village-dialog details { padding:10px 4px 2px; color:#675338; }
+#barracks-panel > p { line-height:1.4; }
+@media (max-width:600px) {
+  .top-bar { top:calc(8px + env(safe-area-inset-top)); left:max(8px,env(safe-area-inset-left)); right:max(8px,env(safe-area-inset-right)); gap:6px; flex-wrap:nowrap; }
+  .hud-stack { gap:5px; }
+  .supplies { padding:4px; }
+  .supplies > div { gap:3px; padding:4px 5px; }
+  .supplies dd { font-size:15px; }
+  .population-summary { padding:3px; gap:1px; }
+  .hud-role { font-size:10px; gap:3px; padding:3px 4px; }
+  .hud-role strong { font-size:12px; }
+  .hud-role i { width:6px; height:6px; }
+  .top-actions { flex-wrap:wrap; justify-content:flex-end; max-width:120px; }
+  .top-actions .help-toggle { min-height:38px; padding:5px 8px; font-size:12px; }
+  .bottom-bar { right:max(10px,env(safe-area-inset-right)); bottom:calc(12px + env(safe-area-inset-bottom)); }
+  .action-stack { width:min(200px,55vw); gap:7px; }
+  #village-dialog { max-height:80dvh; padding:0; }
+}
