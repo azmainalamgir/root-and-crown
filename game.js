@@ -1000,13 +1000,19 @@ function refreshBarracks() {
     const job = button.dataset.train;
     const label = barracksDialog.querySelector(`[data-training-count="${job}"]`);
     label.textContent = `${count(job)} trained · ${queued(job)} queued here`;
-    button.disabled = !workers.some(f => f.assignment === "idle" && !f.task && !f.load && !f.pendingOrder && !f.returnHome);
+    button.disabled = !workers.some(canTrainIdleFox);
   }
+}
+// Idle haulers on their way to a loose pile can be redirected before they pick it up.
+function canTrainIdleFox(f) {
+  return f.assignment === "idle" && !f.load && !f.pendingOrder && !f.returnHome &&
+    (!f.task || f.task.type === "pickup");
 }
 function trainWarrior(job) {
   if (!selectedBarracks || !["swordsman","archer"].includes(job)) return;
-  const fox = workers.find(f => f.assignment === "idle" && !f.task && !f.load && !f.pendingOrder && !f.returnHome);
+  const fox = workers.find(f => canTrainIdleFox(f) && !f.task) || workers.find(canTrainIdleFox);
   if (!fox) { document.querySelector("#training-status").textContent = "No available idle foxes."; return; }
+  if (fox.task) releaseTask(fox); // releases its pickup reservation
   fox.assignment = "training";
   fox.returnHome = false;
   (selectedBarracks.trainingQueue ||= []).push({fox, job});
@@ -1061,8 +1067,8 @@ function drawBoar(paint, boar) {
   ellipse(paint, 20, -24, 2.2, 2.4, "#302a23");
   ellipse(paint, 20.5, -24.8, .65, .7, "#fff1d1");
   line(paint, "#63472f", 2.5, [[16,-28],[22,-29]]);
-  outlined(paint, "#fff0cb", [[24,-11],[20,-10],[19,-14],[21,-19],[21,-14]], 1.4);
-  outlined(paint, "#fff0cb", [[33,-11],[35,-14],[35,-19],[37,-15],[36,-10]], 1.3);
+  outlined(paint, "#fffdf1", [[25,-10],[19,-9],[17,-14],[18,-22],[22,-27],[21,-19],[22,-15]], 1.5);
+  outlined(paint, "#fffdf1", [[32,-10],[36,-10],[39,-15],[39,-24],[36,-20],[36,-15]], 1.5);
   paint.restore(); paint.restore();
 }
 // Follow moving goals directly when clear, otherwise reuse the terrain-aware pathfinder.
@@ -1868,11 +1874,18 @@ function drawTrainingIndicator(site) {
   const queue = site.trainingQueue, task = queue[0].fox.task;
   const x = site.x, y = site.y - 145 * (site.size || 1);
   const progress = task?.readyAt != null ? clamp(1 - (task.readyAt-villageTime)/TRAIN_SECONDS,0,1) : 0;
-  block(ctx,x-48,y,96,18,8,"#493524",null);
-  block(ctx,x-45,y+3,90,12,5,"#8c6a46",null);
-  if (progress) block(ctx,x-45,y+3,90*progress,12,5,"#f7c962",null);
-  ctx.font="bold 11px system-ui";ctx.textAlign="center";ctx.fillStyle="#fff1c7";
-  ctx.fillText(task?.readyAt != null ? `${Math.ceil(task.readyAt-villageTime)}s · ${queue.length} queued` : `On the way · ${queue.length}`,x,y+13);
+  const swords = queue.filter(entry => entry.job === "swordsman").length;
+  const archers = queue.filter(entry => entry.job === "archer").length;
+  block(ctx,x-58,y,116,18,8,"#493524",null);
+  block(ctx,x-55,y+3,110,12,5,"#8c6a46",null);
+  if (progress) block(ctx,x-55,y+3,110*progress,12,5,"#f7c962",null);
+  ellipse(ctx,x,y-16,15,15,"#f9e2a8");
+  ctx.font="16px system-ui";ctx.textAlign="center";ctx.textBaseline="middle";
+  ctx.fillText(queue[0].job === "swordsman" ? "⚔️" : "🏹",x,y-16);
+  ctx.textBaseline="alphabetic";ctx.font="bold 11px system-ui";ctx.fillStyle="#fff1c7";
+  ctx.fillText(task?.readyAt != null ? `${Math.ceil(task.readyAt-villageTime)}s` : "On the way",x,y+13);
+  ctx.font="bold 12px system-ui";
+  ctx.fillText(`⚔ ${swords}  🏹 ${archers}`,x,y+33);
 }
 
 function drawStonePile(paint, amount) {
