@@ -17,7 +17,7 @@ const FOX_SPEED = 81.07;
 const BRIDGE = { y: 795, halfHeight: 30 };
 const resources = { food: 20, wood: 40, stone: 20, population: 3, capacity: 5 };
 const king = { kind: "stag", x: 1110, y: 760, radius: 12, facing: 1, step: 0 };
-const townHall = { x: 1211, y: 648 };
+const townHall = { x: 1211, y: 620 };
 const HALL_SCALE = 1.1;
 const BUILDING_SCALE = 1.2;
 const rulers = {
@@ -99,7 +99,7 @@ king.attackAt = 0;
 const TRAIN_SECONDS = 10, BOAR_RESPAWN = 45;
 const FIGHT_COMMAND_RANGE = 230, TOWN_HEAL_PER_SECOND = 10;
 // The ellipse is both the visible clearing and the exact healing boundary.
-const clearing = { x: townHall.x, y: 719, rx: 126 * Math.SQRT2, ry: 61 * Math.SQRT2 };
+const clearing = { x: townHall.x, y: 719, rx: 126 * Math.SQRT2 * Math.sqrt(1.1), ry: 61 * Math.SQRT2 * Math.sqrt(1.1) };
 const healingDisplay = { active: false, initialRemaining: 0, progress: 0, completedAt: -Infinity };
 const inClearing = unit => ((unit.x-clearing.x)/clearing.rx)**2 + ((unit.y-clearing.y)/clearing.ry)**2 <= 1;
 const isWarrior = fox => ["swordsman", "archer"].includes(fox.assignment);
@@ -115,7 +115,7 @@ function clamp(value, low, high) {
 }
 
 function riverX(y) {
-  return 700 + Math.sin((y - 520) / 215) * 102 + Math.sin(y / 87) * 19;
+  return 538 + Math.sin((y - 520) / 215) * 102 + Math.sin(y / 87) * 19;
 }
 
 function riverHalfWidth(y) {
@@ -150,7 +150,7 @@ const landmarks = [
   { kind: "hall", ...townHall, footprint: cottageFootprint, size: HALL_SCALE },
   { kind: "tree", x: 1325, y: 558, radius: 19 },
   { kind: "tree", x: 1403, y: 625, radius: 19 },
-  { ...buildings[0], x: 1360, y: 805 },
+  { ...buildings[0], x: 1400, y: 850 },
   { kind: "rock", x: 1170, y: 854, radius: 18, size: .95 },
   { kind: "rock", x: 1305, y: 923, radius: 28, size: 1.45 },
   { kind: "rock", x: 1355, y: 932, radius: 16, size: .9 },
@@ -691,7 +691,8 @@ function sendWorker(fox, type, target) {
   // Work at a different side of a production building from its delivery entrance.
   if (type === "work" && ["garden", "quarry"].includes(target.kind)) goals = goals.slice(1);
   const distance = ([x, y]) => Math.hypot(x - fox.x, y - fox.y);
-  goals.sort((a, b) => distance(a) - distance(b));
+  // Training foxes prefer the front entrance; other jobs keep their nearest-first behavior.
+  if (type !== "train") goals.sort((a, b) => distance(a) - distance(b));
   for (const goal of goals) {
     if (!canStand(...goal, fox.radius)) continue;
     const path = findFoxPath(fox, goal);
@@ -1531,8 +1532,8 @@ function makeGround() {
   paint.fillRect(0, 0, WORLD.width, WORLD.height);
 
   // Keep the central lawn open and use a single path to show the crossing.
-  line(paint, "#dfbe78", 42, [[390, 850], [535, BRIDGE.y], [905, BRIDGE.y],
-    [1035, BRIDGE.y], [1115, 765]]);
+  line(paint, "#dfbe78", 42, [[230, 850], [bridgeLeft - 30, BRIDGE.y], [bridgeRight + 30, BRIDGE.y],
+    [905, BRIDGE.y], [1035, BRIDGE.y], [1115, 765]]);
   ellipse(paint, clearing.x, clearing.y, clearing.rx, clearing.ry, "#e6c684");
 
   paint.fillStyle = "#efcf86";
@@ -2013,12 +2014,14 @@ function drawClearingLabel() {
   ctx.restore();
 }
 function drawCampfire(paint) {
+  paint.save(); paint.scale(1.25, 1.25);
   ellipse(paint,0,3,25,9,"#60472f66");
   for (let i=0;i<8;i++) { const a=i*Math.PI/4; ellipse(paint,Math.cos(a)*16,Math.sin(a)*6,5,3,"#8f8f7d"); }
   line(paint,"#67442d",6,[[-11,-1],[11,-8]]); line(paint,"#91603a",6,[[-11,-8],[11,-1]]);
   const flicker=Math.sin(villageTime*7)*2;
   outlined(paint,"#df642d",[[-9,-4],[-8,-14],[-2,-23],[0,-15],[5,-25],[10,-14],[9,-5],[3,0],[-4,0]],2);
   polygon(paint,"#ffce54",[[-5,-4],[-3,-11],[1,-17+flicker],[5,-10],[5,-4],[1,-1]]);
+  paint.restore();
 }
 function draw(now = 0) {
   ctx.setTransform(canvas.width / camera.width, 0, 0, canvas.height / camera.height, 0, 0);
@@ -2366,7 +2369,7 @@ function frame(now) {
     update(seconds);
   }
   if (isVisible(clearing)) needsDraw = true;
-  const riverVisible = camera.x < 920 && camera.x + camera.width > 490;
+  const riverVisible = camera.x < 758 && camera.x + camera.width > 328;
   if (needsDraw || (riverVisible && now - lastDraw >= 30)) {
     draw(now);
     lastDraw = now;
