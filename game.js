@@ -800,12 +800,14 @@ function dispatchWorkOrders(targets, type) {
 }
 
 function startDelivery(fox, resource, amount, area = null) {
+  // Harvested food must leave its source farm and reach the Town Hall.
+  const farmHarvest = resource === "food" && fox.task?.type === "work" && fox.task.target?.kind === "garden";
   releaseTask(fox);
   fox.load = { resource, amount, area };
   const destinations = [{ name: "Town Hall", goal: deliveryPoint }];
   const accepted = { wood: "mill", stone: "quarry", food: "garden" };
   const kind = accepted[resource];
-  if (kind) {
+  if (kind && !farmHarvest) {
     const sites = landmarks.filter(item => item.kind === kind)
       .concat(constructionSites.filter(item => item.kind === kind && item.progress === 1));
     for (const site of sites) {
@@ -1572,20 +1574,33 @@ function makeGround() {
     }
   }
 
-  // Keep the central lawn open and use a single path to show the crossing.
-  line(paint, "#dfbe78", 42, [[230, 850], [bridgeLeft - 30, BRIDGE.y], [bridgeRight + 30, BRIDGE.y],
+  // Draw both dirt shapes into one layer so the soil treatment is identical across them.
+  const dirt = document.createElement("canvas");
+  dirt.width = WORLD.width; dirt.height = WORLD.height;
+  const soil = dirt.getContext("2d");
+  line(soil, "#e2bd7a", 42, [[230, 850], [bridgeLeft - 30, BRIDGE.y], [bridgeRight + 30, BRIDGE.y],
     [905, BRIDGE.y], [1035, BRIDGE.y], [1115, 765]]);
-  ellipse(paint, clearing.x, clearing.y, clearing.rx, clearing.ry, "#e6c684");
-  paint.save(); paint.beginPath();
-  paint.ellipse(clearing.x,clearing.y,clearing.rx,clearing.ry,0,0,Math.PI*2); paint.clip();
-  for (let y = clearing.y-clearing.ry; y < clearing.y+clearing.ry; y += 28) {
-    for (let x = clearing.x-clearing.rx; x < clearing.x+clearing.rx; x += 34) {
-      const px=x+noise(x,y,5)*30, py=y+noise(x,y,6)*24, n=noise(x,y,7);
-      paint.fillStyle = n < .5 ? "rgba(139,93,45,.19)" : "rgba(255,243,191,.24)";
-      paint.fillRect(px,py,5+n*8,3); paint.fillRect(px+3,py+3,7,2);
+  ellipse(soil, clearing.x, clearing.y, clearing.rx, clearing.ry, "#e2bd7a");
+  // Source-atop clips all soil marks to the path and the clearing, including their joined edge.
+  soil.globalCompositeOperation = "source-atop";
+  for (let y = 0; y < WORLD.height; y += 18) {
+    for (let x = 0; x < WORLD.width; x += 18) {
+      const px = x + noise(x,y,21)*18, py = y + noise(x,y,22)*18;
+      const shade = noise(x,y,23);
+      if (shade < .42) {
+        soil.fillStyle = shade < .18 ? "rgba(139,91,48,.20)" : "rgba(255,239,190,.25)";
+        soil.fillRect(px,py,2 + noise(x,y,24)*3,2);
+      }
+      if (noise(x,y,25) > .97) {
+        soil.fillStyle = "rgba(113,96,75,.30)";
+        soil.fillRect(px+4,py+3,3,2);
+        soil.fillStyle = "rgba(255,239,200,.38)";
+        soil.fillRect(px+4,py+2,2,1);
+      }
     }
   }
-  paint.restore();
+  soil.globalCompositeOperation = "source-over";
+  paint.drawImage(dirt, 0, 0);
 
   paint.fillStyle = "#efcf86";
   paint.fill(riverPath(8));
@@ -1612,7 +1627,8 @@ function drawRiverRipples(now) {
     if (y < camera.y || y > camera.y + camera.height || Math.abs(y - BRIDGE.y) < 32) continue;
     const x = riverX(y) + [-.35, .08, .36, -.12][index % 4] * riverHalfWidth(y);
     const length = 15;
-    line(ctx, "#83c8e6b8", 2, [[x, y], [x + length * .55, y - 1], [x + length, y]]);
+    line(ctx, "#83c8e6b8", 2, [[x, y], [x + length * .3, y - 1.5],
+      [x + length * .52, y + .3], [x + length * .75, y - 1.5], [x + length, y]]);
   }
 }
 
