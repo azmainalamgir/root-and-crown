@@ -16,6 +16,7 @@ python3 -m http.server 8000
 | --- | --- |
 | Move the King | WASD, arrow keys, or drag the on-screen stick |
 | Order felling or mining | Approach a tree or rock and press E or tap the order button |
+| Set a gathering area | Approach a tree or rock, press R or tap Gather area, then confirm |
 | Recruit an idle fox | Click or tap the town hall, then Recruit fox |
 | Open town hall by keyboard | Approach the town hall and press T |
 | Queue a fox quickly | Approach the town hall and press E |
@@ -33,11 +34,11 @@ On a touchscreen, drag the stick at bottom left to move and release it to stop. 
 
 To test on an iPhone, connect the phone and computer to the same Wi-Fi network, start the local server, and open `http://YOUR-COMPUTER-IP:8000` in Safari. Use your computer's local network IP address. This prototype runs in the browser.
 
-The camera follows the King. Trees and rocks block movement, and the bridge crosses the river. Three foxes start at the town hall: one gathers food, one gathers wood, and one is idle. The King does not count toward the five-fox capacity. Each resource goes to the nearest reachable eligible drop-off: the town hall accepts all supplies, farms accept food, lumber camps accept wood, and quarries accept stone. Reload to choose another King.
+The camera follows the King. Trees and rocks block movement, and the bridge crosses the river. Three foxes start at the town hall: one farms and two are idle. The King does not count toward the five-fox capacity. Each resource goes to the nearest reachable eligible drop-off: the town hall accepts all supplies, farms accept food, lumber camps accept wood, and quarries accept stone. Reload to choose another King.
 
-An idle fox takes a one-time harvest order first. A busy fox can pause a regular job once they have no load to deliver. The 10-second timer starts when the King issues the order; the tree or rock clears once the timer has elapsed and a fox has arrived. The resulting pile holds 100 wood or stone and shrinks as foxes take 10 units per trip. Idle foxes haul first, then wood and stone workers can pick up matching piles between deliveries.
+An available idle fox takes a one-time harvest order first, followed by an available fox assigned to the matching resource. A fox working on another resource is not interrupted. If neither is available the order waits. The 10-second timer starts when the King issues the order; the tree or rock clears once the timer has elapsed and a fox has arrived. The resulting pile holds 100 wood or stone and shrinks as foxes take 10 units per trip.
 
-Recruitment costs 10 food and reserves a population slot when queued. Foxes arrive one at a time, 30 seconds apart, and the indicator includes the current recruit. If the entrance is blocked, the completed recruit waits until it is clear. New foxes start idle. Assign wood, stone, or food to send a fox to the nearest available source they can reach. Wood workers fell wild trees. Without a completed quarry, a stone worker mines wild rocks. The town hall roster lists each fox's assignment and current activity. Use + to assign an idle fox to a job and − to release one from it.
+Recruitment costs 10 food and reserves a population slot when queued. Foxes arrive one at a time, 30 seconds apart, and the indicator includes the current recruit. If the entrance is blocked, the completed recruit waits until it is clear. New foxes start idle. To set a wood or stone area, approach a matching resource and confirm the marked circle. If no fox has that assignment, one available idle fox is assigned automatically. Assign more foxes through the town hall. Wood foxes and stone foxes without a quarry gather within their respective areas, then return to their town hall parking positions and become idle once the resources and deliveries are exhausted. If there is a quarry and no stone area, stone foxes work at the quarry. Food foxes work at farms.
 
 The settlement starts with **20 Food**, **40 Wood**, **20 Stone**, **3 Population**, and a **Population Capacity of 5**.
 

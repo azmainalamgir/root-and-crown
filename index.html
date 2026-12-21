@@ -41,7 +41,8 @@
       <h2 id="help-title">How to play</h2>
       <p>Move your King with WASD, the arrow keys, or the on-screen stick.</p>
       <p>Tap the town hall or approach it and press <kbd>T</kbd> to manage foxes. Press <kbd>E</kbd> nearby to queue one quickly.</p>
-      <p>Approach a tree or rock and press <kbd>E</kbd> or tap the order button. A fox clears it and another trip brings the supplies home.</p>
+      <p>Approach a tree or rock to clear one with <kbd>E</kbd>, or press <kbd>R</kbd> to mark a gathering area.</p>
+      <p>Foxes assigned to wood or stone work within the marked area and return idle when it is exhausted.</p>
       <p>Choose Build, click or tap the map to move the preview, then choose Place.</p>
       <p class="keyboard-help"><kbd>B</kbd> opens Build. Use <kbd>↑</kbd> <kbd>↓</kbd> to choose and <kbd>Enter</kbd> to preview. Walk to move the preview and press <kbd>Enter</kbd> to place.</p>
       <p class="keyboard-help"><kbd>H</kbd> toggles Help. <kbd>Esc</kbd> closes it.</p>
@@ -67,6 +68,7 @@
       <div class="movement-hint" aria-hidden="true"><kbd>WASD</kbd> or <kbd>↑ ↓ ← →</kbd> to move</div>
       <div id="move-stick" class="thumbstick" aria-hidden="true"><span></span></div>
       <button id="resource-order" class="help-toggle" type="button" aria-keyshortcuts="E" hidden>Fell tree</button>
+      <button id="area-order" class="help-toggle" type="button" aria-keyshortcuts="R" hidden>Gather area <kbd>R</kbd></button>
       <button id="town-hall-action" class="help-toggle" type="button" aria-keyshortcuts="T" hidden>Town Hall <kbd>T</kbd> · Recruit <kbd>E</kbd></button>
       <section class="command-dock field-dock" aria-label="King and village status">
         <canvas id="king-portrait" width="64" height="64" aria-hidden="true"></canvas>
@@ -113,6 +115,15 @@
       <button class="help-toggle" type="button" data-job="idle">Idle</button>
     </div>
     <form method="dialog"><button class="help-toggle" type="submit">Close</button></form>
+  </dialog>
+  <dialog id="area-dialog" aria-labelledby="area-title">
+    <h2 id="area-title">Set gathering area?</h2>
+    <p id="area-details"></p>
+    <p>The circle shows the work area. An available idle fox will be assigned if none already has that job.</p>
+    <div class="placement-actions">
+      <button id="confirm-area" class="help-toggle" type="button">Confirm area</button>
+      <form method="dialog"><button class="help-toggle" type="submit">Cancel</button></form>
+    </div>
   </dialog>
 </body>
 </html>

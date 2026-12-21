@@ -262,7 +262,7 @@ kbd { padding: 1px 5px; border: 1px solid currentColor; border-radius: 4px; font
 
 .thumbstick, .touch-help { display: none; }
 
-#king-picker, #village-dialog {
+#king-picker, #village-dialog, #area-dialog {
   width: min(540px, calc(100% - 28px));
   max-height: calc(100% - 28px);
   padding: clamp(12px, 4vw, 26px);
@@ -274,8 +274,11 @@ kbd { padding: 1px 5px; border: 1px solid currentColor; border-radius: 4px; font
   text-align: center;
 }
 #king-picker::backdrop, #village-dialog::backdrop { background: #233728b8; }
-#king-picker h2, #village-dialog h2 { margin: 0; font: bold clamp(24px, 5vw, 34px) var(--serif); }
-#king-picker p, #village-dialog p { margin: 8px 0 18px; }
+#area-dialog::backdrop { background: #23372855; }
+#king-picker h2, #village-dialog h2, #area-dialog h2 { margin: 0; font: bold clamp(24px, 5vw, 34px) var(--serif); }
+#king-picker p, #village-dialog p, #area-dialog p { margin: 8px 0 18px; }
+#area-dialog { width: min(370px, calc(100% - 28px)); position: fixed; top: 8px; bottom: auto; }
+#area-dialog .placement-actions { justify-content: center; }
 #village-dialog { width: min(365px, calc(100% - 28px)); }
 #village-dialog form { margin-top: 12px; }
 #village-dialog .help-toggle { min-height: 44px; }
@@ -325,7 +328,7 @@ kbd { padding: 1px 5px; border: 1px solid currentColor; border-radius: 4px; font
 .field-dock > div { padding: 0 4px; }
 .field-dock > div + div { border-left: 1px solid #d9c6a2; padding-left: 9px; }
 .field-dock small { display: block; margin-top: 3px; }
-#resource-order, #town-hall-action {
+#resource-order, #town-hall-action, #area-order {
   position: absolute;
   right: 0;
   bottom: calc(100% + 8px);
@@ -333,6 +336,7 @@ kbd { padding: 1px 5px; border: 1px solid currentColor; border-radius: 4px; font
   background: #f7d792;
 }
 #town-hall-action { bottom: calc(100% + 60px); }
+#area-order { bottom: calc(100% + 112px); }
 #king-portrait { width: 42px; height: 42px; border-radius: 6px; background: #d9e4b4; }
 
 @media (any-pointer: coarse) {
