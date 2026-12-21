@@ -618,3 +618,49 @@ kbd { padding: 1px 5px; border: 1px solid currentColor; border-radius: 4px; font
 }
 .game .build-anchor #build-menu h2 { margin:0 0 8px; color:#513c2b; font:700 20px var(--serif); }
 .game .build-anchor #build-menu .help-toggle { width:100%; min-height:44px; padding:8px 10px; background:#fff8e6; border:1px solid #c0a477; box-shadow:0 2px 0 #c9b389; }
+
+/* Build dropdown shares the Village panel's timber header and parchment cards. */
+.game .build-anchor #build-menu {
+  padding:0 0 12px;
+  border:3px solid #513728;
+  border-radius:16px;
+  background:#eadab6;
+  box-shadow:0 5px 0 #3d2c22, 0 12px 24px #17291e66, inset 0 0 0 2px #b89563;
+}
+.game .build-anchor #build-menu h2 {
+  margin:0 0 10px;
+  padding:12px 15px;
+  color:#fff2d1;
+  background:linear-gradient(#715037,#553a2b);
+  border-bottom:3px solid #402b21;
+  font:800 21px/1.15 var(--serif);
+  text-shadow:0 2px #3b281e;
+}
+.game .build-anchor #build-menu .building-options {
+  gap:7px;
+  padding:0 10px;
+}
+.game .build-anchor #build-menu .building-options button {
+  min-height:46px;
+  padding:9px 10px;
+  color:#483627;
+  background:#fff8e6;
+  border:1px solid #bea982;
+  border-radius:10px;
+  box-shadow:0 2px 0 #baa27b, inset 0 1px #fffdf4;
+  font-weight:750;
+  text-shadow:none;
+}
+.game .build-anchor #build-menu .building-options button:hover,
+.game .build-anchor #build-menu .building-options button:focus-visible {
+  color:#344a2d;
+  background:#e7efd7;
+  border-color:#829968;
+}
+.game .build-anchor #build-menu .building-options small {
+  color:#705d44;
+  font-size:11px;
+  font-weight:650;
+  text-shadow:none;
+  text-align:right;
+}
