@@ -24,17 +24,20 @@
       </dl>
 
       <div class="top-actions">
+        <button id="village-shortcut" class="help-toggle" type="button">Village</button>
+        <button id="barracks-shortcut" class="help-toggle" type="button">Barracks</button>
         <button id="build-toggle" class="help-toggle" type="button" aria-controls="build-menu" aria-expanded="false">Build</button>
         <button id="help-toggle" class="help-toggle" type="button" aria-controls="help" aria-expanded="false">
           <span aria-hidden="true">?</span> Help
         </button>
       </div>
     </header>
+    <div id="population-summary" class="population-summary" aria-label="Villager assignments"></div>
 
     <aside id="help" class="help" aria-labelledby="help-title" hidden>
       <h2 id="help-title">How to play</h2>
-      <p>Move your King with WASD, the arrow keys, or the on-screen stick.</p>
-      <p>Tap the town hall or approach it and press <kbd>T</kbd> to manage foxes. Press <kbd>E</kbd> nearby to queue one quickly.</p>
+      <p>Move with WASD, arrow keys, or touch and drag on the world.</p>
+      <p>Open Village or Barracks from the shortcuts or nearby. Press <kbd>E</kbd> for the primary nearby action and <kbd>Q</kbd> to recruit a fox.</p>
       <p>Approach a tree or rock to clear one with <kbd>E</kbd>, or press <kbd>R</kbd> to mark a gathering area.</p>
       <p>Foxes assigned to wood or stone work within the marked area and return idle when it is exhausted.</p>
       <p>Fox status dots: cream means no task, green means working or traveling, and yellow means carrying supplies.</p>
@@ -110,7 +113,7 @@
           <div data-staff="stone"><span>Stone</span><button type="button" data-change="-1" aria-label="Assign one fewer fox to stone">−</button><output></output><button type="button" data-change="1" aria-label="Assign one more fox to stone">+</button></div>
           <div data-staff="food"><span>Food</span><button type="button" data-change="-1" aria-label="Assign one fewer fox to food">−</button><output></output><button type="button" data-change="1" aria-label="Assign one more fox to food">+</button></div>
         </div>
-        <ul id="staffing-roster"></ul>
+        <details><summary>Fox roster</summary><ul id="staffing-roster"></ul></details>
       </section>
     </div>
     <div id="fox-jobs" role="group" aria-label="Fox assignment" hidden>

@@ -15,11 +15,11 @@ python3 -m http.server 8000
 | Action | Controls |
 | --- | --- |
 | Move the King | WASD, arrow keys, or drag the on-screen stick |
-| Order felling or mining | Approach a tree or rock and press E or tap the order button |
+| Nearby action | Press E for the highlighted action, or tap a nearby action button |
 | Set a gathering area | Approach a tree or rock, press R or tap Gather area, then confirm |
 | Recruit an idle fox | Click or tap the town hall, then Recruit fox |
 | Open town hall by keyboard | Approach the town hall and press T |
-| Queue a fox quickly | Approach the town hall and press E |
+| Queue a fox quickly | Press Q (works remotely) |
 | Change a fox's job | Click or tap the fox, or approach them and press V |
 | Manage staffing | Open the town hall and use the Wood, Stone, and Food counters |
 | Toggle Help | H or click Help |
@@ -30,7 +30,7 @@ python3 -m http.server 8000
 | Place the preview | Press Enter or click Place |
 | Cancel placement | Esc or click Cancel |
 
-On a touchscreen, drag the stick at bottom left to move and release it to stop. The layout supports portrait and landscape.
+On a touchscreen, drag on the world to move using a floating stick. Tap a fox or town hall to interact; during building placement, tap the world to position the preview. The Village and Barracks shortcuts manage the settlement remotely. A completed barracks is required for training; if there are multiple, the nearest is used. Menus do not pause the game. The layout supports portrait and landscape.
 
 To test on an iPhone, connect the phone and computer to the same Wi-Fi network, start the local server, and open `http://YOUR-COMPUTER-IP:8000` in Safari. Use your computer's local network IP address. This prototype runs in the browser.
 

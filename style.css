@@ -432,3 +432,27 @@ kbd { padding: 1px 5px; border: 1px solid currentColor; border-radius: 4px; font
 
 .game-notice { position:absolute; top:18%; left:50%; transform:translateX(-50%); z-index:10; background:#493524; color:#fff1c7; border-radius:10px; padding:10px 16px; font-weight:700; text-align:center; pointer-events:none; }
 .game-notice[hidden] { display:none; }
+
+/* Compact settlement summary and contextual commands. */
+.population-summary { position:absolute; z-index:2; top:96px; left:26px; padding:7px 12px; border:1px solid var(--paper-edge); border-radius:10px; background:var(--paper); box-shadow:var(--panel-shadow); font-weight:700; }
+.bottom-bar { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:end; gap:6px; }
+.bottom-bar .movement-hint { margin-right:auto; }
+.bottom-bar .field-dock { display:none; }
+.primary-action { min-height:50px; background:#d4e2ae; border:2px solid #6c874d; font-weight:800; }
+.staffing-controls > div, .warrior-rows > div { margin:5px 0; padding:7px; border:1px solid #c9aa7c; border-radius:10px; background:#fff3d5; }
+#village-dialog, #barracks-dialog { text-align:left; }
+#village-dialog details { margin-top:12px; }
+#village-dialog summary { cursor:pointer; font-weight:700; }
+@media (any-pointer: coarse) {
+  #world { touch-action:none; }
+  .thumbstick { display:none; position:fixed; z-index:5; left:0; top:0; bottom:auto; transform:translate(-50%,-50%); pointer-events:none; }
+  .thumbstick.active { display:grid; }
+  .population-summary { top:85px; left:max(12px, env(safe-area-inset-left)); font-size:12px; }
+  .bottom-bar { max-width:min(100% - 24px, 440px); left:auto; }
+}
+@media (max-width:600px) {
+  .top-bar { display:flex; flex-wrap:wrap; justify-content:space-between; gap:5px; }
+  .top-actions { flex-wrap:wrap; justify-content:flex-end; }
+  .top-actions .help-toggle { padding:6px 8px; }
+  .population-summary { top:110px; }
+}

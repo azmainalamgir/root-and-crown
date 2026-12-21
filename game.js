@@ -470,7 +470,7 @@ function refreshResourceAction() {
     }
   }
   const hallNearby = nearTownHall();
-  if (hallNearby) orderButton.removeAttribute("aria-keyshortcuts");
+  if (hallNearby || nearBarracks()) orderButton.removeAttribute("aria-keyshortcuts");
   else orderButton.setAttribute("aria-keyshortcuts", "E");
   const previous = nearbyResource;
   nearbyResource = closest;
@@ -484,7 +484,7 @@ function refreshResourceAction() {
       shortcut.textContent = "E";
       orderButton.append(" ", shortcut);
     }
-    orderButton.title = hallNearby ? "Near the town hall, E queues a fox. Click this button to harvest." : "";
+    orderButton.title = hallNearby ? "Use this button to harvest while near the town hall." : "";
   }
   const active = activeManualArea();
   areaButton.hidden = !closest && !active;
@@ -989,8 +989,9 @@ function refreshBarracksAction() {
     villageDialog.open || barracksDialog.open || areaDialog.open || !nearBarracks();
 }
 function openBarracks() {
-  const site = nearBarracks();
-  if (!site) return;
+  const site = nearBarracks() || constructionSites.filter(site => site.kind === "barracks" && site.progress === 1)
+    .sort((a, b) => Math.hypot(a.x - king.x, a.y - king.y) - Math.hypot(b.x - king.x, b.y - king.y))[0];
+  if (!site) { showNotice("Build a barracks to train warriors."); return; }
   selectedBarracks = site;
   clearInput(); closeBuild();
   refreshBarracks(); barracksDialog.showModal();
@@ -1455,6 +1456,18 @@ function update(dt) {
   refreshResourceAction();
   refreshHallAction();
   refreshBarracksAction();
+  const counts = { workers: 0, warriors: 0, idle: 0, training: 0 };
+  for (const fox of workers) {
+    if (isWarrior(fox)) counts.warriors++;
+    else if (fox.assignment === "training") counts.training++;
+    else if (fox.assignment === "idle") counts.idle++;
+    else counts.workers++;
+  }
+  document.querySelector("#population-summary").textContent = `Workers ${counts.workers} · Warriors ${counts.warriors} · Idle ${counts.idle}` + (counts.training ? ` · Training ${counts.training}` : "");
+  const candidates = [hallButton, barracksButton, orderButton].filter(button => !button.hidden);
+  for (const button of [hallButton, barracksButton, orderButton]) button.classList.toggle("primary-action", button === candidates[0]);
+  const resourceShortcut = orderButton.querySelector("kbd");
+  if (resourceShortcut) resourceShortcut.hidden = candidates[0] !== orderButton;
   updateWorkers(dt);
   updateTrainingQueues();
   healWarriorsAtTownHall(dt);
@@ -1473,7 +1486,7 @@ function nearTownHall() {
 function refreshHallAction() {
   hallButton.hidden = !ruler || !help.hidden || !buildMenu.hidden || Boolean(placement) ||
     villageDialog.open || !nearTownHall();
-  hallButton.innerHTML = "Town Hall <kbd>T</kbd> · Recruit <kbd>E</kbd>";
+  hallButton.innerHTML = "Town Hall <kbd>E</kbd>";
 }
 
 function recruitmentSpot() {
@@ -1565,7 +1578,7 @@ function openVillageDialog(fox = null) {
   clearInput();
   closeBuild();
   selectedFox = fox;
-  document.querySelector("#village-title").textContent = fox ? fox.name : "Town Hall";
+  document.querySelector("#village-title").textContent = fox ? fox.name : "Village";
   document.querySelector("#recruit-panel").hidden = Boolean(fox);
   document.querySelector("#fox-jobs").hidden = !fox || isWarrior(fox) || fox.assignment === "training";
   if (fox) refreshFoxJobs();
@@ -2400,6 +2413,8 @@ for (const building of buildings) {
   buildingOptions.append(button);
 }
 buildToggle.addEventListener("click", toggleBuild);
+document.querySelector("#village-shortcut").addEventListener("click", () => { if (ruler) openVillageDialog(); });
+document.querySelector("#barracks-shortcut").addEventListener("click", () => { if (ruler) openBarracks(); });
 hallButton.addEventListener("click", () => {
   if (nearTownHall()) openVillageDialog();
 });
@@ -2435,7 +2450,9 @@ for (const button of villageDialog.querySelectorAll("[data-job]")) {
 }
 placeButton.addEventListener("click", confirmPlacement);
 document.querySelector("#cancel-building").addEventListener("click", () => closeBuild(true));
+let suppressTouchClick = false;
 canvas.addEventListener("click", event => {
+  if (suppressTouchClick) { suppressTouchClick = false; return; }
   if (!ruler || villageDialog.open) return;
   const bounds = canvas.getBoundingClientRect();
   const x = camera.x + (event.clientX - bounds.left) * camera.width / bounds.width;
@@ -2502,9 +2519,11 @@ window.addEventListener("keydown", event => {
   }
   if (event.repeat) return;
   if (key === "e") {
-    if (nearTownHall() && !placement && buildMenu.hidden && help.hidden) recruitFox();
-    else orderHarvest();
+    if (!hallButton.hidden) openVillageDialog();
+    else if (!barracksButton.hidden) openBarracks();
+    else if (!orderButton.hidden) orderHarvest();
   }
+  if (key === "q" && !placement && buildMenu.hidden && help.hidden) recruitFox();
   if (key === "f" && !fightButton.hidden) fightBoar();
   if (key === "r" && !areaButton.hidden) toggleWorkArea();
   if (key === "t" && !hallButton.hidden) openVillageDialog();
@@ -2541,19 +2560,33 @@ function releaseStick() {
   stick.x = 0;
   stick.y = 0;
   stickKnob.style.transform = "";
+  moveStick.classList.remove("active");
   if (pointer !== null && moveStick.hasPointerCapture(pointer)) moveStick.releasePointerCapture(pointer);
 }
 
-moveStick.addEventListener("pointerdown", event => {
-  if (!ruler || villageDialog.open || barracksDialog.open || !help.hidden || stick.pointer !== null || event.button !== 0) return;
+let touchOrigin = null;
+canvas.addEventListener("pointerdown", event => {
+  if (event.pointerType !== "touch" || !ruler || placement || villageDialog.open || barracksDialog.open || areaDialog.open || !help.hidden || !buildMenu.hidden || stick.pointer !== null) return;
   stick.pointer = event.pointerId;
-  moveStick.setPointerCapture(event.pointerId);
-  updateStick(event);
+  touchOrigin = { x: event.clientX, y: event.clientY, moved: false };
+  moveStick.style.left = `${event.clientX}px`;
+  moveStick.style.top = `${event.clientY}px`;
+  moveStick.classList.add("active");
+  canvas.setPointerCapture(event.pointerId);
 });
-moveStick.addEventListener("pointermove", updateStick);
+canvas.addEventListener("pointermove", event => {
+  if (event.pointerId !== stick.pointer || !touchOrigin) return;
+  if (Math.hypot(event.clientX - touchOrigin.x, event.clientY - touchOrigin.y) > 8) touchOrigin.moved = true;
+  if (touchOrigin.moved) updateStick(event);
+});
 for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
-  moveStick.addEventListener(type, event => {
-    if (event.pointerId === stick.pointer) releaseStick();
+  canvas.addEventListener(type, event => {
+    if (event.pointerId === stick.pointer) {
+      suppressTouchClick = Boolean(touchOrigin?.moved);
+      if (suppressTouchClick) setTimeout(() => { suppressTouchClick = false; }, 500);
+      touchOrigin = null;
+      releaseStick();
+    }
   });
 }
 
