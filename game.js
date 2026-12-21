@@ -97,7 +97,7 @@ const combat = { order: "follow", boar: null, respawnAt: 0, home: null };
 king.hp = king.maxHp = 120;
 king.attackAt = 0;
 const TRAIN_SECONDS = 10, BOAR_RESPAWN = 45;
-const FIGHT_COMMAND_RANGE = 230, TOWN_HEAL_RANGE = 180, TOWN_HEAL_PER_SECOND = 20;
+const FIGHT_COMMAND_RANGE = 230, TOWN_HEAL_RANGE = 180, TOWN_HEAL_PER_SECOND = 10;
 const isWarrior = fox => ["swordsman", "archer"].includes(fox.assignment);
 
 let nextStaffRefresh = 0;
@@ -1260,8 +1260,10 @@ function healWarriorsAtTownHall(dt) {
   const hall = landmarks.find(item => item.kind === "hall");
   const bounds = footprintBounds(hall, hall.footprint);
   for (const fox of workers) {
-    if (!isWarrior(fox) || fox.hp >= fox.maxHp || !circleOverlaps(bounds, fox, TOWN_HEAL_RANGE)) continue;
+    fox.healing = isWarrior(fox) && fox.hp < fox.maxHp && circleOverlaps(bounds, fox, TOWN_HEAL_RANGE);
+    if (!fox.healing) continue;
     fox.hp = Math.min(fox.maxHp, fox.hp + TOWN_HEAL_PER_SECOND * dt);
+    if (fox.hp >= fox.maxHp) fox.healing = false;
     needsDraw = true;
   }
 }
@@ -1689,7 +1691,7 @@ function drawAnimal(paint, animal) {
   const owl = animal.kind === "owl";
   const wolf = animal.kind === "wolf";
   const royal = stag || owl || wolf;
-  const tunic = stag ? "#c84f3b" : owl ? "#795895" : wolf ? "#48759c" : "#e3b83e";
+  const tunic = stag ? "#c84f3b" : owl ? "#795895" : wolf ? "#48759c" : animal.assignment === "archer" ? "#638f46" : "#e3b83e";
 
   if (!stag && !owl) {
     outlined(paint, wolf ? "#7d8995" : "#db793c", [[-10, -14], [-24, -9], [-34, -18], [-30, -3], [-19, 1], [-8, -5]]);
@@ -1876,28 +1878,43 @@ function drawRecruitmentIndicator() {
   ctx.fillText(String(recruitment.length), x + 27, y - 13);
 }
 
+function trainingQueueGroups(queue) {
+  const groups = [];
+  for (const entry of queue.slice(1)) {
+    const last = groups[groups.length - 1];
+    if (last && last.job === entry.job) last.count++;
+    else groups.push({job: entry.job, count: 1});
+  }
+  return groups;
+}
 function drawTrainingIndicator(site) {
-  const queue = site.trainingQueue, task = queue[0].fox.task;
+  const queue = site.trainingQueue;
   const x = site.x, y = site.y - 145 * (site.size || 1);
   const end = queue[0].readyAt;
   const progress = end != null ? clamp(1 - (end-villageTime)/TRAIN_SECONDS,0,1) : 0;
-  const swords = queue.filter(entry => entry.job === "swordsman").length;
-  const archers = queue.filter(entry => entry.job === "archer").length;
-  block(ctx,x-58,y,116,18,8,"#493524",null);
-  block(ctx,x-55,y+3,110,12,5,"#8c6a46",null);
-  if (progress) block(ctx,x-55,y+3,110*progress,12,5,"#f7c962",null);
-  ellipse(ctx,x,y-16,15,15,"#f9e2a8");
-  ctx.font="16px system-ui";ctx.textAlign="center";ctx.textBaseline="middle";
-  ctx.fillText(queue[0].job === "swordsman" ? "⚔️" : "🏹",x,y-16);
-  ctx.textBaseline="alphabetic";ctx.font="bold 11px system-ui";ctx.fillStyle="#fff1c7";
-  ctx.fillText(end != null ? `${Math.max(0,Math.ceil(end-villageTime))}s` : "Queued",x,y+13);
-  for (const [offset, icon, count] of [[-43, "⚔️", swords], [43, "🏹", archers]]) {
-    ellipse(ctx,x+offset,y-16,13,13,"#f9e2a8");
-    ctx.font="15px system-ui"; ctx.textBaseline="middle"; ctx.fillText(icon,x+offset,y-16);
-    block(ctx,x+offset+8,y-27,22,19,6,"#493524",null);
-    ctx.font="bold 12px system-ui"; ctx.fillStyle="#fff1c7"; ctx.fillText(String(count),x+offset+19,y-17);
-  }
-  ctx.textBaseline="alphabetic";
+  const groups = trainingQueueGroups(queue);
+  ctx.save();
+  // The active trainee has its own larger badge and timer.
+  block(ctx,x-20,y-34,40,36,7,"#795333",null);
+  block(ctx,x-17,y-31,34,30,6,"#f5d79c",null);
+  ctx.textAlign="center"; ctx.textBaseline="middle"; ctx.font="22px system-ui, sans-serif";
+  ctx.fillStyle="#fff"; ctx.fillText(queue[0].job === "swordsman" ? "⚔️" : "🏹",x,y-16);
+  block(ctx,x-27,y+5,54,7,3,"#493524",null);
+  if (progress) block(ctx,x-25,y+7,50*progress,3,1,"#f7c962",null);
+  ctx.font="bold 10px system-ui"; ctx.fillStyle="#fff1c7";
+  ctx.fillText(end != null ? `${Math.max(0,Math.ceil(end-villageTime))}s` : "Queued",x,y+20);
+  // Consecutive waiting orders retain their order; the active unit is excluded.
+  groups.forEach((group,i) => {
+    const bx=x+36+i*40;
+    block(ctx,bx-13,y-30,26,24,5,"#795333",null);
+    block(ctx,bx-11,y-28,22,20,4,"#f5d79c",null);
+    ctx.font="15px system-ui, sans-serif"; ctx.fillStyle="#fff";
+    ctx.fillText(group.job === "swordsman" ? "⚔️" : "🏹",bx,y-18);
+    block(ctx,bx+7,y-18,22,16,5,"#493524",null);
+    ctx.font="bold 10px system-ui"; ctx.fillStyle="#fff1c7";
+    ctx.fillText(`×${group.count}`,bx+18,y-10);
+  });
+  ctx.restore();
 }
 
 function drawStonePile(paint, amount) {
@@ -2034,7 +2051,9 @@ function draw(now = 0) {
       if (isWarrior(item) && combat.boar && combat.order !== "retreat" && Math.hypot(item.x-combat.boar.x,item.y-combat.boar.y)<160) {
         ctx.translate(Math.sin(villageTime * 12 + item.x * .03) * 2.5, 0);
       }
+      if (item.healing) ctx.filter = `brightness(${1 + .35 * (1 + Math.sin(villageTime * 3)) / 2})`;
       if (item.kind === "boar") drawBoar(ctx, item); else drawAnimal(ctx, item);
+      ctx.filter = "none";
       if (item.hp !== undefined && item.hp < item.maxHp) drawCombatHealth(ctx, item);
       if (item.kind === "fox" && !isWarrior(item) && item.assignment !== "training") {
         const color = item.load ? "#f6cd64" : item.task ? "#70a55b" : "#eee0bf";
