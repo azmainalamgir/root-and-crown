@@ -429,3 +429,6 @@ kbd { padding: 1px 5px; border: 1px solid currentColor; border-radius: 4px; font
 
 #fight-boar { position: absolute; right: 0; bottom: calc(100% + 112px); }
 #fight-boar[aria-pressed="true"] { background: #dfb96c; outline: 2px solid #684a2d; }
+
+.game-notice { position:absolute; top:18%; left:50%; transform:translateX(-50%); z-index:10; background:#493524; color:#fff1c7; border-radius:10px; padding:10px 16px; font-weight:700; text-align:center; pointer-events:none; }
+.game-notice[hidden] { display:none; }
