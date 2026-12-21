@@ -1540,15 +1540,26 @@ function makeGround() {
     const v = Math.sin(x * 127.1 + y * 311.7 + n * 74.7) * 43758.5453;
     return v - Math.floor(v);
   };
-  for (let y = 0; y < WORLD.height; y += 80) for (let x = 0; x < WORLD.width; x += 80) {
-    const px = x + noise(x,y,1)*80, py = y + noise(x,y,2)*80;
-    const shade = noise(x,y,3);
-    paint.fillStyle = shade < .52 ? "rgba(40,100,34,.055)" : "rgba(227,241,152,.075)";
-    paint.beginPath(); paint.ellipse(px,py,22+shade*18,9+shade*8,0,0,Math.PI*2); paint.fill();
-    if (noise(x,y,4) > .72) {
-      paint.fillStyle = "rgba(48,105,33,.16)";
-      paint.fillRect(px,py,3,5); paint.fillRect(px+4,py+2,3,3);
-    }
+  // Smooth fixed-coordinate value noise gives the lawn a very faint blended variation.
+  const smooth = t => t*t*(3-2*t);
+  const valueNoise = (x,y) => {
+    const gx = x / 180, gy = y / 180, ix = Math.floor(gx), iy = Math.floor(gy);
+    const fx = smooth(gx-ix), fy = smooth(gy-iy);
+    const top = noise(ix,iy,11)*(1-fx) + noise(ix+1,iy,11)*fx;
+    const bottom = noise(ix,iy+1,11)*(1-fx) + noise(ix+1,iy+1,11)*fx;
+    return top*(1-fy) + bottom*fy;
+  };
+  for (let y=0; y<WORLD.height; y+=8) for (let x=0; x<WORLD.width; x+=8) {
+    const v=valueNoise(x,y)-.5;
+    paint.fillStyle = v < 0 ? `rgba(35,90,30,${-v*.08})` : `rgba(230,245,170,${v*.09})`;
+    paint.fillRect(x,y,8,8);
+  }
+  // Fine sparse stepped grass accents, stable between visits.
+  for (let y=0; y<WORLD.height; y+=70) for (let x=0; x<WORLD.width; x+=70) {
+    if (noise(x,y,4) < .76) continue;
+    const px=x+noise(x,y,1)*70, py=y+noise(x,y,2)*70;
+    paint.fillStyle="rgba(48,105,33,.14)";
+    paint.fillRect(px,py,2,4); paint.fillRect(px+3,py+2,2,2);
   }
 
   // Keep the central lawn open and use a single path to show the crossing.
