@@ -399,22 +399,8 @@ function completeConstruction(site) {
 }
 
 function updateCamera() {
-  if (placement) {
-    const width = canvas.clientWidth;
-    const height = canvas.clientHeight;
-    const panel = placementPanel.getBoundingClientRect();
-    const bounds = canvas.getBoundingClientRect();
-    const mobile = width <= 600;
-    const safeLeft = mobile ? 0 : Math.min(width * .45, panel.right - bounds.left + 12);
-    const safeBottom = mobile ? Math.max(0, bounds.bottom - panel.top + 12) : 0;
-    const focusX = (king.x + placement.x) / 2;
-    const focusY = king.y - 38;
-    camera.x = focusX - ((safeLeft + width) / 2 / width) * camera.width;
-    camera.y = focusY - ((height - safeBottom) / 2 / height) * camera.height;
-  } else {
-    camera.x = clamp(king.x - camera.width / 2, 0, WORLD.width - camera.width);
-    camera.y = clamp(king.y - camera.height / 2, 0, WORLD.height - camera.height);
-  }
+  camera.x = clamp(king.x - camera.width / 2, 0, WORLD.width - camera.width);
+  camera.y = clamp(king.y - camera.height / 2, 0, WORLD.height - camera.height);
 }
 
 function resize() {
@@ -425,19 +411,8 @@ function resize() {
   canvas.width = Math.max(1, Math.round(width * density));
   canvas.height = Math.max(1, Math.round(height * density));
   // Zoom in on big displays while keeping the camera inside the world.
-  let zoom = Math.max(clamp(Math.min(width / 1250, height / 730), .76, 1.4),
+  const zoom = Math.max(clamp(Math.min(width / 1250, height / 730), .76, 1.4),
     width / WORLD.width, height / WORLD.height);
-  if (placement) {
-    const mobile = width <= 600;
-    const panel = placementPanel.getBoundingClientRect();
-    const availableWidth = mobile ? width - 24 : width - panel.width - 36;
-    const availableHeight = mobile ? height - panel.height - 105 : height - 150;
-    const size = placement.size;
-    const buildingLeft = Math.min(...placement.footprint.map(([x]) => x)) * size;
-    const gap = king.radius + 10 - buildingLeft;
-    const span = gap + 104 * size + king.radius + 20;
-    zoom = Math.min(zoom, Math.max(.25, availableWidth / span), Math.max(.25, availableHeight / (190 * size)));
-  }
   camera.width = width / zoom;
   camera.height = height / zoom;
   updateCamera();
@@ -688,7 +663,9 @@ function workTargets(target) {
 function sendWorker(fox, type, target) {
   const load = type === "pickup" ? Math.min(HAUL_LIMIT, target.amount - target.reserved) : 0;
   if (type === "pickup" && load <= 0) return false;
-  const goals = type === "pickup" ? [[target.x, target.y]] : workTargets(target);
+  let goals = type === "pickup" ? [[target.x, target.y]] : workTargets(target);
+  // Work at a different side of a production building from its delivery entrance.
+  if (type === "work" && ["garden", "quarry"].includes(target.kind)) goals = goals.slice(1);
   const distance = ([x, y]) => Math.hypot(x - fox.x, y - fox.y);
   goals.sort((a, b) => distance(a) - distance(b));
   for (const goal of goals) {
@@ -720,6 +697,10 @@ function assignWorker(fox, assignment) {
   if (fox.assignment === assignment && assignment !== "idle") return;
   fox.assignment = assignment;
   fox.returnHome = assignment === "idle";
+  if (assignment === "idle" && fox.pendingOrder) {
+    fox.pendingOrder.target.claimed = null;
+    fox.pendingOrder = null;
+  }
   if ((assignment === "wood" || assignment === "stone") && !workAreas[assignment]) {
     const quarries = constructionSites.filter(site => site.kind === "quarry" && site.progress === 1);
     if (assignment !== "stone" || !quarries.length) {
@@ -767,9 +748,9 @@ function dispatchWorkOrders(targets, type) {
   for (const target of targets) {
     if (target.claimed || target.blockedVersion === terrainVersion) continue;
     const resource = wildResource(target);
-    const available = workers.filter(fox => !fox.load && !fox.returnHome &&
+    const available = workers.filter(fox => !fox.returnHome && !fox.pendingOrder &&
       (type !== "extract" || fox.assignment === "idle" || fox.assignment === resource) &&
-      (!fox.task || fox.task.type === "work" ||
+      (!fox.task || fox.task.type === "work" || (fox.load && fox.task.type === "deliver") ||
         (fox.task.type === "extract" && !fox.task.target.queued && fox.task.readyAt === null)));
     available.sort((a, b) => Number(a.assignment !== "idle") - Number(b.assignment !== "idle") ||
       Math.hypot(a.x - target.x, a.y - target.y) - Math.hypot(b.x - target.x, b.y - target.y));
@@ -777,7 +758,15 @@ function dispatchWorkOrders(targets, type) {
       if (type === "extract") villageStatus.textContent = "Waiting for idle or " + resource + " fox";
       continue;
     }
-    const assigned = available.findIndex(fox => sendWorker(fox, type, target));
+    const assigned = available.findIndex(fox => {
+      if (fox.load) {
+        target.claimed = fox;
+        fox.pendingOrder = { type, target };
+        needsDraw = true;
+        return true;
+      }
+      return sendWorker(fox, type, target);
+    });
     if (assigned >= 0) available.splice(assigned, 1);
     else target.blockedVersion = terrainVersion;
   }
@@ -793,7 +782,11 @@ function startDelivery(fox, resource, amount, area = null) {
     const sites = landmarks.filter(item => item.kind === kind)
       .concat(constructionSites.filter(item => item.kind === kind && item.progress === 1));
     for (const site of sites) {
-      for (const goal of workTargets(site)) destinations.push({ name: site.name, goal });
+      const goals = workTargets(site);
+      // Farms and quarries use their front entrance as a visible drop-off.
+      for (const goal of resource === "wood" ? goals : goals.slice(0, 1)) {
+        destinations.push({ name: site.name, goal });
+      }
     }
   }
   destinations.sort((a, b) => Math.hypot(a.goal[0] - fox.x, a.goal[1] - fox.y) -
@@ -839,6 +832,14 @@ function updateWorkerTask(fox, dt) {
     resources[resource] += amount;
     fox.load = null;
     releaseTask(fox);
+    if (fox.pendingOrder) {
+      const pending = fox.pendingOrder;
+      fox.pendingOrder = null;
+      pending.target.claimed = null;
+      if (!sendWorker(fox, pending.type, pending.target)) {
+        villageStatus.textContent = "Worker cannot reach the worksite";
+      }
+    }
     if (amount === HAUL_LIMIT) villageStatus.textContent = amount + " " + resource + " delivered";
     updateResourceHud();
     needsDraw = true;
@@ -1011,7 +1012,10 @@ function workerActivity(fox) {
         (tree ? "Felling a tree" : "Mining a rock");
     }
     case "pickup": return "Picking up " + task.target.resource;
-    case "deliver": return "Delivering " + fox.load.amount + " " + fox.load.resource;
+    case "deliver": {
+      const next = fox.pendingOrder ? " · then " + (fox.pendingOrder.type === "build" ? "build" : "clear") : "";
+      return "Delivering " + fox.load.amount + " " + fox.load.resource + next;
+    }
     case "leave": return "Returning to the town hall";
     default: return "Gathering " + fox.assignment;
   }
@@ -1478,9 +1482,9 @@ function drawOrderStatus(target, y) {
     drawWorkTimer(target, y);
     return;
   }
-  const label = target.claimed ? "On the way" :
+  const label = target.claimed?.pendingOrder ? "Delivering first" : target.claimed ? "On the way" :
     target.blockedVersion === terrainVersion ? "Route blocked" : "Queued";
-  const width = label === "Route blocked" ? 88 : label === "On the way" ? 78 : 53;
+  const width = label === "Delivering first" ? 98 : label === "Route blocked" ? 88 : label === "On the way" ? 78 : 53;
   block(ctx, target.x - width / 2, y, width, 18, 7, "#493524", null);
   ctx.font = "600 11px system-ui";
   ctx.textAlign = "center";
