@@ -413,3 +413,16 @@ kbd { padding: 1px 5px; border: 1px solid currentColor; border-radius: 4px; font
   .resource-actions { gap: 4px; }
   .resource-actions .help-toggle { padding-inline: 8px; }
 }
+
+.squad-actions { display: flex; gap: 4px; align-items: center; }
+.squad-actions [aria-pressed="true"] { background: #dfb96c; outline: 2px solid #684a2d; }
+
+#barracks-action { position:absolute; right:0; bottom:calc(100% + 112px); }
+#barracks-dialog { width:min(365px,calc(100% - 28px)); max-height:85vh; overflow:auto; border:3px solid #86643f; border-radius:14px; padding:18px; background:#f7e6bf; color:#493524; }
+#barracks-dialog::backdrop { background:#233728b8; }
+#barracks-dialog h2 { margin:0; font:bold 28px var(--serif); }
+#barracks-dialog p { margin:8px 0; }
+.warrior-rows > div { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 0; border-bottom:1px solid #b88c574a; }
+.warrior-rows small { display:block; margin-top:3px; }
+.warrior-rows button { min-width:48px; min-height:44px; font-size:22px; }
+#staffing-breakdown { font-size:13px; }

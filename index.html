@@ -65,6 +65,11 @@
         <button id="resource-order" class="help-toggle" type="button" aria-keyshortcuts="E" hidden>Fell tree</button>
         <button id="area-order" class="help-toggle" type="button" aria-keyshortcuts="R" hidden>Gather area <kbd>R</kbd></button>
       </div>
+      <div class="squad-actions" aria-label="Squad orders">
+        <button class="help-toggle" type="button" data-squad="follow" aria-pressed="true">Follow</button>
+        <button class="help-toggle" type="button" data-squad="retreat" aria-pressed="false">Retreat</button>
+      </div>
+      <button id="barracks-action" class="help-toggle" type="button" aria-keyshortcuts="G" hidden>Manage warriors <kbd>G</kbd></button>
       <button id="town-hall-action" class="help-toggle" type="button" aria-keyshortcuts="T" hidden>Town Hall <kbd>T</kbd> · Recruit <kbd>E</kbd></button>
       <section class="command-dock field-dock" aria-label="King and village status">
         <canvas id="king-portrait" width="64" height="64" aria-hidden="true"></canvas>
@@ -95,7 +100,7 @@
       <button id="recruit-fox" class="help-toggle" type="button">Recruit fox · 10 Food</button>
       <section class="staffing" aria-labelledby="staffing-title">
         <h3 id="staffing-title">Workers</h3>
-        <p id="staffing-summary"></p>
+        <p id="staffing-summary"></p><p id="staffing-breakdown"></p>
         <div class="staffing-controls">
           <div data-staff="wood"><span>Wood</span><button type="button" data-change="-1" aria-label="Assign one fewer fox to wood">−</button><output></output><button type="button" data-change="1" aria-label="Assign one more fox to wood">+</button></div>
           <div data-staff="stone"><span>Stone</span><button type="button" data-change="-1" aria-label="Assign one fewer fox to stone">−</button><output></output><button type="button" data-change="1" aria-label="Assign one more fox to stone">+</button></div>
@@ -110,6 +115,17 @@
       <button class="help-toggle" type="button" data-job="food">Food</button>
       <button class="help-toggle" type="button" data-job="idle">Idle</button>
     </div>
+    <form method="dialog"><button class="help-toggle" type="submit">Close</button></form>
+  </dialog>
+  <dialog id="barracks-dialog" aria-labelledby="barracks-title">
+    <h2 id="barracks-title">Barracks</h2>
+    <p id="barracks-summary"></p>
+    <p>Choose an idle fox to train. Warriors remain warriors permanently.</p>
+    <div class="warrior-rows">
+      <div><span><strong>⚔ Swordsmen</strong><small data-training-count="swordsman"></small></span><button class="help-toggle" type="button" data-train="swordsman" aria-label="Queue a swordsman">+</button></div>
+      <div><span><strong>🏹 Archers</strong><small data-training-count="archer"></small></span><button class="help-toggle" type="button" data-train="archer" aria-label="Queue an archer">+</button></div>
+    </div>
+    <p id="training-status" role="status"></p>
     <form method="dialog"><button class="help-toggle" type="submit">Close</button></form>
   </dialog>
   <dialog id="area-dialog" aria-labelledby="area-title">

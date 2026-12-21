@@ -72,3 +72,9 @@ In `game.js`, change `WALK_SPEED` to tune movement and `landmarks` to place scen
 The Stag speeds up gathering and building production by 20%. The Wolf adds 20% to the displayed warband strength. The Owl is playable, with its scouting perk on hold.
 
 The high overhead view uses broad roof planes and short front walls. The foxes share one silhouette and carry different supplies. Characters are drawn facing right with their feet at the origin.
+
+## Combat test
+
+Build a barracks and approach it, then tap **Manage warriors** (or press G). Use + beside Swordsmen or Archers to queue an available idle fox. Training takes 10 seconds after the fox reaches the barracks; queued foxes train one at a time per barracks. The timer and queue count appear over the barracks. Training is free for this test and becoming a warrior is permanent. The town hall shows the number of workers, idle foxes, warriors, and trainees.
+
+Follow makes warriors escort the King and fight nearby enemies; Retreat immediately stops squad attacks and keeps them following without re-engaging. Select Follow to fight again. The King attacks nearby enemies automatically. A boar roams a territory southeast of town. Defeating it leaves 10 food for an available idle or food worker to collect; it respawns after 45 seconds. Fox warriors die permanently; the King returns to town with surviving warriors and no resource penalty for this test. Refreshing resets the settlement.
