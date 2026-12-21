@@ -1034,19 +1034,36 @@ function drawCombatHealth(paint, unit) {
   paint.fillRect(-19, y, 38 * clamp(unit.hp / unit.maxHp, 0, 1), 5);
 }
 function drawBoar(paint, boar) {
-  paint.save(); paint.scale((boar.facing || 1) * 1.4,1.4);
-  const stride = Math.sin(boar.step || 0)*4;
+  paint.save(); paint.scale((boar.facing || 1) * 1.4, 1.4);
+  const stride = Math.sin(boar.step || 0) * 4;
   const bite = boar.biteUntil > villageTime ? 6 * Math.sin(Math.PI * (boar.biteUntil-villageTime)/.34) : 0;
-  paint.translate(bite,0);
-  ellipse(paint, 0, 1, 21, 7, "#4f773d80");
-  block(paint, -17 + stride, -7, 6, 9, 2, "#593c2b");
-  block(paint, 8 - stride, -7, 6, 9, 2, "#593c2b");
-  outlined(paint, boar.hurtUntil > villageTime ? "#e3b298" : "#856044", [[-20,-10],[-19,-26],[-10,-33],[9,-32],[17,-24],[23,-20],[22,-9],[8,-5],[-8,-5]], 3);
-  polygon(paint, "#ab7b50", [[-12,-28],[-16,-38],[-4,-31]]);
-  ellipse(paint, 19, -16, 8, 6, "#bb8b68");
-  ellipse(paint, 11, -25, 2, 2, ink);
-  line(paint, "#f3e4c5", 3, [[17,-12],[21,-18]]);
-  paint.restore();
+  const coat = boar.hurtUntil > villageTime ? "#e3b298" : "#9b704b";
+  ellipse(paint, -2, 2, 29, 8, "#34432866");
+  // A longer rounded body, sturdy shoulders and short dark hooves.
+  for (const [x, phase] of [[-20, stride], [12, -stride]]) {
+    block(paint, x + phase, -8, 7, 11, 3, "#513b2c");
+  }
+  line(paint, "#604331", 4, [[-27,-16],[-34,-21],[-35,-27]]);
+  outlined(paint, coat, [[-30,-12],[-31,-22],[-26,-30],[-15,-35],[5,-36],
+    [18,-30],[22,-19],[17,-9],[2,-5],[-19,-6]], 2.5);
+  ellipse(paint, -13, -20, 14, 8, "#b98b5c");
+  // Dark woodland mane, with rounded flanks and a softer face.
+  outlined(paint, "#624735", [[-24,-29],[-28,-35],[-18,-33],[-19,-40],[-8,-35],
+    [-5,-42],[3,-36],[9,-40],[15,-32],[20,-27],[10,-27],[-4,-30]], 2);
+  paint.save(); paint.translate(bite, 0);
+  ellipse(paint, 16, -20, 14, 13, coat);
+  outlined(paint, "#9b704b", [[10,-29],[9,-39],[16,-36],[19,-28]], 2);
+  polygon(paint, "#d5a77b", [[12,-32],[12,-36],[16,-31]]);
+  ellipse(paint, 21, -15, 11, 8, "#bd9166");
+  ellipse(paint, 29, -16, 8, 6, "#ca957a");
+  ellipse(paint, 29, -16, 1.3, 2, "#633c31");
+  ellipse(paint, 33, -15, 1.2, 1.8, "#633c31");
+  ellipse(paint, 20, -24, 2.2, 2.4, "#302a23");
+  ellipse(paint, 20.5, -24.8, .65, .7, "#fff1d1");
+  line(paint, "#63472f", 2.5, [[16,-28],[22,-29]]);
+  outlined(paint, "#fff0cb", [[24,-11],[20,-10],[19,-14],[21,-19],[21,-14]], 1.4);
+  outlined(paint, "#fff0cb", [[33,-11],[35,-14],[35,-19],[37,-15],[36,-10]], 1.3);
+  paint.restore(); paint.restore();
 }
 // Follow moving goals directly when clear, otherwise reuse the terrain-aware pathfinder.
 function combatMove(unit, target, dt, speed, stop) {
@@ -1179,12 +1196,16 @@ function updateCombat(dt) {
   if (!target || dist(boar,combat.home)>260) {
     boar.target = null;
     if (villageTime >= boar.roamAt) {
-      boar.roamAt = villageTime + 3 + Math.random()*4;
-      const a = Math.random()*Math.PI*2, r = 15 + Math.random()*55;
-      boar.roamGoal = {x:combat.home.x+Math.cos(a)*r,y:combat.home.y+Math.sin(a)*r};
-      boar.combatPath = null;
+      boar.roamAt = villageTime + 2 + Math.random()*2;
+      for (let attempt = 0; attempt < 8; attempt++) {
+        const a = Math.random()*Math.PI*2, r = 40 + Math.random()*75;
+        const goal = {x:combat.home.x+Math.cos(a)*r,y:combat.home.y+Math.sin(a)*r};
+        if (canStand(goal.x, goal.y, boar.radius) && findFoxPath(boar, [goal.x, goal.y])) {
+          boar.roamGoal = goal; boar.combatPath = null; break;
+        }
+      }
     }
-    combatMove(boar, dist(boar,combat.home)>110 ? combat.home : boar.roamGoal || combat.home, dt, 42, 12);
+    combatMove(boar, dist(boar,combat.home)>145 ? combat.home : boar.roamGoal || combat.home, dt, 52, 8);
   } else if (dist(boar,target) > boar.radius + target.radius + 6) combatMove(boar,target,dt,90,boar.radius + target.radius + 4);
   else if (villageTime >= boar.attackAt) {
     boar.facing = target.x >= boar.x ? 1 : -1; boar.biteUntil = villageTime + .34;
@@ -1931,9 +1952,14 @@ function draw(now = 0) {
     if (pile.resource === "food") {
       // Dam Beaver uses a steak emoji; this is a single 10-food drop, with no spoil timer.
       ellipse(ctx, 0, 7, 17, 6, "#3c382b77");
-      ctx.font = "32px system-ui, sans-serif";
+      ctx.font = "36px system-ui, sans-serif";
       ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      // The shadow's translucent fill previously also faded the emoji.
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = "#ffffff";
+      ctx.filter = "saturate(1.65) contrast(1.12)";
       ctx.fillText("🥩", 0, -2);
+      ctx.filter = "none";
       ctx.textBaseline = "alphabetic";
     } else if (pile.resource === "stone") {
       drawStonePile(ctx, pile.amount);
