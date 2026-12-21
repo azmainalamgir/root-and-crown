@@ -456,3 +456,43 @@ kbd { padding: 1px 5px; border: 1px solid currentColor; border-radius: 4px; font
   .top-actions .help-toggle { padding:6px 8px; }
   .population-summary { top:110px; }
 }
+
+/* Village management: a light storybook panel with a restrained woodland frame. */
+#village-dialog {
+  width: min(440px, calc(100% - 24px)); max-height: min(82dvh, 690px); overflow: auto;
+  padding: 20px; border: 2px solid #a78355; border-radius: 20px;
+  background: linear-gradient(160deg, #fff9e9, #f3e6c5); box-shadow: 0 10px 35px #17271f66, inset 0 0 0 4px #fffaf0;
+}
+#village-dialog::backdrop { background: #20352c66; }
+.village-heading { display:flex; justify-content:space-between; align-items:center; gap:12px; padding-bottom:12px; }
+#village-dialog .village-heading form { margin:0; }
+.village-eyebrow { color:#74815a; font-size:10px; font-weight:800; letter-spacing:.14em; }
+#village-dialog .village-heading h2 { color:#493b29; font-size:30px; line-height:1.1; }
+.dialog-close { width:44px; height:44px; border:1px solid #b49a70; border-radius:12px; background:#fbf2db; font-size:26px; line-height:1; }
+.village-tabs { display:grid; grid-template-columns:1fr 1fr; gap:6px; padding:5px; border-radius:13px; background:#e8dec3; }
+.village-tabs[hidden] { display:none; }
+.village-tabs button { min-height:44px; border:1px solid transparent; border-radius:9px; background:transparent; font-weight:750; }
+.village-tabs button[aria-selected="true"] { color:#fff9e8; background:#526d47; border-color:#405b39; box-shadow:0 2px 0 #334d30; }
+#villagers-panel, #barracks-panel { padding-top:12px; }
+#villagers-panel[hidden], #barracks-panel[hidden] { display:none; }
+#village-dialog #village-details, #barracks-summary { padding:10px 12px; border-radius:10px; background:#e8edda; color:#405b39; font-weight:700; }
+#village-dialog #recruit-fox { width:100%; background:#dce8c4; border-color:#92a875; }
+#village-dialog .staffing { margin-top:16px; }
+#village-dialog .staffing-controls > div, #village-dialog .warrior-rows > div { padding:8px 10px; margin:7px 0; border:1px solid #ded0af; border-radius:12px; background:#fffaf0; }
+#village-dialog .staffing-controls button, #village-dialog .warrior-rows button { background:#eef1df; border:1px solid #a5b58e; border-radius:9px; }
+#village-dialog .staffing-controls output { font-weight:800; }
+#barracks-title { margin:4px 0; font:bold 20px var(--serif); }
+#village-dialog #training-status { color:#506d43; font-weight:650; }
+.population-summary { border-color:#647955; color:#fdf6e5; background:#405b42eF; box-shadow:0 3px 8px #24372955; }
+.supplies { border-color:#657b58; background:#f8efda; }
+.top-actions .help-toggle { background:#f8efda; border-color:#8ba077; }
+/* Keep independently available actions from occupying the same coordinates. */
+.bottom-bar { right:26px; left:auto; max-width:min(92vw, 520px); }
+.bottom-bar > #town-hall-action, .bottom-bar > #barracks-action, .bottom-bar > #fight-boar, .bottom-bar > .resource-actions { position:static; }
+.bottom-bar > .resource-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; }
+.bottom-bar > .resource-actions:has(#resource-order[hidden]):has(#area-order[hidden]) { display:none; }
+@media (max-width:600px) {
+  .bottom-bar { right:max(10px, env(safe-area-inset-right)); max-width:calc(100% - 20px); }
+  #village-dialog { padding:15px; max-height:80dvh; }
+  .population-summary { top:calc(96px + env(safe-area-inset-top)); max-width:calc(100% - 24px); }
+}

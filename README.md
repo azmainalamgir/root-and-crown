@@ -15,12 +15,14 @@ python3 -m http.server 8000
 | Action | Controls |
 | --- | --- |
 | Move the King | WASD, arrow keys, or drag the on-screen stick |
-| Nearby action | Press E for the highlighted action, or tap a nearby action button |
+| Settlement action | Press E near the hall to recruit, or near a barracks to manage training |
+| Field action | Press F to fight a nearby enemy, or order felling or mining; fighting takes priority |
+| Village management | Press V for Villagers Info or G for Barracks from anywhere |
 | Set a gathering area | Approach a tree or rock, press R or tap Gather area, then confirm |
 | Recruit an idle fox | Click or tap the town hall, then Recruit fox |
 | Open town hall by keyboard | Approach the town hall and press T |
-| Queue a fox quickly | Press Q (works remotely) |
-| Change a fox's job | Click or tap the fox, or approach them and press V |
+| Queue a fox | Press E near the hall, or use the Village menu remotely |
+| Change a fox's job | Click or tap the fox |
 | Manage staffing | Open the town hall and use the Wood, Stone, and Food counters |
 | Toggle Help | H or click Help |
 | Close Help | Esc |
@@ -30,7 +32,7 @@ python3 -m http.server 8000
 | Place the preview | Press Enter or click Place |
 | Cancel placement | Esc or click Cancel |
 
-On a touchscreen, drag on the world to move using a floating stick. Tap a fox or town hall to interact; during building placement, tap the world to position the preview. The Village and Barracks shortcuts manage the settlement remotely. A completed barracks is required for training; if there are multiple, the nearest is used. Menus do not pause the game. The layout supports portrait and landscape.
+On a touchscreen, drag on the world to move using a floating stick. Tap a fox or town hall to interact; during building placement, tap the world to position the preview. The Village button opens a two-tab management panel; V opens Villagers Info and G opens Barracks remotely. A completed barracks is required for training; if there are multiple, the nearest is used. Menus do not pause the game. The layout supports portrait and landscape.
 
 To test on an iPhone, connect the phone and computer to the same Wi-Fi network, start the local server, and open `http://YOUR-COMPUTER-IP:8000` in Safari. Use your computer's local network IP address. This prototype runs in the browser.
 
@@ -75,7 +77,7 @@ The high overhead view uses broad roof planes and short front walls. The foxes s
 
 ## Combat test
 
-Build a barracks and approach it, then tap **Manage warriors** (or press G). Use + beside Swordsmen or Archers to queue an available idle fox. Training takes 10 seconds after the fox reaches the barracks; queued foxes train one at a time per barracks. The timer and queue count appear over the barracks. Training is free for this test and becoming a warrior is permanent. The town hall shows the number of workers, idle foxes, warriors, and trainees.
+Build a barracks and approach it, then tap **Manage warriors** (or press G anywhere). Use + beside Swordsmen or Archers to queue an available idle fox. Training takes 10 seconds after the fox reaches the barracks; queued foxes train one at a time per barracks. The timer and queue count appear over the barracks. Training is free for this test and becoming a warrior is permanent. The town hall shows the number of workers, idle foxes, warriors, and trainees.
 
 Follow makes warriors escort the King and fight nearby enemies; Retreat immediately stops squad attacks and keeps them following without re-engaging. Select Follow to fight again. The King attacks nearby enemies automatically. A boar roams a territory southeast of town. Defeating it leaves 10 food for an available idle or food worker to collect; it respawns after 45 seconds. Fox warriors die permanently; the King returns to town with surviving warriors and no resource penalty for this test. Refreshing resets the settlement.
 

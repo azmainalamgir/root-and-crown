@@ -70,7 +70,9 @@ const confirmArea = document.querySelector("#confirm-area");
 const hallButton = document.querySelector("#town-hall-action");
 const fightButton = document.querySelector("#fight-boar");
 const barracksButton = document.querySelector("#barracks-action");
-const barracksDialog = document.querySelector("#barracks-dialog");
+const barracksPanel = document.querySelector("#barracks-panel");
+const villagersPanel = document.querySelector("#villagers-panel");
+const villageTabs = document.querySelector("#village-tabs");
 let selectedBarracks = null;
 const arrows = [];
 let kingHeading = {x: 0, y: 1};
@@ -470,8 +472,7 @@ function refreshResourceAction() {
     }
   }
   const hallNearby = nearTownHall();
-  if (hallNearby || nearBarracks()) orderButton.removeAttribute("aria-keyshortcuts");
-  else orderButton.setAttribute("aria-keyshortcuts", "E");
+  orderButton.setAttribute("aria-keyshortcuts", "F");
   const previous = nearbyResource;
   nearbyResource = closest;
   orderButton.hidden = !closest;
@@ -481,7 +482,7 @@ function refreshResourceAction() {
       orderButton.textContent = label;
       orderButton.dataset.label = label;
       const shortcut = document.createElement("kbd");
-      shortcut.textContent = "E";
+      shortcut.textContent = "F";
       orderButton.append(" ", shortcut);
     }
     orderButton.title = hallNearby ? "Use this button to harvest while near the town hall." : "";
@@ -986,27 +987,43 @@ function nearBarracks() {
 }
 function refreshBarracksAction() {
   barracksButton.hidden = !ruler || !help.hidden || !buildMenu.hidden || !!placement ||
-    villageDialog.open || barracksDialog.open || areaDialog.open || !nearBarracks();
+    villageDialog.open || (villageDialog.open && !barracksPanel.hidden) || areaDialog.open || !nearBarracks();
+}
+function showVillageTab(tab) {
+  const barracks = tab === "barracks";
+  selectedFox = null;
+  villageTabs.hidden = false;
+  villagersPanel.hidden = barracks;
+  barracksPanel.hidden = !barracks;
+  document.querySelector("#tab-villagers").setAttribute("aria-selected", String(!barracks));
+  document.querySelector("#tab-barracks").setAttribute("aria-selected", String(barracks));
+  document.querySelector("#village-title").textContent = "Village";
+  document.querySelector("#recruit-panel").hidden = false;
+  document.querySelector("#fox-jobs").hidden = true;
+  if (barracks) {
+    selectedBarracks = nearBarracks() || constructionSites.filter(site => site.kind === "barracks" && site.progress === 1)
+      .sort((a, b) => Math.hypot(a.x - king.x, a.y - king.y) - Math.hypot(b.x - king.x, b.y - king.y))[0] || null;
+    refreshBarracks();
+  } else { refreshRecruitment(); refreshStaffing(); }
 }
 function openBarracks() {
-  const site = nearBarracks() || constructionSites.filter(site => site.kind === "barracks" && site.progress === 1)
-    .sort((a, b) => Math.hypot(a.x - king.x, a.y - king.y) - Math.hypot(b.x - king.x, b.y - king.y))[0];
-  if (!site) { showNotice("Build a barracks to train warriors."); return; }
-  selectedBarracks = site;
   clearInput(); closeBuild();
-  refreshBarracks(); barracksDialog.showModal();
+  showVillageTab("barracks");
+  if (!villageDialog.open) villageDialog.showModal();
 }
 function refreshBarracks() {
-  if (!selectedBarracks) return;
   const count = job => workers.filter(f => f.assignment === job).length;
-  const queued = job => (selectedBarracks.trainingQueue || []).filter(t => t.job === job).length;
-  document.querySelector("#barracks-summary").textContent = `${workers.length} foxes · ${count("idle")} idle · ${count("wood")+count("stone")+count("food")} workers · ${count("swordsman")+count("archer")} warriors`;
-  for (const button of barracksDialog.querySelectorAll("[data-train]")) {
+  const queued = job => (selectedBarracks?.trainingQueue || []).filter(t => t.job === job).length;
+  document.querySelector("#barracks-summary").textContent = selectedBarracks
+    ? `${count("idle")} idle · ${count("swordsman") + count("archer")} warriors · ${count("training")} training`
+    : "Build a barracks to train warriors.";
+  for (const button of barracksPanel.querySelectorAll("[data-train]")) {
     const job = button.dataset.train;
-    const label = barracksDialog.querySelector(`[data-training-count="${job}"]`);
+    const label = barracksPanel.querySelector(`[data-training-count="${job}"]`);
     label.textContent = `${count(job)} trained · ${queued(job)} queued here`;
-    button.disabled = !workers.some(canTrainIdleFox);
+    button.disabled = !selectedBarracks || !workers.some(canTrainIdleFox);
   }
+  if (!selectedBarracks) document.querySelector("#training-status").textContent = "";
 }
 // Idle haulers on their way to a loose pile can be redirected before they pick it up.
 function canTrainIdleFox(f) {
@@ -1045,7 +1062,7 @@ function updateTrainingQueues() {
     if (sendWorker(fox, "train", site)) { fox.task.job = entry.job; fox.task.readyAt = entry.readyAt; }
     else { entry.retryAt = villageTime + 2; villageStatus.textContent = "Training route blocked"; }
   }
-  if (barracksDialog.open) refreshBarracks();
+  if ((villageDialog.open && !barracksPanel.hidden)) refreshBarracks();
 }
 
 function drawCombatHealth(paint, unit) {
@@ -1391,17 +1408,17 @@ function setSquadOrder(order) {
   else villageStatus.textContent = order === "retreat" ? "Squad retreating" : "Squad following";
 }
 function refreshFightAction() {
-  const b = [combat.boar, combat.wildcat].filter(Boolean)
+  const b = [combat.boar, combat.wildcat].filter(enemy => enemy && enemy.hp > 0)
     .sort((a,b) => Math.hypot(a.x-king.x,a.y-king.y)-Math.hypot(b.x-king.x,b.y-king.y))[0];
   fightButton.textContent = b?.kind === "wildcat" ? "Fight wildcat · F" : "Fight boar · F";
   fightButton.hidden = !ruler || !b || b.hp <= 0 || !!placement || !help.hidden ||
-    !buildMenu.hidden || villageDialog.open || barracksDialog.open || areaDialog.open ||
+    !buildMenu.hidden || villageDialog.open || (villageDialog.open && !barracksPanel.hidden) || areaDialog.open ||
     Math.hypot(king.x-b.x, king.y-b.y) > FIGHT_COMMAND_RANGE;
 }
 function fightBoar() {
   refreshFightAction();
   if (fightButton.hidden) return;
-  combat.fightTarget = [combat.boar, combat.wildcat].filter(Boolean)
+  combat.fightTarget = [combat.boar, combat.wildcat].filter(enemy => enemy && enemy.hp > 0)
     .sort((a,b) => Math.hypot(a.x-king.x,a.y-king.y)-Math.hypot(b.x-king.x,b.y-king.y))[0];
   setSquadOrder("fight");
   // A fresh route lets warriors react immediately to a new command.
@@ -1464,15 +1481,13 @@ function update(dt) {
     else counts.workers++;
   }
   document.querySelector("#population-summary").textContent = `Workers ${counts.workers} · Warriors ${counts.warriors} · Idle ${counts.idle}` + (counts.training ? ` · Training ${counts.training}` : "");
-  const candidates = [hallButton, barracksButton, orderButton].filter(button => !button.hidden);
-  for (const button of [hallButton, barracksButton, orderButton]) button.classList.toggle("primary-action", button === candidates[0]);
-  const resourceShortcut = orderButton.querySelector("kbd");
-  if (resourceShortcut) resourceShortcut.hidden = candidates[0] !== orderButton;
+
   updateWorkers(dt);
   updateTrainingQueues();
   healWarriorsAtTownHall(dt);
   updateCombat(dt);
   refreshFightAction();
+  refreshActionPresentation();
   refreshPlacement();
   updateCamera();
 }
@@ -1486,7 +1501,36 @@ function nearTownHall() {
 function refreshHallAction() {
   hallButton.hidden = !ruler || !help.hidden || !buildMenu.hidden || Boolean(placement) ||
     villageDialog.open || !nearTownHall();
-  hallButton.innerHTML = "Town Hall <kbd>E</kbd>";
+  hallButton.innerHTML = "Recruit fox <kbd>E</kbd>";
+}
+
+function distanceToFootprint(site) {
+  const bounds = footprintBounds(site, site.footprint);
+  const x = clamp(king.x, bounds.left, bounds.right);
+  const y = clamp(king.y, bounds.top, bounds.bottom);
+  return Math.hypot(king.x - x, king.y - y);
+}
+function primarySettlementAction() {
+  if (hallButton.hidden) return barracksButton.hidden ? null : barracksButton;
+  if (barracksButton.hidden) return hallButton;
+  return distanceToFootprint(landmarks.find(item => item.kind === "hall")) <= distanceToFootprint(nearBarracks()) ? hallButton : barracksButton;
+}
+function refreshActionPresentation() {
+  const primary = primarySettlementAction();
+  for (const button of [hallButton, barracksButton]) {
+    button.classList.toggle("primary-action", button === primary);
+    const hint = button.querySelector("kbd");
+    if (hint) hint.hidden = button !== primary;
+    if (button === primary) button.setAttribute("aria-keyshortcuts", "E");
+    else button.removeAttribute("aria-keyshortcuts");
+  }
+  const fieldPrimary = !fightButton.hidden ? fightButton : !orderButton.hidden ? orderButton : null;
+  fightButton.classList.toggle("primary-action", fightButton === fieldPrimary);
+  orderButton.classList.toggle("primary-action", orderButton === fieldPrimary);
+  const hint = orderButton.querySelector("kbd");
+  if (hint) hint.hidden = orderButton !== fieldPrimary;
+  if (orderButton === fieldPrimary) orderButton.setAttribute("aria-keyshortcuts", "F");
+  else orderButton.removeAttribute("aria-keyshortcuts");
 }
 
 function recruitmentSpot() {
@@ -1575,18 +1619,17 @@ function changeStaffing(job, change) {
 }
 
 function openVillageDialog(fox = null) {
-  clearInput();
-  closeBuild();
-  selectedFox = fox;
-  document.querySelector("#village-title").textContent = fox ? fox.name : "Village";
-  document.querySelector("#recruit-panel").hidden = Boolean(fox);
-  document.querySelector("#fox-jobs").hidden = !fox || isWarrior(fox) || fox.assignment === "training";
-  if (fox) refreshFoxJobs();
-  else {
-    refreshRecruitment();
-    refreshStaffing();
+  clearInput(); closeBuild();
+  showVillageTab("villagers");
+  if (fox) {
+    selectedFox = fox;
+    villageTabs.hidden = true;
+    document.querySelector("#village-title").textContent = fox.name;
+    document.querySelector("#recruit-panel").hidden = true;
+    document.querySelector("#fox-jobs").hidden = isWarrior(fox) || fox.assignment === "training";
+    refreshFoxJobs();
   }
-  villageDialog.showModal();
+  if (!villageDialog.open) villageDialog.showModal();
 }
 
 function refreshFoxJobs() {
@@ -2414,9 +2457,10 @@ for (const building of buildings) {
 }
 buildToggle.addEventListener("click", toggleBuild);
 document.querySelector("#village-shortcut").addEventListener("click", () => { if (ruler) openVillageDialog(); });
-document.querySelector("#barracks-shortcut").addEventListener("click", () => { if (ruler) openBarracks(); });
+document.querySelector("#tab-villagers").addEventListener("click", () => showVillageTab("villagers"));
+document.querySelector("#tab-barracks").addEventListener("click", () => showVillageTab("barracks"));
 hallButton.addEventListener("click", () => {
-  if (nearTownHall()) openVillageDialog();
+  if (nearTownHall()) recruitFox();
 });
 orderButton.addEventListener("click", orderHarvest);
 areaButton.addEventListener("click", toggleWorkArea);
@@ -2427,7 +2471,7 @@ areaDialog.addEventListener("close", () => {
 });
 recruitButton.addEventListener("click", recruitFox);
 barracksButton.addEventListener("click", openBarracks);
-barracksDialog.addEventListener("close", () => { selectedBarracks = null; });
+
 for (const button of document.querySelectorAll("[data-train]")) {
   button.addEventListener("click", () => trainWarrior(button.dataset.train));
 }
@@ -2440,7 +2484,7 @@ for (const row of villageDialog.querySelectorAll("[data-staff]")) {
     button.addEventListener("click", () => changeStaffing(row.dataset.staff, Number(button.dataset.change)));
   }
 }
-villageDialog.addEventListener("close", () => { selectedFox = null; });
+villageDialog.addEventListener("close", () => { selectedFox = null; selectedBarracks = null; });
 for (const button of villageDialog.querySelectorAll("[data-job]")) {
   button.addEventListener("click", () => {
     if (!selectedFox || selectedFox.assignment === "training" || isWarrior(selectedFox)) return;
@@ -2475,7 +2519,13 @@ canvas.addEventListener("click", event => {
     return;
   }
   if (Math.abs(x - townHall.x) <= 82 * HALL_SCALE && y >= townHall.y - 90 * HALL_SCALE &&
-      y <= townHall.y + 23 * HALL_SCALE) openVillageDialog();
+      y <= townHall.y + 23 * HALL_SCALE) { openVillageDialog(); return; }
+  const barracks = constructionSites.find(site => {
+    if (site.kind !== "barracks" || site.progress !== 1) return false;
+    const bounds = footprintBounds(site, site.footprint);
+    return x >= bounds.left && x <= bounds.right && y >= bounds.top && y <= bounds.bottom;
+  });
+  if (barracks) { openBarracks(); selectedBarracks = barracks; refreshBarracks(); }
 });
 helpToggle.addEventListener("click", () => setHelp(help.hidden));
 
@@ -2483,13 +2533,12 @@ window.addEventListener("keydown", event => {
   if (!ruler || kingPicker.open || event.metaKey || event.ctrlKey || event.altKey) return;
   const key = event.key.toLowerCase();
   if (villageDialog.open) {
-    if (!event.repeat && ((key === "t" && !selectedFox) || (key === "v" && selectedFox))) {
+    if (!event.repeat && (key === "v" || key === "g")) {
       event.preventDefault();
-      villageDialog.close();
+      showVillageTab(key === "v" ? "villagers" : "barracks");
     }
     return;
   }
-  if (barracksDialog.open) return;
   if (areaDialog.open) {
     if (key === "r" && !event.repeat) {
       event.preventDefault();
@@ -2519,19 +2568,18 @@ window.addEventListener("keydown", event => {
   }
   if (event.repeat) return;
   if (key === "e") {
-    if (!hallButton.hidden) openVillageDialog();
-    else if (!barracksButton.hidden) openBarracks();
+    const action = primarySettlementAction();
+    if (action === hallButton) recruitFox();
+    else if (action === barracksButton) openBarracks();
+  }
+  if (key === "f") {
+    if (!fightButton.hidden) fightBoar();
     else if (!orderButton.hidden) orderHarvest();
   }
-  if (key === "q" && !placement && buildMenu.hidden && help.hidden) recruitFox();
-  if (key === "f" && !fightButton.hidden) fightBoar();
   if (key === "r" && !areaButton.hidden) toggleWorkArea();
   if (key === "t" && !hallButton.hidden) openVillageDialog();
-  if (key === "g" && !barracksButton.hidden) openBarracks();
-  if (key === "v") {
-    const fox = workers.find(worker => Math.hypot(worker.x - king.x, worker.y - king.y) <= WORK_RANGE);
-    if (fox && !placement) openVillageDialog(fox);
-  }
+  if (key === "g") openBarracks();
+  if (key === "v") openVillageDialog();
   if (key === "b") toggleBuild();
   if (key === "h") setHelp(help.hidden);
   if (key === "escape") {
@@ -2566,7 +2614,7 @@ function releaseStick() {
 
 let touchOrigin = null;
 canvas.addEventListener("pointerdown", event => {
-  if (event.pointerType !== "touch" || !ruler || placement || villageDialog.open || barracksDialog.open || areaDialog.open || !help.hidden || !buildMenu.hidden || stick.pointer !== null) return;
+  if (event.pointerType !== "touch" || !ruler || placement || villageDialog.open || (villageDialog.open && !barracksPanel.hidden) || areaDialog.open || !help.hidden || !buildMenu.hidden || stick.pointer !== null) return;
   stick.pointer = event.pointerId;
   touchOrigin = { x: event.clientX, y: event.clientY, moved: false };
   moveStick.style.left = `${event.clientX}px`;
