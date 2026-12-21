@@ -97,7 +97,11 @@ const combat = { order: "follow", boar: null, respawnAt: 0, home: null };
 king.hp = king.maxHp = 120;
 king.attackAt = 0;
 const TRAIN_SECONDS = 10, BOAR_RESPAWN = 45;
-const FIGHT_COMMAND_RANGE = 230, TOWN_HEAL_RANGE = 180, TOWN_HEAL_PER_SECOND = 10;
+const FIGHT_COMMAND_RANGE = 230, TOWN_HEAL_PER_SECOND = 10;
+// The ellipse is both the visible clearing and the exact healing boundary.
+const clearing = { x: townHall.x, y: 719, rx: 126 * Math.SQRT2, ry: 61 * Math.SQRT2 };
+const healingDisplay = { active: false, initialRemaining: 0, progress: 0, completedAt: -Infinity };
+const inClearing = unit => ((unit.x-clearing.x)/clearing.rx)**2 + ((unit.y-clearing.y)/clearing.ry)**2 <= 1;
 const isWarrior = fox => ["swordsman", "archer"].includes(fox.assignment);
 
 let nextStaffRefresh = 0;
@@ -1156,6 +1160,13 @@ function updateCombat(dt) {
     needsDraw = true;
   }
   for (const fox of fighters) {
+    if (inClearing(king)) {
+      const i = fighters.indexOf(fox), count = Math.max(1, fighters.length);
+      const angle = Math.PI * 2 * i / count + Math.PI / 2;
+      const spot = {x: clearing.x + Math.cos(angle)*72, y: clearing.y + Math.sin(angle)*43};
+      combatMove(fox, spot, dt, WALK_SPEED * 1.4, 6);
+      continue;
+    }
     const fighting = combat.order === "follow" || combat.order === "fight";
     const engage = boar && boar.hp > 0 && fighting &&
       dist(fox,boar) < (combat.order === "fight" ? 450 : 200) &&
@@ -1257,16 +1268,36 @@ function fightBoar() {
   needsDraw = true;
 }
 function healWarriorsAtTownHall(dt) {
-  const hall = landmarks.find(item => item.kind === "hall");
-  const bounds = footprintBounds(hall, hall.footprint);
-  for (const fox of workers) {
-    fox.healing = isWarrior(fox) && fox.hp < fox.maxHp && circleOverlaps(bounds, fox, TOWN_HEAL_RANGE);
-    if (!fox.healing) continue;
-    fox.hp = Math.min(fox.maxHp, fox.hp + TOWN_HEAL_PER_SECOND * dt);
-    if (fox.hp >= fox.maxHp) fox.healing = false;
+  const eligible = [king, ...workers.filter(isWarrior)].filter(inClearing);
+  const wounded = eligible.filter(unit => unit.hp < unit.maxHp);
+  const wasActive = healingDisplay.active;
+  for (const unit of [king, ...workers.filter(isWarrior)]) unit.healing = false;
+  if (wounded.length) {
+    const remaining = Math.max(...wounded.map(unit => (unit.maxHp-unit.hp)/TOWN_HEAL_PER_SECOND));
+    if (!wasActive) healingDisplay.initialRemaining = remaining;
+    healingDisplay.initialRemaining = Math.max(healingDisplay.initialRemaining, remaining);
+    for (const unit of wounded) {
+      unit.hp = Math.min(unit.maxHp, unit.hp + TOWN_HEAL_PER_SECOND*dt);
+      unit.healing = unit.hp < unit.maxHp;
+    }
+    const stillHurt = eligible.filter(unit => unit.hp < unit.maxHp);
+    if (stillHurt.length) {
+      const left = Math.max(...stillHurt.map(unit => (unit.maxHp-unit.hp)/TOWN_HEAL_PER_SECOND));
+      healingDisplay.progress = clamp(1-left/healingDisplay.initialRemaining,0,1);
+      healingDisplay.active = true;
+    } else {
+      healingDisplay.active = false; healingDisplay.progress = 1; healingDisplay.completedAt = villageTime;
+    }
+    needsDraw = true;
+  } else if (wasActive) {
+    // Leaving the clearing doesn't count as finishing a heal.
+    healingDisplay.active = false;
+    healingDisplay.completedAt = -Infinity;
     needsDraw = true;
   }
+  if (villageTime - healingDisplay.completedAt < 3) needsDraw = true;
 }
+
 function update(dt) {
   let { x, y } = stick;
   for (const code of keys) {
@@ -1502,7 +1533,7 @@ function makeGround() {
   // Keep the central lawn open and use a single path to show the crossing.
   line(paint, "#dfbe78", 42, [[390, 850], [535, BRIDGE.y], [905, BRIDGE.y],
     [1035, BRIDGE.y], [1115, 765]]);
-  ellipse(paint, 1190, 719, 126, 61, "#e6c684");
+  ellipse(paint, clearing.x, clearing.y, clearing.rx, clearing.ry, "#e6c684");
 
   paint.fillStyle = "#efcf86";
   paint.fill(riverPath(8));
@@ -1955,6 +1986,40 @@ function obscuresAnimal(item, animal) {
   return false;
 }
 
+function drawClearingHealing() {
+  const active = healingDisplay.active;
+  const completeAge = villageTime - healingDisplay.completedAt;
+  if (!active && completeAge >= 3) return;
+  ctx.save(); ctx.beginPath(); ctx.ellipse(clearing.x,clearing.y,clearing.rx,clearing.ry,0,0,Math.PI*2); ctx.clip();
+  if (active) {
+    ctx.fillStyle = `rgba(218,65,55,${.38 + .08*Math.sin(villageTime*4)})`;
+    const height = clearing.ry*2*healingDisplay.progress;
+    ctx.fillRect(clearing.x-clearing.rx, clearing.y+clearing.ry-height, clearing.rx*2,height);
+    ctx.fillStyle = "rgba(160,45,35,.12)";
+    ctx.fillRect(clearing.x-clearing.rx,clearing.y-clearing.ry,clearing.rx*2,clearing.ry*2);
+  } else {
+    ctx.fillStyle = `rgba(76,180,83,${.45*(1-completeAge/3)})`;
+    ctx.fillRect(clearing.x-clearing.rx,clearing.y-clearing.ry,clearing.rx*2,clearing.ry*2);
+  }
+  ctx.restore();
+}
+function drawClearingLabel() {
+  const active = healingDisplay.active, age = villageTime-healingDisplay.completedAt;
+  if (!active && age >= 3) return;
+  ctx.save(); ctx.textAlign="center"; ctx.font="bold 15px system-ui";
+  ctx.lineWidth=4; ctx.strokeStyle="#493524"; ctx.fillStyle=active ? "#fff0de" : "#d8ffc9";
+  const label=active ? "♥ Healing…" : "✓ Full health!";
+  ctx.strokeText(label,clearing.x,clearing.y-clearing.ry+20); ctx.fillText(label,clearing.x,clearing.y-clearing.ry+20);
+  ctx.restore();
+}
+function drawCampfire(paint) {
+  ellipse(paint,0,3,25,9,"#60472f66");
+  for (let i=0;i<8;i++) { const a=i*Math.PI/4; ellipse(paint,Math.cos(a)*16,Math.sin(a)*6,5,3,"#8f8f7d"); }
+  line(paint,"#67442d",6,[[-11,-1],[11,-8]]); line(paint,"#91603a",6,[[-11,-8],[11,-1]]);
+  const flicker=Math.sin(villageTime*7)*2;
+  outlined(paint,"#df642d",[[-9,-4],[-8,-14],[-2,-23],[0,-15],[5,-25],[10,-14],[9,-5],[3,0],[-4,0]],2);
+  polygon(paint,"#ffce54",[[-5,-4],[-3,-11],[1,-17+flicker],[5,-10],[5,-4],[1,-1]]);
+}
 function draw(now = 0) {
   ctx.setTransform(canvas.width / camera.width, 0, 0, canvas.height / camera.height, 0, 0);
   ctx.fillStyle = "#8bc355";
@@ -1962,6 +2027,7 @@ function draw(now = 0) {
   ctx.drawImage(ground, camera.x, camera.y, camera.width, camera.height, 0, 0, camera.width, camera.height);
   ctx.translate(-camera.x, -camera.y);
   drawRiverRipples(now);
+  drawClearingHealing();
 
   const visibleAreas = [];
   for (const area of [...Object.values(workAreas), areaPreview]) {
@@ -2025,7 +2091,7 @@ function draw(now = 0) {
     ellipse(ctx, combat.home.x, combat.home.y + 5, 35, 14, "#9a794455");
   }
   // Objects lower on the screen appear in front of objects behind them.
-  const visible = [...scenery, ...animals, ...(combat.boar ? [combat.boar] : [])].filter(isVisible).sort((a, b) => a.y - b.y);
+  const visible = [...scenery, ...animals, {kind:"campfire", x:clearing.x, y:clearing.y}, ...(combat.boar ? [combat.boar] : [])].filter(isVisible).sort((a, b) => a.y - b.y);
   for (const item of visible) {
     const active = isTimedWork((item.source ?? item).claimed?.task);
     const jitter = active && wildResource(item) ? Math.sin(villageTime * 22) * 2 : 0;
@@ -2051,8 +2117,10 @@ function draw(now = 0) {
       if (isWarrior(item) && combat.boar && combat.order !== "retreat" && Math.hypot(item.x-combat.boar.x,item.y-combat.boar.y)<160) {
         ctx.translate(Math.sin(villageTime * 12 + item.x * .03) * 2.5, 0);
       }
-      if (item.healing) ctx.filter = `brightness(${1 + .35 * (1 + Math.sin(villageTime * 3)) / 2})`;
-      if (item.kind === "boar") drawBoar(ctx, item); else drawAnimal(ctx, item);
+      if (item.healing) ctx.filter = `brightness(${1.25 + .55 * (1 + Math.sin(villageTime * 3)) / 2}) drop-shadow(0 0 7px #ffe46b)`;
+      if (item.kind === "boar") drawBoar(ctx, item);
+      else if (item.kind === "campfire") drawCampfire(ctx);
+      else drawAnimal(ctx, item);
       ctx.filter = "none";
       if (item.hp !== undefined && item.hp < item.maxHp) drawCombatHealth(ctx, item);
       if (item.kind === "fox" && !isWarrior(item) && item.assignment !== "training") {
@@ -2064,6 +2132,7 @@ function draw(now = 0) {
     }
   }
 
+  drawClearingLabel();
   for (const arrow of arrows) {
     const angle = Math.atan2(arrow.target.y-arrow.y, arrow.target.x-arrow.x);
     ctx.save(); ctx.translate(arrow.x, arrow.y-20); ctx.rotate(angle);
@@ -2296,6 +2365,7 @@ function frame(now) {
   if (ruler) {
     update(seconds);
   }
+  if (isVisible(clearing)) needsDraw = true;
   const riverVisible = camera.x < 920 && camera.x + camera.width > 490;
   if (needsDraw || (riverVisible && now - lastDraw >= 30)) {
     draw(now);

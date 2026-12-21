@@ -84,3 +84,5 @@ Warriors follow in ranks behind the King and catch up when left behind. Archers 
 Near the boar, tap **Fight boar** or press F to send the squad in, including from Retreat. Follow and Retreat remain available. The King still attacks automatically at close range. Injured swordsmen and archers regain 20 HP per second while near the town hall; defeated warriors remain lost. Hurt units show a plain red health bar. A defeated boar drops a steak worth 10 food, which an available idle or food worker can collect.
 
 The boar has an elongated, rounded woodland silhouette with a dark mane and pale tusks. It wanders to reachable points 40–115 pixels from its territory center. Steak drops are drawn fully opaque with stronger color contrast.
+
+The enlarged dirt clearing in front of the Town Hall is the campfire healing area. Enter it with the King to gather warriors around the fire; the King and warriors inside recover 10 HP per second. The clearing shows group healing progress, then briefly turns green when everyone present is fully healed. Leaving interrupts recovery.
