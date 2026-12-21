@@ -466,13 +466,60 @@ function refreshResourceAction() {
       }
     }
   }
-  if (nearTownHall()) orderButton.removeAttribute("aria-keyshortcuts");
+  const hallNearby = nearTownHall();
+  if (hallNearby) orderButton.removeAttribute("aria-keyshortcuts");
   else orderButton.setAttribute("aria-keyshortcuts", "E");
-  if (nearbyResource === closest) return;
+  const previous = nearbyResource;
   nearbyResource = closest;
   orderButton.hidden = !closest;
-  areaButton.hidden = !closest;
-  if (closest) orderButton.textContent = closest.kind === "tree" ? "Fell tree" : "Mine rock";
+  if (closest) {
+    const label = closest.kind === "tree" ? "Fell tree" : "Mine rock";
+    if (orderButton.dataset.label !== label) {
+      orderButton.textContent = label;
+      orderButton.dataset.label = label;
+      const shortcut = document.createElement("kbd");
+      shortcut.textContent = "E";
+      orderButton.append(" ", shortcut);
+    }
+    orderButton.title = hallNearby ? "Near the town hall, E queues a fox. Click this button to harvest." : "";
+  }
+  const active = activeManualArea();
+  areaButton.hidden = !closest && !active;
+  const mode = active ? "end" : "start";
+  if (areaButton.dataset.mode !== mode) {
+    areaButton.dataset.mode = mode;
+    areaButton.innerHTML = active ? "End gathering area <kbd>R</kbd>" : "Gather area <kbd>R</kbd>";
+  }
+  if (previous !== closest) needsDraw = true;
+}
+
+function activeManualArea() {
+  const areas = Object.values(workAreas).filter(area => area?.mode === "manual");
+  const nearby = areas.filter(area => inWorkArea(area, king))
+    .sort((a, b) => Math.hypot(king.x - a.x, king.y - a.y) - Math.hypot(king.x - b.x, king.y - b.y));
+  return nearby[0] ?? areas.sort((a, b) => b.createdAt - a.createdAt)[0] ?? null;
+}
+
+function toggleWorkArea() {
+  refreshResourceAction();
+  const active = activeManualArea();
+  if (!active) {
+    previewWorkArea();
+    return;
+  }
+  const resource = active.resource;
+  const sites = constructionSites.filter(site => site.progress === 1 &&
+    site.kind === (resource === "wood" ? "mill" : "quarry"));
+  for (const fox of workers) {
+    if (fox.assignment !== resource || fox.load) continue;
+    if ((fox.task?.type === "extract" && !fox.task.target.queued) ||
+        (fox.task?.type === "pickup" && fox.task.target.area === active)) releaseTask(fox);
+    fox.retryAt = 0;
+  }
+  if (resource === "stone" && sites.length) workAreas.stone = null;
+  else setAutomaticArea(resource, resource === "wood" && sites.length ? sites[sites.length - 1] : townHall);
+  villageStatus.textContent = (resource === "wood" ? "Wood" : "Stone") + " gathering returned home";
+  refreshResourceAction();
   needsDraw = true;
 }
 
@@ -491,7 +538,8 @@ function setWorkArea() {
   if (!areaPreview) return;
   const { resource } = areaPreview;
   const replacing = workAreas[resource];
-  workAreas[resource] = { ...areaPreview, radius: WORK_AREA_RADIUS, mode: "manual", showUntil: villageTime + 3 };
+  workAreas[resource] = { ...areaPreview, radius: WORK_AREA_RADIUS, mode: "manual", showUntil: villageTime + 3,
+    createdAt: villageTime };
   for (const fox of workers) {
     if (fox.assignment !== resource) continue;
     if (fox.task?.type === "work" || (fox.task?.type === "extract" && !fox.task.target.queued)) releaseTask(fox);
@@ -1478,12 +1526,14 @@ function draw(now = 0) {
   ctx.translate(-camera.x, -camera.y);
   drawRiverRipples(now);
 
+  const visibleAreas = [];
   for (const area of [...Object.values(workAreas), areaPreview]) {
     if (!area) continue;
     const radius = area.radius ?? WORK_AREA_RADIUS;
     const distance = Math.hypot(king.x - area.x, king.y - area.y);
     if (area !== areaPreview && (area.mode !== "manual" ||
         (distance > radius + 90 && villageTime > area.showUntil))) continue;
+    visibleAreas.push(area);
     ctx.save();
     ctx.beginPath();
     ctx.arc(area.x, area.y, radius, 0, Math.PI * 2);
@@ -1492,6 +1542,14 @@ function draw(now = 0) {
     ctx.setLineDash([10, 8]);
     ctx.stroke();
     ctx.restore();
+  }
+
+  for (const item of solidLandmarks) {
+    if (!isVisible(item)) continue;
+    const resource = wildResource(item);
+    if (!resource || !visibleAreas.some(area => area.resource === resource && inWorkArea(area, item))) continue;
+    ellipse(ctx, item.x, item.y + 3, item.kind === "tree" ? 37 : item.radius + 10,
+      item.kind === "tree" ? 16 : (item.radius + 10) * .55, "#ffe37d82");
   }
 
   for (const pile of supplyPiles) {
@@ -1602,7 +1660,7 @@ hallButton.addEventListener("click", () => {
   if (nearTownHall()) openVillageDialog();
 });
 orderButton.addEventListener("click", orderHarvest);
-areaButton.addEventListener("click", previewWorkArea);
+areaButton.addEventListener("click", toggleWorkArea);
 confirmArea.addEventListener("click", setWorkArea);
 areaDialog.addEventListener("close", () => {
   areaPreview = null;
@@ -1693,7 +1751,7 @@ window.addEventListener("keydown", event => {
     if (nearTownHall() && !placement && buildMenu.hidden && help.hidden) recruitFox();
     else orderHarvest();
   }
-  if (key === "r" && !areaButton.hidden) previewWorkArea();
+  if (key === "r" && !areaButton.hidden) toggleWorkArea();
   if (key === "t" && !hallButton.hidden) openVillageDialog();
   if (key === "v") {
     const fox = workers.find(worker => Math.hypot(worker.x - king.x, worker.y - king.y) <= WORK_RANGE);
