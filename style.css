@@ -117,7 +117,7 @@ button:focus-visible { outline: 3px solid #294632; outline-offset: 2px; box-shad
 .help-toggle:hover, .help-toggle[aria-expanded="true"] { background: #efd7a0; }
 .help-toggle span { display: inline-grid; place-items: center; width: 19px; height: 19px; margin-right: 4px; border-radius: 50%; background: #476849; color: #fff1cd; }
 .top-actions { display: flex; justify-self: end; gap: 6px; }
-.help { position: absolute; z-index: 2; top: 91px; right: 26px; width: min(320px, calc(100% - 32px)); padding: 17px 20px; border-radius: 14px; line-height: 1.55; }
+.help { position: absolute; z-index: 2; top: 91px; right: 26px; width: min(320px, calc(100% - 32px)); max-height: calc(100% - 115px); overflow-y: auto; padding: 17px 20px; border-radius: 14px; line-height: 1.55; }
 .help h2 { margin: 0 0 8px; font: bold 23px var(--serif); }
 .help p { margin: 8px 0 0; }
 kbd { padding: 1px 5px; border: 1px solid currentColor; border-radius: 4px; font: 600 10px/1.5 system-ui, sans-serif; white-space: nowrap; }
@@ -291,7 +291,7 @@ kbd { padding: 1px 5px; border: 1px solid currentColor; border-radius: 4px; font
   background: #f7e3b9;
 }
 .king-card:hover, .king-card:focus-visible { background: #fff3d0; }
-.king-card canvas { width: min(100%, 90px); height: auto; border-radius: 7px; background: #d9e4b4; }
+.king-card canvas { width: min(100%, 80px); height: auto; border-radius: 7px; background: #d9e4b4; }
 .king-card[data-king="wolf"] canvas { background: #cedee4; }
 .king-card[data-king="owl"] canvas { background: #e3d5ea; }
 .king-card strong, .field-dock strong { font: bold 15px var(--serif); }
@@ -300,13 +300,14 @@ kbd { padding: 1px 5px; border: 1px solid currentColor; border-radius: 4px; font
 .field-dock > div { padding: 0 4px; }
 .field-dock > div + div { border-left: 1px solid #d9c6a2; padding-left: 9px; }
 .field-dock small { display: block; margin-top: 3px; }
-#resource-order {
+#resource-order, #town-hall-action {
   position: absolute;
   right: 0;
   bottom: calc(100% + 8px);
   min-height: 44px;
   background: #f7d792;
 }
+#town-hall-action { bottom: calc(100% + 60px); }
 #king-portrait { width: 42px; height: 42px; border-radius: 6px; background: #d9e4b4; }
 
 @media (any-pointer: coarse) {

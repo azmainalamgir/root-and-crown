@@ -59,6 +59,7 @@ const kingPicker = document.querySelector("#king-picker");
 const moveStick = document.querySelector("#move-stick");
 const stickKnob = moveStick.querySelector("span");
 const orderButton = document.querySelector("#resource-order");
+const hallButton = document.querySelector("#town-hall-action");
 const villageDialog = document.querySelector("#village-dialog");
 const recruitButton = document.querySelector("#recruit-fox");
 const villageStatus = document.querySelector("#village-status");
@@ -68,7 +69,7 @@ let nearbyResource = null;
 let terrainVersion = 0;
 let villageTime = 0;
 let selectedFox = null;
-let recruitment = null;
+const recruitment = [];
 let nextStaffRefresh = 0;
 let staffSnapshot = "";
 const constructionSites = [];
@@ -209,11 +210,15 @@ function chooseKing(kind) {
 }
 
 function drawPortrait(icon, kind) {
+  const density = Math.min(window.devicePixelRatio || 1, 3);
+  const logicalSize = icon.id === "king-portrait" ? 64 : 80;
+  icon.width = Math.round(logicalSize * density);
+  icon.height = Math.round(logicalSize * density);
   const paint = icon.getContext("2d");
   paint.setTransform(1, 0, 0, 1, 0, 0);
   paint.clearRect(0, 0, icon.width, icon.height);
   paint.translate(icon.width * .48, icon.height * .87);
-  const scale = icon.width / 88;
+  const scale = density * (icon.id === "king-portrait" ? .78 : 1);
   paint.scale(scale, scale);
   drawAnimal(paint, { kind, facing: 1, step: 0 });
 }
@@ -252,6 +257,7 @@ function toggleBuild() {
     closeBuild(true);
     return;
   }
+  clearInput();
   setHelp(false);
   buildMenu.hidden = false;
   buildToggle.setAttribute("aria-expanded", "true");
@@ -320,20 +326,24 @@ function refreshPlacement() {
 }
 
 function startPlacement(building) {
-  placement = { ...building, x: king.x + 100, y: king.y + 46 };
+  placement = { ...building, x: king.x, y: king.y };
+  followKingWithPlacement();
   buildMenu.hidden = true;
   placementPanel.hidden = false;
   buildToggle.setAttribute("aria-expanded", "false");
   canvas.parentElement.dataset.placing = "";
   document.querySelector("#placement-title").textContent = building.name + " · " + costLabel(building.cost);
   refreshPlacement();
-  (placeButton.disabled ? document.querySelector("#cancel-building") : placeButton).focus();
+  placementPanel.setAttribute("tabindex", "-1");
+  placementPanel.focus();
   needsDraw = true;
 }
 
-function movePlacement(x, y) {
-  placement.x = Math.round(x);
-  placement.y = Math.round(y);
+function followKingWithPlacement() {
+  if (!placement) return;
+  const left = Math.min(...placement.footprint.map(([x]) => x)) * placement.size;
+  placement.x = king.x + king.radius + 10 - left;
+  placement.y = king.y;
   refreshPlacement();
   needsDraw = true;
 }
@@ -410,6 +420,8 @@ function refreshResourceAction() {
       }
     }
   }
+  if (nearTownHall()) orderButton.removeAttribute("aria-keyshortcuts");
+  else orderButton.setAttribute("aria-keyshortcuts", "E");
   if (nearbyResource === closest) return;
   nearbyResource = closest;
   orderButton.hidden = !closest;
@@ -693,18 +705,19 @@ function updateWorkers(dt) {
     order.progress = clamp(1 - (order.deadline - villageTime) / CLEAR_SECONDS, 0, 1);
     if (isVisible(order)) needsDraw = true;
   }
-  if (recruitment && villageTime >= recruitment.readyAt) {
+  if (recruitment.length && villageTime >= recruitment[0].readyAt) {
     const spot = recruitmentSpot();
     if (spot) {
       createWorker(...spot);
       resources.population++;
-      recruitment = null;
+      recruitment.shift();
+      if (recruitment.length) recruitment[0].readyAt = villageTime + RECRUIT_SECONDS;
       updateResourceHud();
       villageStatus.textContent = "New fox arrived";
       needsDraw = true;
     }
   }
-  if (recruitment && isVisible(townHall)) needsDraw = true;
+  if (recruitment.length && isVisible(townHall)) needsDraw = true;
   dispatchWorkOrders(constructionSites.filter(site => site.progress < 1), "build");
   dispatchWorkOrders(harvestOrders, "extract");
   const byHaulPriority = [...workers].sort((a, b) => Number(a.assignment !== "idle") - Number(b.assignment !== "idle"));
@@ -739,10 +752,24 @@ function update(dt) {
   }
   const speed = WALK_SPEED * dt / Math.max(1, Math.hypot(x, y));
   walk(king, x * speed, y * speed);
+  if (placement) followKingWithPlacement();
   refreshResourceAction();
+  refreshHallAction();
   updateWorkers(dt);
   refreshPlacement();
   updateCamera();
+}
+
+function nearTownHall() {
+  const hall = landmarks.find(item => item.kind === "hall");
+  const bounds = footprintBounds(hall, hall.footprint);
+  return circleOverlaps(bounds, king, 62);
+}
+
+function refreshHallAction() {
+  hallButton.hidden = !ruler || !help.hidden || !buildMenu.hidden || Boolean(placement) ||
+    villageDialog.open || !nearTownHall();
+  hallButton.innerHTML = "Recruit fox <kbd>E</kbd>";
 }
 
 function recruitmentSpot() {
@@ -759,18 +786,18 @@ function recruitmentSpot() {
 
 function refreshRecruitment() {
   let details = resources.population + " / " + resources.capacity + " villagers · " + resources.food + " food";
-  const full = resources.population >= resources.capacity;
+  const full = resources.population + recruitment.length >= resources.capacity;
   const canAfford = resources.food >= RECRUIT_COST;
-  const space = recruitmentSpot();
-  if (recruitment) {
-    const remaining = Math.max(0, Math.ceil(recruitment.readyAt - villageTime));
-    details += remaining ? " · Recruiting: " + remaining + "s" : " · Clear space at the entrance.";
-  } else if (full) details += " · Build a cottage for more room.";
-  else if (!space) details += " · Clear space near the entrance.";
+  if (recruitment.length) {
+    const remaining = Math.max(0, Math.ceil(recruitment[0].readyAt - villageTime));
+    details += " · " + recruitment.length + " queued · " +
+      (remaining ? "next in " + remaining + "s" : "waiting for space");
+  }
+  if (full) details += " · Build a cottage for more room.";
   else if (!canAfford) details += " · Recruitment costs 10 food.";
   document.querySelector("#village-details").textContent = details;
-  recruitButton.disabled = Boolean(recruitment) || full || !canAfford || !space;
-  recruitButton.textContent = recruitment ? "Recruiting…" : "Recruit fox · 10 Food";
+  recruitButton.disabled = full || !canAfford;
+  recruitButton.textContent = "Queue fox · 10 Food";
 }
 
 const assignmentNames = { wood: "Wood", stone: "Stone", food: "Food", idle: "Idle" };
@@ -853,13 +880,16 @@ function refreshFoxJobs() {
 }
 
 function recruitFox() {
-  const spot = recruitmentSpot();
-  if (recruitment || !spot || resources.population >= resources.capacity || resources.food < RECRUIT_COST) return;
-  recruitment = { readyAt: villageTime + RECRUIT_SECONDS };
+  if (resources.population + recruitment.length >= resources.capacity || resources.food < RECRUIT_COST) {
+    villageStatus.textContent = resources.food < RECRUIT_COST ? "Need 10 food" : "Population capacity full";
+    return false;
+  }
+  recruitment.push({ readyAt: recruitment.length ? null : villageTime + RECRUIT_SECONDS });
   resources.food -= RECRUIT_COST;
   updateResourceHud();
-  villageStatus.textContent = "Recruiting fox · 30s";
+  villageStatus.textContent = "Fox queued · " + recruitment.length;
   needsDraw = true;
+  return true;
 }
 
 // The ground, cached scenery and moving characters share these drawing helpers.
@@ -1220,17 +1250,44 @@ function isTimedWork(task) {
   return (task?.type === "build" || task?.type === "extract") && task.readyAt !== null;
 }
 
-function drawWorkTimer(target, y, duration) {
+function drawWorkTimer(target, y) {
   const progress = target.progress || 0;
   const left = target.x - 27;
   block(ctx, left, y, 54, 6, 3, "#6c4b34", null);
   if (progress > 0) block(ctx, left, y, 54 * progress, 6, 3, "#f7c962", null);
-  const label = Math.ceil(duration * (1 - progress)) + "s";
-  block(ctx, target.x - 13, y + 8, 26, 15, 5, "#493524", null);
-  ctx.font = "bold 11px system-ui";
-  ctx.fillStyle = "#fff1c7";
+}
+
+function drawRecruitmentIndicator() {
+  const x = townHall.x;
+  const y = townHall.y - 157 * HALL_SCALE;
+  const progress = clamp(1 - (recruitment[0].readyAt - villageTime) / RECRUIT_SECONDS, 0, 1);
+  block(ctx, x - 48, y, 96, 17, 8, "#493524", null);
+  block(ctx, x - 45, y + 3, 90, 11, 5, "#8c6a46", null);
+  if (progress > 0) block(ctx, x - 45, y + 3, 90 * progress, 11, 5, "#f7c962", null);
+  ellipse(ctx, x, y - 14, 15, 15, "#f9e2a8");
+  outlined(ctx, "#e78843", [[x - 11, y - 14], [x - 10, y - 25], [x - 4, y - 20],
+    [x + 4, y - 20], [x + 10, y - 25], [x + 11, y - 14], [x + 7, y - 8], [x, y - 5], [x - 7, y - 8]], 2);
+  polygon(ctx, "#fff1d1", [[x - 8, y - 13], [x, y - 11], [x + 8, y - 13],
+    [x + 5, y - 8], [x, y - 6], [x - 5, y - 8]]);
+  ellipse(ctx, x - 4, y - 15, 1.4, 1.6, ink);
+  ellipse(ctx, x + 4, y - 15, 1.4, 1.6, ink);
+  ellipse(ctx, x, y - 10, 1.6, 1.3, ink);
+  block(ctx, x + 15, y - 27, 24, 20, 7, "#493524", null);
+  ctx.font = "bold 13px system-ui";
   ctx.textAlign = "center";
-  ctx.fillText(label, target.x, y + 19);
+  ctx.fillStyle = "#fff1c7";
+  ctx.fillText(String(recruitment.length), x + 27, y - 13);
+}
+
+function drawStonePile(paint, amount) {
+  const count = amount >= 75 ? 4 : amount >= 50 ? 3 : amount >= 25 ? 2 : 1;
+  const fragments = [[-14, 3, .34], [12, 4, .36], [-3, -5, .43], [2, 7, .30]];
+  for (const [x, y, scale] of fragments.slice(0, count)) {
+    paint.save();
+    paint.translate(x, y);
+    drawRock(paint, scale);
+    paint.restore();
+  }
 }
 
 function drawWorkChips(target, color) {
@@ -1268,17 +1325,17 @@ function draw(now = 0) {
 
   for (const pile of supplyPiles) {
     if (!isVisible(pile)) continue;
-    const scale = .45 + .55 * pile.amount / WILD_YIELD;
     ctx.save();
     ctx.translate(pile.x, pile.y);
     if (pile.resource === "stone") {
-      drawRock(ctx, .72 * scale);
+      drawStonePile(ctx, pile.amount);
     } else {
-      ctx.scale(scale, scale);
       block(ctx, -17, -2, 34, 11, 5, "#ac6f3e");
-      block(ctx, -11, -10, 28, 11, 5, "#c99052");
-      ellipse(ctx, 12, -5, 3.5, 3, "#f6cd8e");
       ellipse(ctx, 12, 3, 3.5, 3, "#ebba80");
+      if (pile.amount >= 50) {
+        block(ctx, -11, -10, 28, 11, 5, "#c99052");
+        ellipse(ctx, 12, -5, 3.5, 3, "#f6cd8e");
+      }
     }
     ctx.restore();
   }
@@ -1303,7 +1360,7 @@ function draw(now = 0) {
       // Keep depth order and let the character show through foreground scenery.
       const underConstruction = item.progress < 1;
       ctx.globalAlpha = underConstruction ? .4 + item.progress * .55 : 1;
-      if (animals.some(animal => obscuresAnimal(item, animal))) ctx.globalAlpha *= .30;
+      if (obscuresAnimal(item, king)) ctx.globalAlpha *= .30;
       ctx.drawImage(item.sprite, item.x + jitter - item.originX * size, item.y - item.originY * size,
         item.sprite.width * size, item.sprite.height * size);
       ctx.globalAlpha = 1;
@@ -1323,18 +1380,17 @@ function draw(now = 0) {
   for (const site of constructionSites) {
     if (site.progress === 1 || !isVisible(site)) continue;
     const bounds = footprintBounds(site, site.footprint);
-    drawWorkTimer(site, bounds.bottom + 8, BUILD_SECONDS);
+    drawWorkTimer(site, bounds.bottom + 8);
     if (isTimedWork(site.claimed?.task)) drawWorkChips(site, "#e6bd82");
   }
   for (const target of solidLandmarks) {
     if (!wildResource(target) || !isVisible(target) ||
         (!target.queued && !isTimedWork(target.claimed?.task))) continue;
-    drawWorkTimer(target, target.y + 17, CLEAR_SECONDS);
+    drawWorkTimer(target, target.y + 17);
     if (isTimedWork(target.claimed?.task)) drawWorkChips(target, target.kind === "tree" ? "#deb17b" : "#b9c2b9");
   }
-  if (recruitment) {
-    drawWorkTimer({ x: townHall.x, progress: clamp(1 - (recruitment.readyAt - villageTime) / RECRUIT_SECONDS, 0, 1) },
-      townHall.y + 32, RECRUIT_SECONDS);
+  if (recruitment.length) {
+    drawRecruitmentIndicator();
   }
 
   if (placement) {
@@ -1373,6 +1429,9 @@ for (const building of buildings) {
   buildingOptions.append(button);
 }
 buildToggle.addEventListener("click", toggleBuild);
+hallButton.addEventListener("click", () => {
+  if (nearTownHall()) openVillageDialog();
+});
 orderButton.addEventListener("click", orderHarvest);
 recruitButton.addEventListener("click", recruitFox);
 for (const row of villageDialog.querySelectorAll("[data-staff]")) {
@@ -1396,7 +1455,14 @@ canvas.addEventListener("click", event => {
   const x = camera.x + (event.clientX - bounds.left) * camera.width / bounds.width;
   const y = camera.y + (event.clientY - bounds.top) * camera.height / bounds.height;
   if (placement) {
-    movePlacement(x, y);
+    const offset = placement.x - king.x;
+    const destinationX = x - offset;
+    if (canStand(destinationX, y, king.radius)) {
+      king.x = destinationX;
+      king.y = y;
+      followKingWithPlacement();
+      updateCamera();
+    }
     return;
   }
   const fox = workers.filter(worker => Math.abs(worker.x - x) < 28 && y >= worker.y - 57 && y <= worker.y + 10)
@@ -1413,22 +1479,32 @@ helpToggle.addEventListener("click", () => setHelp(help.hidden));
 window.addEventListener("keydown", event => {
   if (!ruler || villageDialog.open || event.metaKey || event.ctrlKey || event.altKey) return;
   const key = event.key.toLowerCase();
-  if (placement && event.shiftKey && key.startsWith("arrow")) {
+  if (!buildMenu.hidden && ["arrowup", "arrowdown"].includes(key)) {
     event.preventDefault();
-    const distance = 12;
-    const dx = (Number(key === "arrowright") - Number(key === "arrowleft")) * distance;
-    const dy = (Number(key === "arrowdown") - Number(key === "arrowup")) * distance;
-    movePlacement(clamp(placement.x + dx, camera.x, camera.x + camera.width),
-      clamp(placement.y + dy, camera.y, camera.y + camera.height));
+    const options = [...buildingOptions.querySelectorAll("button")];
+    const index = options.indexOf(document.activeElement);
+    const direction = key === "arrowdown" ? 1 : -1;
+    options[(index + direction + options.length) % options.length].focus();
     return;
   }
+  if (!buildMenu.hidden && key !== "escape" && key !== "b") return;
+  if (placement && key === "enter" && document.activeElement?.id !== "cancel-building") {
+    event.preventDefault();
+    if (!event.repeat) confirmPlacement();
+    return;
+  }
+  if (placement && !["escape", "b", "h", "tab"].includes(key) && !Object.hasOwn(directions, event.code)) return;
   if (Object.hasOwn(directions, event.code) && help.hidden) {
     event.preventDefault();
     keys.add(event.code);
     return;
   }
   if (event.repeat) return;
-  if (key === "e") orderHarvest();
+  if (key === "e") {
+    if (nearTownHall() && !placement && buildMenu.hidden && help.hidden) recruitFox();
+    else orderHarvest();
+  }
+  if (key === "t" && !hallButton.hidden) openVillageDialog();
   if (key === "v") {
     const fox = workers.find(worker => Math.hypot(worker.x - king.x, worker.y - king.y) <= WORK_RANGE);
     if (fox && !placement) openVillageDialog(fox);
