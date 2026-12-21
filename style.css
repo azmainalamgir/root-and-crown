@@ -426,3 +426,6 @@ kbd { padding: 1px 5px; border: 1px solid currentColor; border-radius: 4px; font
 .warrior-rows small { display:block; margin-top:3px; }
 .warrior-rows button { min-width:48px; min-height:44px; font-size:22px; }
 #staffing-breakdown { font-size:13px; }
+
+#fight-boar { position: absolute; right: 0; bottom: calc(100% + 112px); }
+#fight-boar[aria-pressed="true"] { background: #dfb96c; outline: 2px solid #684a2d; }

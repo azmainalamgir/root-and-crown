@@ -68,6 +68,7 @@ const areaDialog = document.querySelector("#area-dialog");
 const areaDetails = document.querySelector("#area-details");
 const confirmArea = document.querySelector("#confirm-area");
 const hallButton = document.querySelector("#town-hall-action");
+const fightButton = document.querySelector("#fight-boar");
 const barracksButton = document.querySelector("#barracks-action");
 const barracksDialog = document.querySelector("#barracks-dialog");
 let selectedBarracks = null;
@@ -90,6 +91,7 @@ const combat = { order: "follow", boar: null, respawnAt: 0, home: null };
 king.hp = king.maxHp = 120;
 king.attackAt = 0;
 const TRAIN_SECONDS = 10, BOAR_RESPAWN = 45;
+const FIGHT_COMMAND_RANGE = 230, TOWN_HEAL_RANGE = 90, TOWN_HEAL_PER_SECOND = 20;
 const isWarrior = fox => ["swordsman", "archer"].includes(fox.assignment);
 
 let nextStaffRefresh = 0;
@@ -1028,8 +1030,8 @@ function updateTrainingQueues() {
 
 function drawCombatHealth(paint, unit) {
   const y = unit.kind === "boar" ? -64 : -72;
-  block(paint, -19, y, 38, 6, 2, "#412b23");
-  block(paint, -18, y + 1, 36 * Math.max(0, unit.hp / unit.maxHp), 4, 2, unit.kind === "boar" ? "#d36c54" : "#89c76a");
+  paint.fillStyle = "#e65050";
+  paint.fillRect(-19, y, 38 * clamp(unit.hp / unit.maxHp, 0, 1), 5);
 }
 function drawBoar(paint, boar) {
   paint.save(); paint.scale((boar.facing || 1) * 1.4,1.4);
@@ -1128,9 +1130,11 @@ function updateCombat(dt) {
     needsDraw = true;
   }
   for (const fox of fighters) {
-    const engage = boar && boar.hp > 0 && combat.order === "follow" &&
-      dist(fox,boar) < 200 && dist(king,boar) < 240 && dist(boar,combat.home) < 260;
-    if (fox.assignment === "archer" && fox.backUntil > villageTime && combat.order === "follow") {
+    const fighting = combat.order === "follow" || combat.order === "fight";
+    const engage = boar && boar.hp > 0 && fighting &&
+      dist(fox,boar) < (combat.order === "fight" ? 450 : 200) &&
+      dist(king,boar) < (combat.order === "fight" ? 360 : 240) && dist(boar,combat.home) < 260;
+    if (fox.assignment === "archer" && fox.backUntil > villageTime && fighting) {
       combatMove(fox,king,dt,WALK_SPEED,40);
     } else if (engage) {
       const archer = fox.assignment === "archer", range = archer ? 145 : boar.radius+fox.radius+8;
@@ -1164,6 +1168,7 @@ function updateCombat(dt) {
   if (boar.hp <= 0) {
     supplyPiles.push({x:boar.x, y:boar.y, resource:"food", amount:10, reserved:0, area:null});
     combat.boar = null; combat.respawnAt = villageTime + BOAR_RESPAWN;
+    if (combat.order === "fight") setSquadOrder("follow");
     for (const fox of workers) fox.retryAt = 0;
     villageStatus.textContent = "Boar defeated · food ready to collect"; needsDraw = true; return;
   }
@@ -1188,8 +1193,7 @@ function updateCombat(dt) {
     if (target.hp <= 0 && target === king) {
       king.x = 1210; king.y = 750; king.hp = king.maxHp; boar.target = null;
       for (const fox of fighters) { fox.x = 1190; fox.y = 750; fox.combatPath = null; }
-      combat.order = "retreat";
-      for (const b of document.querySelectorAll("[data-squad]")) b.setAttribute("aria-pressed", b.dataset.squad === "retreat");
+      setSquadOrder("retreat");
       villageStatus.textContent = "King defeated · returned home";
     } else if (target.hp <= 0) {
       workers.splice(workers.indexOf(target),1); animals.splice(animals.indexOf(target),1); boar.target = null;
@@ -1199,6 +1203,38 @@ function updateCombat(dt) {
   if (boar.hurtUntil > villageTime || boar.biteUntil > villageTime || fighters.some(f => f.attackUntil > villageTime)) needsDraw = true;
 }
 
+function setSquadOrder(order) {
+  combat.order = order;
+  for (const button of document.querySelectorAll("[data-squad]")) {
+    button.setAttribute("aria-pressed", button.dataset.squad === order);
+  }
+  fightButton.setAttribute("aria-pressed", order === "fight");
+  if (order === "fight") villageStatus.textContent = "Squad attacking boar";
+  else villageStatus.textContent = order === "retreat" ? "Squad retreating" : "Squad following";
+}
+function refreshFightAction() {
+  const b = combat.boar;
+  fightButton.hidden = !ruler || !b || b.hp <= 0 || !!placement || !help.hidden ||
+    !buildMenu.hidden || villageDialog.open || barracksDialog.open || areaDialog.open ||
+    Math.hypot(king.x-b.x, king.y-b.y) > FIGHT_COMMAND_RANGE;
+}
+function fightBoar() {
+  refreshFightAction();
+  if (fightButton.hidden) return;
+  setSquadOrder("fight");
+  // A fresh route lets warriors react immediately to a new command.
+  for (const fox of workers.filter(isWarrior)) { fox.combatPath = null; fox.backUntil = 0; }
+  needsDraw = true;
+}
+function healWarriorsAtTownHall(dt) {
+  const hall = landmarks.find(item => item.kind === "hall");
+  const bounds = footprintBounds(hall, hall.footprint);
+  for (const fox of workers) {
+    if (!isWarrior(fox) || fox.hp >= fox.maxHp || !circleOverlaps(bounds, fox, TOWN_HEAL_RANGE)) continue;
+    fox.hp = Math.min(fox.maxHp, fox.hp + TOWN_HEAL_PER_SECOND * dt);
+    needsDraw = true;
+  }
+}
 function update(dt) {
   let { x, y } = stick;
   for (const code of keys) {
@@ -1214,7 +1250,9 @@ function update(dt) {
   refreshBarracksAction();
   updateWorkers(dt);
   updateTrainingQueues();
+  healWarriorsAtTownHall(dt);
   updateCombat(dt);
+  refreshFightAction();
   refreshPlacement();
   updateCamera();
 }
@@ -1891,15 +1929,12 @@ function draw(now = 0) {
     ctx.save();
     ctx.translate(pile.x, pile.y);
     if (pile.resource === "food") {
-      // One large, readable 10-food steak, with a pale bone like the reference game.
-      ellipse(ctx, 0, 5, 24, 8, "#3c382b77");
-      ellipse(ctx, 0, 1, 22, 10, "#f2d99a88");
-      outlined(ctx, "#853f37", [[-18,-2],[-15,-11],[-7,-16],[3,-15],[10,-10],[14,-4],[9,2],[-2,5],[-13,3]], 2.5);
-      ellipse(ctx, -3, -6, 11, 5, "#c85c50");
-      ellipse(ctx, -4, -6, 5, 3, "#f2b3a0");
-      line(ctx, "#f7e8d1", 5, [[9,-3],[19,2]]);
-      ellipse(ctx, 20, 1, 3, 3, "#f7e8d1");
-      ellipse(ctx, 18, 4, 3, 3, "#f7e8d1");
+      // Dam Beaver uses a steak emoji; this is a single 10-food drop, with no spoil timer.
+      ellipse(ctx, 0, 7, 17, 6, "#3c382b77");
+      ctx.font = "32px system-ui, sans-serif";
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText("🥩", 0, -2);
+      ctx.textBaseline = "alphabetic";
     } else if (pile.resource === "stone") {
       drawStonePile(ctx, pile.amount);
     } else {
@@ -2029,12 +2064,9 @@ for (const button of document.querySelectorAll("[data-train]")) {
   button.addEventListener("click", () => trainWarrior(button.dataset.train));
 }
 for (const button of document.querySelectorAll("[data-squad]")) {
-  button.addEventListener("click", () => {
-    combat.order = button.dataset.squad;
-    for (const b of document.querySelectorAll("[data-squad]")) b.setAttribute("aria-pressed", b === button);
-    villageStatus.textContent = combat.order === "retreat" ? "Squad retreating" : "Squad following";
-  });
+  button.addEventListener("click", () => setSquadOrder(button.dataset.squad));
 }
+fightButton.addEventListener("click", fightBoar);
 for (const row of villageDialog.querySelectorAll("[data-staff]")) {
   for (const button of row.querySelectorAll("[data-change]")) {
     button.addEventListener("click", () => changeStaffing(row.dataset.staff, Number(button.dataset.change)));
@@ -2120,6 +2152,7 @@ window.addEventListener("keydown", event => {
     if (nearTownHall() && !placement && buildMenu.hidden && help.hidden) recruitFox();
     else orderHarvest();
   }
+  if (key === "f" && !fightButton.hidden) fightBoar();
   if (key === "r" && !areaButton.hidden) toggleWorkArea();
   if (key === "t" && !hallButton.hidden) openVillageDialog();
   if (key === "g" && !barracksButton.hidden) openBarracks();
