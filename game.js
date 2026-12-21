@@ -1027,14 +1027,14 @@ function updateTrainingQueues() {
 }
 
 function drawCombatHealth(paint, unit) {
-  const y = unit.kind === "boar" ? -45 : -72;
+  const y = unit.kind === "boar" ? -64 : -72;
   block(paint, -19, y, 38, 6, 2, "#412b23");
   block(paint, -18, y + 1, 36 * Math.max(0, unit.hp / unit.maxHp), 4, 2, unit.kind === "boar" ? "#d36c54" : "#89c76a");
 }
 function drawBoar(paint, boar) {
-  paint.save(); paint.scale(boar.facing || 1,1);
-  const stride = Math.sin(boar.step || 0)*3;
-  const bite = boar.biteUntil > villageTime ? 4 : 0;
+  paint.save(); paint.scale((boar.facing || 1) * 1.4,1.4);
+  const stride = Math.sin(boar.step || 0)*4;
+  const bite = boar.biteUntil > villageTime ? 6 * Math.sin(Math.PI * (boar.biteUntil-villageTime)/.34) : 0;
   paint.translate(bite,0);
   ellipse(paint, 0, 1, 21, 7, "#4f773d80");
   block(paint, -17 + stride, -7, 6, 9, 2, "#593c2b");
@@ -1046,40 +1046,52 @@ function drawBoar(paint, boar) {
   line(paint, "#f3e4c5", 3, [[17,-12],[21,-18]]);
   paint.restore();
 }
+// Follow moving goals directly when clear, otherwise reuse the terrain-aware pathfinder.
 function combatMove(unit, target, dt, speed, stop) {
-  const distance = Math.hypot(target.x - unit.x, target.y - unit.y);
-  if (distance <= stop) return;
-  if (!unit.combatPath || villageTime >= (unit.repathAt || 0) || unit.pathVersion !== terrainVersion) {
+  const distance = Math.hypot(target.x-unit.x,target.y-unit.y);
+  if (distance <= stop) { unit.moveSpeed = 0; return; }
+  const goalChanged = !unit.pathGoal || Math.hypot(target.x-unit.pathGoal.x,target.y-unit.pathGoal.y) > 24;
+  if (!unit.combatPath || !unit.combatPath.length || unit.pathVersion !== terrainVersion ||
+      (goalChanged && villageTime >= (unit.repathAt || 0))) {
     let goal = null;
-    for (let radius of [Math.max(stop * .8, 16), 28, 48, 72]) {
-      for (let i = 0; i < 12; i++) {
-        const angle = Math.atan2(unit.y - target.y, unit.x - target.x) + i * Math.PI / 6;
-        const point = [target.x + Math.cos(angle) * radius, target.y + Math.sin(angle) * radius];
-        if (canStand(...point, unit.radius)) { const path = findFoxPath(unit, point); if (path) { goal = path; break; } }
+    if (canStand(target.x,target.y,unit.radius)) goal = [target.x,target.y];
+    else {
+      for (const radius of [16,28,44,64]) {
+        for (let i=0; i<12; i++) {
+          const a=Math.atan2(unit.y-target.y,unit.x-target.x)+i*Math.PI/6;
+          const p=[target.x+Math.cos(a)*radius,target.y+Math.sin(a)*radius];
+          if (canStand(...p,unit.radius)) {goal=p; break;}
+        }
+        if (goal) break;
       }
-      if (goal) break;
     }
-    unit.combatPath = goal;
-    unit.repathAt = villageTime + 1;
-    unit.pathVersion = terrainVersion;
+    unit.combatPath = goal ? findFoxPath(unit,goal) : null;
+    unit.pathGoal = {x:target.x,y:target.y}; unit.repathAt=villageTime+.35; unit.pathVersion=terrainVersion;
   }
-  const path = unit.combatPath;
-  if (!path?.length) return;
-  const [x, y] = path[0], d = Math.hypot(x-unit.x, y-unit.y), step = Math.min(d, speed * dt);
-  if (d) walk(unit, (x-unit.x)*step/d, (y-unit.y)*step/d);
-  if (d <= step + .1) path.shift();
+  const path=unit.combatPath;
+  if (!path?.length) { unit.moveSpeed=0; return; }
+  const [x,y]=path[0], dx=x-unit.x,dy=y-unit.y,d=Math.hypot(dx,dy);
+  // The boar eases into its stride instead of instantly reaching full speed.
+  if (unit.kind === "boar") {
+    unit.moveSpeed = (unit.moveSpeed || 0) + (speed-(unit.moveSpeed || 0))*Math.min(1,dt*6);
+    speed = unit.moveSpeed;
+  }
+  const step=Math.min(d,speed*dt,Math.max(0,distance-stop));
+  if (d && step) walk(unit,dx*step/d,dy*step/d);
+  if (d <= step+.1) path.shift();
 }
+
 function spawnBoar() {
   if (!combat.home) {
     for (let r = 0; r < 450 && !combat.home; r += 28) {
       for (let a = 0; a < Math.PI * 2; a += Math.PI / 8) {
         const x = 1780 + Math.cos(a)*r, y = 1120 + Math.sin(a)*r;
-        if (canStand(x,y,18) && findFoxPath(king,[x,y])) { combat.home = {x,y}; break; }
+        if (canStand(x,y,22) && findFoxPath({...king, radius:22},[x,y])) { combat.home = {x,y}; break; }
       }
     }
   }
   if (!combat.home) return;
-  combat.boar = {kind:"boar", ...combat.home, radius:16, facing:1, step:0, hp:180, maxHp:180,
+  combat.boar = {kind:"boar", ...combat.home, radius:22, facing:1, step:0, hp:180, maxHp:180,
     attackAt:0, combatPath:null, roamAt:0, target:null, hurtUntil:0, biteUntil:0};
   needsDraw = true;
 }
@@ -1091,12 +1103,17 @@ function hitBoar(boar, damage, from) {
   needsDraw = true;
 }
 function formationSpot(fox, fighters) {
-  const group = fighters.filter(f => f.assignment === fox.assignment);
-  const i = group.indexOf(fox), row = Math.floor(i / 3), col = i % 3 - (Math.min(3, group.length - row * 3) - 1) / 2;
-  const back = fox.assignment === "swordsman" ? 58 + row * 32 : 100 + row * 32;
-  return {x: king.x - kingHeading.x * back - kingHeading.y * col * 30,
-          y: king.y - kingHeading.y * back + kingHeading.x * col * 30};
+  const swords=fighters.filter(f=>f.assignment==="swordsman");
+  const group=fox.assignment==="swordsman" ? swords : fighters.filter(f=>f.assignment==="archer");
+  const width=Math.max(3,Math.min(8,Math.ceil(Math.sqrt(fighters.length*1.5))));
+  const i=group.indexOf(fox), row=Math.floor(i/width);
+  const inRow=Math.min(width,group.length-row*width), col=i%width-(inRow-1)/2;
+  const swordRows=fox.assignment==="archer" ? Math.ceil(swords.length/width) : 0;
+  const back=50+(row+swordRows)*32, side=col*32;
+  return {x:king.x-kingHeading.x*back-kingHeading.y*side,
+          y:king.y-kingHeading.y*back+kingHeading.x*side};
 }
+
 function updateCombat(dt) {
   if (!combat.boar && villageTime >= combat.respawnAt) spawnBoar();
   const boar = combat.boar;
@@ -1113,23 +1130,35 @@ function updateCombat(dt) {
   for (const fox of fighters) {
     const engage = boar && boar.hp > 0 && combat.order === "follow" &&
       dist(fox,boar) < 200 && dist(king,boar) < 240 && dist(boar,combat.home) < 260;
-    if (engage) {
-      const archer = fox.assignment === "archer", range = archer ? 145 : 30;
-      if (dist(fox,boar) > range) combatMove(fox,boar,dt,110,range-8);
-      else if (villageTime >= fox.attackAt) {
+    if (fox.assignment === "archer" && fox.backUntil > villageTime && combat.order === "follow") {
+      combatMove(fox,king,dt,WALK_SPEED,40);
+    } else if (engage) {
+      const archer = fox.assignment === "archer", range = archer ? 145 : boar.radius+fox.radius+8;
+      const blocked = archer && !clearSegment([fox.x,fox.y],[boar.x,boar.y],4);
+      if (dist(fox,boar) > range || blocked) {
+        if (archer) combatMove(fox,boar,dt,110,blocked ? 25 : range-12);
+        else {
+          const melee=fighters.filter(f=>f.assignment==="swordsman"), i=melee.indexOf(fox);
+          const theta=(i/Math.max(1,melee.length))*Math.PI*2;
+          const spot={x:boar.x+Math.cos(theta)*(range-3),y:boar.y+Math.sin(theta)*(range-3)};
+          combatMove(fox,spot,dt,110,4);
+        }
+      } else if (villageTime >= fox.attackAt) {
         fox.facing = boar.x >= fox.x ? 1 : -1;
-        fox.attackUntil = villageTime + .28; fox.attackAt = villageTime + 1;
+        fox.attackUntil = villageTime + .4; fox.attackAt = villageTime + 1;
         if (archer) arrows.push({x:fox.x,y:fox.y,target:boar,from:fox,damage:22*(ruler?.might||1),life:2});
         else hitBoar(boar,10*(ruler?.might||1),fox);
         needsDraw = true;
       }
     } else {
-      const spot = formationSpot(fox,fighters);
-      combatMove(fox,spot,dt, dist(fox,king)>130 ? 250 : 220, 8);
+      const spot = formationSpot(fox,fighters), lag=Math.min(1,dist(fox,spot)/100);
+      const far=dist(fox,king)>350 ? 1.6 : 1;
+      combatMove(fox,spot,dt,WALK_SPEED*far*(1+.7*lag),7);
+      if (dist(fox,spot)<=7 && kingHeading.x) fox.facing=Math.sign(kingHeading.x);
     }
   }
   if (!boar) return;
-  if (dist(king,boar) < 44 && villageTime >= king.attackAt) {
+  if (dist(king,boar) < boar.radius + king.radius + 12 && villageTime >= king.attackAt) {
     hitBoar(boar,14,null); king.attackAt = villageTime + 1; king.attackUntil = villageTime + .2;
   }
   if (boar.hp <= 0) {
@@ -1151,9 +1180,10 @@ function updateCombat(dt) {
       boar.combatPath = null;
     }
     combatMove(boar, dist(boar,combat.home)>110 ? combat.home : boar.roamGoal || combat.home, dt, 42, 12);
-  } else if (dist(boar,target) > 30) combatMove(boar,target,dt,90,27);
+  } else if (dist(boar,target) > boar.radius + target.radius + 6) combatMove(boar,target,dt,90,boar.radius + target.radius + 4);
   else if (villageTime >= boar.attackAt) {
-    boar.facing = target.x >= boar.x ? 1 : -1; boar.biteUntil = villageTime + .26;
+    boar.facing = target.x >= boar.x ? 1 : -1; boar.biteUntil = villageTime + .34;
+    if (target.assignment === "archer") target.backUntil = villageTime + .9;
     target.hp -= 12; target.hurtUntil = villageTime + .18; boar.attackAt = villageTime + 1; needsDraw = true;
     if (target.hp <= 0 && target === king) {
       king.x = 1210; king.y = 750; king.hp = king.maxHp; boar.target = null;
@@ -1626,7 +1656,10 @@ function drawAnimal(paint, animal) {
   }
   if (animal.assignment === "swordsman") {
     paint.save();
-    if (animal.attackUntil > villageTime) { paint.translate(4, -1); paint.rotate(-.2); }
+    if (animal.attackUntil > villageTime) {
+      const lunge=Math.sin(Math.PI*(animal.attackUntil-villageTime)/.4);
+      paint.translate(7*lunge,-2*lunge); paint.rotate(-.4*lunge);
+    }
     block(paint, -13, -26, 25, 20, 5, "#a64d37");
     line(paint, "#e8e3ce", 5, [[13, -18], [25, -30]]);
     line(paint, "#72513b", 4, [[10, -15], [16, -20]]);
@@ -1634,10 +1667,13 @@ function drawAnimal(paint, animal) {
     line(paint, "#e3bc7a", 2, [[-7,-24],[-7,-14]]);
     paint.restore();
   } else if (animal.assignment === "archer") {
+    paint.save();
+    const draw = animal.attackUntil > villageTime ? Math.sin(Math.PI*(animal.attackUntil-villageTime)/.4) : 0;
+    paint.translate(-3*draw, 0);
     line(paint, "#f3e0b3", 3, [[-13,-21],[-22,-37]]);
-    if (animal.attackUntil > villageTime) paint.translate(2, 0);
     line(paint, "#68422c", 3, [[13,-28],[19,-24],[20,-14],[13,-9]]);
-    line(paint, "#f3dfaa", 1.5, [[13,-28],[13,-9]]);
+    line(paint, "#f3dfaa", 1.5, [[13,-28],[11-5*draw,-19],[13,-9]]);
+    paint.restore();
   }
   if (royal) {
     outlined(paint, "#f8cf56", [[-9, -48], [-11, -58], [-4, -54], [0, -62],
@@ -1855,9 +1891,15 @@ function draw(now = 0) {
     ctx.save();
     ctx.translate(pile.x, pile.y);
     if (pile.resource === "food") {
-      ellipse(ctx, 0, 0, 13, 7, "#9c593d");
-      ellipse(ctx, -2, -3, 9, 5, "#dc8b59");
-      ellipse(ctx, 1, -3, 3, 2, "#f3c9a1");
+      // One large, readable 10-food steak, with a pale bone like the reference game.
+      ellipse(ctx, 0, 5, 24, 8, "#3c382b77");
+      ellipse(ctx, 0, 1, 22, 10, "#f2d99a88");
+      outlined(ctx, "#853f37", [[-18,-2],[-15,-11],[-7,-16],[3,-15],[10,-10],[14,-4],[9,2],[-2,5],[-13,3]], 2.5);
+      ellipse(ctx, -3, -6, 11, 5, "#c85c50");
+      ellipse(ctx, -4, -6, 5, 3, "#f2b3a0");
+      line(ctx, "#f7e8d1", 5, [[9,-3],[19,2]]);
+      ellipse(ctx, 20, 1, 3, 3, "#f7e8d1");
+      ellipse(ctx, 18, 4, 3, 3, "#f7e8d1");
     } else if (pile.resource === "stone") {
       drawStonePile(ctx, pile.amount);
     } else {
@@ -1894,7 +1936,9 @@ function draw(now = 0) {
       // Keep depth order and let the character show through foreground scenery.
       const underConstruction = item.progress < 1;
       ctx.globalAlpha = underConstruction ? .4 + item.progress * .55 : 1;
-      if (obscuresAnimal(item, king)) ctx.globalAlpha *= .30;
+      if (obscuresAnimal(item, king) || (item.kind === "tree" &&
+          ((combat.boar && obscuresAnimal(item, combat.boar)) ||
+           supplyPiles.some(pile => pile.resource === "food" && obscuresAnimal(item, pile))))) ctx.globalAlpha *= .30;
       ctx.drawImage(item.sprite, item.x + jitter - item.originX * size, item.y - item.originY * size,
         item.sprite.width * size, item.sprite.height * size);
       ctx.globalAlpha = 1;
