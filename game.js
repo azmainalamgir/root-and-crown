@@ -93,10 +93,13 @@ let areaPreview = null;
 const workAreas = { wood: null, stone: null };
 const recruitment = [];
 // The combat test is session-only, like the village prototype.
-const combat = { order: "follow", boar: null, respawnAt: 0, home: null };
+const combat = { order: "follow", boar: null, respawnAt: 0, home: null,
+  wildcat: null, wildcatHome: null, wildcatRespawnAt: 0, fightTarget: null };
 king.hp = king.maxHp = 120;
 king.attackAt = 0;
 const TRAIN_SECONDS = 10, BOAR_RESPAWN = 45;
+const WILDCAT_HP = 220, WILDCAT_DAMAGE = 15;
+const WILDCAT_POUNCE_SECONDS = .36, WILDCAT_SWIPE_SECONDS = .32;
 const FIGHT_COMMAND_RANGE = 230, TOWN_HEAL_PER_SECOND = 10;
 // The ellipse is both the visible clearing and the exact healing boundary.
 const clearing = { x: townHall.x, y: 719, rx: 126 * Math.SQRT2 * Math.sqrt(1.1 * 1.2), ry: 61 * Math.SQRT2 * Math.sqrt(1.1 * 1.2) };
@@ -1045,7 +1048,7 @@ function updateTrainingQueues() {
 }
 
 function drawCombatHealth(paint, unit) {
-  const y = unit.kind === "boar" ? -64 : -72;
+  const y = unit.kind === "boar" ? -64 : unit.kind === "wildcat" ? -76 : -72;
   paint.fillStyle = "#e65050";
   paint.fillRect(-19, y, 38 * clamp(unit.hp / unit.maxHp, 0, 1), 5);
 }
@@ -1112,7 +1115,13 @@ function combatMove(unit, target, dt, speed, stop) {
     speed = unit.moveSpeed;
   }
   const step=Math.min(d,speed*dt,Math.max(0,distance-stop));
-  if (d && step) walk(unit,dx*step/d,dy*step/d);
+  if (d && step) {
+    const startX = unit.x, startY = unit.y;
+    walk(unit,dx*step/d,dy*step/d);
+    if (unit.kind === "wildcat") unit.moveSpeed = Math.hypot(unit.x - startX, unit.y - startY) / dt;
+  } else if (unit.kind === "wildcat") {
+    unit.moveSpeed = 0;
+  }
   if (d <= step+.1) path.shift();
 }
 
@@ -1131,11 +1140,117 @@ function spawnBoar() {
   needsDraw = true;
 }
 function hitBoar(boar, damage, from) {
-  if (combat.boar !== boar) return;
+  if (combat.boar !== boar && combat.wildcat !== boar) return;
   boar.hp -= damage; boar.hurtUntil = villageTime + .18;
   const rank = unit => unit?.assignment === "swordsman" ? 2 : unit?.assignment === "archer" ? 1 : 0;
   if (from && rank(from) > rank(boar.target)) boar.target = from;
   needsDraw = true;
+}
+function spawnWildcat() {
+  if (!combat.wildcatHome) {
+    // Find a clear, reachable den entirely west of the river.
+    for (let r = 0; r < 330 && !combat.wildcatHome; r += 24) {
+      for (let a = 0; a < Math.PI * 2; a += Math.PI / 8) {
+        const x = 230 + Math.cos(a) * r, y = 850 + Math.sin(a) * r;
+        if (x + 34 >= riverX(y) - riverHalfWidth(y)) continue;
+        if (canStand(x, y, 25) && findFoxPath({...king, radius:25}, [x,y])) {
+          combat.wildcatHome = {x,y}; break;
+        }
+      }
+    }
+  }
+  if (!combat.wildcatHome) return;
+  combat.wildcat = {kind:"wildcat", ...combat.wildcatHome, home:combat.wildcatHome,
+    radius:25, facing:1, step:0, hp:WILDCAT_HP, maxHp:WILDCAT_HP, attackAt:0,
+    combatPath:null, roamAt:0, target:null, hurtUntil:0, biteUntil:0, pounceUntil:0};
+  needsDraw = true;
+}
+function drawWildcat(paint, cat) {
+  paint.save();
+  paint.scale((cat.facing || 1) * 1.65, 1.65);
+  const step = cat.step || 0;
+  const stride = Math.sin(step) * Math.min(4, (cat.moveSpeed || 0) / 14);
+  const pounceTime = clamp(1 - (cat.pounceUntil - villageTime) / WILDCAT_POUNCE_SECONDS, 0, 1);
+  const swipeTime = clamp(1 - (cat.biteUntil - villageTime) / WILDCAT_SWIPE_SECONDS, 0, 1);
+  const leap = Math.sin(pounceTime * Math.PI);
+  const swing = swipeTime < .25 ? -swipeTime / .25
+    : swipeTime < .57 ? -1 + 2 * (swipeTime - .25) / .32
+    : (1 - swipeTime) / .43;
+  const lift = Math.sin(swipeTime * Math.PI);
+  const hurt = cat.hurtUntil > villageTime;
+  const fur = hurt ? "#eac39a" : "#bb8957";
+  const shade = hurt ? "#c39572" : "#936544";
+  const tailSway = Math.sin(step * .5 + villageTime * 2) * 4;
+
+  ellipse(paint, 0, 2, 28 - leap * 4, 6, "#34432855");
+  paint.translate(leap * 7 + swing * 3, -leap * 9 + lift * 1.5);
+
+  paint.lineCap = "round";
+  paint.strokeStyle = shade;
+  paint.lineWidth = 5.5;
+  paint.beginPath();
+  paint.moveTo(-23, -17);
+  paint.bezierCurveTo(-35, -13, -46, -20 + tailSway, -49, -28 + tailSway);
+  paint.stroke();
+
+  // Draw the far legs behind the torso and sweep the near paw from the shoulder.
+  function leg(sx, sy, kx, ky, px, py, color, width) {
+    paint.beginPath();
+    paint.strokeStyle = color;
+    paint.lineWidth = width;
+    paint.moveTo(sx, sy);
+    paint.quadraticCurveTo(kx, ky, px, py);
+    paint.stroke();
+    ellipse(paint, px + 1, py + .4, width * .59, width * .44, color);
+  }
+  leg(-19, -17, -13, -9, -20 - stride - leap * 8, -2, shade, 5);
+  leg(14, -17, 13, -9, 17 + stride + leap * 9, -2, shade, 5);
+
+  const coat = paint.createLinearGradient(0, -29, 0, -6);
+  coat.addColorStop(0, shade);
+  coat.addColorStop(.44, fur);
+  coat.addColorStop(1, "#d6af81");
+  paint.fillStyle = coat;
+  paint.beginPath();
+  paint.moveTo(-27, -14);
+  paint.bezierCurveTo(-32, -25, -25, -30, -14, -28);
+  paint.bezierCurveTo(-1, -25, 11, -29, 20, -27);
+  paint.bezierCurveTo(30, -24, 25, -12, 15, -10);
+  paint.bezierCurveTo(5, -9, 1, -13, -9, -10);
+  paint.bezierCurveTo(-18, -6, -25, -7, -27, -14);
+  paint.fill();
+
+  paint.save();
+  paint.globalAlpha *= .27;
+  for (const [x, y] of [[-21,-26], [-13,-26], [-5,-25], [4,-25], [12,-26]]) {
+    paint.strokeStyle = "#70482f";
+    paint.lineWidth = 2.4;
+    paint.beginPath();
+    paint.moveTo(x, y);
+    paint.quadraticCurveTo(x + 4, y + 3, x + 3, y + 7);
+    paint.stroke();
+  }
+  paint.restore();
+
+  leg(-21, -16, -14, -11, -17 + stride - leap * 9, 0, fur, 6.5);
+  const pawX = 18 - stride * (1 - lift) + swing * 16 + leap * 12;
+  const pawY = -lift * 11 - leap * 4;
+  leg(13, -17, 11 + swing * 13, -8 - lift * 7, pawX, pawY, fur, 6.5);
+  if (swipeTime > .36 && swipeTime < .7) {
+    for (let i = 0; i < 2; i++) {
+      line(paint, "#f5dfbf", 1, [[pawX + 3, pawY + i * 2], [pawX + 5.5, pawY - 1 + i * 2]]);
+    }
+  }
+
+  const head = 22 + leap * 4 + swing * 2;
+  ellipse(paint, head - 6, -31, 4, 4.5, shade);
+  ellipse(paint, head + 2, -31, 3, 4, shade);
+  ellipse(paint, head - 6, -31, 2, 2.6, "#ca967d");
+  ellipse(paint, head, -25, 10, 8, fur);
+  ellipse(paint, head + 7, -22, 6, 4, "#ead0a7");
+  ellipse(paint, head + 3, -26, 1.9, 1.35, "#3b3025");
+  ellipse(paint, head + 11, -23.5, 1.65, 1.3, "#54392d");
+  paint.restore();
 }
 function formationSpot(fox, fighters) {
   const swords=fighters.filter(f=>f.assignment==="swordsman");
@@ -1151,12 +1266,16 @@ function formationSpot(fox, fighters) {
 
 function updateCombat(dt) {
   if (!combat.boar && villageTime >= combat.respawnAt) spawnBoar();
-  const boar = combat.boar;
+  if (!combat.wildcat && villageTime >= combat.wildcatRespawnAt) spawnWildcat();
+  const enemies = [combat.boar, combat.wildcat].filter(Boolean);
+  const nearestEnemy = (unit, range) => enemies.filter(e => e.hp > 0 && Math.hypot(e.x-unit.x,e.y-unit.y) < range)
+    .sort((a,b) => Math.hypot(a.x-unit.x,a.y-unit.y)-Math.hypot(b.x-unit.x,b.y-unit.y))[0] || null;
   const fighters = workers.filter(isWarrior);
   const dist = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
   for (let i = arrows.length - 1; i >= 0; i--) {
     const a = arrows[i]; a.life -= dt;
-    if (!boar || a.target !== boar || a.life <= 0) { arrows.splice(i,1); continue; }
+    const boar = a.target;
+    if (!enemies.includes(boar) || boar.hp <= 0 || a.life <= 0) { arrows.splice(i,1); continue; }
     const dx = boar.x-a.x, dy = boar.y-a.y, d = Math.hypot(dx,dy), step = 310*dt;
     if (d <= step + 8) { hitBoar(boar,a.damage,a.from); arrows.splice(i,1); }
     else { a.x += dx/d*step; a.y += dy/d*step; }
@@ -1171,9 +1290,11 @@ function updateCombat(dt) {
       continue;
     }
     const fighting = combat.order === "follow" || combat.order === "fight";
+    const boar = combat.order === "fight" && enemies.includes(combat.fightTarget)
+      ? combat.fightTarget : nearestEnemy(fox, 450);
     const engage = boar && boar.hp > 0 && fighting &&
       dist(fox,boar) < (combat.order === "fight" ? 450 : 200) &&
-      dist(king,boar) < (combat.order === "fight" ? 360 : 240) && dist(boar,combat.home) < 260;
+      dist(king,boar) < (combat.order === "fight" ? 360 : 240) && dist(boar,boar.home || combat.home) < 260;
     if (fox.assignment === "archer" && fox.backUntil > villageTime && fighting) {
       combatMove(fox,king,dt,WALK_SPEED,40);
     } else if (engage) {
@@ -1201,39 +1322,50 @@ function updateCombat(dt) {
       if (dist(fox,spot)<=7 && kingHeading.x) fox.facing=Math.sign(kingHeading.x);
     }
   }
-  if (!boar) return;
+  for (const boar of enemies) {
   if (dist(king,boar) < boar.radius + king.radius + 12 && villageTime >= king.attackAt) {
     hitBoar(boar,14,null); king.attackAt = villageTime + 1; king.attackUntil = villageTime + .2;
   }
   if (boar.hp <= 0) {
     supplyPiles.push({x:boar.x, y:boar.y, resource:"food", amount:10, reserved:0, area:null});
-    combat.boar = null; combat.respawnAt = villageTime + BOAR_RESPAWN;
-    if (combat.order === "fight") setSquadOrder("follow");
+    if (boar.kind === "wildcat") { combat.wildcat = null; combat.wildcatRespawnAt = villageTime + BOAR_RESPAWN; }
+    else { combat.boar = null; combat.respawnAt = villageTime + BOAR_RESPAWN; }
+    if (combat.order === "fight" && combat.fightTarget === boar) { combat.fightTarget = null; setSquadOrder("follow"); }
     for (const fox of workers) fox.retryAt = 0;
-    villageStatus.textContent = "Boar defeated. Food dropped!"; showNotice(villageStatus.textContent); needsDraw = true; return;
+    villageStatus.textContent = (boar.kind === "wildcat" ? "Wildcat" : "Boar") + " defeated. Food dropped!";
+    showNotice(villageStatus.textContent); needsDraw = true; continue;
   }
+  const home = boar.home || combat.home;
   const targets = [king,...fighters];
-  if (boar.target && (!targets.includes(boar.target) || dist(boar.target,combat.home)>260)) boar.target = null;
-  if (!boar.target) boar.target = targets.filter(t => dist(t,boar)<150 && dist(t,combat.home)<260).sort((a,b)=>dist(a,boar)-dist(b,boar))[0] || null;
+  if (boar.target && (!targets.includes(boar.target) || dist(boar.target,home)>260)) boar.target = null;
+  if (!boar.target) boar.target = targets.filter(t => dist(t,boar)<150 && dist(t,home)<260).sort((a,b)=>dist(a,boar)-dist(b,boar))[0] || null;
   const target = boar.target;
-  if (!target || dist(boar,combat.home)>260) {
+  if (boar.kind === "wildcat") boar.moveSpeed = 0;
+  if (!target || dist(boar,home)>260) {
     boar.target = null;
     if (villageTime >= boar.roamAt) {
       boar.roamAt = villageTime + 2 + Math.random()*2;
       for (let attempt = 0; attempt < 8; attempt++) {
         const a = Math.random()*Math.PI*2, r = 40 + Math.random()*75;
-        const goal = {x:combat.home.x+Math.cos(a)*r,y:combat.home.y+Math.sin(a)*r};
+        const goal = {x:home.x+Math.cos(a)*r,y:home.y+Math.sin(a)*r};
+        if (boar.kind === "wildcat" && goal.x + boar.radius >= riverX(goal.y)-riverHalfWidth(goal.y)) continue;
         if (canStand(goal.x, goal.y, boar.radius) && findFoxPath(boar, [goal.x, goal.y])) {
           boar.roamGoal = goal; boar.combatPath = null; break;
         }
       }
     }
-    combatMove(boar, dist(boar,combat.home)>145 ? combat.home : boar.roamGoal || combat.home, dt, 52, 8);
-  } else if (dist(boar,target) > boar.radius + target.radius + 6) combatMove(boar,target,dt,90,boar.radius + target.radius + 4);
-  else if (villageTime >= boar.attackAt) {
-    boar.facing = target.x >= boar.x ? 1 : -1; boar.biteUntil = villageTime + .272;
+    combatMove(boar, dist(boar,home)>145 ? home : boar.roamGoal || home, dt, boar.kind === "wildcat" ? 72 : 52, 8);
+  } else if (dist(boar,target) > boar.radius + target.radius + 6) {
+    if (boar.kind === "wildcat" && dist(boar,target) < 95 && villageTime >= boar.biteUntil && villageTime >= (boar.nextPounceAt || 0)) {
+      boar.pounceUntil = villageTime + WILDCAT_POUNCE_SECONDS; boar.nextPounceAt = villageTime + 2;
+    }
+    combatMove(boar,target,dt,boar.kind === "wildcat" ? (boar.pounceUntil > villageTime ? 195 : 135) : 90,boar.radius + target.radius + 4);
+  }
+  else if (villageTime >= boar.attackAt && villageTime >= (boar.pounceUntil || 0)) {
+    boar.facing = target.x >= boar.x ? 1 : -1; boar.biteUntil = villageTime + (boar.kind === "wildcat" ? WILDCAT_SWIPE_SECONDS : .272);
     if (target.assignment === "archer") target.backUntil = villageTime + .9;
-    target.hp -= 12; target.hurtUntil = villageTime + .18; boar.attackAt = villageTime + 1; needsDraw = true;
+    target.hp -= boar.kind === "wildcat" ? WILDCAT_DAMAGE : 12; target.hurtUntil = villageTime + .18;
+    boar.attackAt = villageTime + (boar.kind === "wildcat" ? .85 : 1); needsDraw = true;
     if (target.hp <= 0 && target === king) {
       king.x = 1210; king.y = 750; king.hp = king.maxHp; boar.target = null;
       for (const fox of fighters) { fox.x = 1190; fox.y = 750; fox.combatPath = null; }
@@ -1244,7 +1376,8 @@ function updateCombat(dt) {
       resources.population--; updateResourceHud(); villageStatus.textContent = "A warrior has fallen";
     }
   }
-  if (boar.hurtUntil > villageTime || boar.biteUntil > villageTime || fighters.some(f => f.attackUntil > villageTime)) needsDraw = true;
+  if (boar.hurtUntil > villageTime || boar.biteUntil > villageTime || boar.pounceUntil > villageTime || fighters.some(f => f.attackUntil > villageTime)) needsDraw = true;
+  }
 }
 
 function setSquadOrder(order) {
@@ -1253,11 +1386,13 @@ function setSquadOrder(order) {
     button.setAttribute("aria-pressed", button.dataset.squad === order);
   }
   fightButton.setAttribute("aria-pressed", order === "fight");
-  if (order === "fight") villageStatus.textContent = "Squad attacking boar";
+  if (order === "fight") villageStatus.textContent = "Squad attacking " + (combat.fightTarget?.kind || "enemy");
   else villageStatus.textContent = order === "retreat" ? "Squad retreating" : "Squad following";
 }
 function refreshFightAction() {
-  const b = combat.boar;
+  const b = [combat.boar, combat.wildcat].filter(Boolean)
+    .sort((a,b) => Math.hypot(a.x-king.x,a.y-king.y)-Math.hypot(b.x-king.x,b.y-king.y))[0];
+  fightButton.textContent = b?.kind === "wildcat" ? "Fight wildcat · F" : "Fight boar · F";
   fightButton.hidden = !ruler || !b || b.hp <= 0 || !!placement || !help.hidden ||
     !buildMenu.hidden || villageDialog.open || barracksDialog.open || areaDialog.open ||
     Math.hypot(king.x-b.x, king.y-b.y) > FIGHT_COMMAND_RANGE;
@@ -1265,6 +1400,8 @@ function refreshFightAction() {
 function fightBoar() {
   refreshFightAction();
   if (fightButton.hidden) return;
+  combat.fightTarget = [combat.boar, combat.wildcat].filter(Boolean)
+    .sort((a,b) => Math.hypot(a.x-king.x,a.y-king.y)-Math.hypot(b.x-king.x,b.y-king.y))[0];
   setSquadOrder("fight");
   // A fresh route lets warriors react immediately to a new command.
   for (const fox of workers.filter(isWarrior)) { fox.combatPath = null; fox.backUntil = 0; }
@@ -2164,7 +2301,7 @@ function draw(now = 0) {
   }
 
   // Objects lower on the screen appear in front of objects behind them.
-  const visible = [...scenery, ...animals, {kind:"campfire", x:clearing.x, y:clearing.y}, ...(combat.boar ? [combat.boar] : [])].filter(isVisible).sort((a, b) => a.y - b.y);
+  const visible = [...scenery, ...animals, {kind:"campfire", x:clearing.x, y:clearing.y}, ...[combat.boar, combat.wildcat].filter(Boolean)].filter(isVisible).sort((a, b) => a.y - b.y);
   for (const item of visible) {
     const active = isTimedWork((item.source ?? item).claimed?.task);
     const jitter = active && wildResource(item) ? Math.sin(villageTime * 22) * 2 : 0;
@@ -2179,7 +2316,7 @@ function draw(now = 0) {
       const underConstruction = item.progress < 1;
       ctx.globalAlpha = underConstruction ? .4 + item.progress * .55 : 1;
       if (obscuresAnimal(item, king) || (item.kind === "tree" &&
-          ((combat.boar && obscuresAnimal(item, combat.boar)) ||
+          (([combat.boar, combat.wildcat].some(enemy => enemy && obscuresAnimal(item, enemy))) ||
            supplyPiles.some(pile => pile.resource === "food" && obscuresAnimal(item, pile))))) ctx.globalAlpha *= .30;
       ctx.drawImage(item.sprite, item.x + jitter - item.originX * size, item.y - item.originY * size,
         item.sprite.width * size, item.sprite.height * size);
@@ -2187,11 +2324,12 @@ function draw(now = 0) {
     } else {
       ctx.save();
       ctx.translate(item.x, item.y);
-      if (isWarrior(item) && combat.boar && combat.order !== "retreat" && Math.hypot(item.x-combat.boar.x,item.y-combat.boar.y)<160) {
+      if (isWarrior(item) && combat.order !== "retreat" && [combat.boar, combat.wildcat].some(enemy => enemy && Math.hypot(item.x-enemy.x,item.y-enemy.y)<160)) {
         ctx.translate(Math.sin(villageTime * 12 + item.x * .03) * 2.5, 0);
       }
       if (item.healing) ctx.filter = `brightness(${1.25 + .55 * (1 + Math.sin(villageTime * 3)) / 2})`;
       if (item.kind === "boar") drawBoar(ctx, item);
+      else if (item.kind === "wildcat") drawWildcat(ctx, item);
       else if (item.kind === "campfire") drawCampfire(ctx);
       else drawAnimal(ctx, item);
       ctx.filter = "none";
