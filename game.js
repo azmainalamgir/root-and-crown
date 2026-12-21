@@ -7,6 +7,7 @@ const BUILD_SECONDS = 4;
 const CLEAR_SECONDS = 10;
 const WORK_RANGE = 70;
 const WORK_AREA_RADIUS = 200;
+const AREA_INTERACTION_FRACTION = .65;
 const DEFAULT_AREA_RADIUS = 346;
 const WILD_YIELD = 100;
 const HAUL_LIMIT = 10;
@@ -495,9 +496,16 @@ function refreshResourceAction() {
 
 function activeManualArea() {
   const areas = Object.values(workAreas).filter(area => area?.mode === "manual");
-  const nearby = areas.filter(area => inWorkArea(area, king))
+  const nearby = areas.filter(area => isNearManualArea(area) &&
+    (!nearbyResource || area.resource === wildResource(nearbyResource)))
     .sort((a, b) => Math.hypot(king.x - a.x, king.y - a.y) - Math.hypot(king.x - b.x, king.y - b.y));
-  return nearby[0] ?? areas.sort((a, b) => b.createdAt - a.createdAt)[0] ?? null;
+  return nearby[0] ?? null;
+}
+
+function isNearManualArea(area) {
+  const radius = area.radius ?? WORK_AREA_RADIUS;
+  return area.mode === "manual" &&
+    Math.hypot(king.x - area.x, king.y - area.y) <= radius * AREA_INTERACTION_FRACTION;
 }
 
 function toggleWorkArea() {
@@ -1530,9 +1538,7 @@ function draw(now = 0) {
   for (const area of [...Object.values(workAreas), areaPreview]) {
     if (!area) continue;
     const radius = area.radius ?? WORK_AREA_RADIUS;
-    const distance = Math.hypot(king.x - area.x, king.y - area.y);
-    if (area !== areaPreview && (area.mode !== "manual" ||
-        (distance > radius + 90 && villageTime > area.showUntil))) continue;
+    if (area !== areaPreview && !isNearManualArea(area)) continue;
     visibleAreas.push(area);
     ctx.save();
     ctx.beginPath();
