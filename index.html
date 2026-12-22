@@ -41,7 +41,7 @@
       </div>
 
       <div class="top-actions">
-        <button id="village-shortcut" class="help-toggle" type="button"><span class="action-icon" aria-hidden="true">♜</span>Village</button>
+        <button id="village-shortcut" class="help-toggle" type="button" aria-controls="village-dialog" aria-expanded="false"><span class="action-icon" aria-hidden="true">♜</span>Village</button>
         <div class="build-anchor">
           <button id="build-toggle" class="help-toggle" type="button" aria-controls="build-menu" aria-expanded="false"><span class="action-icon" aria-hidden="true">⚒</span>Build</button>
           <section id="build-menu" class="help build-panel" aria-labelledby="build-title" hidden>
@@ -58,7 +58,7 @@
       </div>
     </header>
 
-    <div class="minimap-frame" aria-label="Minimap: north is up; shows King, town hall, river, buildings and enemies"><canvas id="minimap" width="150" height="102" aria-hidden="true"></canvas><span class="map-compass" aria-hidden="true">N</span></div>
+    <div class="minimap-frame" aria-label="Minimap: north is up; shows King, town hall, river, buildings and enemies"><canvas id="minimap" width="150" height="102" aria-hidden="true"></canvas></div>
     <div class="help-shell">
     <button id="help-toggle" class="help-toggle map-help" type="button" aria-label="Help" aria-controls="help" aria-expanded="false">?</button>
 
@@ -67,7 +67,7 @@
       <div class="help-content">
         <section class="help-section"><h3>Move &amp; explore</h3>
           <p>Drag on the world to move the King. On a keyboard, use <kbd>WASD</kbd> or the arrow keys.</p>
-          <p>Use the minimap to find your King, village and enemies. N marks north; the white outline shows the current view.</p>
+          <p>Use the minimap to find your King, village and enemies. The white outline shows the current view.</p>
         </section>
         <section class="help-section"><h3>Gather &amp; manage</h3>
           <p>Tap or click a visible tree or rock to order a fox to gather it. Use <strong>Gather area</strong> to direct workers to a resource area.</p>

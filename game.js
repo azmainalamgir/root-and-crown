@@ -271,7 +271,7 @@ function drawPortrait(icon, kind) {
 }
 
 function setHelp(open) {
-  if (open) clearInput();
+  if (open) { clearInput(); closeVillageDialog(); }
   if (!open && help.contains(document.activeElement)) helpToggle.focus();
   help.hidden = !open;
   helpToggle.setAttribute("aria-expanded", String(open));
@@ -319,6 +319,7 @@ function toggleBuild() {
     return;
   }
   clearInput();
+  closeVillageDialog();
   setHelp(false);
   buildMenu.hidden = false;
   canvas.parentElement.dataset.buildMenu = "";
@@ -1043,11 +1044,22 @@ function showVillageTab(tab) {
     refreshBarracks();
   } else { refreshRecruitment(); refreshStaffing(); }
 }
-function openBarracks() {
-  clearInput(); closeBuild();
-  showVillageTab("barracks");
-  if (!villageDialog.open) villageDialog.showModal();
+function showVillageDialog() {
+  if (!villageDialog.open) villageDialog.show();
+  document.querySelector("#village-shortcut").setAttribute("aria-expanded", "true");
+  canvas.parentElement.dataset.villageOpen = "";
 }
+function closeVillageDialog() {
+  if (villageDialog.open) villageDialog.close();
+  document.querySelector("#village-shortcut").setAttribute("aria-expanded", "false");
+  delete canvas.parentElement.dataset.villageOpen;
+}
+function openBarracks() {
+  clearInput(); setHelp(false); closeBuild();
+  showVillageTab("barracks");
+  showVillageDialog();
+}
+
 function refreshBarracks() {
   const count = job => workers.filter(f => f.assignment === job).length;
   const queued = job => (selectedBarracks?.trainingQueue || []).filter(t => t.job === job).length;
@@ -1682,7 +1694,7 @@ function changeStaffing(job, change) {
 }
 
 function openVillageDialog(fox = null) {
-  clearInput(); closeBuild();
+  clearInput(); setHelp(false); closeBuild();
   showVillageTab("villagers");
   if (fox) {
     selectedFox = fox;
@@ -1692,7 +1704,7 @@ function openVillageDialog(fox = null) {
     document.querySelector("#fox-jobs").hidden = isWarrior(fox) || fox.assignment === "training";
     refreshFoxJobs();
   }
-  if (!villageDialog.open) villageDialog.showModal();
+  showVillageDialog();
 }
 
 function refreshFoxJobs() {
@@ -2416,7 +2428,13 @@ function draw(now = 0) {
   ellipse(ctx, king.x, king.y + 2, 23, 9, "#ffe28d");
   if (nearbyResource) ellipse(ctx, nearbyResource.x, nearbyResource.y + 5, 33, 12, "#ffe28d");
   for (const order of harvestOrders) {
-    if (isVisible(order)) ellipse(ctx, order.x, order.y + 8, 10, 5, "#ffc76c");
+    if (!isVisible(order)) continue;
+    const rx = order.kind === "tree" ? 33 : (order.radius || 18) + 10;
+    ctx.save();
+    ctx.beginPath(); ctx.ellipse(order.x, order.y + 7, rx, rx * .42, 0, 0, Math.PI * 2);
+    ctx.fillStyle = "#f5c76533"; ctx.fill();
+    ctx.strokeStyle = "#d9983dcc"; ctx.lineWidth = 2; ctx.stroke();
+    ctx.restore();
   }
 
   // Objects lower on the screen appear in front of objects behind them.
@@ -2578,7 +2596,7 @@ function closeQuickAssign() {
 idleQuickToggle.addEventListener("click", () => {
   if (!ruler || idleQuickToggle.disabled) return;
   const opening = quickAssign.hidden;
-  if (opening) { setHelp(false); closeBuild(); }
+  if (opening) { closeVillageDialog(); setHelp(false); closeBuild(); }
   quickAssign.hidden = !opening;
   idleQuickToggle.setAttribute("aria-expanded", String(opening));
 });
@@ -2597,7 +2615,10 @@ document.addEventListener("pointerdown", event => {
   if (!quickAssign.hidden && !quickAssign.contains(event.target) && !idleQuickToggle.contains(event.target)) closeQuickAssign();
 });
 buildToggle.addEventListener("click", toggleBuild);
-document.querySelector("#village-shortcut").addEventListener("click", () => { if (ruler) openVillageDialog(); });
+document.querySelector("#village-shortcut").addEventListener("click", () => {
+  if (!ruler) return;
+  if (villageDialog.open) closeVillageDialog(); else openVillageDialog();
+});
 document.querySelector("#tab-villagers").addEventListener("click", () => showVillageTab("villagers"));
 document.querySelector("#tab-barracks").addEventListener("click", () => showVillageTab("barracks"));
 hallButton.addEventListener("click", () => {
@@ -2625,7 +2646,12 @@ for (const row of villageDialog.querySelectorAll("[data-staff]")) {
     button.addEventListener("click", () => changeStaffing(row.dataset.staff, Number(button.dataset.change)));
   }
 }
-villageDialog.addEventListener("close", () => { selectedFox = null; selectedBarracks = null; });
+villageDialog.addEventListener("close", () => {
+  if (villageDialog.open) return;
+  selectedFox = null; selectedBarracks = null;
+  document.querySelector("#village-shortcut").setAttribute("aria-expanded", "false");
+  delete canvas.parentElement.dataset.villageOpen;
+});
 for (const button of villageDialog.querySelectorAll("[data-job]")) {
   button.addEventListener("click", () => {
     if (!selectedFox || selectedFox.assignment === "training" || isWarrior(selectedFox)) return;
@@ -2688,6 +2714,9 @@ window.addEventListener("keydown", event => {
   if (document.querySelector("#building-info-dialog").open) return;
   const key = event.key.toLowerCase();
   if (villageDialog.open) {
+    if (key === "escape") {
+      event.preventDefault(); closeVillageDialog(); document.querySelector("#village-shortcut").focus(); return;
+    }
     const canSwitchTabs = !selectedFox && !villageTabs.hidden;
     if (!event.repeat && canSwitchTabs && ["arrowleft", "arrowright", "home", "end"].includes(key)) {
       event.preventDefault();
@@ -2698,7 +2727,8 @@ window.addEventListener("keydown", event => {
     }
     if (!event.repeat && (key === "v" || key === "g")) {
       event.preventDefault();
-      showVillageTab(key === "v" ? "villagers" : "barracks");
+      if (key === "v" && !selectedFox && !villagersPanel.hidden) closeVillageDialog();
+      else showVillageTab(key === "v" ? "villagers" : "barracks");
     }
     return;
   }

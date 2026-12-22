@@ -894,3 +894,13 @@ button.hud-role:not(:disabled):hover, button.hud-role[aria-expanded="true"] { ba
   .help-shell { top:8px; right:64px; }
   .game .help-shell #help { max-height:calc(100dvh - 16px); }
 }
+
+/* Keep the Help scrollbar entirely below its fixed header and close button. */
+.game .help-shell #help { display:flex; flex-direction:column; overflow:hidden; }
+.game .help-shell #help[hidden] { display:none; }
+.game .help-shell .help-header { position:relative; flex:none; }
+.game .help-shell .help-content { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; }
+
+/* The non-modal Village panel leaves the Village toggle reachable below it. */
+#village-dialog { position:fixed; z-index:4; top:auto; right:auto; left:50%; bottom:calc(76px + env(safe-area-inset-bottom)); transform:translateX(-50%); margin:0; max-height:calc(100dvh - 88px - env(safe-area-inset-bottom)); }
+.game[data-village-open]::before { content:""; position:absolute; z-index:0; inset:0; pointer-events:none; background:#23372880; }
