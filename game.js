@@ -161,7 +161,7 @@ const TRAIN_SECONDS = 10, BOAR_RESPAWN = 45;
 const WILDCAT_HP = 220, WILDCAT_DAMAGE = 15;
 const BOAR_WINDUP = .42, WILDCAT_WINDUP = .35;
 const WILDCAT_POUNCE_SECONDS = .36, WILDCAT_SWIPE_SECONDS = .32;
-const FIGHT_COMMAND_RANGE = 230, TOWN_HEAL_PER_SECOND = 10;
+const FIGHT_COMMAND_RANGE = 230, FIGHT_DISENGAGE_RANGE = 300, TOWN_HEAL_PER_SECOND = 10;
 // The ellipse is both the visible clearing and the exact healing boundary.
 const clearing = { x: townHall.x, y: 719, rx: 126 * Math.SQRT2 * Math.sqrt(1.1 * 1.2), ry: 61 * Math.SQRT2 * Math.sqrt(1.1 * 1.2) };
 const healingDisplay = { active: false, initialRemaining: 0, progress: 0, completedAt: -Infinity };
@@ -1514,6 +1514,10 @@ function updateCombat(dt) {
     .sort((a,b) => Math.hypot(a.x-unit.x,a.y-unit.y)-Math.hypot(b.x-unit.x,b.y-unit.y))[0] || null;
   const fighters = workers.filter(isWarrior);
   const dist = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
+  if (combat.order === "fight" && (!fighters.length || !enemies.includes(combat.fightTarget) ||
+      combat.fightTarget.hp <= 0 || dist(king, combat.fightTarget) > FIGHT_DISENGAGE_RANGE)) {
+    setSquadOrder("follow");
+  }
   for (let i = arrows.length - 1; i >= 0; i--) {
     const a = arrows[i]; a.life -= dt;
     const boar = a.target;
@@ -1706,10 +1710,13 @@ function fightBoar(target = null) {
       .sort((a,b) => Math.hypot(a.x-king.x,a.y-king.y)-Math.hypot(b.x-king.x,b.y-king.y))[0];
   if (!enemy) return;
   if (!target && (Math.hypot(enemy.x - king.x, enemy.y - king.y) > FIGHT_COMMAND_RANGE || fightButton.hidden)) return;
+  if (!workers.some(isWarrior)) {
+    showNotice("Train a warrior first.");
+    return;
+  }
   combat.fightTarget = enemy;
   setSquadOrder("fight");
-  if (workers.some(isWarrior)) showNotice(`Warriors attacking ${enemy.kind === "boar" ? "the boar" : "the wildcat"}.`);
-  else showNotice("No trained warriors available to attack.");
+  showNotice(`Warriors attacking ${enemy.kind === "boar" ? "the boar" : "the wildcat"}.`);
   // A fresh route lets warriors react immediately to a new command.
   for (const fox of workers.filter(isWarrior)) { fox.combatPath = null; fox.backUntil = 0; }
   needsDraw = true;
