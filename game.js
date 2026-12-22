@@ -1232,7 +1232,7 @@ function spawnWildcat() {
     combatPath:null, roamAt:0, target:null, hurtUntil:0, biteUntil:0, pounceUntil:0};
   needsDraw = true;
 }
-function drawWildcat(paint, cat) {
+function drawWildcatBody(paint, cat) {
   paint.save();
   paint.scale((cat.facing || 1) * 1.65, 1.65);
   const step = cat.step || 0;
@@ -1249,7 +1249,6 @@ function drawWildcat(paint, cat) {
   const shade = hurt ? "#c39572" : "#936544";
   const tailSway = Math.sin(step * .5 + villageTime * 2) * 4;
 
-  ellipse(paint, 0, 2, 28 - leap * 4, 6, "#34432855");
   paint.translate(leap * 7 + swing * 3, -leap * 9 + lift * 1.5);
 
   paint.lineCap = "round";
@@ -1318,6 +1317,45 @@ function drawWildcat(paint, cat) {
   ellipse(paint, head + 3, -26, 1.9, 1.35, "#3b3025");
   ellipse(paint, head + 11, -23.5, 1.65, 1.3, "#54392d");
   paint.restore();
+}
+// Render a thin outer silhouette behind the animated cat, matching the fox's 3px outline.
+const wildcatArtSize = { width: 256, height: 160, x: 128, y: 110, density: 2 };
+const wildcatArtCanvas = document.createElement("canvas");
+const wildcatOutlineCanvas = document.createElement("canvas");
+for (const surface of [wildcatArtCanvas, wildcatOutlineCanvas]) {
+  surface.width = wildcatArtSize.width * wildcatArtSize.density;
+  surface.height = wildcatArtSize.height * wildcatArtSize.density;
+}
+const wildcatArtContext = wildcatArtCanvas.getContext("2d");
+const wildcatOutlineContext = wildcatOutlineCanvas.getContext("2d");
+function drawWildcat(paint, cat) {
+  const pounceTime = clamp(1 - (cat.pounceUntil - villageTime) / WILDCAT_POUNCE_SECONDS, 0, 1);
+  const leap = Math.sin(pounceTime * Math.PI);
+  paint.save();
+  paint.scale((cat.facing || 1) * 1.65, 1.65);
+  ellipse(paint, 0, 2, 28 - leap * 4, 6, "#34432855");
+  paint.restore();
+
+  const { width, height, x, y, density } = wildcatArtSize;
+  wildcatArtContext.setTransform(1, 0, 0, 1, 0, 0);
+  wildcatArtContext.clearRect(0, 0, wildcatArtCanvas.width, wildcatArtCanvas.height);
+  wildcatArtContext.setTransform(density, 0, 0, density, x * density, y * density);
+  drawWildcatBody(wildcatArtContext, cat);
+
+  wildcatOutlineContext.setTransform(1, 0, 0, 1, 0, 0);
+  wildcatOutlineContext.clearRect(0, 0, wildcatOutlineCanvas.width, wildcatOutlineCanvas.height);
+  wildcatOutlineContext.globalCompositeOperation = "source-over";
+  wildcatOutlineContext.drawImage(wildcatArtCanvas, 0, 0);
+  wildcatOutlineContext.globalCompositeOperation = "source-in";
+  wildcatOutlineContext.fillStyle = ink;
+  wildcatOutlineContext.fillRect(0, 0, wildcatOutlineCanvas.width, wildcatOutlineCanvas.height);
+  wildcatOutlineContext.globalCompositeOperation = "source-over";
+  const radius = 1.5; // Foxes use a 3px centered stroke, leaving 1.5px outside the shape.
+  for (let index = 0; index < 8; index++) {
+    const angle = index * Math.PI / 4;
+    paint.drawImage(wildcatOutlineCanvas, -x + Math.cos(angle) * radius, -y + Math.sin(angle) * radius, width, height);
+  }
+  paint.drawImage(wildcatArtCanvas, -x, -y, width, height);
 }
 function formationSpot(fox, fighters) {
   const swords=fighters.filter(f=>f.assignment==="swordsman");
