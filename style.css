@@ -880,3 +880,17 @@ button.hud-role:not(:disabled):hover, button.hud-role[aria-expanded="true"] { ba
 @media (max-height:430px) {
   .game #help { top:8px; right:64px; max-height:calc(100dvh - 16px); }
 }
+
+/* Help opens around the same fixed toggle so the X sits within its header. */
+.help-shell { position:absolute; z-index:4; top:calc(120px + env(safe-area-inset-top)); right:max(10px,env(safe-area-inset-right)); width:min(360px,calc(100% - 20px)); pointer-events:none; }
+.game .help-shell #help { position:relative; top:auto; right:auto; left:auto; bottom:auto; width:100%; max-height:calc(100dvh - 190px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); pointer-events:auto; }
+.game .help-shell #help-toggle.map-help { position:absolute; z-index:5; top:4px; right:5px; bottom:auto; left:auto; pointer-events:auto; }
+.game .help-shell .help-header { position:sticky; top:0; z-index:2; min-height:52px; padding-right:57px; }
+@media (max-width:600px) {
+  .help-shell { top:calc(95px + env(safe-area-inset-top)); }
+  .game .help-shell #help { max-height:calc(100dvh - 165px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+}
+@media (max-height:430px) {
+  .help-shell { top:8px; right:64px; }
+  .game .help-shell #help { max-height:calc(100dvh - 16px); }
+}
