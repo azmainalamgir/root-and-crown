@@ -804,3 +804,45 @@ button.hud-role:not(:disabled):hover, button.hud-role[aria-expanded="true"] { ba
   .game .build-anchor #build-menu .building-options { gap:8px; grid-auto-columns:minmax(88px,calc((100% - 16px)/3)); padding:6px 7px 5px; }
   .build-card canvas { height:68px; max-height:68px; }
 }
+
+/* Each card's info button is separate from its placement button. */
+.build-card-wrap { position:relative; min-width:0; height:100%; }
+.game .build-anchor #build-menu .building-options .build-card-wrap .build-card { width:100%; height:100%; }
+.game .build-anchor #build-menu .building-options .build-card-wrap .build-info-button {
+  position:absolute; z-index:1; top:3px; right:3px; display:grid; place-items:center;
+  width:34px; height:34px; min-height:34px; padding:0; border:0; border-radius:50%;
+  color:#fff8e9; background:#526b48; box-shadow:0 2px 0 #34472e;
+  font:bold 17px/1 Georgia,serif; text-shadow:none;
+}
+.game .build-anchor #build-menu .building-options .build-card-wrap .build-info-button:hover,
+.game .build-anchor #build-menu .building-options .build-card-wrap .build-info-button:focus-visible { background:#6e8a5c; color:#fff; }
+#building-info-dialog { width:min(350px,calc(100% - 24px)); max-height:75dvh; overflow:auto; padding:0; border:3px solid #513728; border-radius:16px; color:#483627; background:#f4e6c7; box-shadow:0 7px 0 #3d2c22,0 16px 35px #17291e77; }
+#building-info-dialog::backdrop { background:#17291e80; }
+.building-info-header { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 12px 10px 16px; border-bottom:3px solid #402b21; background:linear-gradient(#715037,#553a2b); }
+.building-info-header h2 { margin:0; color:#fff2d1; font:bold 22px var(--serif); }
+.building-info-header form { margin:0; }
+.building-info-close { width:40px; height:40px; padding:0; border:2px solid #493326; border-radius:9px; color:#fff2d1; background:#8d6847; font:bold 24px/1 system-ui,sans-serif; }
+.building-info-body { padding:13px 16px; font-size:14px; line-height:1.45; }
+.building-info-body p { margin:0 0 10px; }
+#building-info-cost { margin:0; color:#506940; font-weight:800; }
+
+/* Placement remains below the HUD with its own compact, matching panel. */
+.game[data-placing] #placement-panel {
+  position:absolute; z-index:3; top:auto; right:auto; left:50%; bottom:calc(16px + env(safe-area-inset-bottom));
+  transform:translateX(-50%); width:min(360px,calc(100% - 24px)); max-height:min(36dvh,260px); overflow:auto;
+  padding:0; border:3px solid #513728; border-radius:15px; background:#f4e6c7; color:#483627;
+  box-shadow:0 5px 0 #3d2c22,0 12px 24px #17291e66; line-height:1.3;
+}
+.game[data-placing] #placement-panel h2 { margin:0; padding:9px 13px; color:#fff2d1; background:linear-gradient(#715037,#553a2b); border-bottom:2px solid #402b21; font:bold 18px/1.2 var(--serif); }
+.placement-body { padding:8px 12px 12px; }
+.game[data-placing] #placement-panel .placement-body p { margin:0 0 6px; font-size:12px; }
+.game[data-placing] #placement-panel #placement-status { color:#536e41; font-weight:800; }
+.game[data-placing] #placement-panel #placement-status:has(+ .placement-actions #place-building:disabled) { color:#a34435; }
+.game[data-placing] #placement-panel .placement-actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:7px 0 0; }
+.game[data-placing] #placement-panel .placement-actions .help-toggle { width:100%; min-height:44px; padding:7px 10px; border:2px solid #866c48; border-radius:10px; background:#f9eed4; color:#493727; box-shadow:0 3px 0 #b09a76; font-weight:800; }
+.game[data-placing] #placement-panel .placement-actions #place-building:enabled { color:#fff9e5; background:#68844f; border-color:#506a40; box-shadow:0 3px 0 #40543a; }
+@media (max-width:600px), (hover:none) and (pointer:coarse) {
+  .game[data-placing] #placement-panel { left:50%; right:auto; bottom:calc(12px + env(safe-area-inset-bottom)); width:min(340px,calc(100% - 20px)); max-height:32dvh; }
+  .game[data-placing] #placement-panel h2 { font-size:16px; }
+  .placement-body { padding:6px 10px 9px; }
+}

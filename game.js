@@ -2495,11 +2495,11 @@ kingPicker.addEventListener("cancel", event => event.preventDefault());
 kingPicker.showModal();
 const buildingOptions = document.querySelector("#building-options");
 const buildingInfo = {
-  garden: { category: "production", description: "+Food", detail: "Produces food when staffed." },
-  mill: { category: "production", description: "Wood Drop-off" },
-  quarry: { category: "production", description: "+Stone", detail: "Produces stone when staffed." },
-  cottage: { category: "village", description: "+2 Fox Capacity" },
-  barracks: { category: "village", description: "Train Warriors" },
+  garden: { category: "production", description: "+Food", detail: "Assign food workers to grow food here. Foxes deliver food to a suitable drop-off; the farm also accepts food deliveries." },
+  mill: { category: "production", description: "Wood Drop-off", detail: "Foxes can deliver wood here. Once complete, the latest lumber camp also becomes the automatic wood-gathering area unless you have set a manual area." },
+  quarry: { category: "production", description: "+Stone", detail: "Assign stone workers to collect stone at the quarry. A manually set stone-gathering area takes priority over the quarry." },
+  cottage: { category: "village", description: "+2 Fox Capacity", detail: "Adds room for two more foxes when construction is complete." },
+  barracks: { category: "village", description: "Train Warriors", detail: "Train available idle foxes as swordsmen or archers. Warriors cannot return to civilian jobs, and training is free in the current prototype." },
 };
 function selectBuildTab(tab) {
   for (const button of buildMenu.querySelectorAll("[data-build-tab]")) {
@@ -2534,7 +2534,18 @@ function selectBuildTab(tab) {
     }
     info.append(name, description, price); button.append(illustration, info);
     button.addEventListener("click", () => startPlacement(building));
-    buildingOptions.append(button);
+    const card = document.createElement("div"); card.className = "build-card-wrap";
+    const more = document.createElement("button");
+    more.type = "button"; more.className = "build-info-button"; more.textContent = "i";
+    more.setAttribute("aria-label", `About ${building.name}`);
+    more.addEventListener("click", () => {
+      document.querySelector("#building-info-title").textContent = building.name;
+      document.querySelector("#building-info-detail").textContent = detail;
+      document.querySelector("#building-info-cost").textContent = "Cost: " + costLabel(building.cost);
+      document.querySelector("#building-info-dialog").showModal();
+    });
+    card.append(button, more);
+    buildingOptions.append(card);
   }
   refreshBuildCosts();
 }
@@ -2659,6 +2670,7 @@ helpToggle.addEventListener("click", () => setHelp(help.hidden));
 
 window.addEventListener("keydown", event => {
   if (!ruler || kingPicker.open || event.metaKey || event.ctrlKey || event.altKey) return;
+  if (document.querySelector("#building-info-dialog").open) return;
   const key = event.key.toLowerCase();
   if (villageDialog.open) {
     const canSwitchTabs = !selectedFox && !villageTabs.hidden;
@@ -2691,7 +2703,7 @@ window.addEventListener("keydown", event => {
   }
   if (!buildMenu.hidden && ["arrowup", "arrowdown"].includes(key)) {
     event.preventDefault();
-    const options = [...buildingOptions.querySelectorAll("button")];
+    const options = [...buildingOptions.querySelectorAll(".build-card")];
     const index = options.indexOf(document.activeElement);
     const direction = key === "arrowdown" ? 1 : -1;
     options[(index + direction + options.length) % options.length].focus();

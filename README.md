@@ -50,7 +50,7 @@ The settlement starts with **20 Food**, **40 Wood**, **20 Stone**, **3 Populatio
 
 ## Build
 
-Choose a building in either the Production or Village & Military tab. Its preview remains on the King’s right side. Move the preview to clear land and choose **Place**. The outline and status tell you whether the site is available. Water, the bridge, scenery, buildings, and animalfolk block construction. Wood and stone are deducted when you confirm a valid placement. Buildings cost the amounts shown in the menu and stay in the settlement for the current session.
+Choose a building in either the Production or Village & Military tab. Select the circled i on a card for its description and cost. Its preview remains on the King’s right side. Move the preview to clear land and choose **Place**. The outline and status tell you whether the site is available. Water, the bridge, scenery, buildings, and animalfolk block construction. Wood and stone are deducted when you confirm a valid placement. Buildings cost the amounts shown in the menu and stay in the settlement for the current session.
 
 Construction takes **4 seconds after a fox arrives**. An idle fox is preferred, followed by the nearest available fox. If the chosen fox is carrying supplies, they deliver their load before traveling to the worksite. The timer below the site shows progress, and the fox resumes their previous job afterward. Farms and quarries provide recurring work when staffed. Lumber camps are wood drop-off points. Cottages add two population slots, and barracks raise the warband strength displayed in the HUD.
 

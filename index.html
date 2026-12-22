@@ -77,11 +77,13 @@
 
     <section id="placement-panel" class="help build-panel" aria-labelledby="placement-title" hidden>
       <h2 id="placement-title"></h2>
-      <p>Walk to move the preview alongside your King, then choose Place. Click or tap clear land to reposition.</p>
-      <p id="placement-status" role="status"></p>
-      <div class="placement-actions">
-        <button class="help-toggle" id="place-building" type="button">Place</button>
-        <button class="help-toggle" id="cancel-building" type="button">Cancel</button>
+      <div class="placement-body">
+        <p>Move the King or tap clear land to position the preview.</p>
+        <p id="placement-status" role="status"></p>
+        <div class="placement-actions">
+          <button class="help-toggle" id="place-building" type="button">Place</button>
+          <button class="help-toggle" id="cancel-building" type="button">Cancel</button>
+        </div>
       </div>
     </section>
     <p id="game-notice" class="game-notice" role="status" hidden></p>
@@ -110,6 +112,10 @@
       </section>
     </div>
   </main>
+  <dialog id="building-info-dialog" aria-labelledby="building-info-title" aria-describedby="building-info-detail">
+    <div class="building-info-header"><h2 id="building-info-title"></h2><form method="dialog"><button class="building-info-close" type="submit" aria-label="Close building information">×</button></form></div>
+    <div class="building-info-body"><p id="building-info-detail"></p><p id="building-info-cost"></p></div>
+  </dialog>
   <dialog id="king-picker" aria-labelledby="king-picker-title">
     <h2 id="king-picker-title">Choose your King</h2>
     <p>Lead the village while its foxes gather supplies.</p>
