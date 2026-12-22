@@ -1543,19 +1543,6 @@ function updateCombat(dt) {
     needsDraw = true;
   }
   for (const fox of fighters) {
-    const windingEnemy = enemies.find(enemy => enemy.windup?.kind === "strike" && enemy.windup.target === fox);
-    if (windingEnemy && combat.order !== "retreat" &&
-        (windingEnemy.windup.dodging || villageTime >= (fox.nextDodgeAt || 0))) {
-      if (!windingEnemy.windup.dodging) {
-        windingEnemy.windup.dodging = true;
-        fox.nextDodgeAt = villageTime + 3;
-      }
-      const angle = Math.atan2(fox.y - windingEnemy.y, fox.x - windingEnemy.x);
-      const distance = windingEnemy.radius + fox.radius + 18;
-      const dodge = {x: windingEnemy.x + Math.cos(angle) * distance, y: windingEnemy.y + Math.sin(angle) * distance};
-      combatMove(fox, dodge, dt, WALK_SPEED, 3);
-      continue;
-    }
     if (inClearing(king) && combat.order !== "fight") {
       const i = fighters.indexOf(fox), count = Math.max(1, fighters.length);
       const angle = Math.PI * 2 * i / count + Math.PI / 2;
@@ -2977,6 +2964,15 @@ for (const button of villageDialog.querySelectorAll("[data-job]")) {
 }
 placeButton.addEventListener("click", confirmPlacement);
 document.querySelector("#cancel-building").addEventListener("click", () => closeBuild(true));
+function resourceAt(x, y) {
+  return solidLandmarks.filter(item => {
+    if (!wildResource(item)) return false;
+    if (item.kind === "tree") return Math.abs(item.x - x) <= 44 && y >= item.y - 90 && y <= item.y + 18;
+    const size = item.size || 1;
+    return Math.abs(item.x - x) <= Math.max(36, 30 * size) && y >= item.y - Math.max(36, 30 * size) && y <= item.y + Math.max(20, 16 * size);
+  }).sort((a, b) => b.y - a.y)[0];
+}
+
 let suppressTouchClick = false;
 canvas.addEventListener("click", event => {
   if (suppressTouchClick) { suppressTouchClick = false; return; }
@@ -3006,12 +3002,7 @@ canvas.addEventListener("click", event => {
     openVillageDialog(fox);
     return;
   }
-  const source = solidLandmarks.filter(item => {
-    if (!wildResource(item)) return false;
-    if (item.kind === "tree") return Math.abs(item.x - x) <= 44 && y >= item.y - 90 && y <= item.y + 18;
-    const size = item.size || 1;
-    return Math.abs(item.x - x) <= Math.max(36, 30 * size) && y >= item.y - Math.max(36, 30 * size) && y <= item.y + Math.max(20, 16 * size);
-  }).sort((a, b) => b.y - a.y)[0];
+  const source = resourceAt(x, y);
   if (source) { orderHarvest(source); return; }
   if (Math.abs(x - townHall.x) <= 82 * HALL_SCALE && y >= townHall.y - 90 * HALL_SCALE &&
       y <= townHall.y + 23 * HALL_SCALE) { openVillageDialog(); return; }
@@ -3129,8 +3120,16 @@ function releaseStick() {
 }
 
 let touchOrigin = null;
+const resourceTouches = new Map();
 canvas.addEventListener("pointerdown", event => {
-  if (event.pointerType !== "touch" || !ruler || villageDialog.open || (villageDialog.open && !barracksPanel.hidden) || areaDialog.open || !help.hidden || !buildMenu.hidden || stick.pointer !== null) return;
+  if (event.pointerType !== "touch" || !ruler || villageDialog.open || areaDialog.open || !help.hidden || !buildMenu.hidden) return;
+  if (stick.pointer !== null) {
+    if (!placement) {
+      resourceTouches.set(event.pointerId, { x: event.clientX, y: event.clientY, moved: false });
+      canvas.setPointerCapture(event.pointerId);
+    }
+    return;
+  }
   stick.pointer = event.pointerId;
   touchOrigin = { x: event.clientX, y: event.clientY, moved: false };
   moveStick.style.left = `${event.clientX}px`;
@@ -3139,12 +3138,30 @@ canvas.addEventListener("pointerdown", event => {
   canvas.setPointerCapture(event.pointerId);
 });
 canvas.addEventListener("pointermove", event => {
+  const resourceTouch = resourceTouches.get(event.pointerId);
+  if (resourceTouch) {
+    if (Math.hypot(event.clientX - resourceTouch.x, event.clientY - resourceTouch.y) > 8) resourceTouch.moved = true;
+    return;
+  }
   if (event.pointerId !== stick.pointer || !touchOrigin) return;
   if (Math.hypot(event.clientX - touchOrigin.x, event.clientY - touchOrigin.y) > 8) touchOrigin.moved = true;
   if (touchOrigin.moved) updateStick(event);
 });
 for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
   canvas.addEventListener(type, event => {
+    const resourceTouch = resourceTouches.get(event.pointerId);
+    if (resourceTouch) {
+      resourceTouches.delete(event.pointerId);
+      if (type === "pointerup" && !resourceTouch.moved && !placement && !villageDialog.open &&
+          !areaDialog.open && help.hidden && buildMenu.hidden) {
+        const bounds = canvas.getBoundingClientRect();
+        const x = camera.x + (event.clientX - bounds.left) * camera.width / bounds.width;
+        const y = camera.y + (event.clientY - bounds.top) * camera.height / bounds.height;
+        const source = resourceAt(x, y);
+        if (source) orderHarvest(source);
+      }
+      return;
+    }
     if (event.pointerId === stick.pointer) {
       suppressTouchClick = Boolean(touchOrigin?.moved);
       if (suppressTouchClick) setTimeout(() => { suppressTouchClick = false; }, 500);
@@ -3156,6 +3173,7 @@ for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
 
 function clearInput() {
   keys.clear();
+  resourceTouches.clear();
   releaseStick();
 }
 window.addEventListener("blur", clearInput);
