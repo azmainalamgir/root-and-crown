@@ -707,9 +707,24 @@ function orderHarvest(target = null) {
   const resource = target && wildResource(target) ? target : nearbyResource;
   if (!resource) return;
   if (!target && Math.hypot(resource.x - king.x, resource.y - king.y) >= WORK_RANGE) return;
-  if (resource.queued || resource.claimed) {
-    showNotice("A fox is already working on this resource."); return;
+  if (resource.queued || resource.claimed?.task?.type === "extract") {
+    const fox = resource.claimed;
+    if (fox?.pendingOrder?.target === resource) fox.pendingOrder = null;
+    if (fox?.task?.type === "extract" && fox.task.target === resource) releaseTask(fox);
+    resource.claimed = null;
+    resource.queued = false;
+    resource.progress = 0;
+    resource.cancelled = true;
+    const index = harvestOrders.indexOf(resource);
+    if (index !== -1) harvestOrders.splice(index, 1);
+    for (const worker of workers) worker.retryAt = 0;
+    villageStatus.textContent = resource.kind === "tree" ? "Tree chopping cancelled" : "Rock mining cancelled";
+    refreshResourceAction();
+    needsDraw = true;
+    return;
   }
+  if (resource.claimed) return;
+  resource.cancelled = false;
   resource.queued = true;
   resource.progress = 0;
   harvestOrders.push(resource);
@@ -886,7 +901,7 @@ function assignRecurringTask(fox) {
   const targets = harvestWild
     ? solidLandmarks.filter(item => wildResource(item) === fox.assignment && inWorkArea(area, item))
     : sites;
-  const nearest = targets.filter(item => !item.claimed && !item.queued && item.blockedVersion !== terrainVersion)
+  const nearest = targets.filter(item => !item.claimed && !item.queued && !item.cancelled && item.blockedVersion !== terrainVersion)
     .sort((a, b) => Math.hypot(a.x - fox.x, a.y - fox.y) - Math.hypot(b.x - fox.x, b.y - fox.y));
   return startNearestTask(fox, type, nearest);
 }
@@ -1101,7 +1116,7 @@ function updateWorkers(dt) {
   for (const resource of ["wood", "stone"]) {
     const area = workAreas[resource];
     if (!area) continue;
-    const sources = solidLandmarks.some(item => wildResource(item) === resource && inWorkArea(area, item));
+    const sources = solidLandmarks.some(item => wildResource(item) === resource && !item.cancelled && inWorkArea(area, item));
     const piles = supplyPiles.some(pile => pile.resource === resource && inWorkArea(area, pile));
     const loads = workers.some(fox => fox.load?.area === area);
     if (sources || piles || loads) continue;
@@ -1529,7 +1544,12 @@ function updateCombat(dt) {
   }
   for (const fox of fighters) {
     const windingEnemy = enemies.find(enemy => enemy.windup?.kind === "strike" && enemy.windup.target === fox);
-    if (windingEnemy && combat.order !== "retreat") {
+    if (windingEnemy && combat.order !== "retreat" &&
+        (windingEnemy.windup.dodging || villageTime >= (fox.nextDodgeAt || 0))) {
+      if (!windingEnemy.windup.dodging) {
+        windingEnemy.windup.dodging = true;
+        fox.nextDodgeAt = villageTime + 3;
+      }
       const angle = Math.atan2(fox.y - windingEnemy.y, fox.x - windingEnemy.x);
       const distance = windingEnemy.radius + fox.radius + 18;
       const dodge = {x: windingEnemy.x + Math.cos(angle) * distance, y: windingEnemy.y + Math.sin(angle) * distance};
