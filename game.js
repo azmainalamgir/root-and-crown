@@ -159,6 +159,7 @@ king.hp = king.maxHp = 120;
 king.attackAt = 0;
 const TRAIN_SECONDS = 10, BOAR_RESPAWN = 45;
 const WILDCAT_HP = 220, WILDCAT_DAMAGE = 15;
+const BOAR_WINDUP = .42, WILDCAT_WINDUP = .35;
 const WILDCAT_POUNCE_SECONDS = .36, WILDCAT_SWIPE_SECONDS = .32;
 const FIGHT_COMMAND_RANGE = 230, TOWN_HEAL_PER_SECOND = 10;
 // The ellipse is both the visible clearing and the exact healing boundary.
@@ -1225,12 +1226,16 @@ function drawCombatHealth(paint, unit) {
   paint.fillStyle = "#e65050";
   paint.fillRect(-19, y, 38 * clamp(unit.hp / unit.maxHp, 0, 1), 5);
 }
-function drawBoar(paint, boar) {
+function windupProgress(enemy) {
+  const windup = enemy.windup;
+  return windup ? clamp((villageTime - windup.started) / (windup.ends - windup.started), 0, 1) : 0;
+}
+function drawBoar(paint, boar, shadow = true) {
   paint.save(); paint.scale((boar.facing || 1) * 1.4, 1.4);
   const stride = Math.sin(boar.step || 0) * 4;
   const bite = boar.biteUntil > villageTime ? 6 * Math.sin(Math.PI * (boar.biteUntil-villageTime)/.272) : 0;
   const coat = boar.hurtUntil > villageTime ? "#e3b298" : "#9b704b";
-  ellipse(paint, -2, 2, 29, 8, "#34432866");
+  if (shadow) ellipse(paint, -2, 2, 29, 8, "#34432866");
   // A longer rounded body, sturdy shoulders and short dark hooves.
   for (const [x, phase] of [[-20, stride], [12, -stride]]) {
     block(paint, x + phase, -8, 7, 11, 3, "#513b2c");
@@ -1242,7 +1247,8 @@ function drawBoar(paint, boar) {
   // Dark woodland mane, with rounded flanks and a softer face.
   outlined(paint, "#624735", [[-24,-29],[-28,-35],[-18,-33],[-19,-40],[-8,-35],
     [-5,-42],[3,-36],[9,-40],[15,-32],[20,-27],[10,-27],[-4,-30]], 2);
-  paint.save(); paint.translate(bite, 0);
+  const windup = windupProgress(boar);
+  paint.save(); paint.translate(bite - 4 * windup, 6 * windup);
   ellipse(paint, 16, -20, 14, 13, coat);
   outlined(paint, "#9b704b", [[10,-29],[9,-39],[16,-36],[19,-28]], 2);
   polygon(paint, "#d5a77b", [[12,-32],[12,-36],[16,-31]]);
@@ -1356,7 +1362,9 @@ function drawWildcatBody(paint, cat) {
   const shade = hurt ? "#c39572" : "#936544";
   const tailSway = Math.sin(step * .5 + villageTime * 2) * 4;
 
-  paint.translate(leap * 7 + swing * 3, -leap * 9 + lift * 1.5);
+  const crouch = windupProgress(cat);
+  paint.translate(leap * 7 + swing * 3 - 3 * crouch, -leap * 9 + lift * 1.5 + 3 * crouch);
+  paint.scale(1, 1 - .22 * crouch);
 
   paint.lineCap = "round";
   paint.strokeStyle = shade;
@@ -1426,43 +1434,51 @@ function drawWildcatBody(paint, cat) {
   paint.restore();
 }
 // Render a thin outer silhouette behind the animated cat, matching the fox's 3px outline.
-const wildcatArtSize = { width: 256, height: 160, x: 128, y: 110, density: 2 };
-const wildcatArtCanvas = document.createElement("canvas");
-const wildcatOutlineCanvas = document.createElement("canvas");
-for (const surface of [wildcatArtCanvas, wildcatOutlineCanvas]) {
-  surface.width = wildcatArtSize.width * wildcatArtSize.density;
-  surface.height = wildcatArtSize.height * wildcatArtSize.density;
+const enemyArtSize = { width: 256, height: 160, x: 128, y: 110, density: 2 };
+const enemyArtCanvas = document.createElement("canvas");
+const enemyOutlineCanvas = document.createElement("canvas");
+for (const surface of [enemyArtCanvas, enemyOutlineCanvas]) {
+  surface.width = enemyArtSize.width * enemyArtSize.density;
+  surface.height = enemyArtSize.height * enemyArtSize.density;
 }
-const wildcatArtContext = wildcatArtCanvas.getContext("2d");
-const wildcatOutlineContext = wildcatOutlineCanvas.getContext("2d");
-function drawWildcat(paint, cat) {
-  const pounceTime = clamp(1 - (cat.pounceUntil - villageTime) / WILDCAT_POUNCE_SECONDS, 0, 1);
-  const leap = Math.sin(pounceTime * Math.PI);
+const enemyArtContext = enemyArtCanvas.getContext("2d");
+const enemyOutlineContext = enemyOutlineCanvas.getContext("2d");
+function drawEnemy(paint, enemy) {
+  const cat = enemy.kind === "wildcat";
+  const selected = combat.order === "fight" && combat.fightTarget === enemy;
+  if (!cat && !selected) { drawBoar(paint, enemy); return; }
   paint.save();
-  paint.scale((cat.facing || 1) * 1.65, 1.65);
-  ellipse(paint, 0, 2, 28 - leap * 4, 6, "#34432855");
+  if (cat) {
+    const leap = Math.sin(clamp((enemy.pounceUntil - villageTime) / WILDCAT_POUNCE_SECONDS, 0, 1) * Math.PI);
+    paint.scale((enemy.facing || 1) * 1.65, 1.65);
+    ellipse(paint, 0, 2, 28 - leap * 4, 6, "#34432855");
+  } else {
+    paint.scale((enemy.facing || 1) * 1.4, 1.4);
+    ellipse(paint, -2, 2, 29, 8, "#34432866");
+  }
   paint.restore();
 
-  const { width, height, x, y, density } = wildcatArtSize;
-  wildcatArtContext.setTransform(1, 0, 0, 1, 0, 0);
-  wildcatArtContext.clearRect(0, 0, wildcatArtCanvas.width, wildcatArtCanvas.height);
-  wildcatArtContext.setTransform(density, 0, 0, density, x * density, y * density);
-  drawWildcatBody(wildcatArtContext, cat);
+  const { width, height, x, y, density } = enemyArtSize;
+  enemyArtContext.setTransform(1, 0, 0, 1, 0, 0);
+  enemyArtContext.clearRect(0, 0, enemyArtCanvas.width, enemyArtCanvas.height);
+  enemyArtContext.setTransform(density, 0, 0, density, x * density, y * density);
+  if (cat) drawWildcatBody(enemyArtContext, enemy);
+  else drawBoar(enemyArtContext, enemy, false);
 
-  wildcatOutlineContext.setTransform(1, 0, 0, 1, 0, 0);
-  wildcatOutlineContext.clearRect(0, 0, wildcatOutlineCanvas.width, wildcatOutlineCanvas.height);
-  wildcatOutlineContext.globalCompositeOperation = "source-over";
-  wildcatOutlineContext.drawImage(wildcatArtCanvas, 0, 0);
-  wildcatOutlineContext.globalCompositeOperation = "source-in";
-  wildcatOutlineContext.fillStyle = ink;
-  wildcatOutlineContext.fillRect(0, 0, wildcatOutlineCanvas.width, wildcatOutlineCanvas.height);
-  wildcatOutlineContext.globalCompositeOperation = "source-over";
-  const radius = 1.5; // Foxes use a 3px centered stroke, leaving 1.5px outside the shape.
+  enemyOutlineContext.setTransform(1, 0, 0, 1, 0, 0);
+  enemyOutlineContext.clearRect(0, 0, enemyOutlineCanvas.width, enemyOutlineCanvas.height);
+  enemyOutlineContext.globalCompositeOperation = "source-over";
+  enemyOutlineContext.drawImage(enemyArtCanvas, 0, 0);
+  enemyOutlineContext.globalCompositeOperation = "source-in";
+  enemyOutlineContext.fillStyle = selected ? "#fffdf5" : ink;
+  enemyOutlineContext.fillRect(0, 0, enemyOutlineCanvas.width, enemyOutlineCanvas.height);
+  enemyOutlineContext.globalCompositeOperation = "source-over";
+  const radius = selected ? 3.5 : 1.5;
   for (let index = 0; index < 8; index++) {
     const angle = index * Math.PI / 4;
-    paint.drawImage(wildcatOutlineCanvas, -x + Math.cos(angle) * radius, -y + Math.sin(angle) * radius, width, height);
+    paint.drawImage(enemyOutlineCanvas, -x + Math.cos(angle) * radius, -y + Math.sin(angle) * radius, width, height);
   }
-  paint.drawImage(wildcatArtCanvas, -x, -y, width, height);
+  paint.drawImage(enemyArtCanvas, -x, -y, width, height);
 }
 function formationSpot(fox, fighters) {
   const swords=fighters.filter(f=>f.assignment==="swordsman");
@@ -1474,6 +1490,20 @@ function formationSpot(fox, fighters) {
   const back=50+(row+swordRows)*32, side=col*32;
   return {x:king.x-kingHeading.x*back-kingHeading.y*side,
           y:king.y-kingHeading.y*back+kingHeading.x*side};
+}
+
+function meleePosition(fox, enemy, fighters, radius) {
+  if (fox.positionTarget !== enemy) {
+    const bearing = Math.atan2(fox.y - enemy.y, fox.x - enemy.x);
+    const slots = Array.from({length: 10}, (_, index) => index * Math.PI / 5);
+    const taken = fighters.filter(unit => unit !== fox && unit.positionTarget === enemy);
+    const angle = slots
+      .filter(slot => !taken.some(unit => unit.meleeAngle === slot))
+      .sort((a, b) => Math.cos(b - bearing) - Math.cos(a - bearing))[0];
+    fox.meleeAngle = angle ?? bearing;
+    fox.positionTarget = enemy;
+  }
+  return {x: enemy.x + Math.cos(fox.meleeAngle) * radius, y: enemy.y + Math.sin(fox.meleeAngle) * radius};
 }
 
 function updateCombat(dt) {
@@ -1494,6 +1524,14 @@ function updateCombat(dt) {
     needsDraw = true;
   }
   for (const fox of fighters) {
+    const windingEnemy = enemies.find(enemy => enemy.windup?.kind === "strike" && enemy.windup.target === fox);
+    if (windingEnemy && combat.order !== "retreat") {
+      const angle = Math.atan2(fox.y - windingEnemy.y, fox.x - windingEnemy.x);
+      const distance = windingEnemy.radius + fox.radius + 18;
+      const dodge = {x: windingEnemy.x + Math.cos(angle) * distance, y: windingEnemy.y + Math.sin(angle) * distance};
+      combatMove(fox, dodge, dt, WALK_SPEED, 3);
+      continue;
+    }
     if (inClearing(king) && combat.order !== "fight") {
       const i = fighters.indexOf(fox), count = Math.max(1, fighters.length);
       const angle = Math.PI * 2 * i / count + Math.PI / 2;
@@ -1512,15 +1550,23 @@ function updateCombat(dt) {
     } else if (engage) {
       const archer = fox.assignment === "archer", range = archer ? 145 : boar.radius+fox.radius+8;
       const blocked = archer && !clearSegment([fox.x,fox.y],[boar.x,boar.y],4);
-      if (dist(fox,boar) > range || blocked) {
-        if (archer) combatMove(fox,boar,dt,WALK_SPEED,blocked ? 25 : range-12);
-        else {
-          const melee=fighters.filter(f=>f.assignment==="swordsman"), i=melee.indexOf(fox);
-          const theta=(i/Math.max(1,melee.length))*Math.PI*2;
-          const spot={x:boar.x+Math.cos(theta)*(range-3),y:boar.y+Math.sin(theta)*(range-3)};
-          combatMove(fox,spot,dt,WALK_SPEED,4);
+      const distance = dist(fox, boar);
+      if (archer) {
+        if (fox.positionTarget !== boar) fox.archerMoving = false;
+        fox.positionTarget = boar;
+        if (distance < 90 && !blocked) {
+          const angle = Math.atan2(fox.y - boar.y, fox.x - boar.x);
+          combatMove(fox, {x: boar.x + 115 * Math.cos(angle), y: boar.y + 115 * Math.sin(angle)}, dt, WALK_SPEED, 5);
+        } else {
+          fox.archerMoving = blocked || distance > range || (fox.archerMoving && distance > 128);
+          if (fox.archerMoving) combatMove(fox, boar, dt, WALK_SPEED, blocked ? 25 : 128);
         }
-      } else if (villageTime >= fox.attackAt) {
+      } else {
+        const spot = meleePosition(fox, boar, fighters, range - 5);
+        const speed = Math.min(WALK_SPEED, Math.max(55, dist(fox, spot) * 5));
+        combatMove(fox, spot, dt, speed, 4);
+      }
+      if (dist(fox, boar) <= range && !blocked && villageTime >= fox.attackAt) {
         fox.facing = boar.x >= fox.x ? 1 : -1;
         fox.attackUntil = villageTime + .32; fox.attackAt = villageTime + 1;
         if (archer) arrows.push({x:fox.x,y:fox.y,target:boar,from:fox,damage:22*(ruler?.might||1),life:2});
@@ -1551,8 +1597,30 @@ function updateCombat(dt) {
   const targets = [king,...fighters];
   if (boar.target && (!targets.includes(boar.target) || dist(boar.target,home)>260)) boar.target = null;
   if (!boar.target) boar.target = targets.filter(t => dist(t,boar)<150 && dist(t,home)<260).sort((a,b)=>dist(a,boar)-dist(b,boar))[0] || null;
-  const target = boar.target;
-  if (boar.kind === "wildcat") boar.moveSpeed = 0;
+  const cat = boar.kind === "wildcat";
+  const strikeRange = unit => boar.radius + unit.radius + 6;
+  let target = boar.target;
+  if (cat) boar.moveSpeed = 0;
+  if (boar.windup) {
+    const windup = boar.windup;
+    needsDraw = true;
+    if (villageTime < windup.ends) continue;
+    boar.windup = null;
+    target = windup.target;
+    const validTarget = targets.includes(target) && dist(target, home) <= 260 && dist(boar, home) <= 260;
+    if (windup.kind === "pounce") {
+      boar.nextPounceAt = villageTime + 2;
+      if (validTarget && dist(boar, target) < 95) {
+        boar.pounceUntil = villageTime + WILDCAT_POUNCE_SECONDS;
+      }
+      continue;
+    }
+    boar.biteUntil = villageTime + (cat ? WILDCAT_SWIPE_SECONDS : .272);
+    boar.attackAt = villageTime + (cat ? .85 : 1) - (windup.ends - windup.started);
+    if (!validTarget || dist(boar, target) > strikeRange(target)) continue;
+    applyEnemyStrike(boar, target, fighters);
+    continue;
+  }
   if (!target || dist(boar,home)>260) {
     boar.target = null;
     if (villageTime >= boar.roamAt) {
@@ -1567,35 +1635,54 @@ function updateCombat(dt) {
       }
     }
     combatMove(boar, dist(boar,home)>145 ? home : boar.roamGoal || home, dt, boar.kind === "wildcat" ? 72 : 52, 8);
-  } else if (dist(boar,target) > boar.radius + target.radius + 6) {
-    if (boar.kind === "wildcat" && dist(boar,target) < 95 && villageTime >= boar.biteUntil && villageTime >= (boar.nextPounceAt || 0)) {
-      boar.pounceUntil = villageTime + WILDCAT_POUNCE_SECONDS; boar.nextPounceAt = villageTime + 2;
+  } else if (dist(boar,target) > strikeRange(target)) {
+    if (cat && dist(boar,target) < 95 && villageTime >= boar.biteUntil &&
+        villageTime >= (boar.nextPounceAt || 0)) {
+      beginEnemyWindup(boar, target, "pounce", WILDCAT_WINDUP);
+    } else {
+      const speed = cat ? (boar.pounceUntil > villageTime ? 195 : 135) : 90;
+      combatMove(boar, target, dt, speed, strikeRange(target) - 2);
     }
-    combatMove(boar,target,dt,boar.kind === "wildcat" ? (boar.pounceUntil > villageTime ? 195 : 135) : 90,boar.radius + target.radius + 4);
-  }
-  else if (villageTime >= boar.attackAt && villageTime >= (boar.pounceUntil || 0)) {
-    boar.facing = target.x >= boar.x ? 1 : -1; boar.biteUntil = villageTime + (boar.kind === "wildcat" ? WILDCAT_SWIPE_SECONDS : .272);
-    if (target.assignment === "archer") target.backUntil = villageTime + .9;
-    const damage = boar.kind === "wildcat" ? WILDCAT_DAMAGE : 12;
-    target.hp -= damage; target.hurtUntil = villageTime + .18;
-    floatEvent(target.x, target.y - 70, "−" + damage, "#ffe3da");
-    boar.attackAt = villageTime + (boar.kind === "wildcat" ? .85 : 1); needsDraw = true;
-    if (target.hp <= 0 && target === king) {
-      king.x = 1210; king.y = 750; king.hp = king.maxHp; boar.target = null;
-      for (const fox of fighters) { fox.x = 1190; fox.y = 750; fox.combatPath = null; }
-      setSquadOrder("retreat");
-      villageStatus.textContent = "King defeated · returned home";
-      showNotice(villageStatus.textContent);
-    } else if (target.hp <= 0) {
-      workers.splice(workers.indexOf(target),1); animals.splice(animals.indexOf(target),1); boar.target = null;
-      resources.population--; updateResourceHud(); villageStatus.textContent = `${target.name} (${target.assignment}) has fallen`; showNotice(villageStatus.textContent);
-    }
+  } else if (villageTime >= boar.attackAt && villageTime >= (boar.pounceUntil || 0)) {
+    beginEnemyWindup(boar, target, "strike", cat ? WILDCAT_WINDUP : BOAR_WINDUP);
   }
   if (boar.hurtUntil > villageTime || boar.biteUntil > villageTime || boar.pounceUntil > villageTime || fighters.some(f => f.attackUntil > villageTime)) needsDraw = true;
   }
 }
 
+function beginEnemyWindup(enemy, target, kind, duration) {
+  enemy.windup = { kind, target, started: villageTime, ends: villageTime + duration };
+  enemy.facing = target.x >= enemy.x ? 1 : -1;
+  enemy.moveSpeed = 0;
+  needsDraw = true;
+}
+
+function applyEnemyStrike(enemy, target, fighters) {
+  if (target.assignment === "archer") target.backUntil = villageTime + .9;
+  const damage = enemy.kind === "wildcat" ? WILDCAT_DAMAGE : 12;
+  target.hp -= damage;
+  target.hurtUntil = villageTime + .18;
+  floatEvent(target.x, target.y - 70, "−" + damage, "#ffe3da");
+  if (target.hp > 0) return;
+  enemy.target = null;
+  if (target === king) {
+    king.x = 1210; king.y = 750; king.hp = king.maxHp;
+    for (const fox of fighters) { fox.x = 1190; fox.y = 750; fox.combatPath = null; }
+    setSquadOrder("retreat");
+    villageStatus.textContent = "King defeated · returned home";
+  } else {
+    workers.splice(workers.indexOf(target), 1);
+    animals.splice(animals.indexOf(target), 1);
+    resources.population--;
+    updateResourceHud();
+    villageStatus.textContent = `${target.name} (${target.assignment}) has fallen`;
+  }
+  showNotice(villageStatus.textContent);
+}
+
 function setSquadOrder(order) {
+  if (order !== "fight") combat.fightTarget = null;
+  needsDraw = true;
   combat.order = order;
   for (const button of document.querySelectorAll("[data-squad]")) {
     button.setAttribute("aria-pressed", button.dataset.squad === order);
@@ -1621,7 +1708,8 @@ function fightBoar(target = null) {
   if (!target && (Math.hypot(enemy.x - king.x, enemy.y - king.y) > FIGHT_COMMAND_RANGE || fightButton.hidden)) return;
   combat.fightTarget = enemy;
   setSquadOrder("fight");
-  if (target && !workers.some(isWarrior)) showNotice("No trained warriors available to attack.");
+  if (workers.some(isWarrior)) showNotice(`Warriors attacking ${enemy.kind === "boar" ? "the boar" : "the wildcat"}.`);
+  else showNotice("No trained warriors available to attack.");
   // A fresh route lets warriors react immediately to a new command.
   for (const fox of workers.filter(isWarrior)) { fox.combatPath = null; fox.backUntil = 0; }
   needsDraw = true;
@@ -2646,8 +2734,7 @@ function draw(now = 0) {
         ctx.translate(Math.sin(villageTime * 12 + item.x * .03) * 2.5, 0);
       }
       if (item.healing) ctx.filter = `brightness(${1.25 + .55 * (1 + Math.sin(villageTime * 3)) / 2})`;
-      if (item.kind === "boar") drawBoar(ctx, item);
-      else if (item.kind === "wildcat") drawWildcat(ctx, item);
+      if (item.kind === "boar" || item.kind === "wildcat") drawEnemy(ctx, item);
       else if (item.kind === "campfire") drawCampfire(ctx);
       else drawAnimal(ctx, item);
       ctx.filter = "none";
