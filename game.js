@@ -258,12 +258,27 @@ const hallPerimeter = {
   left: hallCenterX - hallHalfWidth, right: hallCenterX + hallHalfWidth,
   top: hallCenterY - hallHalfHeight, bottom: hallCenterY + hallHalfHeight,
 };
+// Include the visible roof and walls, plus breathing room around their edges.
+const hallVisualClearance = {
+  left: townHall.x - 82 * HALL_SCALE - 24,
+  right: townHall.x + 82 * HALL_SCALE + 24,
+  top: townHall.y - 96 * HALL_SCALE - 24,
+  bottom: townHall.y + 23 * HALL_SCALE + 24,
+};
 for (let i = landmarks.length - 1; i >= 0; i--) {
   const item = landmarks[i];
   if (!["tree", "rock"].includes(item.kind)) continue;
   const dx = (item.x - clearing.x) / (clearing.rx * 1.25);
   const dy = (item.y - clearing.y) / (clearing.ry * 1.25);
-  if (dx * dx + dy * dy <= 1 || circleOverlaps(hallPerimeter, item, item.radius)) {
+  // Tree canopies extend much farther than their collision circles.
+  const size = item.size || 1;
+  const visualBounds = item.kind === "tree"
+    ? { left: item.x - 35 * size, right: item.x + 35 * size,
+        top: item.y - 78 * size, bottom: item.y + 7 * size }
+    : { left: item.x - 26 * size, right: item.x + 26 * size,
+        top: item.y - 25 * size, bottom: item.y + 13 * size };
+  if (dx * dx + dy * dy <= 1 || circleOverlaps(hallPerimeter, item, item.radius) ||
+      boundsOverlap(hallVisualClearance, visualBounds)) {
     landmarks.splice(i, 1);
   }
 }
