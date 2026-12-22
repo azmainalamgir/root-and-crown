@@ -1493,6 +1493,10 @@ function update(dt) {
     document.querySelector(`[data-count="${role}"]`).textContent = count;
   }
   document.querySelector('[data-role="training"]').hidden = counts.training === 0;
+  for (const badge of document.querySelectorAll("[data-squad-count]")) badge.textContent = counts.warriors;
+  document.querySelector(".squad-actions").classList.toggle("no-warriors", counts.warriors === 0);
+  document.querySelector("#idle-quick-toggle").disabled = counts.idle === 0;
+  if (!counts.idle) closeQuickAssign();
 
   updateWorkers(dt);
   updateTrainingQueues();
@@ -2482,6 +2486,33 @@ for (const building of buildings) {
   button.addEventListener("click", () => startPlacement(building));
   buildingOptions.append(button);
 }
+const idleQuickToggle = document.querySelector("#idle-quick-toggle");
+const quickAssign = document.querySelector("#quick-assign");
+function closeQuickAssign() {
+  quickAssign.hidden = true;
+  idleQuickToggle.setAttribute("aria-expanded", "false");
+}
+idleQuickToggle.addEventListener("click", () => {
+  if (!ruler || idleQuickToggle.disabled) return;
+  const opening = quickAssign.hidden;
+  if (opening) { setHelp(false); closeBuild(); }
+  quickAssign.hidden = !opening;
+  idleQuickToggle.setAttribute("aria-expanded", String(opening));
+});
+for (const button of quickAssign.querySelectorAll("[data-quick-job]")) {
+  button.addEventListener("click", () => {
+    const before = workers.filter(fox => fox.assignment === "idle").length;
+    changeStaffing(button.dataset.quickJob, 1);
+    const after = workers.filter(fox => fox.assignment === "idle").length;
+    if (after < before) {
+      closeQuickAssign();
+      showNotice(`Fox assigned to ${button.dataset.quickJob}.`);
+    }
+  });
+}
+document.addEventListener("pointerdown", event => {
+  if (!quickAssign.hidden && !quickAssign.contains(event.target) && !idleQuickToggle.contains(event.target)) closeQuickAssign();
+});
 buildToggle.addEventListener("click", toggleBuild);
 document.querySelector("#village-shortcut").addEventListener("click", () => { if (ruler) openVillageDialog(); });
 document.querySelector("#tab-villagers").addEventListener("click", () => showVillageTab("villagers"));
@@ -2619,7 +2650,8 @@ window.addEventListener("keydown", event => {
   if (key === "b") toggleBuild();
   if (key === "h") setHelp(help.hidden);
   if (key === "escape") {
-    if (placement || !buildMenu.hidden) closeBuild(true);
+    if (!quickAssign.hidden) { closeQuickAssign(); idleQuickToggle.focus(); }
+    else if (placement || !buildMenu.hidden) closeBuild(true);
     else setHelp(false);
   }
 });

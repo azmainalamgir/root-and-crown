@@ -694,3 +694,45 @@ kbd { padding: 1px 5px; border: 1px solid currentColor; border-radius: 4px; font
   .action-stack { width:min(185px,47vw); }
   .game[data-placing] #placement-panel { top:auto; right:max(8px,env(safe-area-inset-right)); bottom:calc(12px + env(safe-area-inset-bottom)); width:min(240px,65vw); }
 }
+
+/* Management buttons and help are separated to avoid accidental taps. */
+.top-actions > #village-shortcut, .top-actions > .build-anchor > #build-toggle { min-width:100px; display:flex; justify-content:center; align-items:center; gap:7px; }
+.top-actions .help-toggle .action-icon { display:inline; width:auto; height:auto; margin:0; border-radius:0; background:none; color:#fbe9bd; font-size:18px; line-height:1; }
+#help-toggle.map-help { position:absolute; z-index:3; top:calc(120px + env(safe-area-inset-top)); right:max(10px,env(safe-area-inset-right)); width:44px; height:44px; min-height:44px; padding:0; border:2px solid #503a29; border-radius:11px; color:#fff5dc; background:linear-gradient(#8e704f,#664a35); box-shadow:0 3px 0 #3f2d22,inset 0 1px #e0c596; font:bold 22px/1 var(--serif); }
+#help-toggle.map-help:hover, #help-toggle.map-help[aria-expanded="true"] { background:#9a7954; }
+.map-compass { position:absolute; top:3px; right:4px; display:grid; place-items:center; width:18px; height:18px; border:1px solid #f8ebc2; border-radius:50%; color:#fff7de; background:#4c6346dd; font:800 10px/1 system-ui,sans-serif; text-shadow:0 1px #2f402c; }
+.minimap-frame { border-color:#513728; box-shadow:0 4px 0 #3b2b20,inset 0 0 0 1px #e8c987,0 6px 15px #192b2466; }
+
+/* Resource and role counters share a single width; Idle opens job choices. */
+.hud-stack { position:relative; align-items:stretch; width:max-content; }
+.supplies, .population-summary { width:100%; }
+.supplies > div { flex:1 1 0; }
+.population-summary { justify-content:space-between; }
+button.hud-role { border:0; color:inherit; font-family:inherit; cursor:pointer; background:#ffffff15; }
+button.hud-role:disabled { cursor:default; opacity:.7; }
+button.hud-role:not(:disabled):hover, button.hud-role[aria-expanded="true"] { background:#ffffff35; }
+.idle-caret { font-size:10px; color:#f9dc9f; }
+.quick-assign { position:absolute; top:calc(100% + 9px); left:0; z-index:5; width:min(260px,calc(100vw - 20px)); padding:12px; border:2px solid #513728; border-radius:13px; background:#f4e6c7; color:#493727; box-shadow:0 4px 0 #3d2c22,0 8px 16px #192b2455; }
+.quick-assign[hidden] { display:none; }
+.quick-assign > strong { font:bold 16px var(--serif); }
+.quick-assign p { margin:2px 0 9px; color:#756044; font-size:12px; }
+.quick-assign-options { display:grid; grid-template-columns:repeat(3,1fr); gap:5px; }
+.quick-assign-options button { min-height:44px; padding:6px; border:1px solid #81966e; border-radius:8px; background:#e1ebd2; color:#3f5435; font-weight:750; }
+.quick-assign-options button:hover, .quick-assign-options button:focus-visible { background:#c7dcb2; }
+
+/* Both troop commands use the same shape and distinct, readable colors. */
+.squad-actions .help-toggle { display:flex; align-items:center; justify-content:center; gap:4px; padding-inline:5px; font-size:13px; color:#fdf5e3; background:linear-gradient(#819461,#667d51); border-color:#4b6040; box-shadow:0 4px 0 #3e5036,inset 0 1px #dceab8; }
+.squad-actions .help-toggle[data-squad="retreat"] { background:linear-gradient(#b27854,#945e43); border-color:#79503b; box-shadow:0 4px 0 #68412f,inset 0 1px #f2c5a1; }
+.squad-actions .help-toggle[aria-pressed="true"] { outline:2px solid #fff1bd; outline-offset:-5px; }
+.squad-actions .help-toggle .squad-icon, .squad-actions .help-toggle .squad-count { display:inline; width:auto; height:auto; margin:0; border-radius:0; background:none; color:inherit; font-size:13px; }
+.squad-actions .help-toggle .squad-count::before { content:'('; }
+.squad-actions .help-toggle .squad-count::after { content:')'; }
+.squad-actions.no-warriors { opacity:.65; }
+@media (max-width:600px) {
+  #help-toggle.map-help { top:calc(95px + env(safe-area-inset-top)); }
+  .top-actions > #village-shortcut, .top-actions > .build-anchor > #build-toggle { min-width:0; padding-inline:9px; }
+  .top-actions .help-toggle .action-icon { font-size:15px; }
+  .hud-stack { width:min(100%,calc(100vw - 138px)); }
+  .squad-actions .help-toggle { font-size:11px; gap:2px; }
+  .squad-actions .help-toggle .squad-icon, .squad-actions .help-toggle .squad-count { font-size:11px; }
+}

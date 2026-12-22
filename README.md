@@ -25,6 +25,7 @@ python3 -m http.server 8000
 | Queue a fox | Press E near the hall, or use the Village menu remotely |
 | Change a fox's job | Click or tap the fox |
 | Manage staffing | Open the town hall and use the Wood, Stone, and Food counters |
+| Quick-assign an idle fox | Select Idle in the HUD, then choose Wood, Stone, or Food |
 | Toggle Help | H or click Help |
 | Close Help | Esc |
 | Open Build | B or click Build |
