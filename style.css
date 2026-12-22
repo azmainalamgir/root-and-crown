@@ -941,7 +941,7 @@ button.hud-role:not(:disabled):hover, button.hud-role[aria-expanded="true"] { ba
 /* Major events appear above the action and clear quickly. */
 .game .game-notice {
   position: fixed;
-  top: max(8px, env(safe-area-inset-top));
+  top: max(calc(115px + env(safe-area-inset-top)), 18dvh);
   left: 50%;
   right: auto;
   width: max-content;
@@ -954,15 +954,18 @@ button.hud-role:not(:disabled):hover, button.hud-role[aria-expanded="true"] { ba
   font-size: 12px;
   line-height: 1.25;
 }
-.game-notice.event-active { animation: event-banner 1.9s ease both; }
+.game-notice.event-active { animation: event-banner 5s linear both; }
 @keyframes event-banner {
-  0% { opacity: 0; transform: translate(-50%, -6px); }
-  12%, 74% { opacity: 1; transform: translate(-50%, 0); }
+  0%, 50% { opacity: 1; transform: translate(-50%, 0); }
   100% { opacity: 0; transform: translate(-50%, -5px); }
 }
 @media (max-width: 700px) {
   .game .game-notice {
-    top: calc(92px + env(safe-area-inset-top));
+    top: max(calc(115px + env(safe-area-inset-top)), 18dvh);
     max-width: min(300px, calc(100vw - 24px));
   }
+}
+
+@media (max-height: 430px) {
+  .game .game-notice { top: calc(72px + env(safe-area-inset-top)); }
 }

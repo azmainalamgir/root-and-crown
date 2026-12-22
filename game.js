@@ -144,7 +144,7 @@ function showNotice(message) {
   noticeTimeout = setTimeout(() => {
     notice.hidden = true;
     panelNotice.hidden = true;
-  }, 1900);
+  }, 5000);
 }
 function floatEvent(x, y, label, color = "#fff5d7") {
   floatingEvents.push({ x, y, label, color, started: villageTime });
