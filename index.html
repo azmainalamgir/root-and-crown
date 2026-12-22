@@ -45,8 +45,12 @@
         <div class="build-anchor">
           <button id="build-toggle" class="help-toggle" type="button" aria-controls="build-menu" aria-expanded="false"><span class="action-icon" aria-hidden="true">⚒</span>Build</button>
           <section id="build-menu" class="help build-panel" aria-labelledby="build-title" hidden>
-            <h2 id="build-title">Build</h2>
-            <div id="building-options" class="building-options"></div>
+            <div class="build-heading"><h2 id="build-title">⚒ Build</h2><button id="build-close" type="button" aria-label="Close build menu">×</button></div>
+            <div class="build-tabs" role="tablist" aria-label="Building categories">
+              <button id="build-tab-production" type="button" role="tab" aria-selected="true" aria-controls="building-options" data-build-tab="production">Production</button>
+              <button id="build-tab-village" type="button" role="tab" aria-selected="false" aria-controls="building-options" data-build-tab="village">Village &amp; Military</button>
+            </div>
+            <div id="building-options" class="building-options" role="tabpanel" aria-labelledby="build-tab-production"></div>
           </section>
         </div>
       </div>
@@ -59,7 +63,7 @@
       <h2 id="help-title">How to play</h2>
       <p>Move with WASD, arrow keys, or touch and drag on the world.</p>
       <p>Open Village or Barracks from the shortcuts or nearby. Press <kbd>E</kbd> to recruit nearby or open the barracks, and <kbd>F</kbd> to fight or gather. <kbd>V</kbd> opens Village and <kbd>G</kbd> opens Barracks.</p>
-      <p>Approach a tree or rock to clear one with <kbd>F</kbd>, or press <kbd>R</kbd> to mark a gathering area.</p>
+      <p>Tap or click a nearby tree, rock or enemy to give an order. Press <kbd>F</kbd> for a nearby action or <kbd>R</kbd> to mark a gathering area.</p>
       <p>Foxes assigned to wood or stone work within the marked area and return idle when it is exhausted.</p>
       <p>Fox status dots: cream means no task, green means working or traveling, and yellow means carrying supplies.</p>
       <p>Approach an enemy and choose Fight to send warriors in. Injured warriors heal near the town hall.</p>

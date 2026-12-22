@@ -736,3 +736,23 @@ button.hud-role:not(:disabled):hover, button.hud-role[aria-expanded="true"] { ba
   .squad-actions .help-toggle { font-size:11px; gap:2px; }
   .squad-actions .help-toggle .squad-icon, .squad-actions .help-toggle .squad-count { font-size:11px; }
 }
+
+/* A compact two-category building drawer using the game's existing artwork. */
+.game .build-anchor #build-menu { width:min(510px,calc(100vw - 24px)); max-height:min(70dvh,530px); padding:0 0 12px; overflow:auto; }
+.game .build-anchor #build-menu .build-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:7px 10px 7px 14px; background:linear-gradient(#715037,#553a2b); border-bottom:3px solid #402b21; }
+.game .build-anchor #build-menu .build-heading h2 { margin:0; padding:0; border:0; background:none; color:#fff2d1; }
+#build-close { flex:none; width:38px; height:38px; border:2px solid #493326; border-radius:9px; background:#8d6847; color:#fff2d1; font:bold 24px/1 system-ui,sans-serif; }
+.build-tabs { display:grid; grid-template-columns:1fr 1fr; gap:5px; padding:10px 10px 4px; }
+.build-tabs button { min-height:42px; padding:6px; border:1px solid #ad9875; border-radius:9px; background:#e3d3af; color:#5a4732; font-weight:800; }
+.build-tabs button[aria-selected="true"] { color:#fff9e5; background:linear-gradient(#7c985f,#5a7548); border-color:#4c663d; box-shadow:0 2px 0 #445b38; }
+.game .build-anchor #build-menu .building-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; padding:8px 10px 0; }
+.game .build-anchor #build-menu .building-options .build-card { display:flex; flex-direction:column; justify-content:flex-start; align-items:stretch; gap:5px; min-width:0; height:100%; padding:8px; color:#483627; text-align:left; text-shadow:none; border:1px solid #bea982; border-radius:10px; background:#fff8e6; box-shadow:0 2px 0 #baa27b; }
+.build-card canvas { display:block; align-self:center; width:104px; max-width:100%; height:76px; object-fit:contain; border-radius:8px; background:#e6eed7; }
+.build-card-info { display:flex; flex-direction:column; align-items:flex-start; gap:4px; width:100%; }
+.build-card-info strong { color:#463526; font-size:15px; }
+.build-card-info .build-description { display:block; color:#6e604a; font-size:12px; line-height:1.25; font-weight:500; }
+.game .build-anchor #build-menu .building-options .build-card small { color:#506940; font-size:11px; font-weight:800; text-align:left; }
+.game .build-anchor #build-menu .building-options .build-card:hover, .game .build-anchor #build-menu .building-options .build-card:focus-visible { background:#e7efd7; border-color:#829968; }
+@media (max-width:600px) { .game .build-anchor #build-menu { width:min(390px,calc(100vw - 24px)); max-height:65dvh; } .build-card canvas { height:62px; } }
+/* Tap targets replace only individual gather and fight buttons on touch-first devices. */
+@media (hover:none) and (pointer:coarse) { #resource-order, #fight-boar { display:none !important; } }
