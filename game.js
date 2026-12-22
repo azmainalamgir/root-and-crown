@@ -2495,9 +2495,9 @@ kingPicker.addEventListener("cancel", event => event.preventDefault());
 kingPicker.showModal();
 const buildingOptions = document.querySelector("#building-options");
 const buildingInfo = {
-  garden: { category: "production", description: "+Food (Staffed)" },
+  garden: { category: "production", description: "+Food", detail: "Produces food when staffed." },
   mill: { category: "production", description: "Wood Drop-off" },
-  quarry: { category: "production", description: "+Stone (Staffed)" },
+  quarry: { category: "production", description: "+Stone", detail: "Produces stone when staffed." },
   cottage: { category: "village", description: "+2 Fox Capacity" },
   barracks: { category: "village", description: "Train Warriors" },
 };
@@ -2512,6 +2512,9 @@ function selectBuildTab(tab) {
   for (const building of buildings.filter(item => buildingInfo[item.kind].category === tab)) {
     const button = document.createElement("button");
     button.type = "button"; button.className = "build-card";
+    const detail = buildingInfo[building.kind].detail || buildingInfo[building.kind].description;
+    button.title = detail;
+    button.setAttribute("aria-label", `${building.name}. ${detail} Cost: ${costLabel(building.cost)}`);
     const illustration = document.createElement("canvas");
     illustration.width = 104; illustration.height = 76; illustration.setAttribute("aria-hidden", "true");
     const art = getScenerySprite(building).sprite;
