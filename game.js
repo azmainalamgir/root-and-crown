@@ -83,7 +83,6 @@ const notice = document.querySelector("#game-notice");
 let noticeTimeout;
 const openingGuide = document.querySelector("#opening-guide");
 const openingGoal = document.querySelector("#opening-goal");
-const showOpeningGuide = document.querySelector("#show-opening-guide");
 const openingProgress = {
   assignedWood: false, woodPile: false, deliveredWood: false, recruited: false, built: false,
   barracks: false, warrior: false, boar: false,
@@ -104,7 +103,6 @@ function refreshOpeningGuide() {
     [boar, "Defeat the boar", "Find the boar on the minimap and send your warriors to fight."],
   ];
   const next = steps.find(([done]) => !done);
-  showOpeningGuide.hidden = !next;
   openingGuide.hidden = !ruler || openingDismissed || !next;
   if (openingGuide.hidden) return;
   const [, title, hint] = next;
@@ -123,11 +121,6 @@ function markOpeningProgress(milestone) {
 
 document.querySelector("#dismiss-opening-guide").addEventListener("click", () => {
   openingDismissed = true;
-  refreshOpeningGuide();
-});
-showOpeningGuide.addEventListener("click", () => {
-  openingDismissed = false;
-  setHelp(false);
   refreshOpeningGuide();
 });
 const floatingEvents = [];
@@ -252,6 +245,15 @@ for (let row = 55; row < WORLD.height; row += 83) {
     random(); // Preserve the generated scenery positions across the tree art update.
     landmarks.push(rock ? { kind: "rock", x, y, size, radius: 18 * size } : { kind: "tree", x, y, radius: 19 });
   }
+}
+
+// Keep the area around the town hall clearing free of wild trees and rocks.
+for (let i = landmarks.length - 1; i >= 0; i--) {
+  const item = landmarks[i];
+  if (!["tree", "rock"].includes(item.kind)) continue;
+  const dx = (item.x - clearing.x) / (clearing.rx * 1.5);
+  const dy = (item.y - clearing.y) / (clearing.ry * 1.5);
+  if (dx * dx + dy * dy <= 1) landmarks.splice(i, 1);
 }
 
 const solidLandmarks = landmarks.filter(item => item.radius > 0 || item.footprint);
@@ -408,7 +410,8 @@ function placementProblem(item) {
   const closestY = clamp(clearing.y, bounds.top, bounds.bottom);
   if (((closestX - clearing.x) / (clearing.rx + 20)) ** 2 + ((closestY - clearing.y) / (clearing.ry + 20)) ** 2 <= 1) return "Keep the campfire clearing visible and clear.";
   if (circleOverlaps(bounds, { x: deliveryPoint[0], y: deliveryPoint[1] + 12 }, 30)) return "Keep the town hall entrance clear.";
-  if (workers.some(fox => circleOverlaps(bounds, { x: fox.parking[0], y: fox.parking[1] }, fox.radius))) {
+  if (workers.some(fox => ["idle", "wood", "stone", "food"].includes(fox.assignment) &&
+      circleOverlaps(bounds, { x: fox.parking[0], y: fox.parking[1] }, fox.radius))) {
     return "Leave room for foxes at the town hall.";
   }
   if (supplyPiles.some(pile => circleOverlaps(bounds, pile, 13))) return "Wait for a fox to collect the supplies.";
@@ -430,7 +433,8 @@ function placementProblem(item) {
       : circleOverlaps(bounds, obstacle, obstacle.kind === "fountain" ? 34 : obstacle.radius);
     if (overlaps) return "Leave space around scenery and buildings.";
   }
-  if (animals.some(animal => circleOverlaps(bounds, animal, animal.radius))) return "Move the animalfolk out of the way.";
+  if (workers.some(fox => ["idle", "wood", "stone", "food"].includes(fox.assignment) &&
+      circleOverlaps(bounds, fox, fox.radius))) return "Move the villagers out of the way.";
   if (Object.entries(item.cost).some(([name, amount]) => resources[name] < amount)) return "You need more supplies.";
   return "";
 }
