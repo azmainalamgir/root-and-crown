@@ -858,3 +858,25 @@ button.hud-role:not(:disabled):hover, button.hud-role[aria-expanded="true"] { ba
 .build-info-glyph { display:flex; align-items:center; justify-content:center; width:19px; height:19px; border-radius:50%; color:#fff8e9; background:#526b48; box-shadow:0 1px 0 #34472e; font:bold 13px/1 Georgia,serif; text-align:center; }
 .build-info-button:hover .build-info-glyph, .build-info-button:focus-visible .build-info-glyph { background:#6e8a5c; }
 .game-notice { max-width:min(260px,calc(100% - 20px)); padding:6px 9px; border-radius:8px; font-size:12px; line-height:1.25; }
+
+/* How to Play matches the other woodland panels and clears the map controls. */
+.game #help {
+  position:absolute; z-index:3; top:calc(172px + env(safe-area-inset-top)); right:max(10px,env(safe-area-inset-right));
+  left:auto; bottom:auto; width:min(360px,calc(100% - 20px)); max-height:calc(100dvh - 245px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  overflow-y:auto; padding:0; border:3px solid #513728; border-radius:16px; color:#483627; background:#eadab6;
+  box-shadow:0 6px 0 #3d2c22,0 14px 30px #17291e77,inset 0 0 0 2px #b89563; line-height:1.4;
+}
+.help-header { display:flex; align-items:center; gap:9px; padding:11px 14px; background:linear-gradient(#715037,#553a2b); border-bottom:3px solid #402b21; }
+.help-header > span { color:#dfc787; font-size:18px; }
+.game #help .help-header h2 { margin:0; color:#fff2d1; font:bold 23px/1.15 var(--serif); text-shadow:0 2px #3b281e; }
+.help-content { display:grid; gap:8px; padding:10px; }
+.help-section { padding:10px 11px; border:1px solid #bea982; border-radius:10px; background:#fff8e6; box-shadow:0 2px 0 #baa27b; }
+.game #help .help-section h3 { margin:0 0 4px; color:#50683f; font:bold 16px/1.2 var(--serif); }
+.game #help .help-section p { margin:5px 0 0; color:#51412e; font-size:12px; line-height:1.4; }
+#help-toggle.map-help[aria-expanded="true"] { color:#fff8e9; background:#8d6847; font:700 27px/1 system-ui,sans-serif; }
+@media (max-width:600px) {
+  .game #help { top:calc(147px + env(safe-area-inset-top)); max-height:calc(100dvh - 220px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+}
+@media (max-height:430px) {
+  .game #help { top:8px; right:64px; max-height:calc(100dvh - 16px); }
+}

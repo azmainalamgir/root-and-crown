@@ -274,7 +274,10 @@ function setHelp(open) {
   if (open) clearInput();
   if (!open && help.contains(document.activeElement)) helpToggle.focus();
   help.hidden = !open;
-  helpToggle.setAttribute("aria-expanded", open);
+  helpToggle.setAttribute("aria-expanded", String(open));
+  helpToggle.setAttribute("aria-label", open ? "Close How to Play" : "Help");
+  helpToggle.title = open ? "Close How to Play" : "How to Play";
+  helpToggle.textContent = open ? "×" : "?";
   if (open) closeBuild();
 }
 

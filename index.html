@@ -58,21 +58,33 @@
       </div>
     </header>
 
-    <div class="minimap-frame" aria-label="Minimap: King, town hall, river, buildings and enemies"><canvas id="minimap" width="150" height="102" aria-hidden="true"></canvas><span class="map-compass" aria-hidden="true">N</span></div>
+    <div class="minimap-frame" aria-label="Minimap: north is up; shows King, town hall, river, buildings and enemies"><canvas id="minimap" width="150" height="102" aria-hidden="true"></canvas><span class="map-compass" aria-hidden="true">N</span></div>
     <button id="help-toggle" class="help-toggle map-help" type="button" aria-label="Help" aria-controls="help" aria-expanded="false">?</button>
 
     <aside id="help" class="help" aria-labelledby="help-title" hidden>
-      <h2 id="help-title">How to play</h2>
-      <p>Move with WASD, arrow keys, or touch and drag on the world.</p>
-      <p>Open Village or Barracks from the shortcuts or nearby. Press <kbd>E</kbd> to recruit nearby or open the barracks, and <kbd>F</kbd> to fight or gather. <kbd>V</kbd> opens Village and <kbd>G</kbd> opens Barracks.</p>
-      <p>Tap or click a visible tree, rock or enemy to give an order. Press <kbd>F</kbd> for a nearby action or <kbd>R</kbd> to mark a gathering area.</p>
-      <p>Foxes assigned to wood or stone work within the marked area and return idle when it is exhausted.</p>
-      <p>Fox status dots: cream means no task, green means working or traveling, and yellow means carrying supplies.</p>
-      <p>Approach an enemy and choose Fight to send warriors in. Injured warriors heal near the town hall.</p>
-      <p>Choose Build, click or tap the map to move the preview, then choose Place.</p>
-      <p class="keyboard-help"><kbd>B</kbd> opens Build. Use <kbd>↑</kbd> <kbd>↓</kbd> to choose and <kbd>Enter</kbd> to preview. Walk to move the preview and press <kbd>Enter</kbd> to place.</p>
-      <p class="keyboard-help">In the Village menu, use <kbd>←</kbd> or <kbd>→</kbd> to switch tabs.</p>
-      <p class="keyboard-help"><kbd>H</kbd> toggles Help. <kbd>Esc</kbd> closes it.</p>
+      <div class="help-header"><span aria-hidden="true">✦</span><h2 id="help-title">How to Play</h2></div>
+      <div class="help-content">
+        <section class="help-section"><h3>Move &amp; explore</h3>
+          <p>Drag on the world to move the King. On a keyboard, use <kbd>WASD</kbd> or the arrow keys.</p>
+          <p>Use the minimap to find your King, village and enemies. N marks north; the white outline shows the current view.</p>
+        </section>
+        <section class="help-section"><h3>Gather &amp; manage</h3>
+          <p>Tap or click a visible tree or rock to order a fox to gather it. Use <strong>Gather area</strong> to direct workers to a resource area.</p>
+          <p>Open <strong>Village</strong> to recruit foxes and assign jobs; the Barracks tab trains idle foxes as warriors. Tap <strong>Idle</strong> in the HUD for quick assignments.</p>
+        </section>
+        <section class="help-section"><h3>Build your village</h3>
+          <p>Open <strong>Build</strong>, choose a category and building, then move the preview to clear land and select <strong>Place</strong>. Tap the circled i for details.</p>
+        </section>
+        <section class="help-section"><h3>Lead your warriors</h3>
+          <p>Tap or click an enemy to send warriors to fight. <strong>Follow</strong> escorts the King; <strong>Retreat</strong> calls the squad back without fighting.</p>
+          <p>Bring injured warriors and the King to the campfire clearing to heal.</p>
+        </section>
+        <section class="help-section keyboard-help"><h3>Keyboard shortcuts</h3>
+          <p><kbd>E</kbd> recruits nearby or opens a nearby barracks. <kbd>F</kbd> fights or gathers nearby; <kbd>R</kbd> sets a gathering area.</p>
+          <p><kbd>V</kbd> opens Village, <kbd>G</kbd> opens Barracks and <kbd>B</kbd> opens Build. In menus, use arrow keys and <kbd>Enter</kbd> to choose.</p>
+          <p><kbd>H</kbd> toggles Help; <kbd>Esc</kbd> closes it.</p>
+        </section>
+      </div>
     </aside>
 
     <section id="placement-panel" class="help build-panel" aria-labelledby="placement-title" hidden>
