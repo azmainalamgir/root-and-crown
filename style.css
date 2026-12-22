@@ -904,3 +904,36 @@ button.hud-role:not(:disabled):hover, button.hud-role[aria-expanded="true"] { ba
 /* The non-modal Village panel leaves the Village toggle reachable below it. */
 #village-dialog { position:fixed; z-index:4; top:auto; right:auto; left:50%; bottom:calc(76px + env(safe-area-inset-bottom)); transform:translateX(-50%); margin:0; max-height:calc(100dvh - 88px - env(safe-area-inset-bottom)); }
 .game[data-village-open]::before { content:""; position:absolute; z-index:0; inset:0; pointer-events:none; background:#23372880; }
+
+#opening-guide {
+  position: absolute;
+  top: calc(100% + 9px);
+  left: 0;
+  width: min(260px, 100%);
+  padding: 8px 44px 8px 10px;
+  border: 2px solid #513728;
+  border-radius: 10px;
+  background: #f4e6c7;
+  color: #493727;
+  box-shadow: 0 3px 0 #3d2c22;
+}
+#opening-goal strong { font: bold 15px/1.15 var(--serif); }
+#opening-goal p { margin: 3px 0 0; font-size: 12px; line-height: 1.25; }
+#dismiss-opening-guide {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: 22px/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+.game[data-village-open] #opening-guide,
+.game[data-placing] #opening-guide,
+.game:has(#help:not([hidden]), #build-menu:not([hidden]), #quick-assign:not([hidden])) #opening-guide {
+  display: none;
+}
+#staffing-roster li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; }

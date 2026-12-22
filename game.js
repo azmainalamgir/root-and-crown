@@ -81,6 +81,51 @@ const recruitButton = document.querySelector("#recruit-fox");
 const villageStatus = document.querySelector("#village-status");
 const notice = document.querySelector("#game-notice");
 let noticeTimeout;
+const openingGuide = document.querySelector("#opening-guide");
+const openingGoal = document.querySelector("#opening-goal");
+const showOpeningGuide = document.querySelector("#show-opening-guide");
+const openingProgress = {
+  assignedWood: false, woodPile: false, deliveredWood: false, recruited: false, built: false,
+};
+let openingDismissed = false;
+
+function refreshOpeningGuide() {
+  const { assignedWood, woodPile, deliveredWood, recruited, built } = openingProgress;
+  const steps = [
+    [assignedWood, "Assign a fox to wood", "Choose Wood under Idle or in Village. The fox will look for nearby trees."],
+    [deliveredWood, "Watch for a wood delivery", woodPile
+      ? "Foxes carry wood from the pile in batches. Your total rises when a load reaches a drop-off."
+      : "A fox needs to reach a tree and spend 10 seconds felling it."],
+    [recruited, "Recruit a fox", "Open Village and recruit a fox for 10 food. A new fox arrives after 30 seconds."],
+    [built, "Build something for the village", "Choose a building from Build and place it on clear ground. A fox will come to build it."],
+  ];
+  const next = steps.find(([done]) => !done);
+  showOpeningGuide.hidden = !next;
+  openingGuide.hidden = !ruler || openingDismissed || !next;
+  if (openingGuide.hidden) return;
+  const [, title, hint] = next;
+  const heading = document.createElement("strong");
+  heading.textContent = title;
+  const description = document.createElement("p");
+  description.textContent = hint;
+  openingGoal.replaceChildren(heading, description);
+}
+
+function markOpeningProgress(milestone) {
+  if (openingProgress[milestone]) return;
+  openingProgress[milestone] = true;
+  refreshOpeningGuide();
+}
+
+document.querySelector("#dismiss-opening-guide").addEventListener("click", () => {
+  openingDismissed = true;
+  refreshOpeningGuide();
+});
+showOpeningGuide.addEventListener("click", () => {
+  openingDismissed = false;
+  setHelp(false);
+  refreshOpeningGuide();
+});
 function showNotice(message) {
   notice.textContent = message; notice.hidden = false;
   positionNotice();
@@ -252,6 +297,7 @@ function chooseKing(kind) {
   document.querySelector("#king-trait").textContent = ruler.trait;
   drawPortrait(document.querySelector("#king-portrait"), kind);
   kingPicker.close();
+  refreshOpeningGuide();
   updateVillageHud();
   needsDraw = true;
 }
@@ -439,6 +485,7 @@ function confirmPlacement() {
 
 function completeConstruction(site) {
   site.progress = 1;
+  markOpeningProgress("built");
   if (site.kind === "cottage") resources.capacity += 2;
   if (site.kind === "mill" && workAreas.wood?.mode !== "manual") {
     setAutomaticArea("wood", site);
@@ -636,6 +683,7 @@ function clearWildSource(target) {
   const orderIndex = harvestOrders.indexOf(target);
   if (orderIndex !== -1) harvestOrders.splice(orderIndex, 1);
   const resource = wildResource(target);
+  if (resource === "wood") markOpeningProgress("woodPile");
   const area = inWorkArea(workAreas[resource], target) ? workAreas[resource] : null;
   supplyPiles.push({ x: target.x, y: target.y, resource, amount: WILD_YIELD, reserved: 0, area });
   for (const fox of workers) fox.retryAt = 0;
@@ -760,6 +808,7 @@ function assignWorker(fox, assignment) {
   if (isWarrior(fox) || fox.assignment === "training") return; // military training is permanent
   if (fox.assignment === assignment && assignment !== "idle") return;
   fox.assignment = assignment;
+  if (assignment === "wood") markOpeningProgress("assignedWood");
   fox.returnHome = assignment === "idle";
   if (assignment === "idle" && fox.pendingOrder) {
     fox.pendingOrder.target.claimed = null;
@@ -812,11 +861,18 @@ function dispatchWorkOrders(targets, type) {
   for (const target of targets) {
     if (target.claimed || target.blockedVersion === terrainVersion) continue;
     const resource = wildResource(target);
-    const available = workers.filter(fox => !fox.returnHome && !fox.pendingOrder &&
-      !isWarrior(fox) && fox.assignment !== "training" &&
-      (type !== "extract" || fox.assignment === "idle" || fox.assignment === resource) &&
-      (!fox.task || fox.task.type === "work" || (fox.load && fox.task.type === "deliver") ||
-        (fox.task.type === "extract" && !fox.task.target.queued && fox.task.readyAt === null)));
+    const building = type === "build";
+    const available = workers.filter(fox => {
+      if (fox.returnHome || isWarrior(fox) || fox.assignment === "training") return false;
+      const idle = fox.assignment === "idle";
+      if (!building && !idle && fox.assignment !== resource) return false;
+      if (fox.pendingOrder && !(building && idle && fox.pendingOrder.type === "extract")) return false;
+      const { task } = fox;
+      if (!task || task.type === "work" || (fox.load && task.type === "deliver")) return true;
+      if (idle && task.type === "pickup") return true;
+      return task.type === "extract" && task.readyAt === null &&
+        (!task.target.queued || (building && idle));
+    });
     available.sort((a, b) => Number(a.assignment !== "idle") - Number(b.assignment !== "idle") ||
       Math.hypot(a.x - target.x, a.y - target.y) - Math.hypot(b.x - target.x, b.y - target.y));
     if (!available.length) {
@@ -825,6 +881,7 @@ function dispatchWorkOrders(targets, type) {
     }
     const assigned = available.findIndex(fox => {
       if (fox.load) {
+        if (fox.pendingOrder) fox.pendingOrder.target.claimed = null;
         target.claimed = fox;
         fox.pendingOrder = { type, target };
         needsDraw = true;
@@ -900,6 +957,7 @@ function updateWorkerTask(fox, dt) {
   } else if (task.type === "deliver") {
     const { resource, amount } = fox.load;
     resources[resource] += amount;
+    if (resource === "wood") markOpeningProgress("deliveredWood");
     fox.load = null;
     releaseTask(fox);
     if (fox.pendingOrder) {
@@ -953,6 +1011,7 @@ function updateWorkers(dt) {
     if (spot) {
       createWorker(...spot);
       resources.population++;
+      markOpeningProgress("recruited");
       recruitment.shift();
       if (recruitment.length) recruitment[0].readyAt = villageTime + RECRUIT_SECONDS;
       updateResourceHud();
@@ -988,6 +1047,9 @@ function updateWorkers(dt) {
     const piles = supplyPiles.filter(pile => pile.amount > pile.reserved &&
       pile.blockedVersion !== terrainVersion && (fox.assignment === "idle" ||
         (fox.assignment === pile.resource && (!workAreas[fox.assignment] || inWorkArea(workAreas[fox.assignment], pile)))));
+    if (fox.assignment === "idle") {
+      piles.sort((a, b) => Math.hypot(a.x - fox.x, a.y - fox.y) - Math.hypot(b.x - fox.x, b.y - fox.y));
+    }
     if (!startNearestTask(fox, "pickup", piles) && !assignRecurringTask(fox)) {
       fox.retryAt = villageTime + .6;
     }
@@ -1676,7 +1738,7 @@ function workerActivity(fox) {
       return task.readyAt === null ? (tree ? "Heading to a tree" : "Heading to a rock") :
         (tree ? "Felling a tree" : "Mining a rock");
     }
-    case "pickup": return "Picking up " + task.target.resource;
+    case "pickup": return "Heading to pick up " + task.target.resource;
     case "deliver": {
       const next = fox.pendingOrder ? " · then " + (fox.pendingOrder.type === "build" ? "build" : "clear") : "";
       return "Delivering " + fox.load.amount + " " + fox.load.resource + next;
@@ -1689,8 +1751,12 @@ function workerActivity(fox) {
 function refreshStaffing() {
   const counts = { wood: 0, stone: 0, food: 0, idle: 0, training: 0, swordsman: 0, archer: 0 };
   for (const fox of workers) counts[fox.assignment]++;
-  const roster = workers.map(fox => fox.name + " · " + assignmentNames[fox.assignment] + " · " + workerActivity(fox));
-  const snapshot = roster.join("\n");
+  const roster = workers.map(fox => {
+    const assignment = assignmentNames[fox.assignment];
+    const job = ["wood", "stone", "food"].includes(fox.assignment) ? assignment + " worker" : assignment;
+    return { label: fox.name + " · " + job, activity: workerActivity(fox) };
+  });
+  const snapshot = JSON.stringify(roster);
   if (snapshot === staffSnapshot) return;
   staffSnapshot = snapshot;
   document.querySelector("#staffing-summary").textContent = `${workers.length} foxes · ${counts.idle} idle · ${counts.wood + counts.stone + counts.food} workers · ${counts.swordsman + counts.archer} warriors · ${counts.training} training`;
@@ -1702,9 +1768,13 @@ function refreshStaffing() {
     row.querySelector('[data-change="1"]').disabled = counts.idle === 0;
   }
   const list = document.querySelector("#staffing-roster");
-  list.replaceChildren(...roster.map(text => {
+  list.replaceChildren(...roster.map(({ label, activity }) => {
     const item = document.createElement("li");
-    item.textContent = text;
+    const job = document.createElement("strong");
+    const status = document.createElement("span");
+    job.textContent = label;
+    status.textContent = activity;
+    item.append(job, status);
     return item;
   }));
 }

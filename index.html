@@ -29,6 +29,10 @@
         <button id="idle-quick-toggle" class="hud-role idle-role" type="button" aria-expanded="false" aria-controls="quick-assign" aria-label="Assign an idle fox"><i aria-hidden="true"></i>Idle <strong data-count="idle">0</strong><span class="idle-caret" aria-hidden="true">▾</span></button>
         <span class="hud-role training-role" data-role="training" hidden><i aria-hidden="true"></i>Training <strong data-count="training">0</strong></span>
       </div>
+      <aside id="opening-guide" aria-label="Suggested opening goal" hidden>
+        <div id="opening-goal" role="status"></div>
+        <button id="dismiss-opening-guide" type="button" aria-label="Dismiss opening guide">×</button>
+      </aside>
       <div id="quick-assign" class="quick-assign" aria-label="Assign an idle fox" hidden>
         <strong>Assign an idle fox</strong>
         <p>Choose a job</p>
@@ -67,6 +71,7 @@
       <div class="help-content">
         <section class="help-section"><h3>Move &amp; explore</h3>
           <p>Drag on the world to move the King. On a keyboard, use <kbd>WASD</kbd> or the arrow keys.</p>
+          <button id="show-opening-guide" class="help-toggle" type="button" hidden>Show opening guide</button>
           <p>Use the minimap to find your King, village and enemies. The white outline shows the current view.</p>
         </section>
         <section class="help-section"><h3>Gather &amp; manage</h3>
@@ -161,7 +166,8 @@
           <div data-staff="stone"><span class="staff-label"><span class="staff-mark stone-mark" aria-hidden="true">◆</span><span>Stone<small>Mine stone</small></span></span><button type="button" data-change="-1" aria-label="Assign one fewer fox to stone">−</button><output></output><button type="button" data-change="1" aria-label="Assign one more fox to stone">+</button></div>
           <div data-staff="food"><span class="staff-label"><span class="staff-mark food-mark" aria-hidden="true">●</span><span>Food<small>Work the farms</small></span></span><button type="button" data-change="-1" aria-label="Assign one fewer fox to food">−</button><output></output><button type="button" data-change="1" aria-label="Assign one more fox to food">+</button></div>
         </div>
-        <details><summary>Fox roster</summary><ul id="staffing-roster"></ul></details>
+        <p class="staffing-idle-note">Idle foxes have no permanent job. They help build, take one-time orders, and haul nearby supplies.</p>
+        <details open><summary>Fox roster</summary><ul id="staffing-roster"></ul></details>
       </section>
     </div>
     <div id="fox-jobs" role="group" aria-label="Fox assignment" hidden>
