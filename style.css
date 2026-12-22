@@ -846,3 +846,15 @@ button.hud-role:not(:disabled):hover, button.hud-role[aria-expanded="true"] { ba
   .game[data-placing] #placement-panel h2 { font-size:16px; }
   .placement-body { padding:6px 10px 9px; }
 }
+
+/* A small visible info marker inside a larger, touch-friendly button. */
+.game .build-anchor #build-menu .building-options .build-card-wrap .build-info-button {
+  width:40px; height:40px; min-height:40px; top:0; right:0;
+  display:flex; align-items:center; justify-content:center; gap:0;
+  padding:0; border:0; border-radius:0; background:transparent; box-shadow:none;
+}
+.game .build-anchor #build-menu .building-options .build-card-wrap .build-info-button:hover,
+.game .build-anchor #build-menu .building-options .build-card-wrap .build-info-button:focus-visible { background:transparent; box-shadow:none; }
+.build-info-glyph { display:flex; align-items:center; justify-content:center; width:19px; height:19px; border-radius:50%; color:#fff8e9; background:#526b48; box-shadow:0 1px 0 #34472e; font:bold 13px/1 Georgia,serif; text-align:center; }
+.build-info-button:hover .build-info-glyph, .build-info-button:focus-visible .build-info-glyph { background:#6e8a5c; }
+.game-notice { max-width:min(260px,calc(100% - 20px)); padding:6px 9px; border-radius:8px; font-size:12px; line-height:1.25; }

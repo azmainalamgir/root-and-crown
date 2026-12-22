@@ -83,9 +83,19 @@ const notice = document.querySelector("#game-notice");
 let noticeTimeout;
 function showNotice(message) {
   notice.textContent = message; notice.hidden = false;
+  positionNotice();
   const panelNotice = document.querySelector("#village-notice");
   panelNotice.textContent = message; panelNotice.hidden = !villageDialog.open;
   clearTimeout(noticeTimeout); noticeTimeout = setTimeout(() => { notice.hidden = true; panelNotice.hidden = true; }, 4500);
+}
+function positionNotice() {
+  if (notice.hidden || !camera.width || !camera.height) return;
+  const width = canvas.clientWidth, height = canvas.clientHeight;
+  const half = notice.offsetWidth / 2;
+  const x = (king.x - camera.x) * width / camera.width;
+  const y = (king.y - camera.y) * height / camera.height + 12;
+  notice.style.left = `${clamp(x, half + 6, Math.max(half + 6, width - half - 6))}px`;
+  notice.style.top = `${clamp(y, 6, Math.max(6, height - notice.offsetHeight - 6))}px`;
 }
 let needsDraw = true;
 let placement = null;
@@ -2536,7 +2546,9 @@ function selectBuildTab(tab) {
     button.addEventListener("click", () => startPlacement(building));
     const card = document.createElement("div"); card.className = "build-card-wrap";
     const more = document.createElement("button");
-    more.type = "button"; more.className = "build-info-button"; more.textContent = "i";
+    more.type = "button"; more.className = "build-info-button";
+    const glyph = document.createElement("span"); glyph.className = "build-info-glyph";
+    glyph.textContent = "i"; glyph.setAttribute("aria-hidden", "true"); more.append(glyph);
     more.setAttribute("aria-label", `About ${building.name}`);
     more.addEventListener("click", () => {
       document.querySelector("#building-info-title").textContent = building.name;
@@ -2836,6 +2848,7 @@ function frame(now) {
   if (ruler) {
     update(seconds);
   }
+  if (!notice.hidden) positionNotice();
   if (now - lastMapDraw >= 250) { drawMinimap(); lastMapDraw = now; }
   if (isVisible(clearing)) needsDraw = true;
   const riverVisible = camera.x < 758 && camera.x + camera.width > 328;
