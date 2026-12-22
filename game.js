@@ -247,13 +247,25 @@ for (let row = 55; row < WORLD.height; row += 83) {
   }
 }
 
-// Keep the area around the town hall clearing free of wild trees and rocks.
+// Clear wild resources from the dirt clearing and a perimeter around the hall.
+const hallBounds = footprintBounds({ ...townHall, size: HALL_SCALE }, cottageFootprint);
+const hallCenterX = (hallBounds.left + hallBounds.right) / 2;
+const hallCenterY = (hallBounds.top + hallBounds.bottom) / 2;
+// Scaling both dimensions by sqrt(1.25) makes the protected area 1.25 times the footprint area.
+const hallHalfWidth = (hallBounds.right - hallBounds.left) * Math.sqrt(1.25) / 2;
+const hallHalfHeight = (hallBounds.bottom - hallBounds.top) * Math.sqrt(1.25) / 2;
+const hallPerimeter = {
+  left: hallCenterX - hallHalfWidth, right: hallCenterX + hallHalfWidth,
+  top: hallCenterY - hallHalfHeight, bottom: hallCenterY + hallHalfHeight,
+};
 for (let i = landmarks.length - 1; i >= 0; i--) {
   const item = landmarks[i];
   if (!["tree", "rock"].includes(item.kind)) continue;
-  const dx = (item.x - clearing.x) / (clearing.rx * 1.5);
-  const dy = (item.y - clearing.y) / (clearing.ry * 1.5);
-  if (dx * dx + dy * dy <= 1) landmarks.splice(i, 1);
+  const dx = (item.x - clearing.x) / (clearing.rx * 1.25);
+  const dy = (item.y - clearing.y) / (clearing.ry * 1.25);
+  if (dx * dx + dy * dy <= 1 || circleOverlaps(hallPerimeter, item, item.radius)) {
+    landmarks.splice(i, 1);
+  }
 }
 
 const solidLandmarks = landmarks.filter(item => item.radius > 0 || item.footprint);
