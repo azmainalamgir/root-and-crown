@@ -1575,6 +1575,8 @@ function update(dt) {
     document.querySelector(`[data-count="${role}"]`).textContent = count;
   }
   document.querySelector('[data-role="training"]').hidden = counts.training === 0;
+  document.querySelector("#workers-shortcut").setAttribute("aria-label", `Workers ${counts.workers}, open Villagers Info`);
+  document.querySelector("#warriors-shortcut").setAttribute("aria-label", `Warriors ${counts.warriors}, open Barracks`);
   for (const badge of document.querySelectorAll("[data-squad-count]")) badge.textContent = counts.warriors;
   document.querySelector(".squad-actions").classList.toggle("no-warriors", counts.warriors === 0);
   document.querySelector("#idle-quick-toggle").disabled = counts.idle === 0;
@@ -2218,6 +2220,40 @@ function getScenerySprite(item) {
   scenerySprites.set(key, artwork);
   return artwork;
 }
+// Cached white silhouettes follow the actual artwork, without a ground circle.
+const resourceHighlights = new Map();
+function getResourceHighlight(kind) {
+  if (resourceHighlights.has(kind)) return resourceHighlights.get(kind);
+  const sprite = document.createElement("canvas");
+  sprite.width = 208; sprite.height = 184;
+  const paint = sprite.getContext("2d");
+  paint.translate(104, 152);
+  if (kind === "tree") {
+    // Trace the canopy and trunk, leaving out the painted ground shadow.
+    block(paint, -8, -29, 16, 34, 4, "#fff");
+    outlined(paint, "#fff", [[-31,-46],[-30,-61],[-22,-71],[-9,-75],[5,-74],
+      [17,-69],[27,-59],[32,-45],[29,-29],[19,-16],[7,-12],[-11,-13],[-24,-22],[-31,-33]], 4);
+  } else drawRock(paint, 1);
+  paint.setTransform(1, 0, 0, 1, 0, 0);
+  paint.globalCompositeOperation = "source-in";
+  paint.fillStyle = "#fffdf5"; paint.fillRect(0, 0, sprite.width, sprite.height);
+  // Bake the outline once per resource type to keep the live render inexpensive.
+  const outline = document.createElement("canvas");
+  outline.width = sprite.width; outline.height = sprite.height;
+  const output = outline.getContext("2d");
+  for (let i = 0; i < 8; i++) {
+    const angle = i * Math.PI / 4;
+    output.drawImage(sprite, Math.cos(angle) * 2.5, Math.sin(angle) * 2.5);
+  }
+  resourceHighlights.set(kind, outline);
+  return outline;
+}
+function drawResourceHighlight(paint, kind, x, y, size = 1) {
+  const outline = getResourceHighlight(kind);
+  paint.save(); paint.globalAlpha *= .9;
+  paint.drawImage(outline, x - 104 * size, y - 152 * size, 208 * size, 184 * size);
+  paint.restore();
+}
 const scenery = landmarks.map(item => item.kind === "rock" ? item : ({ ...item, source: item, ...getScenerySprite(item) }));
 const previewSprites = new Map();
 
@@ -2427,13 +2463,6 @@ function draw(now = 0) {
     ctx.restore();
   }
 
-  for (const item of solidLandmarks) {
-    if (!isVisible(item)) continue;
-    const resource = wildResource(item);
-    if (!resource || !visibleAreas.some(area => area.resource === resource && inWorkArea(area, item))) continue;
-    ellipse(ctx, item.x, item.y + 3, item.kind === "tree" ? 37 : item.radius + 10,
-      item.kind === "tree" ? 16 : (item.radius + 10) * .55, "#ffe37d82");
-  }
 
   for (const pile of supplyPiles) {
     if (!isVisible(pile)) continue;
@@ -2464,24 +2493,19 @@ function draw(now = 0) {
     ctx.restore();
   }
   ellipse(ctx, king.x, king.y + 2, 23, 9, "#ffe28d");
-  if (nearbyResource) ellipse(ctx, nearbyResource.x, nearbyResource.y + 5, 33, 12, "#ffe28d");
-  for (const order of harvestOrders) {
-    if (!isVisible(order)) continue;
-    const rx = order.kind === "tree" ? 33 : (order.radius || 18) + 10;
-    ctx.save();
-    ctx.beginPath(); ctx.ellipse(order.x, order.y + 7, rx, rx * .42, 0, 0, Math.PI * 2);
-    ctx.fillStyle = "#f5c76533"; ctx.fill();
-    ctx.strokeStyle = "#d9983dcc"; ctx.lineWidth = 2; ctx.stroke();
-    ctx.restore();
-  }
 
   // Objects lower on the screen appear in front of objects behind them.
   const visible = [...scenery, ...animals, {kind:"campfire", x:clearing.x, y:clearing.y}, ...[combat.boar, combat.wildcat].filter(Boolean)].filter(isVisible).sort((a, b) => a.y - b.y);
   for (const item of visible) {
-    const active = isTimedWork((item.source ?? item).claimed?.task);
-    const jitter = active && wildResource(item) ? Math.sin(villageTime * 22) * 2 : 0;
+    const source = item.source ?? item;
+    const active = isTimedWork(source.claimed?.task);
+    const resource = wildResource(item);
+    const highlighted = resource && (source === nearbyResource || source.queued ||
+      visibleAreas.some(area => area.resource === resource && inWorkArea(area, source)));
+    const jitter = active && resource ? Math.sin(villageTime * 22) * 2 : 0;
     if (item.kind === "rock") {
       ctx.save();
+      if (highlighted) drawResourceHighlight(ctx, "rock", item.x + jitter, item.y, item.size || 1);
       ctx.translate(item.x + jitter, item.y);
       drawRock(ctx, item.size);
       ctx.restore();
@@ -2493,6 +2517,7 @@ function draw(now = 0) {
       if (obscuresAnimal(item, king) || (item.kind === "tree" &&
           (([combat.boar, combat.wildcat].some(enemy => enemy && obscuresAnimal(item, enemy))) ||
            supplyPiles.some(pile => pile.resource === "food" && obscuresAnimal(item, pile))))) ctx.globalAlpha *= .30;
+      if (highlighted) drawResourceHighlight(ctx, item.kind, item.x + jitter, item.y, size);
       ctx.drawImage(item.sprite, item.x + jitter - item.originX * size, item.y - item.originY * size,
         item.sprite.width * size, item.sprite.height * size);
       ctx.globalAlpha = 1;
@@ -2656,6 +2681,12 @@ buildToggle.addEventListener("click", toggleBuild);
 document.querySelector("#village-shortcut").addEventListener("click", () => {
   if (!ruler) return;
   if (villageDialog.open) closeVillageDialog(); else openVillageDialog();
+});
+document.querySelector("#workers-shortcut").addEventListener("click", () => {
+  if (ruler) { closeQuickAssign(); openVillageDialog(); }
+});
+document.querySelector("#warriors-shortcut").addEventListener("click", () => {
+  if (ruler) { closeQuickAssign(); openBarracks(); }
 });
 document.querySelector("#tab-villagers").addEventListener("click", () => showVillageTab("villagers"));
 document.querySelector("#tab-barracks").addEventListener("click", () => showVillageTab("barracks"));

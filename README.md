@@ -26,6 +26,7 @@ python3 -m http.server 8000
 | Change a fox's job | Click or tap the fox |
 | Manage staffing | Open the town hall and use the Wood, Stone, and Food counters |
 | Quick-assign an idle fox | Select Idle in the HUD, then choose Wood, Stone, or Food |
+| Open workforce or troop management | Select Workers or Warriors in the HUD |
 | Toggle Help | H or click Help |
 | Close Help | Esc |
 | Open Build | B or click Build |
@@ -40,7 +41,7 @@ To test on an iPhone, connect the phone and computer to the same Wi-Fi network, 
 
 The camera follows the King. Trees and rocks block movement, and the bridge crosses the river. Three foxes start at the town hall: one farms and two are idle. The King does not count toward the five-fox capacity. Each resource goes to the nearest reachable eligible drop-off: the town hall accepts all supplies, farms accept food, lumber camps accept wood, and quarries accept stone. Reload to choose another King.
 
-A subtle ring marks each explicitly queued tree or rock until it is cleared. Selecting it again leaves the order in place. An available idle fox takes a one-time harvest order first, followed by an available fox assigned to the matching resource. A fox working on another resource is not interrupted. If neither is available the order waits. The 10-second timer starts when the worker arrives. The resulting pile holds 100 wood or stone and shrinks as foxes take 10 units per trip.
+A white outline marks each explicitly queued tree or rock until it is cleared. Selecting it again leaves the order in place. An available idle fox takes a one-time harvest order first, followed by an available fox assigned to the matching resource. A fox working on another resource is not interrupted. If neither is available the order waits. The 10-second timer starts when the worker arrives. The resulting pile holds 100 wood or stone and shrinks as foxes take 10 units per trip.
 
 Recruitment costs 10 food and reserves a population slot when queued. Foxes arrive one at a time, 30 seconds apart, and the indicator includes the current recruit. If the entrance is blocked, the completed recruit waits until it is clear. New foxes start idle. When assigned to wood or stone, a fox automatically searches a hidden 346-pixel-radius area around the town hall. A completed lumber camp establishes that area around itself for wood, unless the King has set a manual area. Stone foxes work at a completed quarry.
 
