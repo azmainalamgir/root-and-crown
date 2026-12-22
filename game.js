@@ -274,6 +274,14 @@ function updateResourceHud() {
     element.textContent = name === "capacity" ? "/ " + amount : amount;
   }
   if (villageDialog.open && !selectedFox) refreshRecruitment();
+  refreshBuildCosts();
+}
+
+function refreshBuildCosts() {
+  for (const part of document.querySelectorAll("[data-cost-resource]")) {
+    const insufficient = resources[part.dataset.costResource] < Number(part.dataset.costAmount);
+    part.classList.toggle("insufficient", insufficient);
+  }
 }
 
 function costLabel(cost) {
@@ -389,8 +397,7 @@ function startPlacement(building) {
 function followKingWithPlacement() {
   if (!placement) return;
   const left = Math.min(...placement.footprint.map(([x]) => x)) * placement.size;
-  const right = Math.max(...placement.footprint.map(([x]) => x)) * placement.size;
-  placement.x = king.facing < 0 ? king.x - king.radius - 10 - right : king.x + king.radius + 10 - left;
+  placement.x = king.x + king.radius + 10 - left;
   placement.y = king.y;
   refreshPlacement();
   needsDraw = true;
@@ -596,9 +603,7 @@ function orderHarvest(target = null) {
   refreshResourceAction();
   const resource = target && wildResource(target) ? target : nearbyResource;
   if (!resource) return;
-  if (Math.hypot(resource.x - king.x, resource.y - king.y) >= WORK_RANGE) {
-    showNotice("Move closer to give this gathering order."); return;
-  }
+  if (!target && Math.hypot(resource.x - king.x, resource.y - king.y) >= WORK_RANGE) return;
   if (resource.queued || resource.claimed) {
     showNotice("A fox is already working on this resource."); return;
   }
@@ -606,6 +611,7 @@ function orderHarvest(target = null) {
   resource.progress = 0;
   harvestOrders.push(resource);
   villageStatus.textContent = resource.kind === "tree" ? "Tree felling ordered" : "Rock mining ordered";
+  if (target) showNotice(villageStatus.textContent);
   refreshResourceAction();
   needsDraw = true;
 }
@@ -1318,7 +1324,7 @@ function updateCombat(dt) {
     needsDraw = true;
   }
   for (const fox of fighters) {
-    if (inClearing(king)) {
+    if (inClearing(king) && combat.order !== "fight") {
       const i = fighters.indexOf(fox), count = Math.max(1, fighters.length);
       const angle = Math.PI * 2 * i / count + Math.PI / 2;
       const spot = {x: clearing.x + Math.cos(angle)*72, y: clearing.y + Math.sin(angle)*43};
@@ -1328,9 +1334,9 @@ function updateCombat(dt) {
     const fighting = combat.order === "follow" || combat.order === "fight";
     const boar = combat.order === "fight" && enemies.includes(combat.fightTarget)
       ? combat.fightTarget : nearestEnemy(fox, 450);
-    const engage = boar && boar.hp > 0 && fighting &&
-      dist(fox,boar) < (combat.order === "fight" ? 450 : 200) &&
-      dist(king,boar) < (combat.order === "fight" ? 360 : 240) && dist(boar,boar.home || combat.home) < 260;
+    const orderedTarget = combat.order === "fight" && combat.fightTarget === boar;
+    const engage = boar && boar.hp > 0 && fighting && (orderedTarget ||
+      (dist(fox,boar) < 200 && dist(king,boar) < 240 && dist(boar,boar.home || combat.home) < 260));
     if (fox.assignment === "archer" && fox.backUntil > villageTime && fighting) {
       combatMove(fox,king,dt,WALK_SPEED,40);
     } else if (engage) {
@@ -1439,13 +1445,10 @@ function fightBoar(target = null) {
     ? target : [combat.boar, combat.wildcat].filter(item => item && item.hp > 0)
       .sort((a,b) => Math.hypot(a.x-king.x,a.y-king.y)-Math.hypot(b.x-king.x,b.y-king.y))[0];
   if (!enemy) return;
-  if (Math.hypot(enemy.x - king.x, enemy.y - king.y) > FIGHT_COMMAND_RANGE) {
-    if (target) showNotice("Move closer to command an attack.");
-    return;
-  }
-  if (!target && fightButton.hidden) return;
+  if (!target && (Math.hypot(enemy.x - king.x, enemy.y - king.y) > FIGHT_COMMAND_RANGE || fightButton.hidden)) return;
   combat.fightTarget = enemy;
   setSquadOrder("fight");
+  if (target) showNotice(workers.some(isWarrior) ? `Warriors ordered to attack ${enemy.kind}.` : "No trained warriors available to attack.");
   // A fresh route lets warriors react immediately to a new command.
   for (const fox of workers.filter(isWarrior)) { fox.combatPath = null; fox.backUntil = 0; }
   needsDraw = true;
@@ -2492,11 +2495,11 @@ kingPicker.addEventListener("cancel", event => event.preventDefault());
 kingPicker.showModal();
 const buildingOptions = document.querySelector("#building-options");
 const buildingInfo = {
-  garden: { category: "production", description: "Provides food when staffed." },
-  mill: { category: "production", description: "Wood drop-off and gathering area." },
-  quarry: { category: "production", description: "Produces stone when staffed." },
-  cottage: { category: "village", description: "Adds two fox population slots." },
-  barracks: { category: "village", description: "Train swordsmen and archers." },
+  garden: { category: "production", description: "+Food (Staffed)" },
+  mill: { category: "production", description: "Wood Drop-off" },
+  quarry: { category: "production", description: "+Stone (Staffed)" },
+  cottage: { category: "village", description: "+2 Fox Capacity" },
+  barracks: { category: "village", description: "Train Warriors" },
 };
 function selectBuildTab(tab) {
   for (const button of buildMenu.querySelectorAll("[data-build-tab]")) {
@@ -2516,11 +2519,21 @@ function selectBuildTab(tab) {
     const info = document.createElement("span"); info.className = "build-card-info";
     const name = document.createElement("strong"); name.textContent = building.name;
     const description = document.createElement("span"); description.className = "build-description"; description.textContent = buildingInfo[building.kind].description;
-    const price = document.createElement("small"); price.textContent = "Cost: " + costLabel(building.cost);
+    const price = document.createElement("span"); price.className = "build-cost";
+    price.setAttribute("aria-label", "Cost: " + costLabel(building.cost));
+    for (const [resource, amount] of Object.entries(building.cost)) {
+      const part = document.createElement("span"); part.className = "build-cost-part";
+      part.dataset.costResource = resource; part.dataset.costAmount = String(amount);
+      part.setAttribute("aria-hidden", "true");
+      const icon = document.createElement("span"); icon.className = `resource-icon ${resource}`;
+      const value = document.createElement("strong"); value.textContent = amount;
+      part.append(icon, value); price.append(part);
+    }
     info.append(name, description, price); button.append(illustration, info);
     button.addEventListener("click", () => startPlacement(building));
     buildingOptions.append(button);
   }
+  refreshBuildCosts();
 }
 for (const button of buildMenu.querySelectorAll("[data-build-tab]")) {
   button.addEventListener("click", () => selectBuildTab(button.dataset.buildTab));
@@ -2614,7 +2627,7 @@ canvas.addEventListener("click", event => {
   }
   if (!help.hidden || !buildMenu.hidden || areaDialog.open) return;
   const enemy = [combat.boar, combat.wildcat].filter(item => item && item.hp > 0 &&
-    Math.abs(item.x - x) <= Math.max(35, item.radius + 20) && y >= item.y - 70 && y <= item.y + 15)
+    Math.abs(item.x - x) <= Math.max(55, item.radius + 30) && y >= item.y - 90 && y <= item.y + 25)
     .sort((a, b) => b.y - a.y)[0];
   if (enemy) { fightBoar(enemy); return; }
   const fox = workers.filter(worker => Math.abs(worker.x - x) < 28 && y >= worker.y - 57 && y <= worker.y + 10)
@@ -2625,9 +2638,9 @@ canvas.addEventListener("click", event => {
   }
   const source = solidLandmarks.filter(item => {
     if (!wildResource(item)) return false;
-    if (item.kind === "tree") return Math.abs(item.x - x) <= 34 && y >= item.y - 80 && y <= item.y + 12;
+    if (item.kind === "tree") return Math.abs(item.x - x) <= 44 && y >= item.y - 90 && y <= item.y + 18;
     const size = item.size || 1;
-    return Math.abs(item.x - x) <= 27 * size && y >= item.y - 26 * size && y <= item.y + 13 * size;
+    return Math.abs(item.x - x) <= Math.max(36, 30 * size) && y >= item.y - Math.max(36, 30 * size) && y <= item.y + Math.max(20, 16 * size);
   }).sort((a, b) => b.y - a.y)[0];
   if (source) { orderHarvest(source); return; }
   if (Math.abs(x - townHall.x) <= 82 * HALL_SCALE && y >= townHall.y - 90 * HALL_SCALE &&
