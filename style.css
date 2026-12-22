@@ -937,3 +937,32 @@ button.hud-role:not(:disabled):hover, button.hud-role[aria-expanded="true"] { ba
   display: none;
 }
 #staffing-roster li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; }
+
+/* Major events appear above the action and clear quickly. */
+.game .game-notice {
+  position: fixed;
+  top: max(8px, env(safe-area-inset-top));
+  left: 50%;
+  right: auto;
+  width: max-content;
+  max-width: min(300px, 42vw);
+  max-height: 3.1em;
+  overflow: hidden;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 6px 10px;
+  font-size: 12px;
+  line-height: 1.25;
+}
+.game-notice.event-active { animation: event-banner 1.9s ease both; }
+@keyframes event-banner {
+  0% { opacity: 0; transform: translate(-50%, -6px); }
+  12%, 74% { opacity: 1; transform: translate(-50%, 0); }
+  100% { opacity: 0; transform: translate(-50%, -5px); }
+}
+@media (max-width: 700px) {
+  .game .game-notice {
+    top: calc(92px + env(safe-area-inset-top));
+    max-width: min(300px, calc(100vw - 24px));
+  }
+}
