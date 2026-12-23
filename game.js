@@ -391,7 +391,7 @@ const defenseOf = (job, extra = 0) => FIGHTERS[job].defense + upgradePoints(job,
 // The Owl King's flight. Speed, range and the delay after a hit are guesses, to tune in play.
 const FLY_SPEED = WALK_SPEED * 1.6, STEP_LENGTH = 10, FLY_EDGE = 110, FLY_LIFT = 58, FLY_HIT_DELAY = 3;
 const flyRange = () => ruler.range[upgrades.king.emblem.tool];
-const flight = { airborne: false, landing: null, height: 0, vx: 0, vy: 0, perch: null, edgeNoticed: false };
+const flight = { airborne: false, landing: null, height: 0, vx: 0, vy: 0, perch: null, center: null, edgeNoticed: false };
 // Warriors, enemies and healing treat an airborne King as if he were away.
 // The boat a Dock provides. The King steers it, and his warriors ride behind on rafts of four. It stays where he leaves it.
 // `walk` is his way back to it, and `perch` is where warriors who missed the boat wait. Speeds are guesses, to tune in play.
@@ -3744,6 +3744,12 @@ function landingSpot() {
   }
   return null;
 }
+// Where a flight's range is measured from. It is set at takeoff and stays put, so he can always get back to where he left: the
+// nearest town hall or, when he takes off beyond its range, the spot itself.
+function flightCenter({ x, y }) {
+  const hall = nearestOf(halls(), { x, y });
+  return Math.hypot(hall.x - x, hall.y - y) <= flyRange() ? { x: hall.x, y: hall.y, atHall: true } : { x, y, atHall: false };
+}
 function toggleFlight() {
   if (king.kind !== "owl" || placement || boat.aboard) return;
   if (flight.airborne) {
@@ -3758,7 +3764,7 @@ function toggleFlight() {
   }
   if (combat.order === "fight") setSquadOrder("follow");
   boat.walk = null;
-  Object.assign(flight, { airborne: true, landing: null, vx: 0, vy: 0, perch: { x: king.x, y: king.y }, edgeNoticed: false });
+  Object.assign(flight, { airborne: true, landing: null, vx: 0, vy: 0, perch: { x: king.x, y: king.y }, center: flightCenter(king), edgeNoticed: false });
   king.step = 0;
   needsDraw = true;
 }
@@ -3771,7 +3777,7 @@ function updateFlight(dt, inputX, inputY) {
     flight.height = Math.max(0, flight.height - dt / .4);
     if (!flight.height) {
       Object.assign(king, flight.landing);
-      Object.assign(flight, { airborne: false, landing: null, perch: null });
+      Object.assign(flight, { airborne: false, landing: null, perch: null, center: null });
     }
     return;
   }
@@ -3780,9 +3786,9 @@ function updateFlight(dt, inputX, inputY) {
   const ease = 1 - Math.exp(-4 * dt), reach = Math.max(1, Math.hypot(inputX, inputY));
   flight.vx += (inputX / reach * FLY_SPEED - flight.vx) * ease;
   flight.vy += (inputY / reach * FLY_SPEED - flight.vy) * ease;
-  // Near the edge of his range, outward speed fades to nothing and then turns into a drift home.
-  const hall = nearestOf(halls(), king);
-  const dx = king.x - hall.x, dy = king.y - hall.y, distance = Math.hypot(dx, dy) || 1;
+  // Near the edge of his range, outward speed fades to nothing and then turns into a drift back.
+  const { center } = flight;
+  const dx = king.x - center.x, dy = king.y - center.y, distance = Math.hypot(dx, dy) || 1;
   const outward = (flight.vx * dx + flight.vy * dy) / distance;
   const allowed = FLY_SPEED * clamp((flyRange() - distance) / FLY_EDGE, -.35, 1);
   if (outward > allowed) {
@@ -3790,7 +3796,7 @@ function updateFlight(dt, inputX, inputY) {
     flight.vy -= (outward - allowed) * dy / distance;
     if (distance > flyRange() - 25 && !flight.edgeNoticed) {
       flight.edgeNoticed = true;
-      showNotice(`The Owl King can fly ${boostText(upgrades.king.emblem.tool)} from the town hall.`);
+      showNotice(`The Owl King can fly ${boostText(upgrades.king.emblem.tool)} from ${center.atHall ? "the town hall" : "where he took off"}.`);
     }
   }
   king.x = clamp(king.x + flight.vx * dt, WORLD.left + king.radius, WORLD.right - king.radius);
@@ -5996,6 +6002,11 @@ function draw(now = 0) {
     drawOrderStatus(site, bounds.bottom + 8);
     if (isTimedWork(site.claimed?.task)) drawWorkChips(site, "#e6bd82");
   }
+  for (const { site } of bases.slice(1)) {
+    if (site.progress === 1 || !isVisible(site)) continue;
+    drawWorkTimer(site, footprintBounds(site, site.footprint).bottom + 8);
+    drawWorkChips(site, "#e6bd82");
+  }
   for (const target of inView(solidIndex)) {
     if (!wildResource(target) || !isVisible(target) ||
         (!target.queued && !isTimedWork(target.claimed?.task))) continue;
@@ -6571,7 +6582,7 @@ function drawMap(target, left, top, scale, mark) {
   };
   if (ruler && flight.airborne) {
     paint.strokeStyle = "#fff9ddaa"; paint.lineWidth = mark; paint.setLineDash([3 * mark, 3 * mark]);
-    for (const { x, y } of halls()) { paint.beginPath(); paint.arc(sx(x), sy(y), flyRange() * scale, 0, Math.PI * 2); paint.stroke(); }
+    paint.beginPath(); paint.arc(sx(flight.center.x), sy(flight.center.y), flyRange() * scale, 0, Math.PI * 2); paint.stroke();
     paint.setLineDash([]);
   }
   for (const site of constructionSites) dot(sx(site.x), sy(site.y), "#806043", 2.5);
@@ -6692,7 +6703,7 @@ function describeVillage() {
     settlements: Object.fromEntries(settlements.map(camp => [siteName(camp), { cleared: camp.cleared, foughtAt: camp.foughtAt }])),
     boat: { ...pick(boat, BOAT_FIELDS), dock: boat.dock && spotName(boat.dock),
       rafts: boat.rafts.map(raft => pick(raft, ["x", "y", "angle"])) },
-    flight: flight.airborne ? { perch: flight.perch } : null,
+    flight: flight.airborne ? { perch: flight.perch, center: flight.center } : null,
     explored: explored.save(),
   };
 }
@@ -6791,7 +6802,7 @@ function restoreVillage(save) {
       Object.assign(site.enemy, saved.alive);
     }
   }
-  if (save.flight) Object.assign(flight, { airborne: true, height: 1, perch: save.flight.perch });
+  if (save.flight) Object.assign(flight, { airborne: true, height: 1, perch: save.flight.perch, center: save.flight.center ?? flightCenter(save.flight.perch) });
   setSquadOrder(save.order);
   guardedFire = bases[save.guard]?.fire ?? clearing;
   explored.restore(save.explored);

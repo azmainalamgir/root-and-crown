@@ -88,7 +88,7 @@ Each King has a boost that grows with an upgrade of his own (the Stag's antlers,
 
 Attack keeps its fractions in a fight, but the menu shows whole numbers.
 
-The Owl King takes off with **Fly** and glides over trees, rocks, and the river at 1.6 times walking speed, with a soft start and stop. He turns back 85 steps (850 pixels) from the town hall, and farther with better feathers. In the air he cannot be hurt, place buildings, or give orders to villagers and warriors, and enemies ignore him. His warriors wait where he took off. He lands on clear ground, and cannot take off for 3 seconds after being hit.
+The Owl King takes off with **Fly** and glides over trees, rocks, and the river at 1.6 times walking speed, with a soft start and stop. He turns back 85 steps (850 pixels) from the town hall, and farther with better feathers. That range is set at takeoff and doesn't move during a flight. If he takes off beyond a town hall's range, it is measured from where he took off. In the air he cannot be hurt, place buildings, or give orders to villagers and warriors, and enemies ignore him. His warriors wait where he took off. He lands on clear ground, and cannot take off for 3 seconds after being hit.
 
 The high overhead view uses broad roof planes and short front walls. Every character uses the same style: smooth curves, a dark outline, and flat color, drawn with the `smooth` helpers in `game.js`. The villagers share one silhouette and carry different supplies. Characters are drawn facing right with their feet at the origin.
 
@@ -165,7 +165,7 @@ Once a camp is cleared, the King can build on some of them. Walk into the camp a
 | Second rat camp | Outpost | 100 wood, 30 stone | Campfire that heals, drop-off for every supply, view of the land around it |
 | Raccoon villages | Town hall | 400 wood, 100 stone | All of that, room for 5 more villagers, and one more villager recruited at a time |
 
-Every town hall shares one recruiting queue, and villagers arrive at the hall nearest the King. The Owl's flight range counts from the nearest hall. Costs and effects are in `BASES` in `game.js`.
+Every town hall shares one recruiting queue, and villagers arrive at the hall nearest the King. The Owl's flight range counts from the hall nearest to where he takes off. Costs and effects are in `BASES` in `game.js`.
 
 Rats live in tents, raccoons around a timber hall inside a log fence, and badgers around a stone keep inside a rampart. Walled camps have an open gate on each of their four sides; the back one at the stronghold is beside the keep, which would hide it. Four of the stronghold's archers stand on towers, two at the front gate and one at each side gate. They shoot from up to 250 pixels, over walls, and only arrows can reach them. When nobody else is left they climb down to fight. Near one, the view draws back and leans toward its hall. A few defenders patrol outside; the ones in the tents come out when the camp is alarmed and go back in once it has been quiet for 5 seconds. An alarmed camp attacks all at once, chieftain included, however far apart its defenders are, and gives up 450 pixels outside its clearing. Settlers and warriors who haven't met notice each other from 135 pixels.
 
