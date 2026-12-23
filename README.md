@@ -43,7 +43,7 @@ On a touchscreen, tap visible resources or enemies for a specific order; drag on
 
 To test on an iPhone, connect the phone and computer to the same Wi-Fi network, start the local server, and open `http://YOUR-COMPUTER-IP:8000` in Safari. Use your computer's local network IP address. This prototype runs in the browser.
 
-The camera follows the King. Trees and rocks block movement, and three bridges cross the river. Three villagers start at the town hall: one farms and two are idle. The King does not count toward the five-villager capacity. Each resource goes to the nearest reachable eligible drop-off: the town hall accepts all supplies, farms accept food, lumber camps accept wood, and quarries accept stone. Reload to choose another King.
+The camera follows the King. Trees and rocks block movement, and three bridges cross the river. Three villagers start at the town hall: one farms and two are idle. The King does not count toward the five-villager capacity. Each resource goes to the nearest reachable eligible drop-off: the town hall accepts all supplies, farms accept food, lumber camps accept wood, and quarries accept stone. To choose another King, reload and start a new village.
 
 A white outline marks each explicitly queued tree or rock until it is cleared. Selecting a queued one again cancels the order; selecting one that a villager is already working on under their own job keeps their progress and marks it as ordered. An available idle villager takes a one-time harvest order first, followed by an available villager assigned to the matching resource. A villager working on another resource is not interrupted. If neither is available, a notice appears and the order waits. The 10-second timer starts when the worker arrives. The resulting pile holds 50 wood or stone and shrinks as villagers take 10 units per trip.
 
@@ -65,7 +65,7 @@ Construction takes **4 seconds after a villager arrives**. An idle villager is p
 | Lumber Camp | Accepts wood deliveries; no passive production |
 | Quarry | 1 Stone per delivery, at least 5 seconds between pickups |
 
-Supplies are credited when a villager reaches the appropriate drop-off. After delivering, the villager chooses its next task from that location. A villager assigned Idle finishes a carried load, then waits by the campfire. Idle villagers haul loose supplies on their own. Villager movement and deliveries run during active play. Reloading starts a new settlement.
+Supplies are credited when a villager reaches the appropriate drop-off. After delivering, the villager chooses its next task from that location. A villager assigned Idle finishes a carried load, then waits by the campfire. Idle villagers haul loose supplies on their own. Villager movement and deliveries run during active play. The village saves itself in the browser every few seconds and when the page is hidden, and time stands still while you are away. On return, choose Continue or New village. One village is kept per browser, and a `?map=` test map is never saved. Clearing the browser's site data removes it, and Safari may do so after a week without a visit.
 
 ## Project files
 

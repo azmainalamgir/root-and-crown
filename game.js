@@ -8,7 +8,28 @@ const WORLD = { left: -5090, top: -3690, right: 7510, bottom: 4910 };
 WORLD.width = WORLD.right - WORLD.left;
 WORLD.height = WORLD.bottom - WORLD.top;
 // Adding ?map=123 to the address grows the same land every time, for testing.
-const GAME_NUMBER = Number(new URLSearchParams(location.search).get("map")) || 1 + Math.floor(Math.random() * 999999);
+const TEST_MAP = Number(new URLSearchParams(location.search).get("map"));
+// The village saved in this browser, read before anything else because its land has to be grown again. Test maps are
+// never saved, so they can't replace it. See "Saving" near the end.
+const SAVE_KEY = "root-and-crown-village", RELOAD_KEY = "root-and-crown-reload", SAVE_VERSION = 1;
+const savedVillage = (() => {
+  if (TEST_MAP) return null;
+  try {
+    const save = JSON.parse(localStorage.getItem(SAVE_KEY));
+    return save?.version === SAVE_VERSION && save.map > 0 ? save : null;
+  } catch { return null; }
+})();
+// What the player chose before the page loaded again: "new" for a new village, "unreadable" when the saved one didn't
+// open, or "continue".
+const reloadReason = (() => {
+  try {
+    const reason = sessionStorage.getItem(RELOAD_KEY);
+    sessionStorage.removeItem(RELOAD_KEY);
+    return reason;
+  } catch { return null; }
+})();
+const freshStart = reloadReason === "new" || reloadReason === "unreadable";
+const GAME_NUMBER = TEST_MAP || (!freshStart && savedVillage?.map) || 1 + Math.floor(Math.random() * 999999);
 const WALK_SPEED = 208.12;
 const BUILD_SECONDS = 4;
 const CLEAR_SECONDS = 10;
@@ -211,7 +232,6 @@ let selectedFox = null;
 let areaPreview = null;
 const workAreas = { wood: null, stone: null };
 const recruitment = [];
-// The combat test is session-only, like the village prototype.
 const combat = { order: "follow", enemies: [], discovered: new Set(), fightTarget: null, lastBlowAt: -Infinity };
 const inFight = () => combat.order === "fight" || villageTime - combat.lastBlowAt < FIGHT_NOTICE_SECONDS;
 const activeEnemies = () => combat.enemies;
@@ -318,6 +338,7 @@ let staffSnapshot = "";
 const constructionSites = [];
 const supplyPiles = [];
 const harvestOrders = [];
+const clearedLand = []; // where each chopped tree and mined rock stood, for the saved village
 
 function clamp(value, low, high) {
   return Math.max(low, Math.min(high, value));
@@ -706,6 +727,7 @@ function chooseKing(kind) {
   for (const fox of workers) if (fox.assignment === "idle") fox.parking = campfireSpot(fox);
   refreshOpeningGuide();
   needsDraw = true;
+  saveVillage();
 }
 
 function drawPortrait(icon, kind, assignment) {
@@ -974,20 +996,23 @@ function confirmPlacement() {
     return;
   }
   const { name, kind, x, y, footprint, cost, size, side } = placement;
-  const production = placement.production;
-  const landmark = { kind, x, y, footprint, size, side };
-  const site = { ...landmark, ...getScenerySprite(landmark), name, production, progress: 0 };
-  solidLandmarks.push(landmark);
-  solidIndex.add(landmark);
+  addConstructionSite({ kind, x, y, footprint, size, side }, name, placement.production);
   terrainVersion++;
   stepAside();
-  scenery.push(site);
-  sceneryIndex.add(site);
-  constructionSites.push(site);
   for (const [resource, amount] of Object.entries(cost)) resources[resource] -= amount;
   updateResourceHud();
   document.querySelector("#build-announcement").textContent = name + " queued for construction.";
   closeBuild(true);
+}
+
+function addConstructionSite(landmark, name, production) {
+  const site = { ...landmark, ...getScenerySprite(landmark), name, production, progress: 0 };
+  solidLandmarks.push(landmark);
+  solidIndex.add(landmark);
+  scenery.push(site);
+  sceneryIndex.add(site);
+  constructionSites.push(site);
+  return site;
 }
 
 // Warriors follow the King too closely to be asked to move, so any inside a new building step out to the nearest clear
@@ -1274,11 +1299,16 @@ function orderHarvest(target = null) {
   needsDraw = true;
 }
 
-function clearWildSource(target) {
+function removeWildSource(target) {
   const [drawn] = scenery.splice(scenery.findIndex(item => item.kind === target.kind && item.x === target.x && item.y === target.y), 1);
   sceneryIndex.remove(drawn);
   solidLandmarks.splice(solidLandmarks.indexOf(target), 1);
   solidIndex.remove(target);
+  clearedLand.push(spotName(target));
+}
+const spotName = ({ x, y }) => Math.round(x) + "," + Math.round(y);
+function clearWildSource(target) {
+  removeWildSource(target);
   const orderIndex = harvestOrders.indexOf(target);
   if (orderIndex !== -1) harvestOrders.splice(orderIndex, 1);
   const resource = wildResource(target);
@@ -4933,7 +4963,6 @@ for (const card of kingPicker.querySelectorAll("[data-king]")) {
   card.addEventListener("click", () => chooseKing(kind));
 }
 kingPicker.addEventListener("cancel", event => event.preventDefault());
-kingPicker.showModal();
 const buildingOptions = document.querySelector("#building-options");
 const buildingInfo = {
   garden: { description: "+Food", detail: "Assign food workers to grow food here. Villagers deliver food to a suitable drop-off; the farm also accepts food deliveries." },
@@ -5362,9 +5391,24 @@ const explored = (() => {
   const paint = cover.getContext("2d");
   paint.fillStyle = "#e6d3a3";
   paint.fillRect(0, 0, columns, rows);
+  const seen = new Uint8Array(columns * rows);
   let last = "";
   return {
     cover,
+    // One bit per square, as text.
+    save() {
+      const bytes = new Uint8Array(Math.ceil(seen.length / 8));
+      seen.forEach((value, i) => { bytes[i >> 3] |= value << (i & 7); });
+      return btoa(String.fromCharCode(...bytes));
+    },
+    restore(text) {
+      const bytes = atob(text);
+      for (let i = 0; i < seen.length; i++) {
+        if (!(bytes.charCodeAt(i >> 3) >> (i & 7) & 1)) continue;
+        seen[i] = 1;
+        paint.clearRect(i % columns, Math.floor(i / columns), 1, 1);
+      }
+    },
     reveal(x, y, sight = SIGHT) {
       const middleX = Math.floor((x - WORLD.left) / EXPLORE_SQUARE), middleY = Math.floor((y - WORLD.top) / EXPLORE_SQUARE);
       if (last === middleX + "," + middleY) return;
@@ -5373,6 +5417,9 @@ const explored = (() => {
       for (let row = -reach; row <= reach; row++) {
         const half = Math.floor(Math.sqrt(reach * reach - row * row));
         paint.clearRect(middleX - half, middleY + row, half * 2 + 1, 1);
+        if (middleY + row < 0 || middleY + row >= rows) continue;
+        const start = (middleY + row) * columns;
+        seen.fill(1, start + clamp(middleX - half, 0, columns), start + clamp(middleX + half + 1, 0, columns));
       }
     },
   };
@@ -5421,7 +5468,7 @@ function drawMap(target, left, top, scale, mark) {
   const dot = (x, y, color, radius) => {
     paint.beginPath(); paint.arc(x, y, radius * mark, 0, Math.PI * 2); paint.fillStyle = color; paint.fill();
   };
-  if (flight.airborne) {
+  if (ruler && flight.airborne) {
     paint.beginPath(); paint.arc(sx(townHall.x), sy(townHall.y), flyRange() * scale, 0, Math.PI * 2);
     paint.strokeStyle = "#fff9ddaa"; paint.lineWidth = mark; paint.setLineDash([3 * mark, 3 * mark]); paint.stroke(); paint.setLineDash([]);
   }
@@ -5472,6 +5519,7 @@ function frame(now) {
   lastFrame = now;
   if (ruler && !mapDialog.open) {
     update(seconds);
+    if (villageTime - savedAt >= SAVE_SECONDS) saveVillage();
   }
   if (floatingEvents.length) {
     for (let i = floatingEvents.length - 1; i >= 0; i--) {
@@ -5494,5 +5542,196 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
+// Saving. The village is written to this browser every few seconds of play and whenever the game goes out of view, and
+// time stands still while the player is away. Everything is stored by what it is and where it stands, never by its place
+// in a list, so villages survive changes to the game. Villagers put down the task in hand and pick it up again on return.
+// Times are village times, which carry on from where they stopped.
+// When you add something to the game that should last, add it to describeVillage() and restoreVillage(). A village saved
+// before that won't have it, so give it a fallback.
+const SAVE_SECONDS = 5;
+let savedAt = 0, saving = !TEST_MAP;
+const pick = (item, names) => Object.fromEntries(names.filter(name => item[name] !== undefined).map(name => [name, item[name]]));
+const WORKER_FIELDS = ["name", "x", "y", "facing", "assignment", "parking", "returnHome", "idleReason", "hp", "maxHp"];
+const BOAT_FIELDS = ["x", "y", "angle", "aboard", "sailingHome", "perch"];
+const siteName = ({ kind, x, y }) => `${kind} ${Math.round(x)},${Math.round(y)}`;
+
+function describeVillage() {
+  const farms = completedFarms();
+  const cargo = ({ resource, amount, area }) => ({ resource, amount, inArea: Boolean(area) && area === workAreas[resource] });
+  return {
+    version: SAVE_VERSION, map: GAME_NUMBER, villageTime, resources, workAreas, clearedLand, openingProgress, openingDismissed,
+    king: pick(king, ["kind", "x", "y", "facing", "hp", "maxHp", "struckAt"]), kingHeading,
+    workers: workers.map(fox => ({ ...pick(fox, WORKER_FIELDS), load: fox.load && cargo(fox.load),
+      farm: farms.includes(fox.farm) ? spotName(fox.farm) : null, raft: fox.raft ? boat.rafts.indexOf(fox.raft) : null })),
+    recruitment,
+    piles: supplyPiles.map(pile => ({ x: pile.x, y: pile.y, ...cargo(pile) })),
+    orders: harvestOrders.map(spotName),
+    calledOff: solidLandmarks.filter(item => item.cancelled).map(spotName),
+    sites: constructionSites.map(site => ({ ...pick(site, ["kind", "x", "y", "side", "nextHarvestAt"]), built: site.progress === 1,
+      training: (site.trainingQueue || []).map(({ fox, job, readyAt }) => ({ fox: workers.indexOf(fox), job, readyAt })) })),
+    upgrades: Object.fromEntries(Object.entries(upgrades).map(([job, parts]) => [job,
+      Object.fromEntries(Object.entries(parts).map(([part, ladder]) => [part, pick(ladder, ["tool", "level"])]))])),
+    order: combat.order === "fight" ? "follow" : combat.order,
+    enemies: Object.fromEntries(enemySites.map(site => [siteName(site), { respawnAt: site.respawnAt, home: site.home,
+      discovered: combat.discovered.has(site), alive: site.enemy && site.enemy.hp > 0 ? pick(site.enemy, ["x", "y", "hp"]) : null }])),
+    settlements: Object.fromEntries(settlements.map(camp => [siteName(camp), { cleared: camp.cleared, foughtAt: camp.foughtAt }])),
+    boat: { ...pick(boat, BOAT_FIELDS), dock: boat.dock && spotName(boat.dock),
+      rafts: boat.rafts.map(raft => pick(raft, ["x", "y", "angle"])) },
+    flight: flight.airborne ? { perch: flight.perch } : null,
+    explored: explored.save(),
+  };
+}
+
+function saveVillage() {
+  if (!ruler || !saving) return;
+  savedAt = villageTime;
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify(describeVillage()));
+  } catch {
+    saving = false;
+    showNotice("This browser won't let the game save your village.");
+  }
+}
+
+function restoreVillage(save) {
+  const known = (target, values) => {
+    for (const name of Object.keys(target)) if (values?.[name] !== undefined) target[name] = values[name];
+  };
+  villageTime = savedAt = save.villageTime;
+  known(resources, save.resources);
+  known(workAreas, save.workAreas);
+  known(openingProgress, save.openingProgress);
+  openingDismissed = save.openingDismissed;
+  Object.assign(king, save.king);
+  kingHeading = save.kingHeading;
+
+  const wild = new Map(solidLandmarks.filter(wildResource).map(item => [spotName(item), item]));
+  for (const spot of save.clearedLand) {
+    const item = wild.get(spot);
+    if (!item) continue;
+    removeWildSource(item);
+    wild.delete(spot);
+  }
+  for (const spot of save.orders) {
+    const item = wild.get(spot);
+    if (!item) continue;
+    Object.assign(item, { queued: true, waitNoticed: true, progress: 0 });
+    harvestOrders.push(item);
+  }
+  for (const spot of save.calledOff) if (wild.has(spot)) wild.get(spot).cancelled = true;
+
+  for (const saved of save.sites) {
+    const { name, kind, footprint, size, production } = buildings.find(building => building.kind === saved.kind);
+    const { x, y, side } = saved;
+    const site = addConstructionSite({ kind, x, y, footprint, size, side }, name, production);
+    if (saved.built) site.progress = 1;
+    if (saved.nextHarvestAt) site.nextHarvestAt = saved.nextHarvestAt;
+  }
+
+  const cargo = ({ resource, amount, inArea }) => ({ resource, amount, area: inArea ? workAreas[resource] : null });
+  known(boat, pick(save.boat, BOAT_FIELDS));
+  boat.dock = constructionSites.find(site => site.kind === "dock" && spotName(site) === save.boat.dock) ?? null;
+  boat.rafts = save.boat.rafts.map(raft => ({ kind: "raft", ...raft }));
+  workers.length = 0;
+  animals.length = 1; // the King
+  for (const saved of save.workers) {
+    const fox = createWorker(saved.x, saved.y);
+    Object.assign(fox, pick(saved, WORKER_FIELDS));
+    fox.load = saved.load && cargo(saved.load);
+    fox.farm = completedFarms().find(farm => spotName(farm) === saved.farm) ?? null;
+    fox.raft = boat.rafts[saved.raft] ?? null;
+    if (isWarrior(fox)) Object.assign(fox, { attackAt: 0, combatPath: null });
+  }
+  save.sites.forEach(({ training }, index) => {
+    if (training.length) constructionSites[index].trainingQueue = training.map(({ fox, job, readyAt }) => ({ fox: workers[fox], job, readyAt }));
+  });
+  recruitment.push(...save.recruitment);
+  supplyPiles.push(...save.piles.map(pile => ({ x: pile.x, y: pile.y, reserved: 0, ...cargo(pile) })));
+  for (const [job, parts] of Object.entries(save.upgrades)) {
+    for (const [part, ladder] of Object.entries(parts)) if (upgrades[job]?.[part]) Object.assign(upgrades[job][part], ladder);
+  }
+
+  for (const camp of settlements) {
+    const saved = save.settlements[siteName(camp)];
+    if (saved) Object.assign(camp, { cleared: saved.cleared, foughtAt: saved.foughtAt ?? -Infinity });
+  }
+  for (const site of enemySites) {
+    const saved = save.enemies[siteName(site)];
+    if (!saved) continue;
+    site.respawnAt = saved.respawnAt ?? Infinity;
+    if (saved.home) site.home = saved.home;
+    if (saved.discovered) combat.discovered.add(site);
+    if (saved.alive && site.home) {
+      site.enemy = addEnemy(site.kind, site.home, site);
+      Object.assign(site.enemy, saved.alive);
+    }
+  }
+  if (save.flight) Object.assign(flight, { airborne: true, height: 1, perch: save.flight.perch });
+  setSquadOrder(save.order);
+  explored.restore(save.explored);
+  terrainVersion++;
+  for (const fox of workers) if (fox.load) startDelivery(fox, fox.load.resource, fox.load.amount, fox.load.area);
+  updateResourceHud();
+}
+
+window.addEventListener("pagehide", saveVillage);
+document.addEventListener("visibilitychange", () => { if (document.hidden) saveVillage(); });
+let outOfDate = false; // another tab has saved since this page loaded
+// Two tabs would keep undoing each other's villages, so the one played last does the saving.
+window.addEventListener("storage", event => {
+  if (event.key !== SAVE_KEY || !saving) return;
+  if (!ruler) { outOfDate = true; return; }
+  saving = false;
+  showVillageAlert("Open in another tab", "Your village is being played in another tab, so this tab no longer saves it. Reload to pick it up here.");
+});
+
+// A returning player continues where they stopped, or starts over. Starting over needs different land, so the page loads again.
+const welcomeBack = document.querySelector("#welcome-back");
+function reloadFor(reason) {
+  saving = false;
+  try { sessionStorage.setItem(RELOAD_KEY, reason); } catch { return; }
+  location.reload();
+}
+function continueVillage() {
+  if (outOfDate) { reloadFor("continue"); return; }
+  ruler = rulers[king.kind];
+  kingPicker.close();
+  refreshOpeningGuide();
+  villageStatus.textContent = "Welcome back";
+  needsDraw = true;
+}
+function welcomePlayer() {
+  const returning = savedVillage && !freshStart;
+  if (returning) {
+    try { restoreVillage(savedVillage); } catch (error) {
+      console.error(error);
+      reloadFor("unreadable");
+      return;
+    }
+    const warriors = workers.filter(isWarrior).length, { population } = resources;
+    drawPortrait(welcomeBack.querySelector("canvas"), king.kind);
+    document.querySelector("#welcome-summary").textContent = `The ${rulers[king.kind].name} is waiting with ${population} ` +
+      `${population === 1 ? "villager" : "villagers"}${warriors ? `, including ${warriors} ${warriors === 1 ? "warrior" : "warriors"}` : ""}.`;
+    kingPicker.setAttribute("aria-labelledby", "welcome-title");
+  }
+  welcomeBack.hidden = !returning;
+  document.querySelector("#king-choice").hidden = Boolean(returning);
+  if (freshStart && savedVillage) {
+    const note = document.querySelector("#replace-note");
+    note.hidden = false;
+    note.firstElementChild.textContent = reloadReason === "unreadable"
+      ? "Your saved village couldn't be opened. Choosing a King starts a new one in its place."
+      : "Choosing a King replaces your saved village.";
+    document.querySelector("#keep-village").hidden = reloadReason === "unreadable";
+  }
+  kingPicker.showModal();
+  if (reloadReason === "continue" && returning) continueVillage();
+}
+document.querySelector("#continue-village").addEventListener("click", continueVillage);
+document.querySelector("#new-village").addEventListener("click", () => reloadFor("new"));
+document.querySelector("#keep-village").addEventListener("click", () => location.reload());
+
 resize();
+welcomePlayer();
+updateCamera();
 requestAnimationFrame(frame);
