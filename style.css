@@ -207,6 +207,8 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 @media (hover: hover) { .context-actions .button:hover { background: var(--card); } }
 .context-actions .button.primary-action { background: var(--green); color: #fffbea; }
 @media (hover: hover) { .context-actions .button.primary-action:hover { background: #48702f; } }
+.context-actions #claim-camp { flex-wrap: wrap; column-gap: 10px; row-gap: 0; background: var(--gold); }
+.context-actions #claim-camp .cost { font-size: 15px; }
 .context-actions #fight-boar.primary-action { background: var(--red); }
 .context-actions #fight-boar.primary-action.dodge { background: #f6cf4b; color: #3b2a20; min-height: 60px; font-size: 20px; }
 .squad-actions { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
