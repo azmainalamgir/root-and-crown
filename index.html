@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#6b4a35">
   <link rel="icon" href="data:,">
   <title>Root and Crown</title>
-  <link rel="stylesheet" href="style.css?v=99fbc3b5">
-  <script src="game.js?v=9e27e8c3" defer></script>
+  <link rel="stylesheet" href="style.css?v=f08850d5">
+  <script src="game.js?v=586ea373" defer></script>
 </head>
 <body>
   <main class="game" aria-label="Root and Crown">
@@ -183,6 +183,7 @@
               <div><dt>Health</dt><dd id="warrior-health"></dd></div>
               <div><dt>Attack</dt><dd id="warrior-attack"></dd></div>
               <div><dt>Defense</dt><dd id="warrior-defense"></dd></div>
+              <div hidden><dt id="king-boost-name"></dt><dd id="king-boost"></dd></div>
             </dl>
             <button id="train-warrior" class="button go" type="button">Train</button>
           </div>
@@ -197,6 +198,11 @@
             <ol class="tool-path" aria-hidden="true"></ol>
             <button class="button go" type="button" data-upgrade="armor"><span><b></b><small></small></span><span class="cost"></span></button>
             <p class="iron-note" hidden>Iron will come from raiding enemy settlements.</p>
+          </div>
+          <div class="gear-card" hidden data-ladder="scepter">
+            <div class="gear-name"><strong></strong></div>
+            <ol class="tool-path" aria-hidden="true"></ol>
+            <button class="button go" type="button" data-upgrade="scepter"><span><b></b><small></small></span><span class="cost"></span></button>
           </div>
           <p id="training-status" class="sr-only" role="status"></p>
         </div>

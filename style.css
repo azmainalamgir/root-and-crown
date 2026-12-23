@@ -278,7 +278,7 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 .warrior-tabs canvas { width: 32px; height: 32px; margin: -4px -2px 0 -4px; }
 .warrior-stats { display: flex; align-items: center; gap: 10px; }
 .warrior-stats canvas { width: 80px; height: 80px; margin: -2px -6px 0 -8px; }
-.warrior-stats dl { display: grid; grid-template-columns: repeat(3, 1fr); flex: 1; margin: 0; text-align: center; }
+.warrior-stats dl { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; flex: 1; margin: 0; text-align: center; }
 .warrior-stats dl > div { display: flex; flex-direction: column-reverse; }
 .warrior-stats dl > div + div { border-left: 1.5px solid var(--line); }
 .warrior-stats dt { color: var(--muted); font-size: 13px; }
@@ -444,6 +444,8 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   .warrior-stats .button { min-width: 70px; min-height: 44px; }
   .warrior-stats dd { font-size: 17px; }
   .gear-card { margin-top: 6px; padding: 5px 10px 8px; }
+  .gear-card[data-ladder="scepter"]:not([hidden]) { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 0 14px; grid-column: 1 / -1; }
+  .gear-card[data-ladder="scepter"] .button { grid-column: 2; grid-row: 1 / 3; }
   .tool-path { margin: 4px 0; }
   .tool-path li { width: 40px; height: 40px; }
   .tool-path canvas { width: 33px; height: 33px; }
