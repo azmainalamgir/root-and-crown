@@ -294,9 +294,11 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 .gear-card { margin-top: 8px; padding: 8px 11px 10px; border: 2px solid var(--line); border-radius: 12px; background: var(--card); }
 .gear-name { display: flex; align-items: center; justify-content: space-between; }
 .gear-name strong { font: 800 17px var(--title); }
-.tool-path { display: flex; justify-content: space-between; margin: 7px 0 5px; padding: 0 7px 6px 0; list-style: none; background: linear-gradient(var(--line) 0 0) 0 calc(50% - 3px) / calc(100% - 20px) 3px no-repeat; }
+.tool-path { display: flex; justify-content: space-between; margin: 7px 0 5px; padding: 0 7px 19px 0; list-style: none; background: linear-gradient(var(--line) 0 0) 0 calc(50% - 9.5px) / calc(100% - 20px) 3px no-repeat; }
 .tool-path li { position: relative; display: grid; place-items: center; flex: none; width: 46px; height: 46px; border: 2px solid var(--line); border-radius: 11px; background: var(--parchment); }
 .tool-path canvas { width: 38px; height: 38px; }
+.tool-path small { position: absolute; top: calc(100% + 3px); left: 50%; translate: -50%; color: var(--muted); font-size: 13px; font-weight: 700; line-height: 1.2; }
+.tool-path .current small { color: var(--ink); font-weight: 800; }
 .tool-path .owned { border-color: var(--ink); background: #dfe5b4; }
 .tool-path .current { border: var(--outline); background: var(--gold); }
 .tool-path .ahead canvas { opacity: .45; }
@@ -313,9 +315,6 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 .gear-card .cost { flex: none; }
 .gear-card .cost:empty { display: none; }
 .iron-note { margin-top: 6px; color: var(--muted); font-size: 13px; text-align: center; }
-.pips { display: inline-flex; gap: 3px; }
-.pips i { width: 13px; height: 13px; border: 2px solid var(--ink); border-radius: 50%; }
-.pips i.on { background: var(--gold); }
 #training-list { display: flex; gap: 8px; margin: 9px 0 0; padding: 0 0 2px; overflow-x: auto; list-style: none; scrollbar-width: thin; }
 #training-list li { display: flex; align-items: center; flex: none; gap: 4px; min-width: 158px; padding: 5px 12px 6px 4px; border: 2px solid var(--line); border-radius: 12px; }
 #training-list li:first-child { flex: 1 0 auto; border-color: var(--ink); background: var(--card); }

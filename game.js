@@ -1697,7 +1697,9 @@ function refreshUpgrades() {
       : Math.round((part === "weapon" ? attackOf : defenseOf)(job, upgradeGain(ladder)));
     const effect = next ? `${upgradeEffect(job, part).replace(" steps", "")}\u00a0→\u00a0${after}` : upgradeEffect(job, part);
     setText(card.querySelector("strong"), ladder.names[ladder.tool]);
-    card.querySelectorAll(".pips i").forEach((pip, index) => pip.classList.toggle("on", index < ladder.level));
+    // Levels bought on each tool. A King's gear has no small levels, so his tiers are simply numbered.
+    card.querySelectorAll(".tool-path small").forEach((label, tool) => setText(label, levels
+      ? `${tool < ladder.tool ? levels : tool === ladder.tool ? ladder.level : 0}/${levels}` : String(tool + 1)));
     button.classList.toggle("new-tool", newTool);
     setText(button.querySelector("b"), newTool ? next.label : next ? effect : "Complete");
     setText(button.querySelector("small"), newTool || !next ? effect : "");
@@ -1719,7 +1721,7 @@ function drawToolPath(path, job, part) {
     step.className = tool < current ? "owned" : tool === current ? "current" : "ahead";
     step.title = name;
     drawTool(art, job, part, tool);
-    step.append(art);
+    step.append(art, document.createElement("small"));
     if (tool > current && toolCost(job, tool).iron) {
       const lock = document.createElement("span");
       lock.className = "icon lock";
