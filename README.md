@@ -120,7 +120,7 @@ Enemies get stronger with distance from the town hall. Everything within 1,200 p
 
 ### Upgrades and the bear
 
-The Warriors menu shows one kind of warrior at a time, with its health, attack and defense, and also upgrades it. Swordsmen and archers each have a weapon ladder and an armor ladder, and an upgrade applies to every warrior of that kind. A ladder has five tools with three small levels each: buy all three levels, then the next tool. Each level adds 1 point and each new tool starts 5 points above the last one's start. Weapons add attack; armor adds defense. The King shares the swordsmen's upgrades.
+The Warriors menu shows one kind of warrior at a time, with its health, attack and defense, and also upgrades it. Swordsmen and archers each have a weapon ladder and an armor ladder, and an upgrade applies to every warrior of that kind. A ladder has five tools with three small levels each: buy all three levels, then the next tool. Each level adds 1 point and each new tool starts 5 points above the last one's start. Weapons add attack; armor adds defense. These upgrades don't change the King.
 
 | Tool | Buying the tool | Its three levels |
 | --- | --- | --- |
