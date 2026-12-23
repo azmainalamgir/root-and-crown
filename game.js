@@ -7030,7 +7030,7 @@ function drawMap(target, left, top, scale, mark) {
     paint.fillStyle = "#493524"; paint.fillRect(x - .9 * mark, y - 3.2 * mark, 1.8 * mark, 3.8 * mark); dot(x, y + 2.3 * mark, "#493524", 1);
   }
   for (const enemy of activeEnemies()) {
-    if (enemy.hp > 0 && combat.discovered.has(enemy.site)) dot(sx(enemy.x), sy(enemy.y), "#e0241b", ["bear", "beast"].includes(enemy.kind) ? 4 : 3);
+    if (enemy.hp > 0 && combat.discovered.has(enemy.site)) dot(sx(enemy.x), sy(enemy.y), "#e0241b", ["bear", "beast"].includes(enemy.kind) ? 2.8 : 2.1);
   }
   paint.strokeStyle = "#fff9dd"; paint.lineWidth = mark;
   paint.strokeRect(sx(camera.x), sy(camera.y), camera.width * scale, camera.height * scale);
