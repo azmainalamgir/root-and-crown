@@ -156,11 +156,11 @@ Five settlements can be raided. They are listed in `settlements` in `game.js`. T
 
 | Settlement | Place | Level | Defenders | Loot: food, wood, stone, iron |
 | --- | --- | --- | --- | --- |
-| Rat camp | South of home | 1 | 3 rats | 60, 60, 30, 25 |
-| Rat camp | On the way out, about 15 seconds from home | 2 | 11 rats, 8 of them in tents | 80, 120, 60, 25 |
-| Raccoon village | Toward one side corner, about 28 seconds | 3 | A chieftain and 14 raccoons, 6 of them in tents | 120, 200, 100, 50 |
-| Larger raccoon village | Toward the other side corner, about 28 seconds | 3 | A chieftain and 25 raccoons, 15 of them in tents | 120, 200, 100, 90 |
-| Badger stronghold | Near the opposite corner, about 40 seconds | 4 (chieftain 5) | A chieftain and 23 badgers, 13 of them in tents and 4 on towers, then 8 more from the keep | 120, 350, 180, 60 |
+| Rat camp | South of home | 1 | 3 rats, one a slinger | 60, 60, 30, 25 |
+| Rat camp | On the way out, about 15 seconds from home | 2 | 11 rats, 8 of them in tents, 3 of those slingers | 80, 120, 60, 25 |
+| Raccoon village | Toward one side corner, about 28 seconds | 3 | A chieftain and 14 raccoons, 6 of them in tents and one a trapper | 120, 200, 100, 50 |
+| Larger raccoon village | Toward the other side corner, about 28 seconds | 3 | A chieftain and 25 raccoons, 15 of them in tents and 2 of them trappers | 120, 200, 100, 90 |
+| Badger stronghold | Near the opposite corner, about 40 seconds | 4 (chieftain 5) | A chieftain and 23 badgers, 13 of them in tents, 4 on towers and 3 with tall shields, then 8 more from the keep, 2 with tall shields | 120, 350, 180, 60 |
 
 Once a camp is cleared, the King can build on some of them. Walk into the camp and tap the gold button (or press N). The squad builds it in 8 seconds, and the enemy buildings make way. Until then the spot is kept free.
 
@@ -172,6 +172,16 @@ Once a camp is cleared, the King can build on some of them. Walk into the camp a
 Every town hall shares one recruiting queue, and villagers arrive at the hall nearest the King. The Owl's flight range counts from the hall nearest to where he takes off. Costs and effects are in `BASES` in `game.js`.
 
 Rats live in tents, raccoons around a timber hall inside a log fence, and badgers around a stone keep inside a rampart. Walled camps have an open gate on each of their four sides; the back one at the stronghold is beside the keep, which would hide it. Four of the stronghold's archers stand on towers, two at the front gate and one at each side gate. They shoot from up to 250 pixels, over walls, and only arrows can reach them. When nobody else is left they climb down to fight. Near one, the view draws back and leans toward its hall. A few defenders patrol outside; the ones in the tents come out when the camp is alarmed and go back in once it has been quiet for 5 seconds. An alarmed camp attacks all at once, chieftain included, however far apart its defenders are, and gives up 450 pixels outside its clearing. Settlers and warriors who haven't met notice each other from 135 pixels.
+
+Each kind has a fighter of its own, listed in `SETTLER_ROLES`:
+
+- **Rat slingers** lob stones from up to 150 pixels, over the rats in front. They are weaker than sword rats, so archers or a quick rush deal with them.
+- **Raccoon trappers** throw rope snares in front of warriors who come closer. A village also has snares on the ground outside three of its four gates, and the free gate differs from game to game. A snare holds every warrior standing in it for 1.9 seconds and hurts a little, but never kills. Held warriors can still fight whoever is in reach, and Dodge frees them. The King steps over snares.
+- **Badger shield bearers** let only a quarter of the harm from arrows through on the side they face. Archers shoot at someone else when they can, so swordsmen should take these on.
+
+While a warrior is within 480 pixels of an enemy (`KING_GUARD_RANGE`), that enemy leaves the King alone, and a slam only throws him back. Alone, he is attacked.
+
+Rats carry forks, raccoons clubs and badgers axes, and each kind has its own build and walk. The swordsmen's helmet and shield and the archers' hood and bow change with every new tool. Head coverings belong to the armor ladder: warriors with starting armor go bareheaded.
 
 Chieftains slam the ground, which hits everyone in a circle and throws them back. A red circle gives warning, and the Fight button becomes Dodge (F on a keyboard): one tap sends every warrior in the circle out of it, and they return to the fight afterward. Nobody dodges without the tap. The badger chieftain's slam reaches 145 pixels, throws warriors 120 pixels and builds up: the first gives 1.7 seconds of warning, does little damage and never kills, later ones give 1.5 seconds and come every 4.1, and from half health they give 1.3 seconds, hit harder and come every 3.4. The raccoon chieftains' reaches 90, throws 60, gives 2 seconds and comes every 6.75. No chieftain's first slam kills. Their numbers are in `CHIEFTAINS`. At half health the badger chieftain calls eight more badgers out of the keep.
 
