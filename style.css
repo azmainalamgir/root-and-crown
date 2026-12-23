@@ -374,7 +374,7 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 @media (hover: none) and (pointer: coarse) {
   .keyboard-help, .context-actions kbd { display: none; }
   .touch-help { display: block; }
-  /* On touch screens, tapping the tree, rock or enemy itself does this. Dodge has no other way, so its button stays. */
+  /* On touch screens, tapping the tree, rock or enemy itself does this. Dodge has no such tap, so it stays. */
   #resource-order, #fight-boar:not(.dodge) { display: none; }
 }
 
