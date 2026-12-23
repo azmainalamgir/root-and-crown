@@ -88,6 +88,9 @@ createWorker(1248, 704, "idle");
 let ruler = null;
 const keys = new Set();
 const stick = { pointer: null, x: 0, y: 0 };
+// The King walks at full speed once the finger is this many pixels from the stick's center, and past the reach the center
+// follows the finger, so turning back never takes a long drag.
+const STICK_START = 8, STICK_REACH = 45;
 const directions = {
   KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1],
   KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0],
@@ -332,6 +335,8 @@ const FIGHT_COMMAND_RANGE = 320, FIGHT_DISENGAGE_RANGE = 375, TOWN_HEAL_PER_SECO
 const AUTO_FIGHT_KING_RANGE = 300, AUTO_FIGHT_WARRIOR_RANGE = 250;
 const ENEMY_NOTICE_RANGE = 188, ENEMY_HOME_RANGE = 325;
 const WARRIOR_SPEED = WALK_SPEED * 1.15, FIGHT_SPEED = WALK_SPEED * .75; // keeping up with the King, and in a fight
+// How quickly warriors reach their speed: following (share per second), nearing their place, and in a fight (px/s each second).
+const FOLLOW_EASE = 24, FOLLOW_SETTLE = 12, FIGHT_RAMP = 1200;
 // Archers shoot from ARCHER_DISTANCE, on the far side of the swordsmen from the enemy.
 const ARCHER_RANGE = 235, ARCHER_DISTANCE = 190, ARCHER_FORMATION_GAP = 30, ARROW_SPEED = 420, ARCHER_BACK_SECONDS = .3, ARCHER_CROWDED = 100, ARCHER_NEAREST = 90, ARCHER_SETTLE_SECONDS = .6;
 const SIDE_STEP = .22; // radians around the enemy, about 8 pixels
@@ -378,7 +383,7 @@ const upgradePoints = (job, part) => upgrades[job] ? ladderPoints(upgrades[job][
 const attackOf = (job, extra = 0) => (FIGHTERS[job].attack + upgradePoints(job, "weapon") + extra) * rulerBoost("might");
 const defenseOf = (job, extra = 0) => FIGHTERS[job].defense + upgradePoints(job, "armor") + extra;
 // The Owl King's flight. Speed, range and the delay after a hit are guesses, to tune in play.
-const FLY_SPEED = WALK_SPEED * 1.6, STEP_LENGTH = 10, FLY_EDGE = 110, FLY_LIFT = 58, FLY_HIT_DELAY = 3;
+const FLY_SPEED = WALK_SPEED * 1.6, STEP_LENGTH = 10, FLY_EDGE = 110, FLY_LIFT = 58, FLY_HIT_DELAY = 3, FLY_EASE = 7;
 const flyRange = () => ruler.range[upgrades.king.emblem.tool];
 const flight = { airborne: false, landing: null, height: 0, vx: 0, vy: 0, perch: null, edgeNoticed: false };
 // Warriors, enemies and healing treat an airborne King as if he were away.
@@ -1283,7 +1288,7 @@ function updateCamera() {
   camera.height = camera.fullHeight / zoom;
   camera.x = clamp(king.x + viewOffset.x + raidView.x - camera.width / 2, WORLD.left, WORLD.right - camera.width);
   // On a phone the buttons cover the bottom of the screen, so the view may go past the map's south edge to keep the King above them.
-  const covered = canvas.clientHeight > canvas.clientWidth ? 250 * camera.height / canvas.clientHeight : 0;
+  const covered = camera.covered * camera.height;
   camera.y = clamp(king.y + viewOffset.y + raidView.y - camera.height / 2, WORLD.top, WORLD.bottom + covered - camera.height);
 }
 function easeView(dt) {
@@ -1308,6 +1313,7 @@ function resize() {
     width / WORLD.width, height / WORLD.height);
   camera.fullWidth = width / zoom;
   camera.fullHeight = height / zoom;
+  camera.covered = height > width ? 250 / height : 0; // measured here, because asking the page on every frame is slow
   updateCamera();
   needsDraw = true;
 }
@@ -2493,7 +2499,7 @@ function straightenPath(unit, path) {
 // Warriors keeping up with the King glide: their speed changes gradually, and they don't slow down at each point on the route.
 function followMove(unit, target, dt, speed) {
   if (Math.hypot(target.x - unit.x, target.y - unit.y) <= 3) speed = 0;
-  unit.glide = (unit.glide || 0) + (speed - (unit.glide || 0)) * (1 - Math.exp(-10 * dt));
+  unit.glide = (unit.glide || 0) + (speed - (unit.glide || 0)) * (1 - Math.exp(-FOLLOW_EASE * dt));
   if (unit.glide < 6) { unit.glide = 0; unit.step = 0; return; }
   // With a clear way, head for where the target is now instead of where it was when the route was made.
   const near = Math.hypot(target.x - unit.x, target.y - unit.y) < 300;
@@ -2525,7 +2531,7 @@ function combatMove(unit, target, dt, speed, stop) {
     speed = unit.moveSpeed;
   } else if (isWarrior(unit) || isSettler(unit)) {
     // Fighters ease into each move, so that a crowd shifts places calmly.
-    unit.fightPace = Math.min(speed, (unit.fightPace || 0) + 500 * dt);
+    unit.fightPace = Math.min(speed, (unit.fightPace || 0) + FIGHT_RAMP * dt);
     speed = unit.fightPace;
   }
   const step=Math.min(d,speed*dt,Math.max(0,distance-stop));
@@ -3316,12 +3322,12 @@ function updateCombat(dt) {
       if (dist(fox, boar) <= range + 40) fox.facing = boar.x >= fox.x ? 1 : -1;
     } else if (defending) {
       const spot = guardSpot(fox, fighters);
-      followMove(fox, spot, dt, Math.min(WARRIOR_SPEED, dist(fox, spot) * 7));
+      followMove(fox, spot, dt, Math.min(WARRIOR_SPEED, dist(fox, spot) * FOLLOW_SETTLE));
       if (dist(fox, spot) <= 6) fox.facing = Math.sign(spot.x - clearing.x) || 1; // look outward
     } else {
       const spot = formationSpot(fox,fighters), lag=Math.min(1,dist(fox,spot)/100);
       const far=dist(fox,leader)>350 ? 1.6 : 1;
-      followMove(fox, spot, dt, Math.min(WARRIOR_SPEED*far*(1+.7*lag), dist(fox,spot)*7));
+      followMove(fox, spot, dt, Math.min(WARRIOR_SPEED*far*(1+.7*lag), dist(fox,spot)*FOLLOW_SETTLE));
       if (dist(fox,spot)<=7 && kingHeading.x) fox.facing=Math.sign(kingHeading.x);
     }
     updateHop(fox, Boolean(engage), dt, Boolean(engage));
@@ -3654,7 +3660,7 @@ function updateFlight(dt, inputX, inputY) {
   }
   flight.height = Math.min(1, flight.height + dt / .45);
   // Ease toward the chosen direction, so he glides into and out of each move.
-  const ease = 1 - Math.exp(-4 * dt), reach = Math.max(1, Math.hypot(inputX, inputY));
+  const ease = 1 - Math.exp(-FLY_EASE * dt), reach = Math.max(1, Math.hypot(inputX, inputY));
   flight.vx += (inputX / reach * FLY_SPEED - flight.vx) * ease;
   flight.vy += (inputY / reach * FLY_SPEED - flight.vy) * ease;
   // Near the edge of his range, outward speed fades to nothing and then turns into a drift home.
@@ -4006,7 +4012,7 @@ function nearTownHall() {
 function refreshHallAction() {
   hallButton.hidden = !ruler || !help.hidden || !buildMenu.hidden || Boolean(placement) ||
     villageDialog.open || areaPreview || !nearTownHall();
-  hallButton.innerHTML = "Recruit villager <kbd>E</kbd>";
+  setLabel(hallButton, "Recruit villager", "E");
 }
 
 function distanceToFootprint(site) {
@@ -6222,15 +6228,22 @@ window.addEventListener("keyup", event => keys.delete(event.code));
 
 function updateStick(event) {
   if (event.pointerId !== stick.pointer) return;
-  const bounds = moveStick.getBoundingClientRect();
-  const reach = bounds.width * .3;
-  const x = event.clientX - bounds.left - bounds.width / 2;
-  const y = event.clientY - bounds.top - bounds.height / 2;
-  const radius = Math.hypot(x, y);
-  const strength = clamp((radius - 5) / (reach - 5), 0, 1);
-  stick.x = radius ? x / radius * strength : 0;
-  stick.y = radius ? y / radius * strength : 0;
-  stickKnob.style.transform = `translate(${stick.x * reach}px, ${stick.y * reach}px)`;
+  let x = event.clientX - stick.left, y = event.clientY - stick.top;
+  const distance = Math.hypot(x, y), past = Math.max(0, 1 - STICK_REACH / (distance || 1));
+  if (past) placeStick(stick.left + x * past, stick.top + y * past);
+  x *= 1 - past; y *= 1 - past;
+  // Moving a building or a gather area needs a slow pace too, so there the speed grows with the distance.
+  const share = placement || areaPreview ? Math.min(1, distance / STICK_REACH) : 1;
+  const strength = distance > STICK_START ? share / distance / (1 - past) : 0;
+  stick.x = x * strength;
+  stick.y = y * strength;
+  stickKnob.style.transform = `translate(${x * .6}px, ${y * .6}px)`;
+}
+function placeStick(left, top) {
+  stick.left = left;
+  stick.top = top;
+  moveStick.style.left = `${left}px`;
+  moveStick.style.top = `${top}px`;
 }
 
 function releaseStick() {
@@ -6256,8 +6269,7 @@ canvas.addEventListener("pointerdown", event => {
   }
   stick.pointer = event.pointerId;
   touchOrigin = { x: event.clientX, y: event.clientY, moved: false };
-  moveStick.style.left = `${event.clientX}px`;
-  moveStick.style.top = `${event.clientY}px`;
+  placeStick(event.clientX, event.clientY);
   moveStick.classList.add("active");
   canvas.setPointerCapture(event.pointerId);
 });
