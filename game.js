@@ -326,6 +326,7 @@ const outOfReach = (enemy, fighter) => (enemy.perched || enemy.kind === "hawk") 
 const clearShot = (from, to) => from.perched || to.perched || to.lift !== undefined || clearSegment([from.x, from.y], [to.x, to.y], 4);
 const SETTLER_ARCHER_RANGE = 205, CHIEFTAIN_SCALE = 1.35, SETTLER_SLACK = 14;
 // Rats and other settlers walk upright, carry weapons and fight as a group.
+const SETTLER_BUILD = { rat: [.86, .86], raccoon: [1, 1], badger: [1.2, 1.1] };
 const isSettler = enemy => enemy.kind in settlerLooks;
 // Enemies get stronger with distance from the town hall. Threat 1 covers everything within SAFE_DISTANCE pixels.
 // Past that, threats 2 to 5 begin at these shares of the way from the hall to the far corner, so they fit a map of any
@@ -349,6 +350,7 @@ const TRAIN_SECONDS = 10;
 const WILDCAT_POUNCE_SECONDS = .36, WILDCAT_SWIPE_SECONDS = .32;
 const FIGHT_COMMAND_RANGE = 320, FIGHT_DISENGAGE_RANGE = 375, TOWN_HEAL_PER_SECOND = 10;
 const AUTO_FIGHT_KING_RANGE = 300, AUTO_FIGHT_WARRIOR_RANGE = 250;
+const KING_GUARD_RANGE = 480; // enemies ignore the King while a warrior is this close to them
 const ENEMY_NOTICE_RANGE = 188, ENEMY_HOME_RANGE = 325;
 const WARRIOR_SPEED = WALK_SPEED * 1.15, FIGHT_SPEED = WALK_SPEED * .75; // keeping up with the King, and in a fight
 // How quickly warriors reach their speed: following (share per second), nearing their place, and in a fight (px/s each second).
@@ -3015,6 +3017,10 @@ function drawSettler(paint, enemy) {
   }
   paint.save();
   if (enemy.role === "chieftain") paint.scale(CHIEFTAIN_SCALE, CHIEFTAIN_SCALE);
+  // Rats scurry with quick little bobs, and badgers sway from foot to foot.
+  if (enemy.kind === "rat") paint.translate(0, -Math.abs(Math.sin(enemy.step * 1.5)) * 1.6);
+  if (enemy.kind === "badger") paint.rotate(Math.sin(enemy.step * .7) * .05);
+  paint.scale(...SETTLER_BUILD[enemy.kind]);
   const gear = { tool: enemy.level - 1 };
   drawAnimal(paint, { ...enemy, assignment: shootsFrom(enemy) ? "archer" : "swordsman", gear: { weapon: gear, armor: gear } });
   paint.restore();
@@ -3027,7 +3033,7 @@ function drawEnemy(paint, enemy) {
   } else if (enemy.kind === "bear") ellipse(paint, -2 * facing, 3, 74, 15.5, "#34432866");
   else if (isSettler(enemy)) {
     const { x, y } = warriorMotion(enemy);
-    ellipse(paint, x, y, 18, 6, "#4f773d80");
+    ellipse(paint, x, y, 18 * SETTLER_BUILD[enemy.kind][0], 6, "#4f773d80");
   }
   else if (enemy.kind === "hawk") {
     ellipse(paint, 0, enemy.lift + 2, 22 - enemy.lift * .08, 7.5, "#34432855");
@@ -3429,10 +3435,15 @@ function updateCombat(dt) {
   const home = boar.home, guarded = guardedSpot(boar), stats = ENEMY_KINDS[boar.kind];
   const targets = flight.airborne || boat.aboard ? fighters : [king,...fighters];
   const inReach = unit => dist(unit, guarded) <= chaseRange(boar);
+  // While a warrior is anywhere near, enemies leave the King alone.
+  const defender = targets.includes(king) ? fighters.filter(unit => dist(unit, boar) < KING_GUARD_RANGE && inReach(unit))
+    .sort((a, b) => dist(a, boar) - dist(b, boar))[0] : null;
+  if (boar.target === king && defender) boar.target = defender;
   if (boar.target && (!targets.includes(boar.target) || !inReach(boar.target))) boar.target = null;
   if (!boar.target) {
     // The King doesn't fight, so enemies go for him only when no warrior is close.
     boar.target = targets.filter(t => dist(t,boar)<(alarmed(boar.site.settlement) ? Infinity : isSettler(boar) ? SETTLER_NOTICE_RANGE : ENEMY_NOTICE_RANGE) && inReach(t)).sort((a,b)=>(a===king)-(b===king)||dist(a,boar)-dist(b,boar))[0] || null;
+    if (boar.target === king && defender) boar.target = defender;
     if (boar.target) for (const ally of groupOf(boar)) ally.target ||= boar.target;
   }
   if (boar.kind === "weasel") {
@@ -3464,7 +3475,7 @@ function updateCombat(dt) {
   }
   if (boar.perched && !boar.windup) {
     // Nobody up here moves: they shoot at whoever is nearest.
-    const near = alarmed(guarded) ? targets.filter(unit => dist(unit, boar) < TOWER_RANGE).sort((a, b) => (a === king) - (b === king) || dist(a, boar) - dist(b, boar))[0] : null;
+    const near = alarmed(guarded) ? targets.filter(unit => dist(unit, boar) < TOWER_RANGE && !(unit === king && defender)).sort((a, b) => (a === king) - (b === king) || dist(a, boar) - dist(b, boar))[0] : null;
     boar.target = near ?? null;
     if (near) boar.facing = near.x >= boar.x ? 1 : -1;
     if (near && villageTime >= boar.attackAt) beginEnemyWindup(boar, near, "strike", stats.windup);
@@ -3493,6 +3504,7 @@ function updateCombat(dt) {
         if (distance >= slam.radius) continue;
         const share = slam.push / PUSH_SECONDS / (distance || 1);
         unit.push = { x: (unit.x - boar.x) * share, y: (unit.y - boar.y) * share, until: villageTime + PUSH_SECONDS };
+        if (unit === king && defender) continue; // thrown back, but unhurt while his warriors are there
         // The opening slam leaves everyone standing.
         if (opening && unit.hp <= MIN_DAMAGE) continue;
         const attack = boar.attack + slam.slam, defense = unit === king ? 0 : defenseOf(unit.assignment);
@@ -5147,6 +5159,67 @@ function drawTool(icon, job, part, tool) {
     smoothLine(paint, "#43302a99", 2.2, "M-9 6 L9 6");
   }
 }
+// Archers wear a hood and swordsmen a helmet, and both get grander with each armor tool.
+const HOOD_COLORS = ["#6d9a45", "#4f7d3a", "#3f6a45", "#34605a", "#2c5570"];
+function drawHood(paint, kind, tool) {
+  const fox = kind === "fox", color = fox ? HOOD_COLORS[tool] : kind === "badger" ? "#6b4a36" : "#33505c";
+  smoothOutlined(paint, color, "M12 -40 C6 -47 -4 -51 -12 -48 C-20 -44 -23 -34 -19 -23 C-16 -20 -11 -20 -8 -22 C-12 -29 -10 -37 -2 -39.6 C3 -41 8 -41 12 -40 Z", 2.1);
+  if (!fox) return;
+  if (tool >= 2) { // a band around the hood
+    smoothLine(paint, ink, 5.4, "M9.6 -41.4 C1 -44 -8 -42.6 -13 -33");
+    smoothLine(paint, ["#b98a54", "#a9b7c0", GOLD][tool - 2], 2.6, "M9.6 -41.4 C1 -44 -8 -42.6 -13 -33");
+  }
+  if (!tool) { drawLeaf(paint, -9, -45, -1, 1.15); drawLeaf(paint, -13, -42, -1.7, 1); return; }
+  const feather = "M-9 -46 C-14 -52 -20 -56 -27 -56 C-25 -50 -19 -45 -11 -43 Z";
+  if (tool >= 3) drawAt(paint, -2, 5, .32, 1, () => smoothOutlined(paint, tool === 4 ? "#c8453a" : "#d9a94a", feather, 1.6));
+  smoothOutlined(paint, "#f6ead0", feather, 1.6);
+}
+function drawHelmet(paint, tool) {
+  const color = ["#a9703f", "#8a7a5a", "#e0a050", "#7d93a5", "#dcebf2"][tool];
+  if (tool >= 2) { // a crest, taller each time
+    const high = [0, 0, 0, 3, 7][tool];
+    smoothOutlined(paint, "#c8453a", `M4 -51 C2 ${-61 - high} -16 ${-63 - high} -23 ${-54 + high * .6} C-18 -54 -13 -52 -10 -47 Z`, 1.9);
+  }
+  smoothOutlined(paint, color, "M-16 -37 C-16 -49 -7 -54 0 -53 C8 -52 13 -46 13 -38.6 C4 -42 -7 -41.6 -16 -37 Z", 2.1);
+  smoothLine(paint, tool === 4 ? GOLD : ink, tool === 4 ? 2.4 : 1.6, "M-15 -39.8 C-7 -44.4 4 -45 12.4 -41.4");
+  if (tool === 1) for (const [x, y] of [[-8, -47.4], [0, -48.6], [7.4, -46.6]]) ellipse(paint, x, y, 1.5, 1.5, "#e3d2a4");
+  if (tool >= 3) smoothOutlined(paint, color, "M-15.6 -38 C-9 -41 -5 -41 -3 -40 C-3 -33 -5 -28 -10 -25.6 C-14.6 -29 -16.4 -33 -15.6 -38 Z", 1.9);
+  if (tool === 4) smoothOutlined(paint, GOLD, "M-7 -45.6 C-12 -50 -18 -51 -22 -49.6 C-20 -44.6 -14 -42 -7 -42.6 Z", 1.6);
+}
+// What each new shield carries: nothing, a stripe, a boss, an iron cross and at last a golden crown.
+function drawShieldMark(paint, tool) {
+  if (tool === 1) line(paint, "#e3d2a4", 2.2, [[-7, -24], [-7, -13]]);
+  if (tool === 2) { ellipse(paint, -7, -19, 4, 4.2, ink); ellipse(paint, -7, -19, 2.6, 2.8, "#f7dfa0"); }
+  if (tool === 3) smoothLine(paint, "#dfe6e8", 2.4, "M-7 -24.6 L-7 -12 M-12 -20 L-2 -20");
+  if (tool === 4) smoothFill(paint, "#d99b2b", "M-11.6 -15.4 L-12 -22 L-9.2 -19.6 L-7 -23.6 L-4.8 -19.6 L-2 -22 L-2.4 -15.4 Z");
+}
+// Rats jab with a fork, raccoons swing a club from the side, and badgers bring a great axe down from overhead.
+function drawCampWeapon(paint, animal) {
+  const tool = animal.gear.weapon.tool, metal = SWORD_COLORS[tool], shade = SWORD_SHADES[tool];
+  const swing = animal.attackUntil > villageTime ? 1 - (animal.attackUntil - villageTime) / SWING_SECONDS : 0;
+  const strike = Math.sin(Math.PI * swing ** .6), pull = animal.windup ? windupProgress(animal) : 0;
+  paint.save();
+  if (animal.kind === "rat") {
+    paint.translate(9 + strike * 12 - pull * 9, -15);
+    paint.rotate(1.32);
+    smoothLine(paint, ink, 5.4, "M0 17 L0 -19"); smoothLine(paint, "#a5713f", 2.4, "M0 17 L0 -19");
+    const tines = "M-5.4 -31 L-5.4 -21 C-5 -17.6 5 -17.6 5.4 -21 L5.4 -31 M0 -19 L0 -32";
+    smoothLine(paint, ink, 5.4, tines); smoothLine(paint, metal, 2.4, tines);
+  } else if (animal.kind === "raccoon") {
+    paint.translate(11, -14);
+    paint.rotate(.85 - pull * 1.8 + strike * 1.05);
+    smoothOutlined(paint, "#a5713f", "M-2.4 6 L-2.6 -8 C-6 -16 -7 -26 -3 -30 C0 -32 5 -31 6.4 -27 C8 -20 5 -13 2.6 -8 L2.4 6 Z", 2);
+    for (const [x, y] of [[-6, -23], [7.4, -20], [6, -28.6], [-4.4, -30]]) { ellipse(paint, x, y, 3, 3, ink); ellipse(paint, x, y, 1.7, 1.7, metal); }
+  } else {
+    paint.translate(13, -13);
+    paint.rotate(.62 - pull * 1.45 + strike * 1);
+    smoothLine(paint, ink, 6.4, "M0 14 L0 -34"); smoothLine(paint, "#7d5230", 3, "M0 14 L0 -34");
+    smoothOutlined(paint, metal, "M-2 -35 C6 -37 13 -41 17 -44 C21 -36 21 -25 16 -17 C12 -21 6 -23.4 -2 -24 Z", 2.1);
+    smoothLine(paint, shade, 1.6, "M13.6 -38.6 C16 -33 16 -27 13.4 -22");
+    smoothOutlined(paint, metal, "M-2 -33 L-9 -36 L-9 -23 L-2 -26 Z", 1.9);
+  }
+  paint.restore();
+}
 // A slinger's stone goes round and round before it flies, with more stones in a pouch at the belt.
 function drawSling(paint, animal) {
   const swing = animal.attackUntil > villageTime ? Math.sin(Math.PI * (animal.attackUntil - villageTime) / SWING_SECONDS) : 0;
@@ -5239,6 +5312,9 @@ function drawAnimal(paint, animal) {
 
   if (wolf) drawBanner(paint, tier);
   if (animal.role === "chieftain") smoothOutlined(paint, "#9c3a33", "M-8 -30 C-18 -26 -24 -12 -27 -2 C-20 1 -8 1 0 -3 L6 -28 Z", 2.2);
+  // The best armor comes with a cape.
+  if (!settler && isWarrior(animal) && (animal.gear ?? upgrades[animal.assignment]).armor.tool === 4)
+    smoothOutlined(paint, animal.assignment === "archer" ? "#2c5570" : "#b23c36", "M-6 -30 C-16 -27 -22 -14 -25 -2 C-18 0 -10 0 -4 -3 L5 -28 Z", 2.1);
   if (!stag && !owl) drawCachedArt(paint, animal.kind + " tail", drawTail, animal.kind);
   if (animal.role === "trapper") drawRopeCoil(paint);
   if (animal.assignment === "archer" && animal.role !== "slinger") {
@@ -5256,7 +5332,16 @@ function drawAnimal(paint, animal) {
   }
   block(paint, -9 + sway, -8, 7, 9, 3, "#684736");
   block(paint, 4 - sway, -8, 7, 9, 3, "#684736");
+  if (animal.kind === "raccoon" && animal.role !== "chieftain") smoothOutlined(paint, "#7b3f46", "M-4 -29 C-14 -27 -20 -16 -24 -3 C-17 -4 -12 -1 -7 -4 L4 -27 Z", 2);
   block(paint, -14, -29, 27, 25, 9, tunic);
+  if (animal.kind === "rat") {
+    smoothFill(paint, "#8d7a5c", "M-12.6 -12 L11.6 -12 L11.6 -8.4 L-12.6 -8.4 Z");
+    smoothOutlined(paint, "#b5533f", "M-12 -25 C-4 -21 6 -21 12 -25 L12 -20.6 C6 -17 -4 -17 -12 -20.6 Z M-9 -20 L-14 -11 L-8.6 -12.4 L-5 -18.6 Z", 1.7);
+  } else if (animal.kind === "badger") {
+    smoothFill(paint, "#2f2622", "M-12.6 -13 L11.6 -13 L11.6 -9 L-12.6 -9 Z");
+    block(paint, -4, -14, 7, 6, 2, "#d9a94a", ink, 1.6);
+    for (const x of [-15, 8]) smoothOutlined(paint, "#7d8b93", `M${x - 2} -19 C${x - 3} -28 ${x + 10} -28 ${x + 9} -19 Z`, 1.9);
+  }
 
   if (owl && !flying) drawFoldedWing(paint, tier);
   if (stag) for (const side of [-1, 1]) {
@@ -5267,7 +5352,10 @@ function drawAnimal(paint, animal) {
     paint.restore();
   }
   drawCachedArt(paint, animal.kind + " head", drawHead, animal.kind);
+  if (animal.assignment === "archer" && animal.kind !== "rat" && !royal) drawHood(paint, animal.kind, (animal.gear ?? upgrades.archer).armor.tool);
+  if (animal.assignment === "swordsman" && !settler) drawHelmet(paint, (animal.gear ?? upgrades.swordsman).armor.tool);
   if (animal.role === "slinger") drawSling(paint, animal);
+  else if (settler && animal.assignment === "swordsman" && animal.role !== "shieldbearer") drawCampWeapon(paint, animal);
   else if (animal.assignment === "swordsman") {
     paint.save();
     if (animal.attackUntil > villageTime) {
@@ -5291,8 +5379,14 @@ function drawAnimal(paint, animal) {
     smoothLine(paint, HILT_COLORS[sword.tool], 2.6, "M-5.4 -3 L5.4 -3");
     paint.restore();
     if (!["shieldbearer", "trapper"].includes(animal.role)) {
+      paint.save();
+      if (!settler) {
+        const size = 1.05 + shield.tool * .07; // a better shield is a bigger one
+        paint.translate(-7, -17); paint.scale(size, size); paint.translate(7, 17);
+      }
       smoothOutlined(paint, SHIELD_COLORS[shield.tool], "M-14 -26 C-10 -28 -4 -28 0 -26 C1.6 -19 0 -12 -7 -8 C-14 -12 -15.6 -19 -14 -26 Z", 1.9);
-      line(paint, "#e3bc7a", 2, [[-7,-24],[-7,-14]]);
+      drawShieldMark(paint, shield.tool);
+      paint.restore();
     }
     paint.restore();
     if (animal.role === "shieldbearer") drawTallShield(paint, animal);
@@ -5302,8 +5396,16 @@ function drawAnimal(paint, animal) {
     paint.translate(-3*draw, 0);
     const { weapon: bow, armor: jerkin } = animal.gear ?? upgrades.archer;
     if (jerkin.tool) block(paint, -11, -23, 21, 12, 4, ARMOR_COLORS[jerkin.tool], ink, 2);
-    smoothLine(paint, BOW_COLORS[bow.tool], 3.4 + Math.min(bow.tool, 2) * .8, "M13 -28 C22 -25 23 -13 13 -9");
-    line(paint, "#f3dfaa", 1.5, [[13,-28],[11-5*draw,-19],[13,-9]]);
+    const tip = settler ? 0 : bow.tool * 1.6; // a better bow is a longer one, and the last two curl at the tips
+    const thick = 3.4 + Math.min(bow.tool, 2) * .8, limb = `M13 ${-28 - tip} C${22 + tip * .4} ${-25 - tip * .5} ${23 + tip * .4} ${-13 + tip * .5} 13 ${-9 + tip}`;
+    smoothLine(paint, ink, thick + 3, limb);
+    smoothLine(paint, BOW_COLORS[bow.tool], thick, limb);
+    if (tip > 4) {
+      const tips = `M13 ${-28 - tip} L17 ${-31.6 - tip} M13 ${-9 + tip} L17 ${-5.4 + tip}`;
+      smoothLine(paint, ink, 5.6, tips);
+      smoothLine(paint, bow.tool === 4 ? GOLD : BOW_COLORS[3], 2.6, tips);
+    }
+    line(paint, "#f3dfaa", 1.5, [[13,-28-tip],[11-5*draw,-19],[13,-9+tip]]);
     if (draw) {
       line(paint, "#efe0ba", 1.8, [[11 - 5 * draw, -19], [24 - 5 * draw, -19]]);
       smoothOutlined(paint, ARROW_COLORS[bow.tool], `M${(23 - 5 * draw).toFixed(1)} -21.6 L${(29 - 5 * draw).toFixed(1)} -19 L${(23 - 5 * draw).toFixed(1)} -16.4 Z`, 1.3);
