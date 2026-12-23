@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#6b4a35">
   <link rel="icon" href="data:,">
   <title>Root and Crown</title>
-  <link rel="stylesheet" href="style.css?v=4ad470e0">
-  <script src="game.js?v=b59b0390" defer></script>
+  <link rel="stylesheet" href="style.css?v=aec5ee86">
+  <script src="game.js?v=fa3538ca" defer></script>
 </head>
 <body>
   <main class="game" aria-label="Root and Crown">
@@ -71,7 +71,7 @@
       <div class="help-content">
         <section class="help-section"><h3>Move &amp; explore</h3>
           <p>Drag on the world to move the King. <span class="keyboard-help">On a keyboard, use <kbd>WASD</kbd> or the arrow keys.</span></p>
-          <p>The minimap shows the land around your King. Tap it, or press <kbd class="keyboard-help">M</kbd>, to see the whole map. Land appears once your King has been near it, and enemies appear as red dots once you have seen them. The game waits while the map is open.</p>
+          <p>The minimap shows the land around your King. Tap it<span class="keyboard-help">, or press <kbd>M</kbd>,</span> to see the whole map. Land appears once your King has been near it, and enemies appear as red dots once you have seen them. The game waits while the map is open.</p>
         </section>
         <section class="help-section"><h3>Gather &amp; manage</h3>
           <p>Tap or click a visible tree or rock to order a villager to gather it. Use <strong>Gather area</strong> to choose a circle for workers to gather in, then move it where you like.</p>
@@ -96,7 +96,7 @@
           <p>Ore veins stay on the map until you find them. Beat the animals around one to win its iron.</p>
         </section>
         <section class="help-section"><h3>Lead your warriors</h3>
-          <p>Open <strong>Warriors</strong> to train idle villagers and upgrade their weapons and armor.</p>
+          <p>Open <strong>Warriors</strong> to train idle villagers. Its <strong>Upgrades</strong> tab improves their weapons and armor.</p>
           <p>A red <strong>Danger</strong> sign means your squad would probably lose. Train more warriors or upgrade their gear first.</p>
           <p>Tap or click an enemy to send warriors to fight. <strong>Follow</strong> escorts the King; <strong>Retreat</strong> calls the squad back without fighting. Near a town hall or outpost, <strong>Defend</strong> leaves warriors there on guard while you move around.</p>
           <p>The Owl King can <strong>Fly</strong> over trees and water near the village. Enemies ignore him in the air, and his warriors wait where he took off.</p>
@@ -194,22 +194,47 @@
           <button id="barracks-build" class="button go" type="button">Open Build</button>
         </div>
         <div id="barracks-ready">
-          <p id="barracks-summary"></p>
-          <ul id="training-list" aria-label="Training now" hidden></ul>
-          <div class="warrior-tabs" role="group" aria-label="Kind of warrior">
-            <button type="button" data-warrior-tab="swordsman" aria-pressed="true"><canvas data-warrior-face="swordsman" aria-hidden="true"></canvas>Swordsmen <b></b></button>
-            <button type="button" data-warrior-tab="archer" aria-pressed="false"><canvas data-warrior-face="archer" aria-hidden="true"></canvas>Archers <b></b></button>
+          <div class="barracks-tabs" role="group" aria-label="Train or upgrade">
+            <button type="button" data-barracks-tab="train" aria-pressed="true">Train</button>
+            <button type="button" data-barracks-tab="upgrades" aria-pressed="false">Upgrades</button>
+          </div>
+          <div id="train-view">
+            <p id="barracks-summary"></p>
+            <ul id="training-list" aria-label="Training now" hidden></ul>
+            <div class="train-card" data-train="swordsman">
+              <canvas data-warrior-face="swordsman" aria-hidden="true"></canvas>
+              <h3>Swordsmen <b></b></h3>
+              <dl class="stats">
+                <div><dt>Health</dt><dd data-stat="health"></dd></div>
+                <div><dt>Attack</dt><dd data-stat="attack"></dd></div>
+                <div><dt>Defense</dt><dd data-stat="defense"></dd></div>
+              </dl>
+              <button class="button go" type="button">Train <span class="cost"></span></button>
+            </div>
+            <div class="train-card" data-train="archer">
+              <canvas data-warrior-face="archer" aria-hidden="true"></canvas>
+              <h3>Archers <b></b></h3>
+              <dl class="stats">
+                <div><dt>Health</dt><dd data-stat="health"></dd></div>
+                <div><dt>Attack</dt><dd data-stat="attack"></dd></div>
+                <div><dt>Defense</dt><dd data-stat="defense"></dd></div>
+              </dl>
+              <button class="button go" type="button">Train <span class="cost"></span></button>
+            </div>
+          </div>
+          <div id="upgrade-view" hidden>
+          <div class="warrior-tabs" role="group" aria-label="Whose gear">
+            <button type="button" data-warrior-tab="swordsman" aria-pressed="true"><canvas data-warrior-face="swordsman" aria-hidden="true"></canvas>Swordsmen</button>
+            <button type="button" data-warrior-tab="archer" aria-pressed="false"><canvas data-warrior-face="archer" aria-hidden="true"></canvas>Archers</button>
             <button type="button" data-warrior-tab="king" aria-pressed="false"><canvas data-warrior-face="king" aria-hidden="true"></canvas>King</button>
           </div>
-          <div class="warrior-stats">
-            <canvas data-warrior-face="" aria-hidden="true"></canvas>
-            <dl>
-              <div><dt>Health</dt><dd id="warrior-health"></dd></div>
-              <div><dt>Attack</dt><dd id="warrior-attack"></dd></div>
-              <div><dt>Defense</dt><dd id="warrior-defense"></dd></div>
-              <div hidden><dt id="king-boost-name"></dt><dd id="king-boost"></dd></div>
+          <div id="king-stats" class="train-card" hidden>
+            <canvas data-warrior-face="king" aria-hidden="true"></canvas>
+            <p id="king-effect"></p>
+            <dl class="stats">
+              <div><dt>Health</dt><dd id="king-health"></dd></div>
+              <div><dt id="king-boost-name"></dt><dd id="king-boost"></dd></div>
             </dl>
-            <button id="train-warrior" class="button go" type="button">Train <span class="cost"></span></button>
           </div>
           <div class="gear-card" data-ladder="weapon">
             <div class="gear-name"><strong></strong></div>
@@ -227,6 +252,7 @@
             <div class="gear-name"><strong></strong></div>
             <ol class="tool-path" aria-hidden="true"></ol>
             <button class="button go" type="button" data-upgrade="emblem"><span><b></b><small></small></span><span class="cost"></span></button>
+          </div>
           </div>
           <p id="training-status" class="sr-only" role="status"></p>
         </div>
