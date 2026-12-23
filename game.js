@@ -2490,6 +2490,14 @@ function updateTrainingQueues() {
 
 // How high above an animal's feet its health bar is. Everyone walking upright shares one height.
 const barHeights = { beast: -128, boar: -64, wildcat: -76, bear: -117, weasel: -60, porcupine: -76, hawk: -76 };
+// An enemy's bar shows only while it fights and for a moment after, so a hurt boar roams without one.
+const BAR_LINGERS = 3;
+function showsHealth(unit) {
+  if (unit.hp === undefined || unit.hp >= unit.maxHp) return false;
+  if (!combat.enemies.includes(unit)) return true;
+  if (unit.target || combat.order === "fight" && combat.fightTarget === unit) unit.barUntil = villageTime + BAR_LINGERS;
+  return unit.barUntil > villageTime;
+}
 function drawCombatHealth(paint, unit) {
   const y = barHeights[unit.kind] ?? (unit.role === "chieftain" ? -101 : -72);
   paint.fillStyle = "#e65050";
@@ -6534,7 +6542,7 @@ function draw(now = 0) {
         if (item.healing) drawBrightened(ctx, 1.25 + .55 * (1 + Math.sin(villageTime * 3)) / 2, paint => drawAnimal(paint, item));
         else drawAnimal(ctx, item);
       }
-      if (item.hp !== undefined && item.hp < item.maxHp) drawCombatHealth(ctx, item);
+      if (showsHealth(item)) drawCombatHealth(ctx, item);
       // A crowded settlement shares one level, so only one of its defenders shows it: the chieftain while one stands.
       if (item.level > 1 && item === groupLabel(item)) drawEnemyLevel(ctx, item);
       if (item.kind === "fox" && !isWarrior(item) && !["training", "stranded"].includes(item.assignment)) {
