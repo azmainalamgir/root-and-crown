@@ -644,11 +644,32 @@ function circleOverlaps(bounds, item, radius) {
   return Math.hypot(x - item.x, y - item.y) <= radius;
 }
 
+// Points spread over a building's artwork, roof included, measured from its position.
+function artworkPoints(item) {
+  const art = getScenerySprite(item);
+  if (!art.points) {
+    art.points = [];
+    for (let y = 0; y < art.sprite.height; y += 4) for (let x = 0; x < art.sprite.width; x += 4) {
+      if (art.opacity[y * art.sprite.width + x] > 160) art.points.push([x - art.originX, y - art.originY]);
+    }
+  }
+  return art.points;
+}
+const coversClearing = item => artworkPoints(item).some(([x, y]) => inClearing({ x: item.x + x, y: item.y + y }));
+// Only a building in front of the town hall can hide it.
+function coversTownHall(item) {
+  if (item.y <= townHall.y) return false;
+  const { sprite, originX, originY, opacity } = getScenerySprite({ kind: "hall" });
+  return artworkPoints(item).some(([x, y]) => {
+    const column = Math.round((item.x + x - townHall.x) / HALL_SCALE + originX), row = Math.round((item.y + y - townHall.y) / HALL_SCALE + originY);
+    return column >= 0 && column < sprite.width && row >= 0 && row < sprite.height && opacity[row * sprite.width + column] > 160;
+  });
+}
+
 function placementProblem(item) {
   const bounds = footprintBounds(item, item.footprint);
-  const closestX = clamp(clearing.x, bounds.left, bounds.right);
-  const closestY = clamp(clearing.y, bounds.top, bounds.bottom);
-  if (((closestX - clearing.x) / (clearing.rx + 20)) ** 2 + ((closestY - clearing.y) / (clearing.ry + 20)) ** 2 <= 1) return "Keep the campfire clearing visible and clear.";
+  if (coversClearing(item)) return "Keep the campfire clearing in view.";
+  if (coversTownHall(item)) return "Keep the town hall in view.";
   if (circleOverlaps(bounds, { x: deliveryPoint[0], y: deliveryPoint[1] + 12 }, 30)) return "Keep the town hall entrance clear.";
   if (workers.some(fox => ["idle", "wood", "stone", "food"].includes(fox.assignment) &&
       circleOverlaps(bounds, { x: fox.parking[0], y: fox.parking[1] }, fox.radius))) {
@@ -1697,7 +1718,10 @@ function refreshUpgrades() {
       : Math.round((part === "weapon" ? attackOf : defenseOf)(job, upgradeGain(ladder)));
     const effect = next ? `${upgradeEffect(job, part).replace(" steps", "")}\u00a0→\u00a0${after}` : upgradeEffect(job, part);
     setText(card.querySelector("strong"), ladder.names[ladder.tool]);
-    card.querySelectorAll(".pips i").forEach((pip, index) => pip.classList.toggle("on", index < ladder.level));
+    card.querySelectorAll(".pips").forEach((pips, tool) => {
+      const bought = tool < ladder.tool ? levels : tool === ladder.tool ? ladder.level : 0;
+      [...pips.children].forEach((pip, index) => pip.classList.toggle("on", index < bought));
+    });
     button.classList.toggle("new-tool", newTool);
     setText(button.querySelector("b"), newTool ? next.label : next ? effect : "Complete");
     setText(button.querySelector("small"), newTool || !next ? effect : "");
@@ -1720,12 +1744,14 @@ function drawToolPath(path, job, part) {
     step.title = name;
     drawTool(art, job, part, tool);
     step.append(art);
-    // A King's gear has no small levels, so each tier is a level of its own.
-    if (job === "king") {
-      const label = document.createElement("small");
-      label.textContent = `Level ${tool + 1}`;
-      step.append(label);
+    // Under each tool, a dot for each small level. A King's gear has none, so each tier is a level of its own.
+    const label = document.createElement("small");
+    if (job === "king") label.textContent = `Level ${tool + 1}`;
+    else {
+      label.className = "pips";
+      label.append(...Array.from({ length: UPGRADE_LEVELS }, () => document.createElement("i")));
     }
+    step.append(label);
     if (tool > current && toolCost(job, tool).iron) {
       const lock = document.createElement("span");
       lock.className = "icon lock";
