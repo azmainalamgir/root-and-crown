@@ -179,9 +179,9 @@ Once the wildcat is beaten, a special event is announced about every 5 minutes, 
 | Stranded villagers | Wild animals have three villagers cornered; needs 2 warriors | All three join, even past the population limit |
 | Giant boar | One huge boar with a ground slam to dodge; needs 5 warriors and a cleared settlement | Food, wood and stone (`BEAST_LOOT`) |
 
-Three **ore veins** also lie on the map from the start of a game, unannounced, until the King finds them. Wild animals guard each one, and beating them wins 20 iron. They show on the maps as orange diamonds once found.
+Three **ore veins** also lie on the map from the start of a game, unannounced, until the King finds them. Wild animals guard each one, and beating them wins 20 iron. Hawks guard one of the veins, so it takes archers. They show on the maps as orange diamonds once found.
 
-Rewards and strengths are guesses to tune in play: `EVENT_EVERY`, `EVENT_SECONDS`, `GROVE_WOOD`, `TRADES`, `BEAST_HEALTH`, `BEAST_LOOT`, `STRANDED_GUARDS`, `VEIN_GUARDS` and `VEIN_IRON` in `game.js`. To add an event, add it to `eventKinds` and `eventMakers`.
+Rewards and strengths are guesses to tune in play: `EVENT_EVERY`, `EVENT_SECONDS`, `GROVE_WOOD`, `TRADES`, `BEAST_HEALTH`, `BEAST_LOOT`, `STRANDED_GUARDS`, `VEINS` and `VEIN_IRON` in `game.js`. To add an event, add it to `eventKinds` and `eventMakers`.
 
 ### Upgrades and the bear
 
@@ -198,6 +198,18 @@ The Warriors menu shows swordsmen, archers or the King, with their stats and upg
 Iron comes only from raiding enemy settlements. The resource bar shows iron from the first piece on.
 
 A bear lives in a den in the northeast. It has 550 health, 45 attack and 10 defense, so better weapons matter more than numbers. It rests back to full health when left alone, drops 40 food, and returns after 120 seconds. The guided goals continue past the wildcat: upgrade a warrior, make a better weapon, defeat the bear, then clear the settlements from nearest to farthest. The hint for each of the farther ones gives its direction from the town hall.
+
+### Wild animals
+
+Past threat 1, wild packs live on the land between the camps, in new places each game (`WILD_PACKS` and `placeWildPacks` in `game.js`). There are about 20, at least 1,200 pixels apart (`PACK_SPACING`), placed along the ways to the camps first and shared out between the kinds as far as the land allows. At level 4, near the stronghold, hawks hunt over every kind of land. A saved village keeps its packs where they were. Each asks for a different answer. They heal when left alone and return after 240 seconds.
+
+| | Land | How many at threat 2, 3, 4 | Health, attack, defense at level 1 | Food | How it fights |
+| --- | --- | --- | --- | --- | --- |
+| Weasel | Woods | 4 to 5, 7 to 8, none | 115, 15, 0 | 5 | The pack runs past the swordsmen to the archers |
+| Porcupine | Meadow | 1, 2 to 3, none | 750, 18, 2 | 25 | Slow. Its quills hit everyone close by, after a red circle that Dodge gets warriors out of |
+| Hawk | Hills | 1 to 2, 3 to 4, 4 to 5 | 190, 36, 0 | 15 | Stays in the air, where only archers can hit it, and dives at one warrior after hanging still for a moment |
+
+In a pack, porcupines and hawks take turns with their big attacks. An enemy with a `slam` entry in `ENEMY_KINDS` uses the same warning and Dodge button as the chieftains.
 
 These are balance guesses to tune in play. In `game.js`, change `upgradeLevelCosts`, `upgradeToolCosts`, `UPGRADE_PER_LEVEL`, and `UPGRADE_PER_TOOL` for upgrades, `ENEMY_KINDS` for enemies, and the `FLY_` constants for flight.
 
