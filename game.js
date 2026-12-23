@@ -6,9 +6,11 @@ const WALK_SPEED = 208.12;
 const BUILD_SECONDS = 4;
 const CLEAR_SECONDS = 10;
 const WORK_RANGE = 70;
-const WORK_AREA_RADIUS = 200;
+const WORK_AREA_RADIUS = 283; // covers twice the ground that 200 did
 const AREA_INTERACTION_FRACTION = .65;
 const DEFAULT_AREA_RADIUS = 346;
+const HALL_AREA_RADIUS = 424; // the town hall covers half as much ground again
+const AREA_MOVE_SPEED = 460;
 const WILD_YIELD = 50;
 const HAUL_LIMIT = 10;
 const RECRUIT_COST = 10;
@@ -31,7 +33,7 @@ const animals = [king];
 
 function createWorker(x, y, assignment = "idle") {
   const fox = {
-    kind: "fox", name: "Fox " + (workers.length + 1), x, y, radius: 11, facing: 1, step: 0,
+    kind: "fox", name: "Villager " + (workers.length + 1), x, y, radius: 11, facing: 1, step: 0,
     assignment, task: null, load: null, retryAt: 0, parking: [x, y], returnHome: false,
   };
   workers.push(fox);
@@ -64,7 +66,7 @@ const moveStick = document.querySelector("#move-stick");
 const stickKnob = moveStick.querySelector("span");
 const orderButton = document.querySelector("#resource-order");
 const areaButton = document.querySelector("#area-order");
-const areaDialog = document.querySelector("#area-dialog");
+const areaPanel = document.querySelector("#area-panel");
 const areaDetails = document.querySelector("#area-details");
 const confirmArea = document.querySelector("#confirm-area");
 const hallButton = document.querySelector("#town-hall-action");
@@ -73,7 +75,6 @@ const fightButton = document.querySelector("#fight-boar");
 const barracksButton = document.querySelector("#barracks-action");
 const barracksPanel = document.querySelector("#barracks-panel");
 const villagersPanel = document.querySelector("#villagers-panel");
-const villageTabs = document.querySelector("#village-tabs");
 let selectedBarracks = null;
 const arrows = [];
 let kingHeading = {x: 0, y: 1};
@@ -92,25 +93,31 @@ const openingProgress = {
 let openingDismissed = false;
 let openingShown = "";
 
+let openingTitle = "";
+function setOpeningDetails(open) {
+  openingGoal.setAttribute("aria-expanded", String(open));
+  document.querySelector("#opening-details").hidden = !open;
+}
+openingGoal.addEventListener("click", () => setOpeningDetails(openingGoal.getAttribute("aria-expanded") !== "true"));
 function refreshOpeningGuide() {
   const done = openingProgress;
   const fighters = workers.filter(isWarrior).length;
   const steps = [
-    [done.assignedWood, "Bring in some wood", "Tap a nearby tree, or tap Idle and choose Wood. A fox will chop it and carry the wood home."],
+    [done.assignedWood, "Bring in some wood", "Tap a nearby tree, or tap Idle and choose Wood. A villager will chop it and carry the wood home."],
     [done.deliveredWood, "Watch for a wood delivery", done.woodPile
-      ? "Foxes carry wood from the pile in batches. Your total rises when a load reaches a drop-off."
-      : "A fox needs to reach a tree and spend 10 seconds chopping it."],
-    [done.recruited, "Recruit a fox", "Open Village and recruit a fox for 10 food. A new fox arrives after 30 seconds."],
-    [done.farm, "Build a second farm", "Each farm needs one fox. Build a farm, then assign another fox to Food."],
-    [done.cottage, "Make room with a cottage", "A cottage holds two more foxes. If you need stone, tap a rock or assign a fox to Stone."],
-    [done.mill, "Build a lumber camp", "Place it beside uncut trees. Foxes assigned to Wood will then gather around it."],
-    [done.quarry, "Build a quarry", "Rocks run out, but a quarry gives stone for as long as a fox works there."],
-    [done.sevenFoxes, `Grow to 7 foxes (${resources.population} / 7)`, "Recruit more foxes in Village. Build a cottage whenever you run out of room."],
-    [done.barracks, "Build a barracks", "Open Build, choose Village & Military, and place a barracks."],
-    [done.twoWarriors, `Train 2 warriors (${fighters} / 2)`, "Open Village and choose Barracks. Training needs an idle fox, and warriors can't go back to other jobs."],
+      ? "Villagers carry wood from the pile in batches. Your total rises when a load reaches a drop-off."
+      : "A villager needs to reach a tree and spend 10 seconds chopping it."],
+    [done.recruited, "Recruit a villager", "Open Villagers and recruit a villager for 10 food. A new villager arrives after 30 seconds."],
+    [done.farm, "Build a second farm", "Each farm needs one villager. Build a farm, then assign another villager to Food."],
+    [done.cottage, "Make room with a cottage", "A cottage holds two more villagers. If you need stone, tap a rock or assign a villager to Stone."],
+    [done.mill, "Build a lumber camp", "Place it beside uncut trees. Villagers assigned to Wood will then gather around it."],
+    [done.quarry, "Build a quarry", "Rocks run out, but a quarry gives stone for as long as a villager works there."],
+    [done.sevenFoxes, `Grow to 7 villagers (${resources.population} / 7)`, "Recruit more in Villagers. Build a cottage whenever you run out of room."],
+    [done.barracks, "Build a barracks", "Open Build and place a barracks."],
+    [done.twoWarriors, `Train 2 warriors (${fighters} / 2)`, "Open Warriors and tap Train. Training needs an idle villager, and warriors can't go back to other jobs."],
     [done.boar, "Defeat the boar", "It roams the woods southeast of town. Bring your warriors and tap it to attack."],
     [done.wildcat, "Defeat the wildcat", "Heal at the campfire first, then cross the bridge to the west. It hits harder than the boar."],
-    [done.upgraded, "Upgrade your warriors", "Open Village, choose Barracks, and improve a weapon or armor with wood."],
+    [done.upgraded, "Upgrade your warriors", "Open Warriors and improve a weapon or armor with wood."],
     [done.newWeapon, "Make a better weapon", "Buy all three levels of a sword or bow, then spend wood and stone on the next one."],
     [done.bear, "Defeat the bear", "Its den is in the northeast. Bring several upgraded warriors, and heal at the campfire first."],
   ];
@@ -120,11 +127,12 @@ function refreshOpeningGuide() {
   const [, title, hint] = next;
   if (openingShown === title + hint) return;
   openingShown = title + hint;
-  const heading = document.createElement("strong");
-  heading.textContent = title;
-  const description = document.createElement("p");
-  description.textContent = hint;
-  openingGoal.replaceChildren(heading, description);
+  // The first goal opens with its hint. Later ones arrive as one line that opens on tap.
+  if (openingTitle !== title) setOpeningDetails(!openingTitle);
+  openingTitle = title;
+  document.querySelector("#opening-step").textContent = steps.indexOf(next) + 1;
+  document.querySelector("#opening-title").textContent = title;
+  document.querySelector("#opening-hint").textContent = hint;
 }
 
 function markOpeningProgress(milestone) {
@@ -162,14 +170,14 @@ let villageAlertTimeout;
 function closeVillageAlert() {
   clearTimeout(villageAlertTimeout);
   villageAlert.hidden = true;
-  document.querySelector("#idle-quick-toggle").classList.remove("needs-attention");
+  document.querySelector("#idle-role").classList.remove("needs-attention");
 }
 function showVillageAlert(title, message) {
   clearTimeout(villageAlertTimeout);
   document.querySelector("#village-alert-title").textContent = title;
   document.querySelector("#village-alert-text").textContent = message;
   villageAlert.hidden = false;
-  document.querySelector("#idle-quick-toggle").classList.add("needs-attention");
+  document.querySelector("#idle-role").classList.add("needs-attention");
   villageAlertTimeout = setTimeout(closeVillageAlert, 15000);
 }
 document.querySelector("#close-village-alert").addEventListener("click", closeVillageAlert);
@@ -395,37 +403,32 @@ function moveAnimal(animal, dx, dy) {
   if (canStand(animal.x, animal.y + dy, animal.radius)) animal.y += dy;
 }
 
-function updateVillageHud() {
-  const barracks = constructionSites.filter(site => site.kind === "barracks" && site.progress === 1).length;
-  const strength = (1 + barracks * 2) * (ruler?.might ?? 1);
-  document.querySelector("#might").textContent = Number(strength.toFixed(1));
-}
-
 function chooseKing(kind) {
   king.kind = kind;
   ruler = rulers[kind];
-  document.querySelector("#king-name").textContent = ruler.name;
-  document.querySelector("#king-trait").textContent = ruler.trait;
-  drawPortrait(document.querySelector("#king-portrait"), kind);
   kingPicker.close();
   for (const fox of workers) if (fox.assignment === "idle") fox.parking = campfireSpot(fox);
   refreshOpeningGuide();
-  updateVillageHud();
   needsDraw = true;
 }
 
-function drawPortrait(icon, kind) {
+function drawPortrait(icon, kind, assignment) {
   const density = Math.min(window.devicePixelRatio || 1, 3);
-  const logicalSize = icon.id === "king-portrait" ? 64 : 80;
-  icon.width = Math.round(logicalSize * density);
-  icon.height = Math.round(logicalSize * density);
+  icon.width = icon.height = Math.round(80 * density);
   const paint = icon.getContext("2d");
-  paint.setTransform(1, 0, 0, 1, 0, 0);
-  paint.clearRect(0, 0, icon.width, icon.height);
   paint.translate(icon.width * .48, icon.height * .87);
-  const scale = density * (icon.id === "king-portrait" ? .78 : 1);
-  paint.scale(scale, scale);
-  drawAnimal(paint, { kind, facing: 1, step: 0 });
+  paint.scale(density, density);
+  drawAnimal(paint, { kind, assignment, facing: 1, step: 0 });
+}
+// Small fox portraits stand in for a head count. Beyond the limit, the number beside them tells the rest.
+function showFaces(holder, count, limit) {
+  const shown = Math.min(count, limit);
+  while (holder.children.length > shown) holder.lastChild.remove();
+  while (holder.children.length < shown) {
+    const face = document.createElement("canvas");
+    drawPortrait(face, "fox");
+    holder.append(face);
+  }
 }
 
 function setHelp(open) {
@@ -433,16 +436,13 @@ function setHelp(open) {
   if (!open && help.contains(document.activeElement)) helpToggle.focus();
   help.hidden = !open;
   helpToggle.setAttribute("aria-expanded", String(open));
-  helpToggle.setAttribute("aria-label", open ? "Close How to Play" : "Help");
-  helpToggle.title = open ? "Close How to Play" : "How to Play";
-  helpToggle.textContent = open ? "×" : "?";
   if (open) closeBuild();
 }
 
 function updateResourceHud() {
   for (const [name, amount] of Object.entries(resources)) {
     const element = document.getElementById(name);
-    element.textContent = name === "capacity" ? "/ " + amount : amount;
+    element.textContent = name === "capacity" ? "/" + amount : amount < 1000 ? amount : (Math.floor(amount / 100) / 10) + "k";
   }
   if (villageDialog.open && !selectedFox) refreshRecruitment();
   if (resources.population >= 7) markOpeningProgress("sevenFoxes");
@@ -457,6 +457,20 @@ function refreshBuildCosts() {
   }
 }
 
+// Icon-and-number prices. Amounts the village can't afford turn red in refreshBuildCosts.
+function showCost(holder, cost) {
+  const label = costLabel(cost);
+  if (holder.dataset.cost === label) return;
+  holder.dataset.cost = label;
+  holder.replaceChildren(...Object.entries(cost).map(([resource, amount]) => {
+    const part = document.createElement("span"); part.className = "cost-part";
+    part.dataset.costResource = resource; part.dataset.costAmount = String(amount);
+    const icon = document.createElement("span"); icon.className = `icon ${resource}`; icon.setAttribute("aria-hidden", "true");
+    part.append(icon, String(amount));
+    return part;
+  }));
+  refreshBuildCosts();
+}
 function costLabel(cost) {
   return Object.entries(cost).map(([name, amount]) => amount + " " + name).join(" · ");
 }
@@ -484,8 +498,7 @@ function toggleBuild() {
   buildMenu.hidden = false;
   canvas.parentElement.dataset.buildMenu = "";
   buildToggle.setAttribute("aria-expanded", "true");
-  const activeTab = buildMenu.querySelector('[role="tab"][aria-selected="true"]');
-  activeTab.focus();
+  buildingOptions.querySelector(".build-card").focus();
 }
 
 function footprintBounds(item, footprint) {
@@ -516,10 +529,10 @@ function placementProblem(item) {
   if (circleOverlaps(bounds, { x: deliveryPoint[0], y: deliveryPoint[1] + 12 }, 30)) return "Keep the town hall entrance clear.";
   if (workers.some(fox => ["idle", "wood", "stone", "food"].includes(fox.assignment) &&
       circleOverlaps(bounds, { x: fox.parking[0], y: fox.parking[1] }, fox.radius))) {
-    return "Leave room for foxes at the town hall.";
+    return "Leave room for villagers at the town hall.";
   }
   if (circleOverlaps(bounds, king, king.radius)) return "Move the King out of the way.";
-  if (supplyPiles.some(pile => circleOverlaps(bounds, pile, 13))) return "Wait for a fox to collect the supplies.";
+  if (supplyPiles.some(pile => circleOverlaps(bounds, pile, 13))) return "Wait for a villager to collect the supplies.";
   if (bounds.left < 0 || bounds.top < 0 || bounds.right > WORLD.width || bounds.bottom > WORLD.height) {
     return "Keep the whole building inside the map.";
   }
@@ -565,9 +578,9 @@ function startPlacement(building) {
   buildToggle.setAttribute("aria-expanded", "false");
   canvas.parentElement.dataset.placing = "";
   resize();
-  document.querySelector("#placement-title").textContent = building.name + " · " + costLabel(building.cost);
+  document.querySelector("#placement-title").textContent = building.name;
+  showCost(document.querySelector("#placement-cost"), building.cost);
   refreshPlacement();
-  placementPanel.setAttribute("tabindex", "-1");
   placementPanel.focus();
   needsDraw = true;
 }
@@ -576,6 +589,14 @@ function placeBesideKing() {
   const left = Math.min(...placement.footprint.map(([x]) => x)) * placement.size;
   placement.x = king.x + king.radius + 10 - left;
   placement.y = king.y;
+}
+
+// Center the footprint, not the roof, on the cursor.
+function placeUnderCursor() {
+  if (!cursor.inside) return;
+  const [x, y] = worldPoint(cursor);
+  const bounds = footprintBounds({ x: 0, y: 0, size: placement.size }, placement.footprint);
+  movePlacement(x - (bounds.left + bounds.right) / 2, y - (bounds.top + bounds.bottom) / 2);
 }
 
 function movePlacement(x, y) {
@@ -610,7 +631,7 @@ function completeConstruction(site) {
   site.progress = 1;
   const milestone = site.kind === "garden" ? "farm" : site.kind;
   if (milestone in openingProgress) markOpeningProgress(milestone);
-  showNotice(site.name + " constructed" + (site.kind === "garden" ? ". Assign a fox to Food to work it." : ""));
+  showNotice(site.name + " constructed" + (site.kind === "garden" ? ". Assign a villager to Food to work it." : ""));
   if (site.kind === "cottage") resources.capacity += 2;
   if (site.kind === "mill" && workAreas.wood?.mode !== "manual") {
     setAutomaticArea("wood", site);
@@ -622,14 +643,24 @@ function completeConstruction(site) {
       if (fox.assignment === "stone") fox.retryAt = 0;
     }
   }
-  updateVillageHud();
   updateResourceHud();
   document.querySelector("#build-announcement").textContent = site.name + " construction complete.";
 }
 
+// The view normally centers on the King, and drifts away only while a gathering area is being moved.
+const viewOffset = { x: 0, y: 0 };
 function updateCamera() {
-  camera.x = clamp(king.x - camera.width / 2, 0, WORLD.width - camera.width);
-  camera.y = clamp(king.y - camera.height / 2, 0, WORLD.height - camera.height);
+  camera.x = clamp(king.x + viewOffset.x - camera.width / 2, 0, WORLD.width - camera.width);
+  camera.y = clamp(king.y + viewOffset.y - camera.height / 2, 0, WORLD.height - camera.height);
+}
+function easeView(dt) {
+  if (areaPreview?.follow === "cursor") return; // a view that chased the cursor would never settle
+  const x = areaPreview ? areaPreview.x - king.x : 0, y = areaPreview ? areaPreview.y - king.y : 0;
+  if (x === viewOffset.x && y === viewOffset.y) return;
+  const blend = Math.hypot(x - viewOffset.x, y - viewOffset.y) < .5 ? 1 : 1 - Math.exp(-dt * 10);
+  viewOffset.x += (x - viewOffset.x) * blend;
+  viewOffset.y += (y - viewOffset.y) * blend;
+  needsDraw = true;
 }
 
 function resize() {
@@ -661,7 +692,7 @@ function walk(animal, dx, dy) {
 function refreshResourceAction() {
   let closest = null;
   let range = WORK_RANGE;
-  if (ruler && !flight.airborne && !placement && help.hidden && buildMenu.hidden && !villageDialog.open && !areaDialog.open) {
+  if (ruler && !flight.airborne && !placement && help.hidden && buildMenu.hidden && !villageDialog.open && !areaPreview) {
     for (const item of solidLandmarks) {
       if (!wildResource(item) || item.queued || item.claimed) continue;
       const distance = Math.hypot(item.x - king.x, item.y - king.y);
@@ -692,7 +723,7 @@ function refreshResourceAction() {
   const mode = active ? "end" : "start";
   if (areaButton.dataset.mode !== mode) {
     areaButton.dataset.mode = mode;
-    areaButton.innerHTML = active ? "End gathering area <kbd>R</kbd>" : "Gather area <kbd>R</kbd>";
+    areaButton.innerHTML = active ? "Change gather area <kbd>R</kbd>" : "Gather area <kbd>R</kbd>";
   }
   if (previous !== closest) needsDraw = true;
 }
@@ -711,13 +742,10 @@ function isNearManualArea(area) {
     Math.hypot(king.x - area.x, king.y - area.y) <= radius * AREA_INTERACTION_FRACTION;
 }
 
-function toggleWorkArea() {
-  refreshResourceAction();
-  const active = activeManualArea();
-  if (!active) {
-    previewWorkArea();
-    return;
-  }
+function endWorkArea() {
+  const active = areaPreview?.existing;
+  closeAreaPreview();
+  if (!active || workAreas[active.resource] !== active) return;
   const resource = active.resource;
   const sites = constructionSites.filter(site => site.progress === 1 &&
     site.kind === (resource === "wood" ? "mill" : "quarry"));
@@ -735,22 +763,51 @@ function toggleWorkArea() {
   needsDraw = true;
 }
 
-function previewWorkArea() {
+// Choosing an area works like placing a building: the circle moves, the King stays put, and nothing changes until it is set.
+function previewWorkArea(source = null) {
+  if (flight.airborne) { showNotice("Land to give orders."); return; }
   refreshResourceAction();
-  if (!nearbyResource) return;
-  areaPreview = { x: nearbyResource.x, y: nearbyResource.y, resource: wildResource(nearbyResource) };
-  const label = areaPreview.resource === "wood" ? "wood" : "stone";
-  areaDetails.textContent = "Foxes assigned to " + label + " will gather within the marked circle.";
+  const existing = source ? null : activeManualArea();
+  const start = source ?? existing ?? nearbyResource;
+  if (!start) return;
+  clearInput(); closeQuickAssign();
+  areaPreview = { x: start.x, y: start.y, resource: existing?.resource ?? wildResource(start), radius: WORK_AREA_RADIUS,
+    existing, follow: source ? "cursor" : "keys" };
+  document.querySelector("#area-title").textContent = areaPreview.resource === "wood" ? "Wood gathering area" : "Stone gathering area";
+  document.querySelector("#end-area").hidden = !existing;
+  areaPanel.hidden = false;
+  canvas.parentElement.dataset.placing = "";
+  refreshAreaPreview();
+  areaPanel.focus();
+}
+function refreshAreaPreview() {
+  const { resource } = areaPreview;
+  const count = solidLandmarks.filter(item => wildResource(item) === resource && inWorkArea(areaPreview, item)).length;
+  const things = resource === "wood" ? (count === 1 ? "tree" : "trees") : count === 1 ? "rock" : "rocks";
+  const message = count ? `${count} ${things} in this circle.` : `No ${things} in this circle.`;
+  if (areaDetails.textContent !== message) areaDetails.textContent = message;
+  confirmArea.disabled = !count;
+  needsDraw = true;
+}
+function moveAreaPreview(x, y) {
+  areaPreview.x = clamp(x, 0, WORLD.width);
+  areaPreview.y = clamp(y, 0, WORLD.height);
+  refreshAreaPreview();
+}
+function closeAreaPreview() {
+  if (!areaPreview) return;
+  areaPreview = null;
+  areaPanel.hidden = true;
+  delete canvas.parentElement.dataset.placing;
   clearInput();
-  areaDialog.showModal();
   needsDraw = true;
 }
 
 function setWorkArea() {
-  if (!areaPreview) return;
-  const { resource } = areaPreview;
+  if (!areaPreview || confirmArea.disabled) return;
+  const { resource, x, y } = areaPreview;
   const replacing = workAreas[resource];
-  workAreas[resource] = { ...areaPreview, radius: WORK_AREA_RADIUS, mode: "manual", showUntil: villageTime + 3,
+  workAreas[resource] = { x, y, resource, radius: WORK_AREA_RADIUS, mode: "manual", showUntil: villageTime + 3,
     createdAt: villageTime };
   for (const fox of workers) {
     if (fox.assignment !== resource) continue;
@@ -764,18 +821,18 @@ function setWorkArea() {
   const label = resource === "wood" ? "Wood" : "Stone";
   villageStatus.textContent = workers.some(fox => fox.assignment === resource)
     ? label + (replacing ? " area moved" : " area set")
-    : label + " area set · assign a fox";
+    : label + " area set · assign a villager";
   showNotice(villageStatus.textContent);
-  areaDialog.close();
-  needsDraw = true;
+  closeAreaPreview();
 }
 
 function inWorkArea(area, item) {
   return area && Math.hypot(item.x - area.x, item.y - area.y) <= (area.radius ?? WORK_AREA_RADIUS);
 }
 
+const automaticRadius = center => center === townHall ? HALL_AREA_RADIUS : DEFAULT_AREA_RADIUS;
 function setAutomaticArea(resource, center) {
-  workAreas[resource] = { x: center.x, y: center.y, resource, radius: DEFAULT_AREA_RADIUS, mode: "automatic" };
+  workAreas[resource] = { x: center.x, y: center.y, resource, radius: automaticRadius(center), mode: "automatic" };
   for (const fox of workers) {
     if (fox.assignment !== resource) continue;
     if (fox.task?.type === "extract" && !fox.task.target.queued) releaseTask(fox);
@@ -1074,10 +1131,10 @@ function dispatchWorkOrders(targets, type) {
     available.sort((a, b) => Number(a.assignment !== "idle") - Number(b.assignment !== "idle") ||
       Math.hypot(a.x - target.x, a.y - target.y) - Math.hypot(b.x - target.x, b.y - target.y));
     if (!available.length) {
-      if (type === "extract") villageStatus.textContent = "Waiting for idle or " + resource + " fox";
+      if (type === "extract") villageStatus.textContent = "Waiting for idle or " + resource + " villager";
       if (type === "extract" && !target.waitNoticed) {
         target.waitNoticed = true;
-        showNotice(`No fox is free for that ${target.kind} yet. The order will wait.`);
+        showNotice(`No villager is free for that ${target.kind} yet. The order will wait.`);
       }
       continue;
     }
@@ -1312,36 +1369,39 @@ function nearBarracks() {
 }
 function refreshBarracksAction() {
   barracksButton.hidden = !ruler || !help.hidden || !buildMenu.hidden || !!placement ||
-    villageDialog.open || (villageDialog.open && !barracksPanel.hidden) || areaDialog.open || !nearBarracks();
+    villageDialog.open || (villageDialog.open && !barracksPanel.hidden) || areaPreview || !nearBarracks();
 }
 function showVillageTab(tab) {
   const barracks = tab === "barracks";
   selectedFox = null;
-  villageTabs.hidden = false;
   villagersPanel.hidden = barracks;
   barracksPanel.hidden = !barracks;
-  document.querySelector("#tab-villagers").setAttribute("aria-selected", String(!barracks));
-  document.querySelector("#tab-barracks").setAttribute("aria-selected", String(barracks));
-  document.querySelector("#tab-villagers").tabIndex = barracks ? -1 : 0;
-  document.querySelector("#tab-barracks").tabIndex = barracks ? 0 : -1;
-  document.querySelector("#village-title").textContent = "Village";
+  document.querySelector("#village-title").textContent = barracks ? "Warriors" : "Villagers";
+  document.querySelector("#village-homes").hidden = barracks;
   document.querySelector("#recruit-panel").hidden = false;
+  document.querySelector("#village-details").hidden = true;
   document.querySelector("#fox-jobs").hidden = true;
+  if (villageDialog.open) refreshMenuButtons();
   if (barracks) {
     selectedBarracks = nearBarracks() || constructionSites.filter(site => site.kind === "barracks" && site.progress === 1)
       .sort((a, b) => Math.hypot(a.x - king.x, a.y - king.y) - Math.hypot(b.x - king.x, b.y - king.y))[0] || null;
     refreshBarracks();
   } else { refreshRecruitment(); refreshStaffing(); }
+  villageDialog.scrollTop = 0;
+}
+// The Foxes and Warriors buttons share one panel, so light up the one being shown.
+function refreshMenuButtons() {
+  const warriors = !barracksPanel.hidden;
+  document.querySelector("#village-shortcut").setAttribute("aria-expanded", String(villageDialog.open && !warriors));
+  document.querySelector("#warriors-shortcut").setAttribute("aria-expanded", String(villageDialog.open && warriors));
 }
 function showVillageDialog() {
   if (!villageDialog.open) villageDialog.show();
-  document.querySelector("#village-shortcut").setAttribute("aria-expanded", "true");
-  canvas.parentElement.dataset.villageOpen = "";
+  refreshMenuButtons();
 }
 function closeVillageDialog() {
   if (villageDialog.open) villageDialog.close();
-  document.querySelector("#village-shortcut").setAttribute("aria-expanded", "false");
-  delete canvas.parentElement.dataset.villageOpen;
+  refreshMenuButtons();
 }
 function openBarracks() {
   clearInput(); setHelp(false); closeBuild();
@@ -1352,17 +1412,52 @@ function openBarracks() {
 function refreshBarracks() {
   const count = job => workers.filter(f => f.assignment === job).length;
   const queued = job => (selectedBarracks?.trainingQueue || []).filter(t => t.job === job).length;
-  document.querySelector("#barracks-summary").textContent = selectedBarracks
-    ? `${count("idle")} idle · ${count("swordsman") + count("archer")} warriors · ${count("training")} training`
-    : "Build a barracks to train warriors.";
+  document.querySelector("#barracks-empty").hidden = Boolean(selectedBarracks);
+  document.querySelector("#barracks-ready").hidden = !selectedBarracks;
+  const ready = workers.filter(canTrainIdleFox).length;
+  document.querySelector("#barracks-summary").textContent = (ready
+    ? `${ready} idle ${ready === 1 ? "villager" : "villagers"} can train.`
+    : count("idle") ? "Your idle villagers are building or gathering for you. They can train when they finish."
+      : "Training needs an idle villager.") + " Warriors stay warriors for good.";
+  refreshTrainingList();
   for (const button of barracksPanel.querySelectorAll("[data-train]")) {
     const job = button.dataset.train;
     const label = barracksPanel.querySelector(`[data-training-count="${job}"]`);
-    label.textContent = `${count(job)} trained · ${queued(job)} queued here`;
+    label.textContent = `${count(job)} ready` + (queued(job) ? ` · ${queued(job)} in training` : "");
     button.disabled = !selectedBarracks || !workers.some(canTrainIdleFox);
   }
   if (!selectedBarracks) document.querySelector("#training-status").textContent = "";
   refreshUpgrades();
+}
+// One card per trainee, in order. The first fills up as it trains and the rest wait their turn.
+function refreshTrainingList() {
+  const list = document.querySelector("#training-list"), queue = selectedBarracks?.trainingQueue || [];
+  list.hidden = !queue.length;
+  const order = queue.map(({ fox, job }) => fox.name + job).join();
+  if (list.dataset.order !== order) {
+    list.dataset.order = order;
+    list.replaceChildren(...queue.map(({ job }) => {
+      const card = document.createElement("li"), face = document.createElement("canvas");
+      drawPortrait(face, "fox", job);
+      face.setAttribute("aria-hidden", "true");
+      const text = document.createElement("span"), name = document.createElement("strong"), time = document.createElement("small");
+      name.textContent = job === "swordsman" ? "Swordsman" : "Archer";
+      const bar = document.createElement("i");
+      bar.append(document.createElement("i"));
+      text.append(name, time, bar);
+      card.append(face, text);
+      return card;
+    }));
+  }
+  let wait = 0;
+  queue.forEach(({ readyAt }, index) => {
+    const left = index ? TRAIN_SECONDS : Math.max(0, (readyAt ?? villageTime + TRAIN_SECONDS) - villageTime);
+    const label = !index ? (left ? `Ready in ${Math.ceil(left)}s` : "Dropping off supplies") : `Starts in ${Math.ceil(wait)}s`;
+    const card = list.children[index], time = card.querySelector("small");
+    if (time.textContent !== label) time.textContent = label;
+    card.querySelector("i > i").style.width = (index ? 0 : (1 - left / TRAIN_SECONDS) * 100) + "%";
+    wait += left;
+  });
 }
 function nextUpgrade({ tool, level, names }) {
   if (level < UPGRADE_LEVELS) return { cost: { wood: upgradeLevelCosts[tool][level] }, label: "Improve" };
@@ -1384,13 +1479,14 @@ function refreshUpgrades() {
     const next = nextUpgrade(ladder), missing = next ? missingSupplies(next.cost) : [];
     const row = button.parentElement;
     setText(row.querySelector("strong"), ladder.names[ladder.tool]);
-    setText(row.querySelector("[data-upgrade-effect]"), `Level ${ladder.level} of ${UPGRADE_LEVELS} · ${upgradeEffect(job, part)}`);
-    setText(row.querySelector("[data-upgrade-missing]"), !selectedBarracks || !missing.length ? "" : "Needs " + missing.join(", "));
+    setText(row.querySelector("[data-upgrade-effect]"), upgradeEffect(job, part));
+    row.querySelectorAll(".pips i").forEach((pip, index) => pip.classList.toggle("on", index < ladder.level));
     setText(button.querySelector("b"), next ? next.label : "Complete");
-    setText(button.querySelector("small"), next ? costLabel(next.cost) : "");
+    showCost(button.querySelector(".cost"), next ? next.cost : {});
     button.disabled = !selectedBarracks || !next || missing.length > 0;
     const label = !next ? `${ladder.names[ladder.tool]} complete` :
-      `${next.label === "Improve" ? "Improve " + ladder.names[ladder.tool] : "Buy " + next.label}, ${costLabel(next.cost)}`;
+      `${next.label === "Improve" ? "Improve " + ladder.names[ladder.tool] : "Buy " + next.label}, ${costLabel(next.cost)}` +
+        `. Level ${ladder.level} of ${UPGRADE_LEVELS}` + (missing.length ? `. Needs ${missing.join(", ")}` : "");
     if (button.getAttribute("aria-label") !== label) button.setAttribute("aria-label", label);
   }
 }
@@ -1407,20 +1503,21 @@ function buyUpgrade(job, part) {
     `${ladder.names[ladder.tool]}: ${upgradeEffect(job, part)} for every ${job}.`;
   needsDraw = true;
 }
-// Idle haulers on their way to a loose pile can be redirected before they pick it up.
+// Haulers can train too. One already carrying supplies drops them off on the way, so nothing is lost.
 function canTrainIdleFox(f) {
-  return f.assignment === "idle" && !f.load && !f.pendingOrder &&
-    (!f.task || ["pickup", "leave"].includes(f.task.type));
+  return f.assignment === "idle" && !f.pendingOrder &&
+    (!f.task || ["pickup", "leave", "deliver"].includes(f.task.type));
 }
 function trainWarrior(job) {
   if (!selectedBarracks || !["swordsman","archer"].includes(job)) return;
-  const fox = workers.find(f => canTrainIdleFox(f) && !f.task) || workers.find(canTrainIdleFox);
-  if (!fox) { document.querySelector("#training-status").textContent = "No available idle foxes."; return; }
-  if (fox.task) releaseTask(fox); // releases its pickup reservation
+  const fox = workers.find(f => canTrainIdleFox(f) && !f.task) || workers.find(f => canTrainIdleFox(f) && !f.load) ||
+    workers.find(canTrainIdleFox);
+  if (!fox) return;
+  if (fox.task && !fox.load) releaseTask(fox); // releases its pickup reservation
   fox.assignment = "training";
   fox.returnHome = false;
   (selectedBarracks.trainingQueue ||= []).push({fox, job});
-  document.querySelector("#training-status").textContent = `Villager reserved for ${job} training. This choice is permanent.`;
+  document.querySelector("#training-status").textContent = "";
   villageStatus.textContent = "Warrior training queued";
   refreshBarracks(); needsDraw = true;
 }
@@ -1431,7 +1528,7 @@ function updateTrainingQueues() {
     const entry = queue[0], fox = entry.fox;
     if (!workers.includes(fox)) { queue.shift(); continue; }
     entry.readyAt ??= villageTime + TRAIN_SECONDS;
-    if (villageTime >= entry.readyAt) {
+    if (villageTime >= entry.readyAt && !fox.load) {
       if (fox.task) releaseTask(fox);
       queue.shift(); fox.assignment = entry.job;
       if (workers.filter(isWarrior).length >= 2) markOpeningProgress("twoWarriors");
@@ -1442,6 +1539,7 @@ function updateTrainingQueues() {
       showNotice(villageStatus.textContent);
       needsDraw = true; continue;
     }
+    if (fox.load) continue;
     if (fox.task) { fox.task.readyAt = entry.readyAt; continue; }
     if (villageTime < (entry.retryAt || 0)) continue;
     if (sendWorker(fox, "train", site)) { fox.task.job = entry.job; fox.task.readyAt = entry.readyAt; }
@@ -1964,7 +2062,7 @@ function refreshFightAction() {
     .sort((a,b) => Math.hypot(a.x-king.x,a.y-king.y)-Math.hypot(b.x-king.x,b.y-king.y))[0];
   fightButton.innerHTML = `Fight ${b?.kind ?? "boar"} <kbd>F</kbd>`;
   fightButton.hidden = !ruler || flight.airborne || !b || b.hp <= 0 || !!placement || !help.hidden ||
-    !buildMenu.hidden || villageDialog.open || (villageDialog.open && !barracksPanel.hidden) || areaDialog.open ||
+    !buildMenu.hidden || villageDialog.open || (villageDialog.open && !barracksPanel.hidden) || areaPreview ||
     Math.hypot(king.x-b.x, king.y-b.y) > FIGHT_COMMAND_RANGE;
 }
 function fightBoar(target = null) {
@@ -2083,7 +2181,7 @@ function updateFlight(dt, inputX, inputY) {
 }
 function refreshFlyAction() {
   flyButton.hidden = king.kind !== "owl" || !ruler || !!placement || !help.hidden || !buildMenu.hidden ||
-    villageDialog.open || areaDialog.open;
+    villageDialog.open || areaPreview;
   const label = flight.airborne ? "Land" : "Fly";
   if (flyButton.dataset.label !== label) {
     flyButton.dataset.label = label;
@@ -2093,12 +2191,55 @@ function refreshFlyAction() {
 }
 flyButton.addEventListener("click", toggleFlight);
 
+// The row under the supplies counts foxes by role. Each count opens the menu that manages it.
+const idleRole = document.querySelector("#idle-role");
+const quickAssign = document.querySelector("#quick-assign");
+function refreshRoles(counts) {
+  for (const [role, count] of Object.entries(counts)) {
+    const element = document.querySelector(`[data-count="${role}"]`);
+    const text = role === "training" ? "+" + count : String(count);
+    if (element.textContent !== text) element.textContent = text;
+  }
+  document.querySelector('[data-count="training"]').hidden = !counts.training;
+  const label = `Warriors ${counts.warriors}` + (counts.training ? `, ${counts.training} in training` : "");
+  const warriorsRole = document.querySelector("#warriors-role");
+  if (warriorsRole.getAttribute("aria-label") !== label) warriorsRole.setAttribute("aria-label", label);
+  idleRole.disabled = !counts.idle;
+  if (!counts.idle) closeQuickAssign();
+}
+function closeQuickAssign() {
+  quickAssign.hidden = true;
+  idleRole.setAttribute("aria-expanded", "false");
+}
+idleRole.addEventListener("click", () => {
+  if (!ruler) return;
+  const opening = quickAssign.hidden;
+  closeVillageDialog(); setHelp(false);
+  if (!buildMenu.hidden) closeBuild();
+  quickAssign.hidden = !opening;
+  idleRole.setAttribute("aria-expanded", String(opening));
+});
+// Stays open while foxes are still idle, so several can be assigned in a row.
+for (const button of quickAssign.querySelectorAll("[data-quick-job]")) {
+  button.addEventListener("click", () => changeStaffing(button.dataset.quickJob, 1));
+}
+document.addEventListener("pointerdown", event => {
+  if (!quickAssign.contains(event.target) && !idleRole.contains(event.target)) closeQuickAssign();
+});
+
 function update(dt) {
   const { x: kingX, y: kingY } = king;
   let { x, y } = stick;
   for (const code of keys) {
     x += directions[code][0];
     y += directions[code][1];
+  }
+  if (areaPreview) {
+    if (x || y) {
+      const pace = AREA_MOVE_SPEED * dt / Math.max(1, Math.hypot(x, y));
+      moveAreaPreview(areaPreview.x + x * pace, areaPreview.y + y * pace);
+    }
+    x = y = 0;
   }
   if (x || y) { const d = Math.hypot(x,y); kingHeading = {x:x/d,y:y/d}; }
   const speed = WALK_SPEED * dt / Math.max(1, Math.hypot(x, y));
@@ -2114,16 +2255,8 @@ function update(dt) {
     else if (fox.assignment === "idle") counts.idle++;
     else counts.workers++;
   }
-  for (const [role, count] of Object.entries(counts)) {
-    document.querySelector(`[data-count="${role}"]`).textContent = count;
-  }
-  document.querySelector('[data-role="training"]').hidden = counts.training === 0;
-  document.querySelector("#workers-shortcut").setAttribute("aria-label", `Workers ${counts.workers}, open Villagers Info`);
-  document.querySelector("#warriors-shortcut").setAttribute("aria-label", `Warriors ${counts.warriors}, open Barracks`);
-  for (const badge of document.querySelectorAll("[data-squad-count]")) badge.textContent = counts.warriors;
-  document.querySelector(".squad-actions").classList.toggle("no-warriors", counts.warriors === 0);
-  document.querySelector("#idle-quick-toggle").disabled = counts.idle === 0;
-  if (!counts.idle) closeQuickAssign();
+  refreshRoles(counts);
+  document.querySelector(".squad-actions").hidden = !counts.warriors;
 
   updateWorkers(dt);
   updateTrainingQueues();
@@ -2132,9 +2265,13 @@ function update(dt) {
   refreshFightAction();
   refreshFlyAction();
   refreshActionPresentation();
+  easeView(dt);
   updateCamera();
   noticeEnemies();
-  if (placement) movePlacement(placement.x + king.x - kingX, placement.y + king.y - kingY);
+  if (placement?.follow === "cursor") placeUnderCursor();
+  else if (placement) movePlacement(placement.x + king.x - kingX, placement.y + king.y - kingY);
+  else if (areaPreview?.follow === "cursor" && cursor.inside) moveAreaPreview(...worldPoint(cursor));
+  refreshHover();
 }
 
 // An enemy goes on the minimap once it has been seen on screen, and stays there when it returns.
@@ -2153,8 +2290,8 @@ function nearTownHall() {
 
 function refreshHallAction() {
   hallButton.hidden = !ruler || !help.hidden || !buildMenu.hidden || Boolean(placement) ||
-    villageDialog.open || !nearTownHall();
-  hallButton.innerHTML = "Recruit fox <kbd>E</kbd>";
+    villageDialog.open || areaPreview || !nearTownHall();
+  hallButton.innerHTML = "Recruit villager <kbd>E</kbd>";
 }
 
 function distanceToFootprint(site) {
@@ -2197,28 +2334,30 @@ function recruitmentSpot() {
   return null;
 }
 
+function villageRoom() {
+  const room = Math.max(0, resources.capacity - resources.population);
+  return `${resources.population} villagers · ` + (room ? `room for ${room} more` : "no room left");
+}
 function refreshRecruitment() {
-  let details = resources.population + " / " + resources.capacity + " villagers · " + resources.food + " food";
   const full = resources.population + recruitment.length >= resources.capacity;
-  const canAfford = resources.food >= RECRUIT_COST;
+  const notes = [];
   if (recruitment.length) {
     const remaining = Math.max(0, Math.ceil(recruitment[0].readyAt - villageTime));
-    details += " · " + recruitment.length + " queued · " +
-      (remaining ? "next in " + remaining + "s" : "waiting for space");
+    notes.push(`${recruitment.length} on the way, ` + (remaining ? `next in ${remaining}s.` : "waiting for space."));
   }
-  if (full) details += " · Build a cottage for more room.";
-  else if (!canAfford) details += " · Recruitment costs 10 food.";
-  document.querySelector("#village-details").textContent = details;
-  recruitButton.disabled = false; // Let the player request recruitment and see why it is unavailable.
-  recruitButton.textContent = "Recruit villager · 10 Food";
+  if (full) notes.push("Build a cottage for more room.");
+  else if (resources.food < RECRUIT_COST) notes.push("You need 10 food.");
+  document.querySelector("#recruit-status").textContent = notes.join(" ");
+  document.querySelector("#village-homes").textContent = villageRoom();
+  // The button stays enabled so that a tap explains why recruiting is unavailable.
 }
 
 const assignmentNames = { wood: "Wood", stone: "Stone", food: "Food", idle: "Idle", training: "Training", swordsman: "Swordsman", archer: "Archer" };
 
 function noWorkReason(fox) {
   if (villageTime - (fox.stuckSince ?? villageTime) < 1.5) return "Looking for work";
-  if (fox.assignment === "stone" && !workAreas.stone) return "No work: each quarry takes one fox at a time";
-  if (fox.assignment === "food" && !fox.farm) return "No work: every farm has a fox";
+  if (fox.assignment === "stone" && !workAreas.stone) return "No work: each quarry takes one villager at a time";
+  if (fox.assignment === "food" && !fox.farm) return "No work: every farm has a villager";
   return "No work they can reach";
 }
 
@@ -2258,15 +2397,18 @@ function refreshStaffing() {
   const snapshot = JSON.stringify([roster, farmed, farms.length]);
   if (snapshot === staffSnapshot) return;
   staffSnapshot = snapshot;
-  document.querySelector("#staffing-summary").textContent = `${workers.length} foxes · ${counts.idle} idle · ${counts.wood + counts.stone + counts.food} workers · ${counts.swordsman + counts.archer} warriors · ${counts.training} training`;
-  document.querySelector("#staffing-breakdown").textContent = `Swordsmen ${counts.swordsman} · Archers ${counts.archer}`;
+  showFaces(document.querySelector("#idle-faces"), counts.idle, 3);
+  document.querySelector("#idle-summary").textContent = !counts.idle ? "Every villager has a job."
+    : counts.idle === 1 ? "1 villager needs a job. It helps haul and build until then."
+      : `${counts.idle} villagers need a job. They help haul and build until then.`;
   for (const row of villageDialog.querySelectorAll("[data-staff]")) {
     const count = counts[row.dataset.staff];
     row.querySelector("output").textContent = count;
+    showFaces(row.querySelector(".faces"), count, 4);
     row.querySelector('[data-change="-1"]').disabled = count === 0;
     row.querySelector('[data-change="1"]').disabled = counts.idle === 0;
   }
-  document.querySelector("#farm-staffing").textContent = `${farmed} / ${farms.length} farms worked`;
+  document.querySelector("#farm-staffing").textContent = `${farmed} of ${farms.length} ${farms.length === 1 ? "farm" : "farms"}`;
   const list = document.querySelector("#staffing-roster");
   list.replaceChildren(...roster.map(({ label, activity }) => {
     const item = document.createElement("li");
@@ -2285,7 +2427,7 @@ function wildWorkAvailable(resource) {
     site.kind === (resource === "wood" ? "mill" : "quarry"));
   if (resource === "stone" && !area && camps.length) return true;
   const center = camps.length ? camps[camps.length - 1] : townHall;
-  const region = area || { x: center.x, y: center.y, radius: DEFAULT_AREA_RADIUS };
+  const region = area || { x: center.x, y: center.y, radius: automaticRadius(center) };
   return solidLandmarks.some(item => wildResource(item) === resource && !item.cancelled && inWorkArea(region, item)) ||
     supplyPiles.some(pile => pile.resource === resource && inWorkArea(region, pile)) ||
     workers.some(fox => fox.load?.resource === resource && fox.load.area && fox.load.area === area);
@@ -2296,7 +2438,7 @@ function canAssign(job) {
     const farms = completedFarms();
     const farmers = workers.filter(fox => fox.assignment === "food").length;
     if (farmers < farms.length) return true;
-    showNotice(`Each farm needs only one fox (${farmers}/${farms.length}). Build another farm.`);
+    showNotice(`Each farm needs only one villager (${farmers}/${farms.length}). Build another farm.`);
     return false;
   }
   if (job === "idle" || wildWorkAvailable(job)) return true;
@@ -2321,9 +2463,10 @@ function openVillageDialog(fox = null) {
   showVillageTab("villagers");
   if (fox) {
     selectedFox = fox;
-    villageTabs.hidden = true;
     document.querySelector("#village-title").textContent = fox.name;
+    document.querySelector("#village-homes").hidden = true;
     document.querySelector("#recruit-panel").hidden = true;
+    document.querySelector("#village-details").hidden = false;
     document.querySelector("#fox-jobs").hidden = isWarrior(fox) || fox.assignment === "training";
     refreshFoxJobs();
   }
@@ -2353,7 +2496,7 @@ function recruitFox() {
   recruitment.push({ readyAt: recruitment.length ? null : villageTime + RECRUIT_SECONDS });
   resources.food -= RECRUIT_COST;
   updateResourceHud();
-  villageStatus.textContent = "Fox queued · " + recruitment.length;
+  villageStatus.textContent = "Villager queued · " + recruitment.length;
   needsDraw = true;
   return true;
 }
@@ -2938,6 +3081,19 @@ function getResourceHighlight(kind) {
   resourceHighlights.set(kind, outline);
   return outline;
 }
+const buildingHighlights = new Map();
+function getBuildingHighlight(item) {
+  if (buildingHighlights.has(item.kind)) return buildingHighlights.get(item.kind);
+  const { sprite } = getScenerySprite(item);
+  const outline = document.createElement("canvas");
+  outline.width = sprite.width; outline.height = sprite.height;
+  const paint = outline.getContext("2d");
+  for (let i = 0; i < 8; i++) paint.drawImage(sprite, Math.cos(i * Math.PI / 4) * 3, Math.sin(i * Math.PI / 4) * 3);
+  paint.globalCompositeOperation = "source-in";
+  paint.fillStyle = "#fffdf5"; paint.fillRect(0, 0, outline.width, outline.height);
+  buildingHighlights.set(item.kind, outline);
+  return outline;
+}
 function drawResourceHighlight(paint, kind, x, y, size = 1) {
   const outline = getResourceHighlight(kind);
   paint.save(); paint.globalAlpha *= .9;
@@ -2987,14 +3143,14 @@ function drawOrderStatus(target, y) {
     target.blockedVersion === terrainVersion ? "Route blocked" : "Queued";
   const width = label === "Delivering first" ? 98 : label === "Route blocked" ? 88 : label === "On the way" ? 78 : 53;
   block(ctx, target.x - width / 2, y, width, 18, 7, "#493524", null);
-  ctx.font = "600 11px system-ui";
+  ctx.font = "600 11px Nunito, system-ui";
   ctx.textAlign = "center";
   ctx.fillStyle = "#fff1c7";
   ctx.fillText(label, target.x, y + 13);
 }
 
 function drawPill(x, y, label) {
-  ctx.font = "600 11px system-ui";
+  ctx.font = "600 11px Nunito, system-ui";
   ctx.textAlign = "center";
   const width = ctx.measureText(label).width + 14;
   block(ctx, x - width / 2, y, width, 18, 7, "#493524", null);
@@ -3008,7 +3164,7 @@ function drawFarmStaffing() {
     if (!isVisible(farm)) continue;
     const staffed = Boolean(farmWorker(farm));
     if (staffed && Math.hypot(king.x - farm.x, king.y - farm.y) > 170) continue;
-    drawPill(farm.x, footprintBounds(farm, farm.footprint).bottom + 8, staffed ? "1/1 fox" : "0/1 · needs a fox");
+    drawPill(farm.x, footprintBounds(farm, farm.footprint).bottom + 8, staffed ? "1/1 villager" : "0/1 · needs a villager");
   }
 }
 
@@ -3037,7 +3193,7 @@ function drawRecruitmentIndicator() {
   ellipse(ctx, x + 4, y - 15, 1.4, 1.6, ink);
   ellipse(ctx, x, y - 10, 1.6, 1.3, ink);
   block(ctx, x + 15, y - 27, 24, 20, 7, "#493524", null);
-  ctx.font = "bold 13px system-ui";
+  ctx.font = "bold 13px Nunito, system-ui";
   ctx.textAlign = "center";
   ctx.fillStyle = "#fff1c7";
   ctx.fillText(String(recruitment.length), x + 27, y - 13);
@@ -3062,21 +3218,21 @@ function drawTrainingIndicator(site) {
   // The active trainee has its own larger badge and timer.
   block(ctx,x-20,y-34,40,36,7,"#795333",null);
   block(ctx,x-17,y-31,34,30,6,"#f5d79c",null);
-  ctx.textAlign="center"; ctx.textBaseline="middle"; ctx.font="22px system-ui, sans-serif";
+  ctx.textAlign="center"; ctx.textBaseline="middle"; ctx.font="22px Nunito, system-ui, sans-serif";
   ctx.fillStyle="#fff"; ctx.fillText(queue[0].job === "swordsman" ? "🗡️" : "🏹",x,y-16);
   block(ctx,x-27,y+5,54,7,3,"#493524",null);
   if (progress) block(ctx,x-25,y+7,50*progress,3,1,"#f7c962",null);
-  ctx.font="bold 10px system-ui"; ctx.fillStyle="#fff1c7";
+  ctx.font="bold 10px Nunito, system-ui"; ctx.fillStyle="#fff1c7";
   ctx.fillText(end != null ? `${Math.max(0,Math.ceil(end-villageTime))}s` : "Queued",x,y+20);
   // Consecutive waiting orders retain their order; the active unit is excluded.
   groups.forEach((group,i) => {
     const bx=x+36+i*40;
     block(ctx,bx-13,y-30,26,24,5,"#795333",null);
     block(ctx,bx-11,y-28,22,20,4,"#f5d79c",null);
-    ctx.font="15px system-ui, sans-serif"; ctx.fillStyle="#fff";
+    ctx.font="15px Nunito, system-ui, sans-serif"; ctx.fillStyle="#fff";
     ctx.fillText(group.job === "swordsman" ? "🗡️" : "🏹",bx,y-18);
     block(ctx,bx+7,y-18,22,16,5,"#493524",null);
-    ctx.font="bold 10px system-ui"; ctx.fillStyle="#fff1c7";
+    ctx.font="bold 10px Nunito, system-ui"; ctx.fillStyle="#fff1c7";
     ctx.fillText(`×${group.count}`,bx+18,y-10);
   });
   ctx.restore();
@@ -3140,7 +3296,7 @@ function drawClearingHealing() {
 function drawClearingLabel() {
   const active = healingDisplay.active, age = villageTime-healingDisplay.completedAt;
   if (!active && age >= 3) return;
-  ctx.save(); ctx.textAlign="center"; ctx.font="bold 15px system-ui";
+  ctx.save(); ctx.textAlign="center"; ctx.font="bold 15px Nunito, system-ui";
   ctx.lineWidth=4; ctx.strokeStyle="#493524"; ctx.fillStyle=active ? "#fff0de" : "#d8ffc9";
   const label=active ? "♥ Healing…" : "✓ Full health!";
   ctx.strokeText(label,clearing.x,clearing.y-clearing.ry+20); ctx.fillText(label,clearing.x,clearing.y-clearing.ry+20);
@@ -3177,6 +3333,10 @@ function draw(now = 0) {
     ctx.strokeStyle = area.resource === "wood" ? "#357b3faa" : "#526c89aa";
     ctx.lineWidth = 2;
     ctx.setLineDash([10, 8]);
+    if (area === areaPreview) {
+      ctx.fillStyle = "#fffdf530"; ctx.fill();
+      ctx.lineWidth = 4; ctx.strokeStyle = confirmArea.disabled ? "#b0392b" : "#fffdf5";
+    }
     ctx.stroke();
     ctx.restore();
   }
@@ -3189,7 +3349,7 @@ function draw(now = 0) {
     if (pile.resource === "food") {
       // Dam Beaver uses a steak emoji; this is a single 10-food drop, with no spoil timer.
       ellipse(ctx, 0, 7, 17, 6, "#3c382b77");
-      ctx.font = "36px system-ui, sans-serif";
+      ctx.font = "36px Nunito, system-ui, sans-serif";
       ctx.textAlign = "center"; ctx.textBaseline = "middle";
       // The shadow's translucent fill previously also faded the emoji.
       ctx.globalAlpha = 1;
@@ -3220,7 +3380,7 @@ function draw(now = 0) {
     const source = item.source ?? item;
     const active = isTimedWork(source.claimed?.task);
     const resource = wildResource(item);
-    const highlighted = resource && (source === nearbyResource || source.queued ||
+    const highlighted = resource && (source === hovered?.target || source === nearbyResource || source.queued ||
       visibleAreas.some(area => area.resource === resource && inWorkArea(area, source)));
     const jitter = active && resource ? Math.sin(villageTime * 22) * 2 : 0;
     if (item.kind === "rock") {
@@ -3231,6 +3391,10 @@ function draw(now = 0) {
       ctx.restore();
     } else if (item.sprite) {
       const size = item.size || 1;
+      if (!resource && source === (hovered?.target.source ?? hovered?.target)) {
+        ctx.drawImage(getBuildingHighlight(item), item.x - item.originX * size, item.y - item.originY * size,
+          item.sprite.width * size, item.sprite.height * size);
+      }
       // Keep depth order and let the character show through foreground scenery.
       const underConstruction = item.progress < 1;
       ctx.globalAlpha = underConstruction ? .4 + item.progress * .55 : 1;
@@ -3244,6 +3408,12 @@ function draw(now = 0) {
     } else {
       ctx.save();
       ctx.translate(item.x, item.y);
+      if (item === hovered?.target) {
+        const reach = (item.radius || 11) + 14;
+        ctx.beginPath(); ctx.ellipse(0, 1, reach, reach * .42, 0, 0, Math.PI * 2);
+        ctx.fillStyle = "#fffdf555"; ctx.fill();
+        ctx.lineWidth = 3; ctx.strokeStyle = hovered.type === "enemy" ? "#c93b2c" : "#fffdf5"; ctx.stroke();
+      }
       if (isWarrior(item) && combat.order !== "retreat" && activeEnemies().some(enemy => Math.hypot(item.x-enemy.x,item.y-enemy.y)<160)) {
         ctx.translate(Math.sin(villageTime * 12 + item.x * .03) * 2.5, 0);
       }
@@ -3299,7 +3469,7 @@ function draw(now = 0) {
     const progress = clamp((villageTime - effect.started) / .8, 0, 1);
     ctx.save();
     ctx.globalAlpha = 1 - progress;
-    ctx.font = "bold 18px system-ui, sans-serif";
+    ctx.font = "bold 18px Nunito, system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.lineWidth = 3;
     ctx.strokeStyle = "#493524";
@@ -3332,43 +3502,28 @@ kingPicker.addEventListener("cancel", event => event.preventDefault());
 kingPicker.showModal();
 const buildingOptions = document.querySelector("#building-options");
 const buildingInfo = {
-  garden: { category: "production", description: "+Food", detail: "Assign food workers to grow food here. Foxes deliver food to a suitable drop-off; the farm also accepts food deliveries." },
-  mill: { category: "production", description: "Wood Drop-off", detail: "Foxes can deliver wood here. Once complete, the latest lumber camp also becomes the automatic wood-gathering area unless you have set a manual area." },
-  quarry: { category: "production", description: "+Stone", detail: "Assign stone workers to collect stone at the quarry. A manually set stone-gathering area takes priority over the quarry." },
-  cottage: { category: "village", description: "+2 Fox Capacity", detail: "Adds room for two more foxes when construction is complete." },
-  barracks: { category: "village", description: "Train Warriors", detail: "Train available idle foxes as swordsmen or archers. Warriors cannot return to civilian jobs, and training is free in the current prototype." },
+  garden: { description: "+Food", detail: "Assign food workers to grow food here. Villagers deliver food to a suitable drop-off; the farm also accepts food deliveries." },
+  mill: { description: "Wood Drop-off", detail: "Villagers can deliver wood here. Once complete, the latest lumber camp also becomes the automatic wood-gathering area unless you have set a manual area." },
+  quarry: { description: "+Stone", detail: "Assign stone workers to collect stone at the quarry. A manually set stone-gathering area takes priority over the quarry." },
+  cottage: { description: "Room for 2 more", detail: "Adds room for two more villagers when construction is complete." },
+  barracks: { description: "Train Warriors", detail: "Train available idle villagers as swordsmen or archers. Warriors cannot return to civilian jobs, and training is free in the current prototype." },
 };
-function selectBuildTab(tab) {
-  for (const button of buildMenu.querySelectorAll("[data-build-tab]")) {
-    const active = button.dataset.buildTab === tab;
-    button.setAttribute("aria-selected", String(active));
-    button.tabIndex = active ? 0 : -1;
-  }
-  buildingOptions.setAttribute("aria-labelledby", `build-tab-${tab}`);
-  buildingOptions.replaceChildren();
-  for (const building of buildings.filter(item => buildingInfo[item.kind].category === tab)) {
+function showBuildings() {
+  for (const building of buildings) {
     const button = document.createElement("button");
     button.type = "button"; button.className = "build-card";
     const detail = buildingInfo[building.kind].detail || buildingInfo[building.kind].description;
     button.title = detail;
     button.setAttribute("aria-label", `${building.name}. ${detail} Cost: ${costLabel(building.cost)}`);
     const illustration = document.createElement("canvas");
-    illustration.width = 104; illustration.height = 76; illustration.setAttribute("aria-hidden", "true");
+    illustration.width = 208; illustration.height = 150; illustration.setAttribute("aria-hidden", "true");
     const art = getScenerySprite(building).sprite;
-    illustration.getContext("2d").drawImage(art, 0, 20, art.width, 150, 0, 0, 104, 75);
+    illustration.getContext("2d").drawImage(art, 0, 20, art.width, 150, 0, 0, 208, 150);
     const info = document.createElement("span"); info.className = "build-card-info";
     const name = document.createElement("strong"); name.textContent = building.name;
     const description = document.createElement("span"); description.className = "build-description"; description.textContent = buildingInfo[building.kind].description;
-    const price = document.createElement("span"); price.className = "build-cost";
-    price.setAttribute("aria-label", "Cost: " + costLabel(building.cost));
-    for (const [resource, amount] of Object.entries(building.cost)) {
-      const part = document.createElement("span"); part.className = "build-cost-part";
-      part.dataset.costResource = resource; part.dataset.costAmount = String(amount);
-      part.setAttribute("aria-hidden", "true");
-      const icon = document.createElement("span"); icon.className = `resource-icon ${resource}`;
-      const value = document.createElement("strong"); value.textContent = amount;
-      part.append(icon, value); price.append(part);
-    }
+    const price = document.createElement("span"); price.className = "cost";
+    showCost(price, building.cost);
     info.append(name, description, price); button.append(illustration, info);
     button.addEventListener("click", () => startPlacement(building));
     const card = document.createElement("div"); card.className = "build-card-wrap";
@@ -3388,61 +3543,29 @@ function selectBuildTab(tab) {
   }
   refreshBuildCosts();
 }
-for (const button of buildMenu.querySelectorAll("[data-build-tab]")) {
-  button.addEventListener("click", () => selectBuildTab(button.dataset.buildTab));
-}
 document.querySelector("#build-close").addEventListener("click", () => closeBuild(true));
-selectBuildTab("production");
-const idleQuickToggle = document.querySelector("#idle-quick-toggle");
-const quickAssign = document.querySelector("#quick-assign");
-function closeQuickAssign() {
-  quickAssign.hidden = true;
-  idleQuickToggle.setAttribute("aria-expanded", "false");
-}
-idleQuickToggle.addEventListener("click", () => {
-  if (!ruler || idleQuickToggle.disabled) return;
-  const opening = quickAssign.hidden;
-  if (opening) { closeVillageDialog(); setHelp(false); closeBuild(); }
-  quickAssign.hidden = !opening;
-  idleQuickToggle.setAttribute("aria-expanded", String(opening));
-});
-for (const button of quickAssign.querySelectorAll("[data-quick-job]")) {
-  button.addEventListener("click", () => {
-    const before = workers.filter(fox => fox.assignment === "idle").length;
-    changeStaffing(button.dataset.quickJob, 1);
-    const after = workers.filter(fox => fox.assignment === "idle").length;
-    if (after < before) {
-      closeQuickAssign();
-
-    }
-  });
-}
-document.addEventListener("pointerdown", event => {
-  if (!quickAssign.hidden && !quickAssign.contains(event.target) && !idleQuickToggle.contains(event.target)) closeQuickAssign();
-});
+showBuildings();
+document.querySelector("#barracks-picture").getContext("2d").drawImage(
+  getScenerySprite(buildings.find(item => item.kind === "barracks")).sprite, 0, 20, 208, 150, 0, 0, 208, 150);
+for (const face of document.querySelectorAll("[data-warrior-face]")) drawPortrait(face, "fox", face.dataset.warriorFace);
 buildToggle.addEventListener("click", toggleBuild);
-document.querySelector("#village-shortcut").addEventListener("click", () => {
+for (const id of ["#village-shortcut", "#workers-role"]) document.querySelector(id).addEventListener("click", () => {
   if (!ruler) return;
-  if (villageDialog.open) closeVillageDialog(); else openVillageDialog();
+  if (villageDialog.open && !villagersPanel.hidden && !selectedFox) closeVillageDialog(); else openVillageDialog();
 });
-document.querySelector("#workers-shortcut").addEventListener("click", () => {
-  if (ruler) { closeQuickAssign(); openVillageDialog(); }
+for (const id of ["#warriors-shortcut", "#warriors-role"]) document.querySelector(id).addEventListener("click", () => {
+  if (!ruler) return;
+  if (villageDialog.open && !barracksPanel.hidden) closeVillageDialog(); else openBarracks();
 });
-document.querySelector("#warriors-shortcut").addEventListener("click", () => {
-  if (ruler) { closeQuickAssign(); openBarracks(); }
-});
-document.querySelector("#tab-villagers").addEventListener("click", () => showVillageTab("villagers"));
-document.querySelector("#tab-barracks").addEventListener("click", () => showVillageTab("barracks"));
+document.querySelector("#barracks-build").addEventListener("click", toggleBuild);
 hallButton.addEventListener("click", () => {
   if (nearTownHall()) recruitFox();
 });
 orderButton.addEventListener("click", () => orderHarvest());
-areaButton.addEventListener("click", toggleWorkArea);
+areaButton.addEventListener("click", () => previewWorkArea());
 confirmArea.addEventListener("click", setWorkArea);
-areaDialog.addEventListener("close", () => {
-  areaPreview = null;
-  needsDraw = true;
-});
+document.querySelector("#cancel-area").addEventListener("click", closeAreaPreview);
+document.querySelector("#end-area").addEventListener("click", endWorkArea);
 recruitButton.addEventListener("click", recruitFox);
 barracksButton.addEventListener("click", openBarracks);
 
@@ -3464,8 +3587,7 @@ for (const row of villageDialog.querySelectorAll("[data-staff]")) {
 villageDialog.addEventListener("close", () => {
   if (villageDialog.open) return;
   selectedFox = null; selectedBarracks = null;
-  document.querySelector("#village-shortcut").setAttribute("aria-expanded", "false");
-  delete canvas.parentElement.dataset.villageOpen;
+  refreshMenuButtons();
 });
 for (const button of villageDialog.querySelectorAll("[data-job]")) {
   button.addEventListener("click", () => {
@@ -3486,41 +3608,119 @@ function resourceAt(x, y) {
   }).sort((a, b) => b.y - a.y)[0];
 }
 
-let suppressTouchClick = false;
-canvas.addEventListener("click", event => {
-  if (suppressTouchClick) { suppressTouchClick = false; return; }
-  if (!ruler || villageDialog.open) return;
+function worldPoint(event) {
   const bounds = canvas.getBoundingClientRect();
-  const x = camera.x + (event.clientX - bounds.left) * camera.width / bounds.width;
-  const y = camera.y + (event.clientY - bounds.top) * camera.height / bounds.height;
-  if (placement) {
-    movePlacement(x, y);
-    return;
-  }
-  if (!help.hidden || !buildMenu.hidden || areaDialog.open) return;
+  return [camera.x + (event.clientX - bounds.left) * camera.width / bounds.width,
+    camera.y + (event.clientY - bounds.top) * camera.height / bounds.height];
+}
+// Whatever a click at this point would act on, nearest to the viewer first.
+function thingAt(x, y) {
   const enemy = activeEnemies().filter(item => item.hp > 0 &&
     Math.abs(item.x - x) <= (item.kind === "bear" ? 88 : Math.max(55, item.radius + 30)) &&
     y >= item.y - (item.kind === "bear" ? 112 : 90) && y <= item.y + 25)
     .sort((a, b) => b.y - a.y)[0];
-  if (enemy) { fightBoar(enemy); return; }
-  const fox = workers.filter(worker => Math.abs(worker.x - x) < 28 && y >= worker.y - 57 && y <= worker.y + 10)
+  if (enemy) return { type: "enemy", target: enemy };
+  const villager = workers.filter(worker => Math.abs(worker.x - x) < 28 && y >= worker.y - 57 && y <= worker.y + 10)
     .sort((a, b) => b.y - a.y)[0];
-  if (fox) {
-    openVillageDialog(fox);
-    return;
-  }
+  if (villager) return { type: "villager", target: villager };
   const source = resourceAt(x, y);
-  if (source) { orderHarvest(source); return; }
+  if (source) return { type: "resource", target: source };
   if (Math.abs(x - townHall.x) <= 82 * HALL_SCALE && y >= townHall.y - 90 * HALL_SCALE &&
-      y <= townHall.y + 23 * HALL_SCALE) { openVillageDialog(); return; }
+      y <= townHall.y + 23 * HALL_SCALE) return { type: "hall", target: scenery.find(item => item.kind === "hall") };
   const barracks = constructionSites.find(site => {
     if (site.kind !== "barracks" || site.progress !== 1) return false;
     const bounds = footprintBounds(site, site.footprint);
-    return x >= bounds.left && x <= bounds.right && y >= bounds.top && y <= bounds.bottom;
+    return x >= bounds.left && x <= bounds.right && y >= bounds.top - 60 && y <= bounds.bottom;
   });
-  if (barracks) { openBarracks(); selectedBarracks = barracks; refreshBarracks(); }
+  return barracks ? { type: "barracks", target: barracks } : null;
+}
+
+// Mouse hover: outline the thing under the cursor and say what a click would do.
+const cursor = { clientX: 0, clientY: 0, inside: false };
+const hoverLabel = document.querySelector("#hover-label");
+let hovered = null;
+function hoverText({ type, target }) {
+  if (type === "enemy") return [`Fight ${target.kind}`, workers.some(isWarrior) ? "" : "Needs a warrior"];
+  if (type === "villager") return [target.name, workerActivity(target)];
+  if (type === "resource") {
+    const tree = target.kind === "tree";
+    return [target.queued ? (tree ? "Cancel chopping" : "Cancel mining") : tree ? "Chop tree" : "Mine rock", "R to gather around here"];
+  }
+  return type === "hall" ? ["Town hall", "Manage villagers"] : ["Barracks", "Train warriors"];
+}
+function refreshHover() {
+  const busy = !ruler || !cursor.inside || placement || areaPreview || flight.airborne || villageDialog.open ||
+    !help.hidden || !buildMenu.hidden;
+  const next = busy ? null : thingAt(...worldPoint(cursor));
+  if (next?.target !== hovered?.target) needsDraw = true;
+  hovered = next;
+  hoverLabel.hidden = !hovered;
+  canvas.style.cursor = hovered ? "pointer" : "";
+  if (!hovered) return;
+  const [title, detail] = hoverText(hovered);
+  const [strong, small] = hoverLabel.children;
+  if (strong.textContent !== title) strong.textContent = title;
+  if (small.textContent !== detail) small.textContent = detail;
+  const x = clamp(cursor.clientX, hoverLabel.offsetWidth / 2 + 8, innerWidth - hoverLabel.offsetWidth / 2 - 8);
+  const y = cursor.clientY > hoverLabel.offsetHeight + 28 ? cursor.clientY - hoverLabel.offsetHeight - 16 : cursor.clientY + 26;
+  hoverLabel.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) translateX(-50%)`;
+}
+canvas.addEventListener("pointermove", event => {
+  if (event.pointerType !== "mouse") { cursor.inside = false; return; }
+  const moved = !cursor.inside || Math.hypot(event.clientX - cursor.clientX, event.clientY - cursor.clientY) > 0;
+  cursor.clientX = event.clientX; cursor.clientY = event.clientY; cursor.inside = true;
+  // The mouse takes over a preview as soon as it moves, unless a walking key is held.
+  if (moved && !keys.size) {
+    if (placement) placement.follow = "cursor";
+    if (areaPreview) areaPreview.follow = "cursor";
+  }
+});
+canvas.addEventListener("pointerleave", () => { cursor.inside = false; });
+canvas.addEventListener("pointerdown", event => {
+  if (event.pointerType === "mouse") return;
+  cursor.inside = false;
+  if (placement) placement.follow = "king";
+  if (areaPreview) areaPreview.follow = "keys";
+});
+canvas.addEventListener("contextmenu", event => {
+  if (!placement && !areaPreview) return;
+  event.preventDefault();
+  if (placement) closeBuild(); else closeAreaPreview();
+});
+
+let suppressTouchClick = false;
+canvas.addEventListener("click", event => {
+  if (suppressTouchClick) { suppressTouchClick = false; return; }
+  if (!ruler) return;
+  // Tapping the world beside an open menu puts the menu away.
+  if (villageDialog.open) { closeVillageDialog(); return; }
+  if (!buildMenu.hidden) { closeBuild(); return; }
+  if (!help.hidden) { setHelp(false); return; }
+  const [x, y] = worldPoint(event);
+  // A mouse click confirms a preview that follows the cursor. A tap only moves it.
+  if (placement) {
+    if (placement.follow !== "cursor" || !cursor.inside) { movePlacement(x, y); return; }
+    placeUnderCursor();
+    const problem = placementProblem(placement);
+    if (problem) showNotice(problem); else confirmPlacement();
+    return;
+  }
+  if (areaPreview) {
+    moveAreaPreview(x, y);
+    if (areaPreview.follow !== "cursor" || !cursor.inside) return;
+    if (confirmArea.disabled) showNotice(areaDetails.textContent); else setWorkArea();
+    return;
+  }
+  const thing = thingAt(x, y);
+  if (!thing) return;
+  if (thing.type === "enemy") fightBoar(thing.target);
+  else if (thing.type === "villager") openVillageDialog(thing.target);
+  else if (thing.type === "resource") orderHarvest(thing.target);
+  else if (thing.type === "hall") openVillageDialog();
+  else { openBarracks(); selectedBarracks = thing.target; refreshBarracks(); }
 });
 helpToggle.addEventListener("click", () => setHelp(help.hidden));
+document.querySelector("#help-close").addEventListener("click", () => setHelp(false));
 
 window.addEventListener("keydown", event => {
   if (!ruler || kingPicker.open || event.metaKey || event.ctrlKey || event.altKey) return;
@@ -3528,7 +3728,9 @@ window.addEventListener("keydown", event => {
   const key = event.key.toLowerCase();
   if (villageDialog.open) {
     if (key === "escape") {
-      event.preventDefault(); closeVillageDialog(); document.querySelector("#village-shortcut").focus(); return;
+      event.preventDefault(); 
+      const opener = barracksPanel.hidden ? "#village-shortcut" : "#warriors-shortcut";
+      closeVillageDialog(); document.querySelector(opener).focus(); return;
     }
     if (["arrowup", "arrowdown"].includes(key)) {
       const panel = selectedFox ? document.querySelector("#fox-jobs")
@@ -3546,40 +3748,33 @@ window.addEventListener("keydown", event => {
       }
       return;
     }
-    const canSwitchTabs = !selectedFox && !villageTabs.hidden;
-    if (!event.repeat && canSwitchTabs && ["arrowleft", "arrowright", "home", "end"].includes(key)) {
-      event.preventDefault();
-      const tab = key === "home" ? "villagers" : key === "end" ? "barracks" : (barracksPanel.hidden ? "barracks" : "villagers");
-      showVillageTab(tab);
-      document.querySelector(tab === "villagers" ? "#tab-villagers" : "#tab-barracks").focus();
-      return;
-    }
     if (!event.repeat && (key === "v" || key === "g")) {
       event.preventDefault();
       if (key === "v" && !selectedFox && !villagersPanel.hidden) closeVillageDialog();
+      else if (key === "g" && !barracksPanel.hidden) closeVillageDialog();
       else showVillageTab(key === "v" ? "villagers" : "barracks");
     }
     return;
   }
-  if (areaDialog.open) {
-    if (key === "r" && !event.repeat) {
+  if (areaPreview) {
+    if (Object.hasOwn(directions, event.code)) {
       event.preventDefault();
-      areaDialog.close();
+      keys.add(event.code);
+      areaPreview.follow = "keys";
+    } else if (["r", "escape"].includes(key) && !event.repeat) {
+      event.preventDefault();
+      closeAreaPreview();
+    } else if (key === "enter" && !["cancel-area", "end-area"].includes(document.activeElement?.id)) {
+      event.preventDefault();
+      if (!event.repeat) setWorkArea();
     }
     return;
   }
-  if (!buildMenu.hidden && ["arrowleft", "arrowright"].includes(key)) {
-    event.preventDefault();
-    const active = buildMenu.querySelector('[data-build-tab][aria-selected="true"]');
-    const tab = active.dataset.buildTab === "production" ? "village" : "production";
-    selectBuildTab(tab); buildMenu.querySelector(`[data-build-tab="${tab}"]`).focus();
-    return;
-  }
-  if (!buildMenu.hidden && ["arrowup", "arrowdown"].includes(key)) {
+  if (!buildMenu.hidden && ["arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) {
     event.preventDefault();
     const options = [...buildingOptions.querySelectorAll(".build-card")];
     const index = options.indexOf(document.activeElement);
-    const direction = key === "arrowdown" ? 1 : -1;
+    const direction = key === "arrowdown" || key === "arrowright" ? 1 : -1;
     options[(index + direction + options.length) % options.length].focus();
     return;
   }
@@ -3592,7 +3787,10 @@ window.addEventListener("keydown", event => {
   if (placement && !["escape", "b", "h", "tab"].includes(key) && !Object.hasOwn(directions, event.code)) return;
   if (Object.hasOwn(directions, event.code) && help.hidden) {
     event.preventDefault();
+    // Walking brings the preview back beside the King, who then carries it.
+    if (placement?.follow === "cursor") { placement.follow = "king"; placeBesideKing(); refreshPlacement(); }
     keys.add(event.code);
+    document.querySelector(".movement-hint").hidden = true;
     return;
   }
   if (event.repeat) return;
@@ -3605,7 +3803,10 @@ window.addEventListener("keydown", event => {
     if (!fightButton.hidden) fightBoar();
     else if (!orderButton.hidden) orderHarvest();
   }
-  if (key === "r" && !areaButton.hidden) toggleWorkArea();
+  if (key === "r") {
+    if (hovered?.type === "resource") previewWorkArea(hovered.target);
+    else if (!areaButton.hidden) previewWorkArea();
+  }
   if (key === "t" && !hallButton.hidden) openVillageDialog();
   if (key === "q" && !flyButton.hidden) toggleFlight();
   if (key === "g") openBarracks();
@@ -3613,7 +3814,7 @@ window.addEventListener("keydown", event => {
   if (key === "b") toggleBuild();
   if (key === "h") setHelp(help.hidden);
   if (key === "escape") {
-    if (!quickAssign.hidden) { closeQuickAssign(); idleQuickToggle.focus(); }
+    if (!quickAssign.hidden) { closeQuickAssign(); idleRole.focus(); }
     else if (placement || !buildMenu.hidden) closeBuild(true);
     else setHelp(false);
   }
@@ -3646,7 +3847,7 @@ function releaseStick() {
 let touchOrigin = null;
 const resourceTouches = new Map();
 canvas.addEventListener("pointerdown", event => {
-  if (event.pointerType !== "touch" || !ruler || villageDialog.open || areaDialog.open || !help.hidden || !buildMenu.hidden) return;
+  if (event.pointerType !== "touch" || !ruler || villageDialog.open || !help.hidden || !buildMenu.hidden) return;
   if (stick.pointer !== null) {
     if (!placement) {
       resourceTouches.set(event.pointerId, { x: event.clientX, y: event.clientY, moved: false });
@@ -3677,7 +3878,7 @@ for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
     if (resourceTouch) {
       resourceTouches.delete(event.pointerId);
       if (type === "pointerup" && !resourceTouch.moved && !placement && !villageDialog.open &&
-          !areaDialog.open && help.hidden && buildMenu.hidden) {
+          !areaPreview && help.hidden && buildMenu.hidden) {
         const bounds = canvas.getBoundingClientRect();
         const x = camera.x + (event.clientX - bounds.left) * camera.width / bounds.width;
         const y = camera.y + (event.clientY - bounds.top) * camera.height / bounds.height;

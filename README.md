@@ -1,6 +1,6 @@
 # Root and Crown
 
-A playable prototype for a top-down woodland settlement game. Choose the Stag, Wolf, or Owl King, explore the woods, and spend the supplies that fox villagers gather.
+A playable prototype for a top-down woodland settlement game. Choose the Stag, Wolf, or Owl King, explore the woods, and spend the supplies that villagers gather.
 
 ## Play locally
 
@@ -17,52 +17,54 @@ python3 -m http.server 8000
 | Move the King | WASD, arrow keys, or drag the on-screen stick |
 | Settlement action | Press E near the hall to recruit, or near a barracks to manage training |
 | Field action | Click or tap a visible enemy, tree or rock to order warriors or workers there; or press F for the nearest action (fighting takes priority) |
-| Village management | Press V for Villagers Info or G for Barracks from anywhere |
-| Navigate Village tabs | Use left/right arrows while the Village menu is open (Home/End select the first/last tab) |
+| Main menus | Tap Build, Villagers or Warriors along the bottom, or press B, V or G from anywhere |
 | Set a gathering area | Approach a tree or rock, press R or tap Gather area, then confirm |
-| Recruit an idle fox | Click or tap the town hall, then Recruit fox |
+| Recruit an idle villager | Click or tap the town hall, then Recruit villager |
 | Open town hall by keyboard | Approach the town hall and press T |
-| Queue a fox | Press E near the hall, or use the Village menu remotely |
-| Change a fox's job | Click or tap the fox |
-| Manage staffing | Open the town hall and use the Wood, Stone, and Food counters |
-| Quick-assign an idle fox | Select Idle in the HUD, then choose Wood, Stone, or Food |
-| Open workforce or troop management | Select Workers or Warriors in the HUD |
+| Queue a villager | Press E near the hall, or use the Villagers menu from anywhere |
+| Change a villager's job | Click or tap the villager |
+| Manage staffing | Open Villagers, or tap the town hall, and use the Wood, Stone, and Food counters |
+| Quick-assign an idle villager | Select Idle under the resource bar, then choose Wood, Stone, or Food |
+| Open workforce or troop management | Select Workers or Warriors under the resource bar |
+| Close a menu | Tap its button again, the ×, or the world beside it; or press Esc |
+| Read a goal's hint | Tap the goal under the resource bar |
 | Fly or land (Owl King) | Press Q or tap Fly / Land |
 | Toggle Help | H or click Help |
 | Close Help | Esc |
 | Open Build | B or click Build |
-| Choose a building by keyboard | Press B, use left/right for categories, up/down for buildings, then Enter |
-| Move the building preview | Click or tap where it should go. Walking with WASD, arrow keys, or the thumbstick carries it along |
+| Choose a building by keyboard | Press B, use the arrow keys, then Enter |
+| Move the building preview | With a mouse, point and click to place it. On a touchscreen, tap where it should go. Walking with WASD, arrow keys, or the thumbstick carries it along |
 | Place the preview | Press Enter or click Place |
-| Cancel placement | Esc or click Cancel |
+| Cancel placement | Esc, right-click or Cancel |
+| See what a click will do | Point at a villager, tree, rock, enemy, town hall or barracks |
 
-On a touchscreen, tap visible resources or enemies for a specific order; drag on the world to move using a floating stick, including while positioning a building. Tap a fox or town hall to interact; during building placement, tap the world to position the preview; the King stays where he is. The Village button toggles its two-tab management panel; V opens or closes Villagers Info and G opens Barracks remotely. Build and Help buttons also toggle their panels. A completed barracks is required for training; if there are multiple, the nearest is used. Menus do not pause the game. The layout supports portrait and landscape.
+On a touchscreen, tap visible resources or enemies for a specific order; drag on the world to move using a floating stick, including while positioning a building. Tap a villager or town hall to interact; during building placement, tap the world to position the preview; the King stays where he is. The Build, Villagers and Warriors buttons toggle their panels. Follow and Retreat appear once the village has a warrior. A completed barracks is required for training; if there are multiple, the nearest is used. Menus do not pause the game. The layout supports portrait and landscape.
 
 To test on an iPhone, connect the phone and computer to the same Wi-Fi network, start the local server, and open `http://YOUR-COMPUTER-IP:8000` in Safari. Use your computer's local network IP address. This prototype runs in the browser.
 
-The camera follows the King. Trees and rocks block movement, and the bridge crosses the river. Three foxes start at the town hall: one farms and two are idle. The King does not count toward the five-fox capacity. Each resource goes to the nearest reachable eligible drop-off: the town hall accepts all supplies, farms accept food, lumber camps accept wood, and quarries accept stone. Reload to choose another King.
+The camera follows the King. Trees and rocks block movement, and the bridge crosses the river. Three villagers start at the town hall: one farms and two are idle. The King does not count toward the five-villager capacity. Each resource goes to the nearest reachable eligible drop-off: the town hall accepts all supplies, farms accept food, lumber camps accept wood, and quarries accept stone. Reload to choose another King.
 
-A white outline marks each explicitly queued tree or rock until it is cleared. Selecting a queued one again cancels the order; selecting one that a fox is already working on under their own job keeps their progress and marks it as ordered. An available idle fox takes a one-time harvest order first, followed by an available fox assigned to the matching resource. A fox working on another resource is not interrupted. If neither is available, a notice appears and the order waits. The 10-second timer starts when the worker arrives. The resulting pile holds 50 wood or stone and shrinks as foxes take 10 units per trip.
+A white outline marks each explicitly queued tree or rock until it is cleared. Selecting a queued one again cancels the order; selecting one that a villager is already working on under their own job keeps their progress and marks it as ordered. An available idle villager takes a one-time harvest order first, followed by an available villager assigned to the matching resource. A villager working on another resource is not interrupted. If neither is available, a notice appears and the order waits. The 10-second timer starts when the worker arrives. The resulting pile holds 50 wood or stone and shrinks as villagers take 10 units per trip.
 
-Recruitment costs 10 food and reserves a population slot when queued. Foxes arrive one at a time, 30 seconds apart, and the indicator includes the current recruit. If the entrance is blocked, the completed recruit waits until it is clear. New foxes start idle. When assigned to wood or stone, a fox automatically searches a hidden 346-pixel-radius area around the town hall. A completed lumber camp establishes that area around itself for wood, unless the King has set a manual area. Stone foxes work at a completed quarry.
+Recruitment costs 10 food and reserves a population slot when queued. Villagers arrive one at a time, 30 seconds apart, and the indicator includes the current recruit. If the entrance is blocked, the completed recruit waits until it is clear. New villagers start idle. When assigned to wood or stone, a villager automatically searches a hidden 424-pixel-radius area around the town hall (346 around a lumber camp). A completed lumber camp establishes that area around itself for wood, unless the King has set a manual area. Stone villagers work at a completed quarry.
 
-To redirect gathering, approach a matching resource, select Gather area, and confirm the smaller marked circle. If no fox has that assignment, one available idle fox is assigned automatically. Assign more foxes through the town hall. Near a manual area, press R or tap End gathering area to restore automatic gathering near the town hall, the latest completed lumber camp, or the quarry. Near a different resource type, R can set a separate area for that resource. A manually directed stone area takes priority over a quarry. Once an area is exhausted and its deliveries finish, its foxes return to the town hall and become idle, and a pop-up says that the trees or rocks have run out. Manual area boundaries and matching highlighted resources appear when the King is close to the area's center. Each farm takes one fox, who keeps that farm; an unstaffed farm shows a 0/1 label. Tap a fox to see what they are doing or why they stopped.
+To redirect gathering, approach a matching resource, select Gather area, move the marked circle (283-pixel radius) by dragging, with the arrow keys or with the mouse, and set it. With a mouse, you can also point at any tree or rock and press R. If no villager has that assignment, one available idle villager is assigned automatically. Assign more villagers through the town hall. Near a manual area, press R or tap Change gather area to move it, or choose Remove there to restore automatic gathering near the town hall, the latest completed lumber camp, or the quarry. Near a different resource type, R can set a separate area for that resource. A manually directed stone area takes priority over a quarry. Once an area is exhausted and its deliveries finish, its villagers return to the town hall and become idle, and a pop-up says that the trees or rocks have run out. Manual area boundaries and matching highlighted resources appear when the King is close to the area's center. Each farm takes one villager, who keeps that farm; an unstaffed farm shows a 0/1 label. Tap a villager to see what they are doing or why they stopped.
 
 The settlement starts with **20 Food**, **40 Wood**, **20 Stone**, **3 Population**, and a **Population Capacity of 5**.
 
 ## Build
 
-Choose a building in either the Production or Village & Military tab. Select the circled i on a card for its description and cost. Its preview starts on the King’s right side and keeps its distance from him as he walks. Tapping moves only the preview. Move the preview to clear land and choose **Place**. The outline and status tell you whether the site is available. Water, the bridge, scenery, buildings, and animalfolk block construction. Wood and stone are deducted when you confirm a valid placement. Buildings cost the amounts shown in the menu and stay in the settlement for the current session.
+Choose a building from the Build menu. Select the circled i on a card for its description and cost. Its preview starts on the King’s right side and keeps its distance from him as he walks. Tapping moves only the preview. Move the preview to clear land and choose **Place**. The outline and status tell you whether the site is available. Water, the bridge, scenery, buildings, and animalfolk block construction. Wood and stone are deducted when you confirm a valid placement. Buildings cost the amounts shown in the menu and stay in the settlement for the current session.
 
-Construction takes **4 seconds after a fox arrives**. An idle fox is preferred, followed by the nearest available fox. If the chosen fox is carrying supplies, they deliver their load before traveling to the worksite. The timer below the site shows progress, and the fox resumes their previous job afterward. Farms and quarries provide recurring work when staffed. Lumber camps are wood drop-off points. Cottages add two population slots, and barracks raise the warband strength displayed in the HUD.
+Construction takes **4 seconds after a villager arrives**. An idle villager is preferred, followed by the nearest available villager. If the chosen villager is carrying supplies, they deliver their load before traveling to the worksite. The timer below the site shows progress, and the villager resumes their previous job afterward. Farms and quarries provide recurring work when staffed. Lumber camps are wood drop-off points. Cottages add two population slots, and barracks train warriors.
 
 | Completed building | Output |
 | --- | --- |
-| Farm | About 9 Food per minute from one fox at the starting farm; closer farms are faster |
+| Farm | About 9 Food per minute from one villager at the starting farm; closer farms are faster |
 | Lumber Camp | Accepts wood deliveries; no passive production |
 | Quarry | 1 Stone per delivery, at least 5 seconds between pickups |
 
-Supplies are credited when a fox reaches the appropriate drop-off. After delivering, the fox chooses its next task from that location. A fox assigned Idle finishes a carried load, then waits by the campfire. Idle foxes haul loose supplies on their own. Fox movement and deliveries run during active play. Reloading starts a new settlement.
+Supplies are credited when a villager reaches the appropriate drop-off. After delivering, the villager chooses its next task from that location. A villager assigned Idle finishes a carried load, then waits by the campfire. Idle villagers haul loose supplies on their own. Villager movement and deliveries run during active play. Reloading starts a new settlement.
 
 ## Project files
 
@@ -77,19 +79,19 @@ In `game.js`, change `WALK_SPEED` to tune movement and `landmarks` to place scen
 
 The Stag speeds up gathering and building production by 20%. The Wolf adds 20% to the displayed warband strength. The Owl can fly.
 
-The Owl King takes off with **Fly** and glides over trees, rocks, and the river at 1.6 times walking speed, with a soft start and stop. He turns back 850 pixels from the town hall, which reaches the boar and the bear but not the wildcat. In the air he cannot attack, be hurt, place buildings, or give orders to foxes and warriors, and enemies ignore him. His warriors wait where he took off. He lands on clear ground, and cannot take off for 3 seconds after being hit.
+The Owl King takes off with **Fly** and glides over trees, rocks, and the river at 1.6 times walking speed, with a soft start and stop. He turns back 850 pixels from the town hall, which reaches the boar and the bear but not the wildcat. In the air he cannot attack, be hurt, place buildings, or give orders to villagers and warriors, and enemies ignore him. His warriors wait where he took off. He lands on clear ground, and cannot take off for 3 seconds after being hit.
 
-The high overhead view uses broad roof planes and short front walls. Every character uses the same style: smooth curves, a dark outline, and flat color, drawn with the `smooth` helpers in `game.js`. The foxes share one silhouette and carry different supplies. Characters are drawn facing right with their feet at the origin.
+The high overhead view uses broad roof planes and short front walls. Every character uses the same style: smooth curves, a dark outline, and flat color, drawn with the `smooth` helpers in `game.js`. The villagers share one silhouette and carry different supplies. Characters are drawn facing right with their feet at the origin.
 
 ## Opening goals
 
-The guide leads through a wood delivery, a recruit, a second farm, a cottage, a lumber camp, a quarry, seven foxes, a barracks, two warriors, the boar and the wildcat. Building costs and the 50-unit piles (`buildings` and `WILD_YIELD` in `game.js`) set the pace.
+The guide leads through a wood delivery, a recruit, a second farm, a cottage, a lumber camp, a quarry, seven villagers, a barracks, two warriors, the boar and the wildcat. Building costs and the 50-unit piles (`buildings` and `WILD_YIELD` in `game.js`) set the pace.
 
 ## Combat test
 
-Build a barracks and approach it, then tap **Manage warriors** (or press G anywhere). Use + beside Swordsmen or Archers to queue an available idle fox. Training takes 10 seconds after the fox reaches the barracks; queued foxes train one at a time per barracks. The timer and queue count appear over the barracks. Training is free for this test and becoming a warrior is permanent. The town hall shows the number of workers, idle foxes, warriors, and trainees.
+Build a barracks and approach it, then tap **Train warriors** (or press G anywhere). Use + beside Swordsmen or Archers to queue an available idle villager. Training takes 10 seconds after the villager reaches the barracks; queued villagers train one at a time per barracks. The timer and queue count appear over the barracks. Training is free for this test and becoming a warrior is permanent. The town hall shows the number of workers, idle villagers, warriors, and trainees.
 
-Follow makes warriors escort the King and fight nearby enemies; Retreat immediately stops squad attacks and keeps them following without re-engaging. Select Follow to fight again. The King attacks nearby enemies automatically. A boar roams a territory southeast of town. Defeating it leaves 10 food for an available idle or food worker to collect; it respawns after 45 seconds. Fox warriors die permanently; the King returns to town with surviving warriors and no resource penalty for this test. Refreshing resets the settlement.
+Follow makes warriors escort the King and fight nearby enemies; Retreat immediately stops squad attacks and keeps them following without re-engaging. Select Follow to fight again. The King attacks nearby enemies automatically. A boar roams a territory southeast of town. Defeating it leaves 10 food for an available idle or food worker to collect; it respawns after 45 seconds. Villager warriors die permanently; the King returns to town with surviving warriors and no resource penalty for this test. Refreshing resets the settlement.
 
 Warriors follow in ranks behind the King and catch up when left behind. Archers briefly move toward the King when hit. The boar wanders near its territory and trees fade when they obscure it. Its visible steak contains 10 food.
 
@@ -101,7 +103,7 @@ The enlarged dirt clearing in front of the Town Hall is the campfire healing are
 
 ### Upgrades and the bear
 
-The Barracks tab also upgrades warriors. Swordsmen and archers each have a weapon ladder and an armor ladder, and an upgrade applies to every warrior of that kind. A ladder has three tools with three small levels each: buy all three levels, then the next tool. Each level adds 10% and each new tool starts 50% above the last one's start. Weapons raise damage; armor divides the damage taken.
+The Warriors menu also upgrades warriors. Swordsmen and archers each have a weapon ladder and an armor ladder, and an upgrade applies to every warrior of that kind. A ladder has three tools with three small levels each: buy all three levels, then the next tool. Each level adds 10% and each new tool starts 50% above the last one's start. Weapons raise damage; armor divides the damage taken.
 
 | Step | First tool | Second tool | Third tool |
 | --- | --- | --- | --- |
