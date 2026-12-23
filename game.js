@@ -161,7 +161,9 @@ const TRAIN_SECONDS = 10, BOAR_RESPAWN = 45;
 const WILDCAT_HP = 220, WILDCAT_DAMAGE = 15;
 const BOAR_WINDUP = .42, WILDCAT_WINDUP = .35;
 const WILDCAT_POUNCE_SECONDS = .36, WILDCAT_SWIPE_SECONDS = .32;
-const FIGHT_COMMAND_RANGE = 230, FIGHT_DISENGAGE_RANGE = 300, TOWN_HEAL_PER_SECOND = 10;
+const FIGHT_COMMAND_RANGE = 320, FIGHT_DISENGAGE_RANGE = 375, TOWN_HEAL_PER_SECOND = 10;
+const AUTO_FIGHT_KING_RANGE = 300, AUTO_FIGHT_WARRIOR_RANGE = 250;
+const ENEMY_NOTICE_RANGE = 188, ENEMY_HOME_RANGE = 325;
 // The ellipse is both the visible clearing and the exact healing boundary.
 const clearing = { x: townHall.x, y: 719, rx: 126 * Math.SQRT2 * Math.sqrt(1.1 * 1.2), ry: 61 * Math.SQRT2 * Math.sqrt(1.1 * 1.2) };
 const healingDisplay = { active: false, initialRemaining: 0, progress: 0, completedAt: -Infinity };
@@ -1555,7 +1557,7 @@ function updateCombat(dt) {
       ? combat.fightTarget : nearestEnemy(fox, 450);
     const orderedTarget = combat.order === "fight" && combat.fightTarget === boar;
     const engage = boar && boar.hp > 0 && fighting && (orderedTarget ||
-      (dist(fox,boar) < 200 && dist(king,boar) < 240 && dist(boar,boar.home || combat.home) < 260));
+      (dist(fox,boar) < AUTO_FIGHT_WARRIOR_RANGE && dist(king,boar) < AUTO_FIGHT_KING_RANGE && dist(boar,boar.home || combat.home) < ENEMY_HOME_RANGE));
     if (fox.assignment === "archer" && fox.backUntil > villageTime && fighting) {
       combatMove(fox,king,dt,WALK_SPEED,40);
     } else if (engage) {
@@ -1606,8 +1608,8 @@ function updateCombat(dt) {
   }
   const home = boar.home || combat.home;
   const targets = [king,...fighters];
-  if (boar.target && (!targets.includes(boar.target) || dist(boar.target,home)>260)) boar.target = null;
-  if (!boar.target) boar.target = targets.filter(t => dist(t,boar)<150 && dist(t,home)<260).sort((a,b)=>dist(a,boar)-dist(b,boar))[0] || null;
+  if (boar.target && (!targets.includes(boar.target) || dist(boar.target,home)>ENEMY_HOME_RANGE)) boar.target = null;
+  if (!boar.target) boar.target = targets.filter(t => dist(t,boar)<ENEMY_NOTICE_RANGE && dist(t,home)<ENEMY_HOME_RANGE).sort((a,b)=>dist(a,boar)-dist(b,boar))[0] || null;
   const cat = boar.kind === "wildcat";
   const strikeRange = unit => boar.radius + unit.radius + 6;
   let target = boar.target;
@@ -1618,7 +1620,7 @@ function updateCombat(dt) {
     if (villageTime < windup.ends) continue;
     boar.windup = null;
     target = windup.target;
-    const validTarget = targets.includes(target) && dist(target, home) <= 260 && dist(boar, home) <= 260;
+    const validTarget = targets.includes(target) && dist(target, home) <= ENEMY_HOME_RANGE && dist(boar, home) <= ENEMY_HOME_RANGE;
     if (windup.kind === "pounce") {
       boar.nextPounceAt = villageTime + 2;
       if (validTarget && dist(boar, target) < 95) {
@@ -1632,7 +1634,7 @@ function updateCombat(dt) {
     applyEnemyStrike(boar, target, fighters);
     continue;
   }
-  if (!target || dist(boar,home)>260) {
+  if (!target || dist(boar,home)>ENEMY_HOME_RANGE) {
     boar.target = null;
     if (villageTime >= boar.roamAt) {
       boar.roamAt = villageTime + 2 + Math.random()*2;
