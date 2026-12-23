@@ -2775,14 +2775,16 @@ function drawAnimal(paint, animal) {
   paint.save();
   paint.scale(animal.facing, 1);
   if (flying) {
-    // Broad wings beat slowly behind him; the crown and robe stay as they are on the ground.
-    const beat = Math.sin(villageTime * 9) * 13 * flight.height, spread = .35 + .65 * flight.height;
+    // Each wing keeps its shape and swings from the shoulder, lifting high and dipping only a little.
+    const beat = .2 + Math.sin(villageTime * 9) * .42 * flight.height, spread = .4 + .6 * flight.height;
     for (const side of [-1, 1]) {
-      // Half-pixel steps let the wing shapes be reused between beats.
-      const at = (x, y) => `${(side * x * spread).toFixed(1)} ${Math.round(y * 2) / 2}`, tip = -34 - beat;
-      smoothOutlined(paint, "#8d5a42", `M${at(8, -27)} C${at(18, -36)} ${at(34, tip - 6)} ${at(50, tip)} ` +
-        `C${at(51, tip + 6)} ${at(46, tip + 12)} ${at(41, tip + 11)} C${at(41, tip + 18)} ${at(35, tip + 21)} ${at(31, tip + 18 + beat * .3)} ` +
-        `C${at(29, -18 - beat * .3)} ${at(20, -12)} ${at(8, -12)} Z`, 2);
+      paint.save();
+      paint.translate(side * 8, -21);
+      paint.scale(side * spread, 1);
+      paint.rotate(-beat);
+      smoothOutlined(paint, "#8d5a42", "M-4 -5 C5 -14 22 -19 39 -13 C45 -11 46 -6 41 -5 C43 0 38 4 33 1.6 C33 7 27 9.4 22.6 6 C21.6 11 15 12.4 11.4 8.6 C8 11 1 10.6 -4 8 Z", 2);
+      smoothFill(paint, "#a66d4f", "M-4 -4 C5 -12 20 -16.4 34 -12.4 C32 -7.6 26 -5.6 22.4 -7 C20.6 -2.4 14.6 -1 11.4 -3.4 C8 .6 1 1 -4 -.6 Z");
+      paint.restore();
     }
   }
   const sway = Math.sin(animal.step) * 3;
@@ -2793,6 +2795,19 @@ function drawAnimal(paint, animal) {
   const tunic = stag ? "#c84f3b" : owl ? "#795895" : wolf ? "#48759c" : animal.assignment === "archer" ? "#638f46" : "#e3b83e";
 
   if (!stag && !owl) drawCachedArt(paint, animal.kind + " tail", drawTail, animal.kind);
+  if (animal.assignment === "archer") {
+    // A quiver on the back, with feathered arrow ends showing over the shoulder.
+    paint.save();
+    paint.translate(-14, -17);
+    paint.rotate(-.5);
+    for (const [x, y] of [[-3, -17], [3, -18.5]]) {
+      line(paint, ink, 1.8, [[x, -8], [x, y]]);
+      smoothOutlined(paint, "#f6ead0", `M${x} ${y + 7} L${x - 2.6} ${y + 4} L${x - 2.6} ${y - 2} L${x} ${y + .6} L${x + 2.6} ${y - 2} L${x + 2.6} ${y + 4} Z`, 1.5);
+    }
+    block(paint, -6, -10, 12, 20, 4, "#8a5636", ink, 2);
+    line(paint, "#e3bc7a", 2, [[-4.6, -6], [4.6, -6]]);
+    paint.restore();
+  }
   block(paint, -9 + sway, -8, 7, 9, 3, "#684736");
   block(paint, 4 - sway, -8, 7, 9, 3, "#684736");
   block(paint, -14, -29, 27, 25, 9, tunic);
@@ -2806,10 +2821,17 @@ function drawAnimal(paint, animal) {
     }
     block(paint, -13, -26, 25, 20, 5, "#a64d37");
     const { weapon: sword, armor: shield } = upgrades.swordsman;
-    const blade = sword.tool ? "M13 -18 L28 -33" : "M13 -18 L25 -30";
-    smoothLine(paint, ink, 7.6, blade);
-    smoothLine(paint, ["#e8e3ce", "#a3aaa6", "#dcebf2"][sword.tool], 4.6, blade);
-    line(paint, "#72513b", 4, [[10, -15], [16, -20]]);
+    paint.save();
+    paint.translate(12, -15);
+    paint.rotate(1);
+    const length = [25, 27, 30][sword.tool], width = [2.7, 3, 3.3][sword.tool];
+    smoothOutlined(paint, ["#c9b594", "#a9b1ae", "#dcebf2"][sword.tool], `M${-width} -3 L${-width} ${7 - length} L0 ${-length} L${width} ${7 - length} L${width} -3 Z`, 1.9);
+    line(paint, ["#a58d69", "#7f8886", "#9fb9c6"][sword.tool], 1.2, [[0, -5], [0, 7 - length]]);
+    smoothLine(paint, ink, 5.4, "M0 -2 L0 5");
+    smoothLine(paint, "#72513b", 2.4, "M0 -2 L0 5");
+    smoothLine(paint, ink, 5.6, "M-5.4 -3 L5.4 -3");
+    smoothLine(paint, ["#8a6240", "#6e7674", "#e9b949"][sword.tool], 2.6, "M-5.4 -3 L5.4 -3");
+    paint.restore();
     smoothOutlined(paint, ["#795038", "#5f7a45", "#9db0ba"][shield.tool], "M-14 -26 C-10 -28 -4 -28 0 -26 C1.6 -19 0 -12 -7 -8 C-14 -12 -15.6 -19 -14 -26 Z", 1.9);
     line(paint, "#e3bc7a", 2, [[-7,-24],[-7,-14]]);
     paint.restore();
@@ -2817,12 +2839,14 @@ function drawAnimal(paint, animal) {
     paint.save();
     const draw = animal.attackUntil > villageTime ? Math.sin(Math.PI*(animal.attackUntil-villageTime)/.32) : 0;
     paint.translate(-3*draw, 0);
-    smoothLine(paint, ink, 5, "M-13 -21 L-21 -35");
-    smoothLine(paint, "#f3e0b3", 2.6, "M-13 -21 L-21 -35");
     const { weapon: bow, armor: jerkin } = upgrades.archer;
     if (jerkin.tool) block(paint, -11, -23, 21, 12, 4, ["", "#c2a06a", "#7a4f36"][jerkin.tool], ink, 2);
     smoothLine(paint, ["#68422c", "#a5622f", "#3f2a20"][bow.tool], 3.4 + bow.tool * .8, "M13 -28 C22 -25 23 -13 13 -9");
     line(paint, "#f3dfaa", 1.5, [[13,-28],[11-5*draw,-19],[13,-9]]);
+    if (draw) {
+      line(paint, "#efe0ba", 1.8, [[11 - 5 * draw, -19], [24 - 5 * draw, -19]]);
+      smoothOutlined(paint, "#dcebf2", `M${(23 - 5 * draw).toFixed(1)} -21.6 L${(29 - 5 * draw).toFixed(1)} -19 L${(23 - 5 * draw).toFixed(1)} -16.4 Z`, 1.3);
+    }
     paint.restore();
   }
   if (royal) {
@@ -3246,7 +3270,11 @@ function draw(now = 0) {
   for (const arrow of arrows) {
     const angle = Math.atan2(arrow.target.y-arrow.y, arrow.target.x-arrow.x);
     ctx.save(); ctx.translate(arrow.x, arrow.y-20); ctx.rotate(angle);
-    line(ctx, "#f5e3b7", 3, [[-9,0],[8,0]]); line(ctx, "#493524", 2, [[5,-3],[9,0],[5,3]]); ctx.restore();
+    line(ctx, ink, 4, [[-13, 0], [8, 0]]);
+    line(ctx, "#efe0ba", 1.8, [[-13, 0], [8, 0]]);
+    smoothOutlined(ctx, "#f6ead0", "M-7 0 L-10 -3.4 L-16 -3.4 L-13.6 0 L-16 3.4 L-10 3.4 Z", 1.5);
+    smoothOutlined(ctx, "#dcebf2", "M7 -3.4 L14 0 L7 3.4 Z", 1.5);
+    ctx.restore();
   }
   for (const site of constructionSites) {
     if (site.trainingQueue?.length && isVisible(site)) drawTrainingIndicator(site);
