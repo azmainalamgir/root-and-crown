@@ -43,7 +43,7 @@ On a touchscreen, tap visible resources or enemies for a specific order; drag on
 
 To test on an iPhone, connect the phone and computer to the same Wi-Fi network, start the local server, and open `http://YOUR-COMPUTER-IP:8000` in Safari. Use your computer's local network IP address. This prototype runs in the browser.
 
-The camera follows the King. Trees and rocks block movement, and three bridges cross the river. Three villagers start at the town hall: one farms and two are idle. The King does not count toward the five-villager capacity. Each resource goes to the nearest reachable eligible drop-off: the town hall accepts all supplies, farms accept food, lumber camps accept wood, and quarries accept stone. To choose another King, reload and start a new village.
+The camera follows the King. Trees and rocks block movement, and bridges cross the rivers. Three villagers start at the town hall: one farms and two are idle. The King does not count toward the five-villager capacity. Each resource goes to the nearest reachable eligible drop-off: the town hall accepts all supplies, farms accept food, lumber camps accept wood, and quarries accept stone. To choose another King, reload and start a new village.
 
 A white outline marks each explicitly queued tree or rock until it is cleared. Selecting a queued one again cancels the order; selecting one that a villager is already working on under their own job keeps their progress and marks it as ordered. An available idle villager takes a one-time harvest order first, followed by an available villager assigned to the matching resource. A villager working on another resource is not interrupted. If neither is available, a notice appears and the order waits. The 10-second timer starts when the worker arrives. The resulting pile holds 50 wood or stone and shrinks as villagers take 10 units per trip.
 
@@ -94,11 +94,11 @@ The high overhead view uses broad roof planes and short front walls. Every chara
 
 ## The land
 
-The map is 12,600 by 8,600 pixels, about 30 seconds' walk from the town hall to the east and west edges, and ends in woods too thick to pass. The area around the town hall (`HOME` in `game.js`) is the same in every game. Everything beyond it is grown from `GAME_NUMBER`, which is random for each game: open meadow, woods rich in trees, and hills rich in rocks. Add `?map=123` to the address to grow the same land every time.
+The map is 10,080 by 6,880 pixels and ends in woods too thick to pass. The town hall sits near one of the four corners, a different one from game to game (`AWAY` in `game.js` is the way to the opposite corner), and the badger stronghold waits near the opposite one, about 40 seconds' walk away. The area around the town hall (`HOME`) is the same in every game. Villages saved before the corner start keep the 12,600 by 8,600 map they grew on, with the town hall in the middle (`OLD_LAYOUT`). Everything beyond it is grown from `GAME_NUMBER`, which is random for each game: open meadow, woods rich in trees, and hills rich in rocks. Add `?map=123` to the address to grow the same land every time.
 
 `LANDS` sets each kind of land's color and how much grows there, and `WORLD` sets the size. Positions north or west of the home area are negative, so compare against `WORLD.left` and `WORLD.top`, not 0.
 
-Three narrower rivers join the main one, from the northeast, the southeast, and the west (`streams` in `game.js`). Nobody can walk through a river. Bridges join the five lands between them: five across the main river, and one about every 1,300 pixels along each of the others (`STREAM_BRIDGE_GAP`).
+Three narrower rivers join the main one, two on the way to the far corner and one from the near side (`streams` in `game.js`). Nobody can walk through a river. Bridges join the five lands between them: four across the main river, and one about every 1,300 pixels along each of the others (`STREAM_BRIDGE_GAP`).
 
 ## The boat
 
@@ -144,19 +144,19 @@ Archers stand still to shoot, step back after being hit, and shoot more slowly w
 
 During a fight, notices appear under the resource bar in place of the goal, so they don't cover the action.
 
-Enemies get stronger with distance from the town hall. Everything within 1,200 pixels (`SAFE_DISTANCE`) is threat 1. Past that, `THREAT_SHARES` sets where threats 2 to 5 begin: 20%, 45%, 70% and 90% of the way from the town hall to the edge of the map. An enemy's level is the threat at its home, and each level above 1 adds 5 attack and 5 defense, which matches one full warrior tool. Enemies above level 1 show their level overhead. Every enemy on the current map lives within threat 1.
+Enemies get stronger with distance from the town hall. Everything within 1,200 pixels (`SAFE_DISTANCE`) is threat 1. Past that, `THREAT_SHARES` sets where threats 2 to 5 begin: 20%, 45%, 70% and 90% of the distance from the town hall to the far corner. An enemy's level is the threat at its home, except that every defender of a settlement has the settlement's level. Each level above 1 adds 5 attack and 5 defense, which matches one full warrior tool. Enemies above level 1 show their level overhead. The boar, wildcat and bear all live within threat 1.
 
 ### Enemy settlements
 
-Five settlements can be raided. They are listed in `settlements` in `game.js`. The first rat camp is always south of the town hall. The other four lie at a share of the way from the town hall to the map's edge, in new directions each game.
+Five settlements can be raided. They are listed in `settlements` in `game.js`. The first rat camp is always south of the town hall. The other four fan out toward the three far corners, each near its `spot`, which is a share of the way across and down to the far edges. The raccoon villages swap places in some games.
 
-| Settlement | Distance | Level | Defenders | Loot: food, wood, stone, iron |
+| Settlement | Place | Level | Defenders | Loot: food, wood, stone, iron |
 | --- | --- | --- | --- | --- |
 | Rat camp | South of home | 1 | 3 rats | 40, 60, 30, 20 |
-| Rat camp | 35% | 2 | 11 rats, 8 of them in tents | 60, 120, 60, 20 |
-| Raccoon village | 60% | 3 | A chieftain and 14 raccoons, 6 of them in tents | 80, 200, 100, 40 |
-| Larger raccoon village | 60% | 3 | A chieftain and 25 raccoons, 15 of them in tents | 80, 200, 100, 40 |
-| Badger stronghold | 85% | 4 (chieftain 5) | A chieftain and 23 badgers, 13 of them in tents and 4 on towers, then 8 more from the keep | 120, 350, 180, 60 |
+| Rat camp | On the way out, about 15 seconds from home | 2 | 11 rats, 8 of them in tents | 60, 120, 60, 20 |
+| Raccoon village | Toward one side corner, about 28 seconds | 3 | A chieftain and 14 raccoons, 6 of them in tents | 80, 200, 100, 40 |
+| Larger raccoon village | Toward the other side corner, about 28 seconds | 3 | A chieftain and 25 raccoons, 15 of them in tents | 80, 200, 100, 40 |
+| Badger stronghold | Near the opposite corner, about 40 seconds | 4 (chieftain 5) | A chieftain and 23 badgers, 13 of them in tents and 4 on towers, then 8 more from the keep | 120, 350, 180, 60 |
 
 Rats live in tents, raccoons around a timber hall inside a log fence, and badgers around a stone keep inside a rampart. Walled camps have an open gate on each of their four sides; the back one at the stronghold is beside the keep, which would hide it. Four of the stronghold's archers stand on towers, two at the front gate and one at each side gate. They shoot from up to 250 pixels, over walls, and only arrows can reach them. When nobody else is left they climb down to fight. Near one, the view draws back and leans toward its hall. A few defenders patrol outside; the ones in the tents come out when the camp is alarmed and go back in once it has been quiet for 5 seconds. An alarmed camp attacks all at once, chieftain included, however far apart its defenders are, and gives up 450 pixels outside its clearing. Settlers and warriors who haven't met notice each other from 135 pixels.
 
@@ -167,6 +167,21 @@ Each settlement is tuned in scripted fights for one squad and one tier of gear a
 In a raid each warrior keeps one opponent until it falls, then takes the nearest one that isn't crowded, starting with the enemy the player chose. Defenders fight as a group: hurting or alarming one brings the others, and an order to fight one carries on to the rest. Archers shoot from up to 205 pixels and need a clear shot. Beating every defender clears a settlement for good, and its loot goes straight into the village's supplies. If a settlement is left alone for 180 seconds before that, its lost defenders return. At rest, sword-bearers walk a loop around their settlement, archers stay near their posts and the chieftain walks around the campfire. Defenders never leave to attack the village. A saved village keeps its settlements in place; one saved before they existed gets them clear of its buildings.
 
 These numbers are guesses to tune in play. Raccoon and badger art is ready in `settlerLooks` for settlements farther out on a larger map.
+
+### Special events
+
+Once the wildcat is beaten, a special event is announced about every 5 minutes, with a card under the supplies, a gold arrow and a mark on the maps. It lasts 3 minutes, and ignoring it costs nothing. A fight event waits while the King is near it. Events don't start during a fight, beside a settlement, or on the boat. Kinds seen least come first. An event's level rises with the settlements cleared.
+
+| Event | What happens | Reward |
+| --- | --- | --- |
+| Golden grove | Six trees near home turn gold; tapping one sends the villagers to chop them all | 100 wood each |
+| Traveling trader | An otter waits by the campfire for one swap | Wood or stone for food (`TRADES`) |
+| Stranded villagers | Wild animals have three villagers cornered; needs 2 warriors | All three join, even past the population limit |
+| Giant boar | One huge boar with a ground slam to dodge; needs 5 warriors and a cleared settlement | Food, wood and stone (`BEAST_LOOT`) |
+
+Three **ore veins** also lie on the map from the start of a game, unannounced, until the King finds them. Wild animals guard each one, and beating them wins 20 iron. They show on the maps as orange diamonds once found.
+
+Rewards and strengths are guesses to tune in play: `EVENT_EVERY`, `EVENT_SECONDS`, `GROVE_WOOD`, `TRADES`, `BEAST_HEALTH`, `BEAST_LOOT`, `STRANDED_GUARDS`, `VEIN_GUARDS` and `VEIN_IRON` in `game.js`. To add an event, add it to `eventKinds` and `eventMakers`.
 
 ### Upgrades and the bear
 
@@ -186,4 +201,4 @@ A bear lives in a den in the northeast. It has 550 health, 45 attack and 10 defe
 
 These are balance guesses to tune in play. In `game.js`, change `upgradeLevelCosts`, `upgradeToolCosts`, `UPGRADE_PER_LEVEL`, and `UPGRADE_PER_TOOL` for upgrades, `ENEMY_KINDS` for enemies, and the `FLY_` constants for flight.
 
-The minimap shows the land around the King, with settlement buildings, the river, bridges, and the current camera view. The town hall stays at its rim when out of range, pointing the way home. Land stays blank on both maps until the King has been near it. Each enemy appears as a red dot once it has been on screen, and is shown again whenever it returns. No part of a new building, roof included, may come within 20 pixels of the campfire clearing or the town hall (`CENTER_GAP`). A stone assignment shows a notice if the current gathering area has no stone and no usable quarry.
+The minimap shows the land around the King, with settlement buildings, the river, bridges, and the current camera view. The town hall stays at its rim when out of range, pointing the way home. Land stays blank on both maps until the King has been near it. The badger stronghold is the exception: its ground shows from the start under a dark tower mark (`drawTowerMark`), which waits at the minimap's rim to point the way and goes once the stronghold is cleared. Each enemy appears as a red dot once it has been on screen, and is shown again whenever it returns. No part of a new building, roof included, may come within 20 pixels of the campfire clearing or the town hall (`CENTER_GAP`). A stone assignment shows a notice if the current gathering area has no stone and no usable quarry.
