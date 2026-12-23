@@ -268,10 +268,16 @@ const SETTLER_ROLES = { archer: { health: .55, attack: -4, defense: 0 } };
 const SETTLER_NOTICE_RANGE = 135;
 // Chieftains, with health, attack and defense changed as for a role. Their ground slam hits everyone close by and throws
 // them back, after a warning long enough to tap Dodge. The raccoon's is a small one, to learn from. `first` and `every`
-// are seconds, counted from when warriors get close.
+// are seconds, counted from when warriors get close. The first slam uses `opening` and never kills, so it teaches the
+// player what to do. At half health the chieftain uses `angry`.
 const CHIEFTAINS = {
   raccoon: { health: 4, attack: 7, defense: 3, radius: 90, push: 60, slam: 5, warning: 2, first: 2, every: 9 },
-  badger: { health: 9, attack: 8, defense: 4, radius: 145, push: 120, slam: 18, warning: 2, first: 1, every: 5.5 },
+  badger: { health: 9, attack: 8, defense: 4, radius: 145, push: 120, slam: 18, warning: 1.5, first: 1, every: 5.5,
+    opening: { slam: 5, warning: 1.7 }, angry: { slam: 24, warning: 1.3, every: 4.5 } },
+};
+const slamOf = enemy => {
+  const slam = CHIEFTAINS[enemy.kind];
+  return { ...slam, ...(!enemy.slams ? slam.opening : enemy.hp <= enemy.maxHp / 2 ? slam.angry : null) };
 };
 const PUSH_SECONDS = .3, CHIEFTAIN_JOINS = 230; // how near the campfire warriors must come before a chieftain joins in
 const SETTLER_ARCHER_RANGE = 205, CHIEFTAIN_SCALE = 1.35, SETTLER_SLACK = 14;
@@ -680,7 +686,7 @@ const settlements = [
   { name: "badger stronghold", kind: "badger", share: .85, radius: 530,
     defenders: [[0, 44, "chieftain"], ...patrol(6, { wall: BADGER_WALL }), [-250, 140, "archer"], [250, 140, "archer"],
       [-170, 160, "archer"], [170, 160, "archer"], [-100, 120, "archer"], [100, 120, "archer"], ...inTents(BADGER_TENTS, 13, 4),
-      ...[-75, -45, -15, 15, 45, 75].map(x => [x, -22, undefined, "reserve"])],
+      ...[-84, -60, -36, -12, 12, 36, 60, 84].map(x => [x, -22, undefined, "reserve"])],
     hall: { kind: "keep", y: -60, size: 1, footprint: [[-160, -56], [160, -56], [160, 14], [-160, 14]] },
     wall: BADGER_WALL, tents: BADGER_TENTS, chieftainLevel: 5, loot: { food: 120, wood: 350, stone: 180, iron: 60 } },
 ].map(camp => ({ ...camp, cleared: false, foughtAt: -Infinity }));
@@ -3079,7 +3085,7 @@ function updateCombat(dt) {
     boar.target = targets.filter(t => dist(t,boar)<(isSettler(boar) ? SETTLER_NOTICE_RANGE : ENEMY_NOTICE_RANGE) && inReach(t)).sort((a,b)=>(a===king)-(b===king)||dist(a,boar)-dist(b,boar))[0] || null;
     if (boar.target) for (const ally of groupOf(boar)) ally.target ||= boar.target;
   }
-  const slam = boar.role === "chieftain" ? CHIEFTAINS[boar.kind] : null;
+  const slam = boar.role === "chieftain" ? slamOf(boar) : null;
   // A chieftain stays by the campfire until warriors come near or hurt them, or most of the camp has fallen.
   if (slam && !boar.joined) {
     const guards = groupOf(boar).length - 1, all = guarded.defenders.filter(([, , , inside]) => inside !== "reserve").length - 1;
@@ -3118,12 +3124,17 @@ function updateCombat(dt) {
       boar.attackUntil = villageTime + SWING_SECONDS;
       boar.attackAt = villageTime + .8;
       boar.slamAt = villageTime + slam.every;
+      const opening = !boar.slams;
+      boar.slams = (boar.slams || 0) + 1;
       for (const unit of [...targets]) {
         const distance = dist(unit, boar);
         if (distance >= slam.radius) continue;
         const share = slam.push / PUSH_SECONDS / (distance || 1);
         unit.push = { x: (unit.x - boar.x) * share, y: (unit.y - boar.y) * share, until: villageTime + PUSH_SECONDS };
-        applyEnemyStrike(boar, unit, fighters, boar.attack + slam.slam);
+        // The opening slam leaves everyone standing.
+        if (opening && unit.hp <= MIN_DAMAGE) continue;
+        const attack = boar.attack + slam.slam, defense = unit === king ? 0 : defenseOf(unit.assignment);
+        applyEnemyStrike(boar, unit, fighters, opening ? Math.min(attack, unit.hp - 1 + defense) : attack);
       }
       continue;
     }
@@ -3156,7 +3167,7 @@ function updateCombat(dt) {
     }
   }
   if (!target || !inReach(boar)) {
-    boar.target = null; boar.slamAt = undefined; if (boar.hp >= boar.maxHp) boar.joined = false;
+    boar.target = null; boar.slamAt = undefined; if (boar.hp >= boar.maxHp) { boar.joined = false; boar.slams = 0; }
     // An enemy that rests heals when left alone, so it can't be worn down over several visits.
     if (stats.restPerSecond && boar.hp < boar.maxHp) { boar.hp = Math.min(boar.maxHp, boar.hp + stats.restPerSecond*dt); needsDraw = true; }
     const settler = isSettler(boar);
@@ -3165,7 +3176,7 @@ function updateCombat(dt) {
       boar.resting = true;
       boar.roamAt = villageTime + (boar.role ? 1 + Math.random() * 2 : Math.random() * .8);
     }
-    if (villageTime >= boar.roamAt) {
+    if (villageTime >= boar.roamAt && dist(boar, king) < 1500) { // nobody sees the ones farther away
       boar.roamAt = villageTime + (settler ? 12 : 2 + Math.random()*2);
       for (let attempt = 0; attempt < 8; attempt++) {
         const a = Math.random()*Math.PI*2, r = 40 + Math.random()*75;
