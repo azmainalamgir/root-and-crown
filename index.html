@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#6b4a35">
   <link rel="icon" href="data:,">
   <title>Root and Crown</title>
-  <link rel="stylesheet" href="style.css?v=ebdb35f6">
-  <script src="game.js?v=bad59864" defer></script>
+  <link rel="stylesheet" href="style.css?v=88ce5f6e">
+  <script src="game.js?v=12713282" defer></script>
 </head>
 <body>
   <main class="game" aria-label="Root and Crown">
@@ -54,7 +54,7 @@
       <p id="game-notice" class="game-notice" role="status" hidden></p>
     </header>
 
-    <div class="minimap-frame" aria-label="Minimap: north is up; shows King, town hall, river, buildings and enemies"><canvas id="minimap" width="150" height="102" aria-hidden="true"></canvas></div>
+    <button id="open-map" class="minimap-frame" type="button" aria-label="Open the full map" aria-keyshortcuts="M"><canvas id="minimap" width="300" height="204" aria-hidden="true"></canvas></button>
     <div class="help-shell">
     <button id="help-toggle" class="round-button" type="button" aria-label="Help" aria-controls="help" aria-expanded="false">?</button>
 
@@ -63,7 +63,7 @@
       <div class="help-content">
         <section class="help-section"><h3>Move &amp; explore</h3>
           <p>Drag on the world to move the King. <span class="keyboard-help">On a keyboard, use <kbd>WASD</kbd> or the arrow keys.</span></p>
-          <p>Use the minimap to find your King and village. Enemies appear as red dots once you have seen them. The white outline shows the current view.</p>
+          <p>The minimap shows the land around your King. Tap it, or press <kbd class="keyboard-help">M</kbd>, to see the whole map. Land appears once your King has been near it, and enemies appear as red dots once you have seen them. The game waits while the map is open.</p>
         </section>
         <section class="help-section"><h3>Gather &amp; manage</h3>
           <p>Tap or click a visible tree or rock to order a villager to gather it. Use <strong>Gather area</strong> to choose a circle for workers to gather in, then move it where you like.</p>
@@ -76,6 +76,10 @@
         <section class="help-section"><h3>Build your village</h3>
           <p>Open <strong>Build</strong> and choose a building, then move the preview to clear land and select <strong>Place</strong>. <span class="keyboard-help">With a mouse, just click the spot.</span> Tap the circled i for details.</p>
         </section>
+        <section class="help-section"><h3>Travel by boat</h3>
+          <p>Build a <strong>Dock</strong> on the bank of the river to get a boat. Steer it along the rivers; your warriors follow on rafts, and nothing can attack you on the water.</p>
+          <p><strong>Step off</strong> at any bank. <strong>Back to boat</strong> walks everyone back to where you left it, and <strong>Dock at village</strong> sails home.</p>
+        </section>
         <section class="help-section"><h3>Lead your warriors</h3>
           <p>Open <strong>Warriors</strong> to train idle villagers and upgrade their weapons and armor.</p>
           <p>Tap or click an enemy to send warriors to fight. <strong>Follow</strong> escorts the King; <strong>Retreat</strong> calls the squad back without fighting. Near the town hall, <strong>Defend</strong> leaves warriors there on guard while you move around.</p>
@@ -83,7 +87,7 @@
           <p>Bring injured warriors and the King to the campfire clearing to heal.</p>
         </section>
         <section class="help-section keyboard-help"><h3>Keyboard shortcuts</h3>
-          <p><kbd>E</kbd> recruits nearby or opens a nearby barracks. <kbd>F</kbd> fights or gathers nearby; <kbd>R</kbd> sets a gathering area. <kbd>Q</kbd> makes the Owl King fly or land.</p>
+          <p><kbd>E</kbd> recruits nearby or opens a nearby barracks. <kbd>F</kbd> fights or gathers nearby; <kbd>R</kbd> sets a gathering area. <kbd>Q</kbd> makes the Owl King fly or land. <kbd>C</kbd> boards or leaves the boat; <kbd>X</kbd> sails it home.</p>
           <p><kbd>V</kbd> opens Villagers, <kbd>G</kbd> opens Warriors and <kbd>B</kbd> opens Build. In a menu, use <kbd>↑</kbd> / <kbd>↓</kbd> to move between buttons and <kbd>Enter</kbd> to use one.</p>
           <p><kbd>H</kbd> toggles Help; <kbd>Esc</kbd> closes any menu.</p>
         </section>
@@ -119,6 +123,8 @@
       <div class="context-actions" aria-label="Nearby actions">
         <button id="fight-boar" class="button" type="button" aria-keyshortcuts="F" aria-pressed="false" hidden>Fight boar <kbd>F</kbd></button>
         <button id="fly-action" class="button" type="button" aria-keyshortcuts="Q" aria-pressed="false" hidden>Fly <kbd>Q</kbd></button>
+        <button id="boat-action" class="button" type="button" aria-keyshortcuts="C" hidden></button>
+        <button id="sail-home" class="button" type="button" aria-keyshortcuts="X" hidden></button>
         <button id="resource-order" class="button" type="button" aria-keyshortcuts="F" hidden>Chop tree</button>
         <button id="area-order" class="button" type="button" aria-keyshortcuts="R" hidden>Gather area <kbd>R</kbd></button>
         <button id="barracks-action" class="button" type="button" aria-keyshortcuts="E" hidden>Train warriors <kbd>E</kbd></button>
@@ -197,6 +203,11 @@
   <dialog id="building-info-dialog" class="popup" aria-labelledby="building-info-title" aria-describedby="building-info-detail">
     <div class="sheet-header"><h2 id="building-info-title"></h2><form method="dialog"><button class="close-button" type="submit" aria-label="Close building information">×</button></form></div>
     <div><p id="building-info-detail"></p><p id="building-info-cost"></p></div>
+  </dialog>
+  <dialog id="map-dialog" class="popup" aria-labelledby="map-title">
+    <div class="sheet-header"><h2 id="map-title">Map</h2><form method="dialog"><button class="close-button" type="submit" aria-label="Close map">×</button></form></div>
+    <canvas id="full-map" role="img" aria-label="The land your King has explored, with north at the top"></canvas>
+    <p>Blank land is still unexplored.</p>
   </dialog>
   <dialog id="king-picker" class="popup" aria-labelledby="king-picker-title">
     <h2 id="king-picker-title">Choose your King</h2>
