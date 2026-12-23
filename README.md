@@ -112,7 +112,7 @@ The numbers are guesses to tune in play: `BOAT_SPEED`, and the Dock's cost in `b
 
 ## Opening goals
 
-The guide leads through a wood delivery, a recruit, a second farm, a cottage, a lumber camp, a quarry, seven villagers, a barracks, two warriors, the boar and the wildcat. Building costs and the 50-unit piles (`buildings` and `WILD_YIELD` in `game.js`) set the pace.
+The guide leads through a wood delivery, a recruit, a second farm with its own villager, a cottage, a lumber camp, a barracks, two warriors, the boar, healing at the campfire, the wildcat, a better weapon, the first rat camp, a quarry and the bear. A goal marked `passes` in `refreshOpeningGuide` drops the ones before it, so the guide keeps up with players who move ahead. Under a goal's title, `blocker` says what holds it back, with a button where one tap helps. It shows on a folded goal only when the village is standing still. **Hide goals** can be undone from Help. Building costs and the 50-unit piles (`buildings` and `WILD_YIELD` in `game.js`) set the pace.
 
 ## Combat test
 
@@ -220,7 +220,7 @@ The Warriors menu shows swordsmen, archers or the King, with their stats and upg
 
 Iron comes only from raiding enemy settlements, so each one pays for the gear the next calls for: the rat camps for bronze, the smaller raccoon village for iron weapons and the larger one for steel weapons, with 30 iron to spare. The resource bar shows iron from the first piece on.
 
-A bear lives in a den in the northeast. It has 550 health, 45 attack and 10 defense, so better weapons matter more than numbers. It rests back to full health when left alone, drops 60 food, and returns after 120 seconds. The guided goals continue past the wildcat: upgrade a warrior, make a better weapon, defeat the bear, then clear the settlements from nearest to farthest. The hint for each of the farther ones gives its direction from the town hall.
+A bear lives in a den in the northeast. It has 550 health, 45 attack and 10 defense, so better weapons matter more than numbers. It rests back to full health when left alone, drops 60 food, and returns after 120 seconds. After the bear, the guided goals are to clear the other settlements from nearest to farthest. The hint for each of the farther ones gives its direction from the town hall.
 
 ### Wild animals
 
