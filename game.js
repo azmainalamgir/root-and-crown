@@ -2839,27 +2839,23 @@ function fightOdds(enemy) {
 // A red sign warns about enemies in view that would probably win. One enemy carries it for its whole group. It stays
 // during the fight for as long as the squad is losing, and it never stops anyone from fighting.
 const DANGER_CHECK_SECONDS = .2;
-// `top` and `bottom` are how far down the screen the ground starts and stops being seen, `from` is where the King was at
-// the last check, `headedFor` holds until when the King counts as on the way to a camp, and `leaving` holds the camps and
-// animals the King last walked away from.
-const danger = { signs: [], checkAt: 0, top: 0, bottom: 1, from: null, headedFor: new Map(), leaving: new Set() };
-const menuBar = document.querySelector(".main-nav");
+// `signs` holds the enemy each sign is for, and `tents` the tent it stands over when none of the camp's fighters is clearly
+// in view. `boxes` are the bars and buttons over the ground, `top` and `bottom` are how far down the screen the ground
+// starts and stops being seen, `from` is where the King was at the last check, and `leaving` holds the camps and animals
+// he last walked away from.
+const danger = { signs: [], tents: new Map(), checkAt: 0, boxes: [], top: 0, bottom: 1, from: null, leaving: new Set() };
+const menuBar = document.querySelector(".main-nav"), actionStack = document.querySelector(".action-stack");
 // A bar of menus across the whole screen, as on a phone, hides the ground behind it, and so do the counts at the top.
 function measureGround() {
   const view = canvas.getBoundingClientRect(), bar = menuBar.getBoundingClientRect(), counts = statusPanel.getBoundingClientRect();
   danger.bottom = bar.height && bar.width > view.width * .8 ? clamp((bar.top - view.top) / view.height, 0, 1) : 1;
   danger.top = counts.width > view.width * .6 ? clamp((counts.bottom - view.top) / view.height, 0, 1) : 0;
+  danger.boxes = [...coveringPanels, menuBar, ...actionStack.querySelectorAll("button")].map(panel => panel.getBoundingClientRect())
+    .filter(box => box.height).map(box => ({ left: box.left - view.left, right: box.right - view.left, top: box.top - view.top, bottom: box.bottom - view.top }));
 }
-const inPlainView = ({ x, y }, below = 40) => x > camera.x && x < camera.x + camera.width && y > camera.y + 20 && y < camera.y + camera.height * danger.bottom + below;
 // How far inside the visible ground an enemy stands, measured from the nearest edge.
 const depthInView = ({ x, y }) => Math.min(x - camera.x, camera.x + camera.width - x, y - camera.y - camera.height * danger.top, camera.y + camera.height * danger.bottom - y);
 const campEdges = ({ wall }) => wall ?? { half: 116, top: -130, bottom: 60 };
-// Whether a camp's wall or tents reach at least `inset` into view.
-function campInView(camp, inset) {
-  const { half, top, bottom } = campEdges(camp);
-  return camp.x + half - inset > camera.x && camp.x - half + inset < camera.x + camera.width &&
-    camp.y + bottom - inset > camera.y && camp.y + top + inset < camera.y + camera.height * danger.bottom;
-}
 function kingToCamp(camp) {
   const { half, top, bottom } = campEdges(camp);
   return Math.hypot(Math.max(0, Math.abs(king.x - camp.x) - half), Math.max(0, camp.y + top - king.y, king.y - camp.y - bottom));
@@ -2867,9 +2863,6 @@ function kingToCamp(camp) {
 // A sign waits until the King is this close to the nearest enemy in view, or to the edge of the camp, however much a wide
 // window shows. Walled camps are larger and shoot from their towers, so theirs starts farther out.
 const SIGN_RANGE = 360, WALLED_SIGN_RANGE = 480, SIGN_KEPT = 60;
-// A camp's sign can also show just before its tents or walls come into view, while the King walks toward it. It goes when
-// the King stops short, and never comes early beside a campfire, as the first rat camp is close to home.
-const CAMP_SIGN_INSET = 60, HEADED_SECONDS = 2, FIRESIDE = 200;
 // Once the King walks away, a sign goes when the last enemy in view is this close to the edge, and comes back only for one well inside it.
 const LEAVING_GONE = 130, LEAVING_BACK = 190;
 function noticeHeading(groups) {
@@ -2877,10 +2870,6 @@ function noticeHeading(groups) {
   danger.from = { x: king.x, y: king.y };
   if (moved < 15) return;
   const toward = spot => (dx * (spot.x - x) + dy * (spot.y - y)) / (moved * (Math.hypot(spot.x - x, spot.y - y) || 1));
-  for (const camp of settlements) {
-    if (toward(camp) > .5) danger.headedFor.set(camp, villageTime + HEADED_SECONDS);
-    else if (toward(camp) < 0) danger.headedFor.delete(camp);
-  }
   for (const [group, enemy] of groups) {
     const way = toward(settlements.includes(group) ? group : enemy);
     if (way < -.2) danger.leaving.add(group);
@@ -2888,56 +2877,64 @@ function noticeHeading(groups) {
   }
   for (const group of danger.leaving) if (!groups.has(group)) danger.leaving.delete(group);
 }
+// Where a sign stands for an enemy or a tent, in screen pixels: over its head or, with no room there, under its feet or beside it. There
+// is none until most of it shows in the open, `room` clear of the screen's edges and of every bar and button, so a sign
+// never waits at the edge or sits against the buttons.
+const SIGN_HALF = 48, TENT_HEAD = 78, SIGN_ROOM = 14, SIGN_ROOM_KEPT = 6;
+function signPlace(enemy, room, tent = danger.tents.get(enemy)) {
+  const unit = camera.width / canvas.clientWidth, spot = tent ?? enemy;
+  const head = tent ? TENT_HEAD : liftOf(enemy) - (barHeights[enemy.kind] ?? (enemy.role === "chieftain" ? -101 : -72));
+  const x = (spot.x - camera.x) / unit, y = (spot.y - camera.y) / unit, half = (tent ? 30 : enemy.radius + 6) / unit;
+  // A new sign keeps farther from the buttons, and from the bottom of the screen, than one that is already up.
+  const clear = room === SIGN_ROOM ? Math.min(40, canvas.clientHeight * .055) : room;
+  const open = (left, top, right, bottom, edge, gap) => left >= edge && top >= edge && right <= canvas.clientWidth - edge && bottom <= canvas.clientHeight - gap &&
+    !danger.boxes.some(box => left < box.right + gap && right > box.left - gap && top < box.bottom + gap && bottom > box.top - gap);
+  if (!open(x - half, y - head * .6 / unit, x + half, y, room, clear)) return null;
+  const over = clamp(x, SIGN_HALF + 6, canvas.clientWidth - SIGN_HALF - 6), beside = half + SIGN_HALF + 6, middle = y - head * .5 / unit + 11;
+  const inward = x > canvas.clientWidth / 2 ? -1 : 1;
+  for (const [signX, signY] of [[over, y - (head + (!tent && enemy.level > 1 ? 26 : 12)) / unit], [over, y + 36], [x + beside * inward, middle], [x - beside * inward, middle]]) {
+    if (open(signX - SIGN_HALF, signY - 24, signX + SIGN_HALF, signY + 2, Math.min(room, 6), Math.min(clear, 16))) return [signX, signY];
+  }
+  return null;
+}
 function signDue(group, members, shown) {
   const camp = settlements.includes(group) ? group : null, kept = shown ? SIGN_KEPT : 0;
-  // One fighter in view is enough for a camp's sign, wherever the rest are. A new sign waits until it can be seen down to
-  // its feet, so that a patrol at the edge of the screen doesn't make the sign blink.
-  const seen = members.filter(enemy => inPlainView(enemy, camp && !shown ? 0 : 40));
   if (danger.leaving.has(group) && Math.max(...members.map(depthInView)) < (shown ? LEAVING_GONE : LEAVING_BACK)) return false;
-  if (shown && seen.some(enemy => enemy.target)) return true; // the King may stand back from a fight
-  if (seen.some(({ x, y }) => Math.hypot(x - king.x, y - king.y) < SIGN_RANGE + kept)) return true;
-  if (!camp || kingToCamp(camp) > (camp.wall ? WALLED_SIGN_RANGE : SIGN_RANGE) + kept) return false;
-  if (seen.length || campInView(camp, shown ? 0 : CAMP_SIGN_INSET)) return true;
-  const fire = nearestFire(king);
-  return danger.headedFor.get(camp) > villageTime && Math.hypot(king.x - fire.x, king.y - fire.y) > FIRESIDE;
+  if (shown && members.some(enemy => enemy.target)) return true; // the King may stand back from a fight
+  if (camp && kingToCamp(camp) < (camp.wall ? WALLED_SIGN_RANGE : SIGN_RANGE) + kept) return true;
+  return members.some(enemy => Math.hypot(enemy.x - king.x, enemy.y - king.y) < SIGN_RANGE + kept);
 }
 function updateDanger() {
   if (villageTime < danger.checkAt) return;
   danger.checkAt = villageTime + DANGER_CHECK_SECONDS;
   measureGround();
-  const carriers = new Map(), away = enemy => Math.hypot(enemy.x - king.x, enemy.y - king.y);
-  const groupIn = enemy => bandOf(enemy) ?? enemy, warned = new Set(danger.signs.map(groupIn));
-  const enemies = activeEnemies().filter(enemy => enemy.hp > 0);
-  noticeHeading(new Map(enemies.map(enemy => [groupIn(enemy), enemy])));
-  const members = new Map();
-  for (const enemy of enemies) members.set(groupIn(enemy), [...members.get(groupIn(enemy)) ?? [], enemy]);
-  const due = new Set([...members].filter(([group, all]) => signDue(group, all, warned.has(group))).map(([group]) => group));
-  for (const enemy of enemies) {
-    const group = groupIn(enemy);
-    if (!due.has(group) || !enemy.site.settlement && !inPlainView(enemy)) continue;
-    const carrier = carriers.get(group);
-    // Whoever carries the sign keeps it while in view, so that it doesn't jump about.
-    const rank = other => (danger.signs.includes(other) ? 2 : 0) + (other.role === "chieftain" ? 1 : 0);
-    if (!carrier || rank(enemy) > rank(carrier) || rank(enemy) === rank(carrier) && away(enemy) < away(carrier)) carriers.set(group, enemy);
+  const away = enemy => Math.hypot(enemy.x - king.x, enemy.y - king.y);
+  const groupIn = enemy => bandOf(enemy) ?? enemy, warned = new Map(danger.signs.map(enemy => [groupIn(enemy), enemy]));
+  const members = new Map(), signs = [], tents = new Map();
+  for (const enemy of activeEnemies()) if (enemy.hp > 0) members.set(groupIn(enemy), [...members.get(groupIn(enemy)) ?? [], enemy]);
+  noticeHeading(new Map([...members].map(([group, [enemy]]) => [group, enemy])));
+  for (const [group, all] of members) {
+    const last = warned.get(group), room = last ? SIGN_ROOM_KEPT : SIGN_ROOM;
+    if (!signDue(group, all, Boolean(last)) || fightOdds(all[0]) >= (last ? DANGER_UNTIL : DANGER_BELOW)) continue;
+    // Whoever carries the sign keeps it while clearly in view, so that it doesn't jump about.
+    const rank = other => (other === last ? 2 : 0) + (other.role === "chieftain" ? 1 : 0);
+    const carrier = all.filter(enemy => signPlace(enemy, room, null)).sort((a, b) => rank(b) - rank(a) || away(a) - away(b))[0];
+    if (carrier) { signs.push(carrier); continue; }
+    const tent = settlements.includes(group) && group.tents.map(([x, y]) => ({ x: group.x + x, y: group.y + y }))
+      .sort((a, b) => away(a) - away(b)).find(spot => signPlace(all[0], room, spot));
+    if (tent) { signs.push(all[0]); tents.set(all[0], tent); }
   }
-  const signs = [...carriers.values()].filter(enemy => fightOdds(enemy) < (warned.has(groupIn(enemy)) ? DANGER_UNTIL : DANGER_BELOW));
   if (signs.length || danger.signs.length) needsDraw = true;
   danger.signs = signs;
+  danger.tents = tents;
 }
 function drawDangerSigns() {
   const unit = camera.width / canvas.clientWidth;
-  const lowest = camera.y + camera.height - Math.max(camera.covered * camera.height, 90 * unit); // above the buttons
   for (const enemy of danger.signs) {
-    if (enemy.hp <= 0 || !combat.enemies.includes(enemy) || !enemy.site.settlement && !inPlainView(enemy)) continue;
-    const head = (barHeights[enemy.kind] ?? (enemy.role === "chieftain" ? -101 : -72)) - (enemy.level > 1 ? 26 : 12) - liftOf(enemy);
+    const place = enemy.hp > 0 && combat.enemies.includes(enemy) && signPlace(enemy, 4);
+    if (!place) continue;
     ctx.font = "800 15px Nunito, system-ui";
-    const half = ctx.measureText("Danger").width / 2 + 20;
-    // A camp's sign is easy to miss at the very edge of a wide window, so it stays further in.
-    const top = enemy.site.settlement ? Math.max(34, Math.min(120, canvas.clientHeight * .16)) : 34;
-    // With no room above its head, the sign goes below its feet rather than over its face.
-    const above = enemy.y + head, y0 = above < camera.y + top * unit && enemy.y > camera.y ? enemy.y + 36 * unit : above;
-    const [x, y] = clearOfPanels(clamp(enemy.x, camera.x + (half + 6) * unit, camera.x + camera.width - (half + 6) * unit),
-      clamp(y0, camera.y + top * unit, lowest), half, 24, 2);
+    const half = ctx.measureText("Danger").width / 2 + 20, x = camera.x + place[0] * unit, y = camera.y + place[1] * unit;
     ctx.save(); ctx.translate(x, y); ctx.scale(unit, unit);
     block(ctx, -half, -24, half * 2, 26, 9, "#c62f24", ink);
     ctx.fillStyle = "#fff6e0"; ctx.textAlign = "left"; ctx.textBaseline = "middle";
@@ -3037,12 +3034,6 @@ function updateSettlements() {
       camp.snaresLaid = false;
     }
   }
-}
-// Leave supplies on the ground around a spot, for villagers to collect.
-function dropSupplies(x, y, supplies) {
-  Object.entries(supplies).forEach(([resource, amount], index) => {
-    supplyPiles.push({ x: x + index * 38 - (Object.keys(supplies).length - 1) * 19, y, resource, amount, reserved: 0, area: null });
-  });
 }
 function settlerDefeated(enemy) {
   const camp = enemy.site.settlement;
@@ -3781,12 +3772,10 @@ function updateCombat(dt) {
     else {
       const { food } = ENEMY_KINDS[boar.kind];
       villageStatus.textContent = enemyName(boar) + ` defeated. You win ${food} food.`;
-      if (Math.hypot(boar.x - townHall.x, boar.y - townHall.y) < SAFE_DISTANCE) dropSupplies(boar.x, boar.y, { food });
-      else { // too far from home for villagers to fetch, so the squad brings it back, as from a camp
-        resources.food += food;
-        floatEvent(boar.x, boar.y - 30, `+${food} food`, "#fff2ce");
-        updateResourceHud();
-      }
+      // The squad brings the food back itself, as from a camp, so that no villager has to walk out for it.
+      resources.food += food;
+      floatEvent(boar.x, boar.y - 30, `+${food} food`, "#fff2ce");
+      updateResourceHud();
       if (boar.kind in openingProgress) markOpeningProgress(boar.kind);
     }
     for (const fox of workers) fox.retryAt = 0;
