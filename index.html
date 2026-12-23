@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#6b4a35">
   <link rel="icon" href="data:,">
   <title>Root and Crown</title>
-  <link rel="stylesheet" href="style.css?v=bb1c70a1">
-  <script src="game.js?v=b0258d45" defer></script>
+  <link rel="stylesheet" href="style.css?v=4ad470e0">
+  <script src="game.js?v=6a0ce294" defer></script>
 </head>
 <body>
   <main class="game" aria-label="Root and Crown">
@@ -52,6 +52,12 @@
           <button id="dismiss-opening-guide" type="button">Hide goals</button>
         </div>
       </aside>
+      <aside id="event-card" class="note" aria-label="Special event" hidden>
+        <button id="event-goal" type="button" aria-expanded="true" aria-controls="event-details">
+          <span class="goal-step" aria-hidden="true">!</span><strong id="event-title"></strong><span id="event-time"></span><span class="caret" aria-hidden="true"></span>
+        </button>
+        <p id="event-details"></p>
+      </aside>
       <p id="game-notice" class="game-notice" role="status" hidden></p>
     </header>
 
@@ -84,6 +90,10 @@
         <section class="help-section"><h3>Travel by boat</h3>
           <p>Build a <strong>Dock</strong> on the bank of the river to get a boat. Steer it along the rivers; your warriors follow on rafts, and nothing can attack you on the water.</p>
           <p><strong>Step off</strong> at any bank. <strong>Back to boat</strong> walks everyone back to where you left it, and <strong>Dock at village</strong> sails home.</p>
+        </section>
+        <section class="help-section"><h3>Special events</h3>
+          <p>Now and then something happens near your village: a golden grove, a traveling trader, stranded villagers or a giant boar. A gold arrow points the way, and each one lasts about three minutes. Nothing is lost if you let one pass.</p>
+          <p>Ore veins stay on the map until you find them. Beat the animals around one to win its iron.</p>
         </section>
         <section class="help-section"><h3>Lead your warriors</h3>
           <p>Open <strong>Warriors</strong> to train idle villagers and upgrade their weapons and armor.</p>
@@ -130,6 +140,7 @@
         <button id="fly-action" class="button" type="button" aria-keyshortcuts="Q" aria-pressed="false" hidden>Fly <kbd>Q</kbd></button>
         <button id="boat-action" class="button" type="button" aria-keyshortcuts="C" hidden></button>
         <button id="sail-home" class="button" type="button" aria-keyshortcuts="X" hidden></button>
+        <button id="trade-action" class="button" type="button" aria-keyshortcuts="P" hidden>Trade <kbd>P</kbd></button>
         <button id="resource-order" class="button" type="button" aria-keyshortcuts="F" hidden>Chop tree</button>
         <button id="area-order" class="button" type="button" aria-keyshortcuts="R" hidden>Gather area <kbd>R</kbd></button>
         <button id="claim-camp" class="button" type="button" aria-keyshortcuts="N" hidden></button>
@@ -203,13 +214,13 @@
             <div class="gear-name"><strong></strong></div>
             <ol class="tool-path" aria-hidden="true"></ol>
             <button class="button go" type="button" data-upgrade="weapon"><span><b></b><small></small></span><span class="cost"></span></button>
-            <p class="iron-note" hidden>Clear enemy camps to win iron.</p>
+            <p class="iron-note" hidden>Clear enemy camps and ore veins to win iron.</p>
           </div>
           <div class="gear-card" data-ladder="armor">
             <div class="gear-name"><strong></strong></div>
             <ol class="tool-path" aria-hidden="true"></ol>
             <button class="button go" type="button" data-upgrade="armor"><span><b></b><small></small></span><span class="cost"></span></button>
-            <p class="iron-note" hidden>Clear enemy camps to win iron.</p>
+            <p class="iron-note" hidden>Clear enemy camps and ore veins to win iron.</p>
           </div>
           <div class="gear-card" hidden data-ladder="emblem">
             <div class="gear-name"><strong></strong></div>
@@ -231,6 +242,11 @@
   <dialog id="building-info-dialog" class="popup" aria-labelledby="building-info-title" aria-describedby="building-info-detail">
     <div class="sheet-header"><h2 id="building-info-title"></h2><form method="dialog"><button class="close-button" type="submit" aria-label="Close building information">×</button></form></div>
     <div><p id="building-info-detail"></p><p id="building-info-cost"></p></div>
+  </dialog>
+  <dialog id="trade-dialog" class="popup" aria-labelledby="trade-title">
+    <div class="sheet-header"><h2 id="trade-title">Traveling trader</h2><form method="dialog"><button class="close-button" type="submit" aria-label="Close trader">×</button></form></div>
+    <div class="trade-intro"><canvas id="trader-face" width="192" height="168" aria-hidden="true"></canvas><p>“I have room in my pack for one swap. Which will it be?”</p></div>
+    <div id="trade-offers"></div>
   </dialog>
   <dialog id="map-dialog" class="popup" aria-labelledby="map-title">
     <div class="sheet-header"><h2 id="map-title">Map</h2><form method="dialog"><button class="close-button" type="submit" aria-label="Close map">×</button></form></div>
