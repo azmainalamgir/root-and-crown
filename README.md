@@ -47,7 +47,7 @@ The camera follows the King. Trees and rocks block movement, and three bridges c
 
 A white outline marks each explicitly queued tree or rock until it is cleared. Selecting a queued one again cancels the order; selecting one that a villager is already working on under their own job keeps their progress and marks it as ordered. An available idle villager takes a one-time harvest order first, followed by an available villager assigned to the matching resource. A villager working on another resource is not interrupted. If neither is available, a notice appears and the order waits. The 10-second timer starts when the worker arrives. The resulting pile holds 50 wood or stone and shrinks as villagers take 10 units per trip.
 
-Recruitment costs 10 food and reserves a population slot when queued. Villagers arrive one at a time, 30 seconds apart, and the indicator includes the current recruit. If the entrance is blocked, the completed recruit waits until it is clear. New villagers start idle. When assigned to wood or stone, a villager automatically searches a hidden 424-pixel-radius area around the town hall (346 around a lumber camp). A completed lumber camp establishes that area around itself for wood, unless the King has set a manual area. Stone villagers work at a completed quarry.
+Recruitment costs 10 food and reserves a population slot when queued. Villagers arrive one at a time, 25 seconds apart, and the indicator includes the current recruit. If the entrance is blocked, the completed recruit waits until it is clear. New villagers start idle. When assigned to wood or stone, a villager automatically searches a hidden 424-pixel-radius area around the town hall (346 around a lumber camp). A completed lumber camp establishes that area around itself for wood, unless the King has set a manual area. Stone villagers work at a completed quarry.
 
 To redirect gathering, approach a matching resource, select Gather area, move the marked circle (283-pixel radius) by dragging, with the arrow keys or with the mouse, and set it. With a mouse, you can also point at any tree or rock and press R. If no villager has that assignment, one available idle villager is assigned automatically. Assign more villagers through the town hall. Near a manual area, press R or tap Change gather area to move it, or choose Remove there to restore automatic gathering near the town hall, the latest completed lumber camp, or the quarry. Near a different resource type, R can set a separate area for that resource. A manually directed stone area takes priority over a quarry. Once an area is exhausted and its deliveries finish, its villagers return to the town hall and become idle, and a pop-up says that the trees or rocks have run out. Manual area boundaries and matching highlighted resources appear when the King is close to the area's center. Each farm takes one villager, who keeps that farm; an unstaffed farm shows a 0/1 label. Tap a villager to see what they are doing or why they stopped.
 
@@ -57,7 +57,7 @@ The settlement starts with **20 Food**, **40 Wood**, **20 Stone**, **3 Populatio
 
 Choose a building from the Build menu. Select the circled i on a card for its description and cost. Its preview starts on the King’s right side and keeps its distance from him as he walks. Tapping moves only the preview. Move the preview to clear land and choose **Place**. The outline and status tell you whether the site is available. Water, the bridge, scenery, buildings, and animalfolk block construction. Wood and stone are deducted when you confirm a valid placement. Buildings cost the amounts shown in the menu and stay in the settlement for the current session.
 
-Construction takes **4 seconds after a villager arrives**. An idle villager is preferred, followed by the nearest available villager. If the chosen villager is carrying supplies, they deliver their load before traveling to the worksite. The timer below the site shows progress, and the villager resumes their previous job afterward. Farms and quarries provide recurring work when staffed. Lumber camps are wood drop-off points. Cottages add two population slots, and barracks train warriors.
+Construction takes **4 seconds after a villager arrives**. An idle villager is preferred, followed by the nearest available villager. If the chosen villager is carrying supplies, they deliver their load before traveling to the worksite. The timer below the site shows progress, and the villager resumes their previous job afterward. Farms and quarries provide recurring work when staffed. Lumber camps are wood drop-off points. Cottages add three population slots, and barracks train warriors.
 
 | Completed building | Output |
 | --- | --- |
@@ -146,9 +146,25 @@ During a fight, notices appear under the resource bar in place of the goal, so t
 
 Enemies get stronger with distance from the town hall. Everything within 1,200 pixels (`SAFE_DISTANCE`) is threat 1. Past that, `THREAT_SHARES` sets where threats 2 to 5 begin: 20%, 45%, 70% and 90% of the way from the town hall to the edge of the map. An enemy's level is the threat at its home, and each level above 1 adds 5 attack and 5 defense, which matches one full warrior tool. Enemies above level 1 show their level overhead. Every enemy on the current map lives within threat 1.
 
-### The rat camp
+### Enemy settlements
 
-A rat camp lies south of the town hall, listed in `settlements` in `game.js`. Its three rats (110 health, 20 attack, no defense) fight as a group: hurting or alarming one brings the others. An order to fight one rat carries on to the rest. Beating all three clears the camp for good and leaves 40 food, 60 wood and 30 stone. If the camp is left alone for 180 seconds before that, its lost defenders return. The rats never leave to attack the village.
+Five settlements can be raided. They are listed in `settlements` in `game.js`. The first rat camp is always south of the town hall. The other four lie at a share of the way from the town hall to the map's edge, in new directions each game.
+
+| Settlement | Distance | Level | Defenders | Loot: food, wood, stone, iron |
+| --- | --- | --- | --- | --- |
+| Rat camp | South of home | 1 | 3 rats | 40, 60, 30, 20 |
+| Rat camp | 35% | 2 | 11 rats, 8 of them in tents | 60, 120, 60, 20 |
+| Raccoon village | 60% | 3 | A chieftain and 14 raccoons, 6 of them in tents | 80, 200, 100, 40 |
+| Larger raccoon village | 60% | 3 | A chieftain and 25 raccoons, 15 of them in tents | 80, 200, 100, 40 |
+| Badger stronghold | 85% | 4 (chieftain 5) | A chieftain and 25 badgers, 13 of them in tents, then 8 more from the keep | 120, 350, 180, 60 |
+
+Rats live in tents, raccoons around a timber hall inside a log fence, and badgers around a stone keep inside a rampart. Walled camps have an open gate on each of their four sides; the back one at the stronghold is beside the keep, which would hide it. Near one, the view draws back and leans toward its hall. A few defenders patrol outside; the ones in the tents come out when the camp is alarmed and go back in once it has been quiet for 5 seconds. An alarmed camp attacks all at once, chieftain included, however far apart its defenders are, and gives up 450 pixels outside its clearing. Settlers and warriors who haven't met notice each other from 135 pixels.
+
+Chieftains slam the ground, which hits everyone in a circle and throws them back. A red circle gives warning, and the Fight button becomes Dodge (F on a keyboard): one tap sends every warrior in the circle out of it, and they return to the fight afterward. Nobody dodges without the tap. The badger chieftain's slam reaches 145 pixels, throws warriors 120 pixels and builds up: the first gives 1.7 seconds of warning, does little damage and never kills, later ones give 1.5 seconds and come every 5.5, and from half health they give 1.3 seconds, hit harder and come every 4.5. The raccoon chieftains' reaches 90, throws 60, gives 2 seconds and comes every 9. No chieftain's first slam kills. Their numbers are in `CHIEFTAINS`. At half health the badger chieftain calls eight more badgers out of the keep.
+
+Each settlement is tuned in scripted fights for one squad and one tier of gear at level 3: 4 swordsmen and 3 archers with stone gear, 8 and 8 with bronze, 11 and 11 with iron weapons, then 15 and 15 with steel weapons and bronze armor.
+
+In a raid each warrior keeps one opponent until it falls, then takes the nearest one that isn't crowded, starting with the enemy the player chose. Defenders fight as a group: hurting or alarming one brings the others, and an order to fight one carries on to the rest. Archers shoot from up to 205 pixels and need a clear shot. Beating every defender clears a settlement for good, and its loot goes straight into the village's supplies. If a settlement is left alone for 180 seconds before that, its lost defenders return. At rest, sword-bearers walk a loop around their settlement, archers stay near their posts and the chieftain walks around the campfire. Defenders never leave to attack the village. A saved village keeps its settlements in place; one saved before they existed gets them clear of its buildings.
 
 These numbers are guesses to tune in play. Raccoon and badger art is ready in `settlerLooks` for settlements farther out on a larger map.
 
@@ -164,9 +180,9 @@ The Warriors menu shows swordsmen, archers or the King, with their stats and upg
 | Fourth | 250 wood, 120 stone, 20 iron | 140, 155, 170 wood |
 | Fifth | 350 wood, 175 stone, 40 iron | 190, 210, 230 wood |
 
-Iron is meant to come from raiding enemy settlements. Nothing gives iron yet, so the last two tools can't be bought. Add to `resources.iron` to award it; the resource bar shows iron from the first piece on.
+Iron comes only from raiding enemy settlements. The resource bar shows iron from the first piece on.
 
-A bear lives in a den in the northeast. It has 550 health, 45 attack and 10 defense, so better weapons matter more than numbers. It rests back to full health when left alone, drops 40 food, and returns after 120 seconds. The guided goals continue past the wildcat: upgrade a warrior, make a better weapon, defeat the bear, then clear the rat camp.
+A bear lives in a den in the northeast. It has 550 health, 45 attack and 10 defense, so better weapons matter more than numbers. It rests back to full health when left alone, drops 40 food, and returns after 120 seconds. The guided goals continue past the wildcat: upgrade a warrior, make a better weapon, defeat the bear, then clear the settlements from nearest to farthest. The hint for each of the farther ones gives its direction from the town hall.
 
 These are balance guesses to tune in play. In `game.js`, change `upgradeLevelCosts`, `upgradeToolCosts`, `UPGRADE_PER_LEVEL`, and `UPGRADE_PER_TOOL` for upgrades, `ENEMY_KINDS` for enemies, and the `FLY_` constants for flight.
 
