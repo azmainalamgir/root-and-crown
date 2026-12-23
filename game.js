@@ -298,20 +298,20 @@ const hitDamage = (attack, defense) => Math.max(MIN_DAMAGE, attack - defense);
 // The numbers are for a level 1 enemy. Each further level adds LEVEL_POINTS attack and defense, as a full warrior tool does.
 const LEVEL_POINTS = 5;
 const ENEMY_KINDS = {
-  boar: { health: 180, attack: 17, defense: 0, radius: 22, facing: 1, windup: .42, interval: 1, roamSpeed: 52, chaseSpeed: 90, respawn: 45, food: 15 },
-  wildcat: { health: 220, attack: 20, defense: 2, radius: 25, facing: 1, windup: .35, interval: .85, roamSpeed: 72, chaseSpeed: 135, respawn: 45, food: 20 },
-  bear: { health: 550, attack: 45, defense: 10, radius: 30, facing: -1, windup: .6, interval: 1.4, roamSpeed: 52, chaseSpeed: 105, respawn: 120, food: 60, restPerSecond: 15 },
-  beast: { health: 900, attack: 36, defense: 4, radius: 38, facing: 1, windup: .55, interval: 1.3, roamSpeed: 40, chaseSpeed: 92, respawn: Infinity, food: 0,
-    slam: { radius: 125, push: 90, slam: 42, warning: 1.7, first: 1.5, every: 6, opening: { slam: 8, warning: 2 }, angry: { every: 5 } } },
+  boar: { health: 180, attack: 17, defense: 0, radius: 22, facing: 1, windup: .32, interval: .75, roamSpeed: 52, chaseSpeed: 90, respawn: 45, food: 15 },
+  wildcat: { health: 220, attack: 20, defense: 2, radius: 25, facing: 1, windup: .26, interval: .64, roamSpeed: 72, chaseSpeed: 135, respawn: 45, food: 20 },
+  bear: { health: 550, attack: 45, defense: 10, radius: 30, facing: -1, windup: .45, interval: 1.05, roamSpeed: 52, chaseSpeed: 105, respawn: 120, food: 60, restPerSecond: 15 },
+  beast: { health: 900, attack: 36, defense: 4, radius: 38, facing: 1, windup: .41, interval: .98, roamSpeed: 40, chaseSpeed: 92, respawn: Infinity, food: 0,
+    slam: { radius: 125, push: 90, slam: 42, warning: 1.7, first: 1.5, every: 4.5, opening: { slam: 8, warning: 2 }, angry: { every: 3.75 } } },
   // A weasel is weak, but the pack goes straight for the archers. A porcupine is slow and throws its quills all around.
   // A hawk stays in the air, where only arrows reach it, and dives at one spot.
-  weasel: { health: 115, attack: 15, defense: 0, radius: 12, facing: 1, windup: .28, interval: .95, roamSpeed: 70, chaseSpeed: 150, respawn: 240, food: 10, restPerSecond: 6 },
-  porcupine: { health: 750, attack: 18, defense: 2, radius: 20, facing: 1, windup: .5, interval: 1.5, roamSpeed: 30, chaseSpeed: 52, respawn: 240, food: 40, restPerSecond: 10,
-    slam: { radius: 100, push: 45, slam: 26, warning: 1.6, first: .8, every: 5.5, notice: "Flying quills! Tap Dodge." } },
-  hawk: { health: 190, attack: 36, defense: 0, radius: 16, facing: 1, windup: .75, interval: 1.8, roamSpeed: 90, chaseSpeed: 170, respawn: 240, food: 25, restPerSecond: 8 },
-  rat: { health: 106, attack: 20, defense: 0, radius: 11, facing: 1, windup: .35, interval: 1.1, roamSpeed: 48, chaseSpeed: 95, respawn: Infinity, food: 0, restPerSecond: 8 },
-  raccoon: { health: 156, attack: 25, defense: 0, radius: 11, facing: 1, windup: .35, interval: 1.1, roamSpeed: 48, chaseSpeed: 95, respawn: Infinity, food: 0, restPerSecond: 8 },
-  badger: { health: 200, attack: 24, defense: 0, radius: 12, facing: 1, windup: .4, interval: 1.2, roamSpeed: 44, chaseSpeed: 88, respawn: Infinity, food: 0, restPerSecond: 8 },
+  weasel: { health: 115, attack: 15, defense: 0, radius: 12, facing: 1, windup: .21, interval: .71, roamSpeed: 70, chaseSpeed: 150, respawn: 240, food: 10, restPerSecond: 6 },
+  porcupine: { health: 750, attack: 18, defense: 2, radius: 20, facing: 1, windup: .38, interval: 1.13, roamSpeed: 30, chaseSpeed: 52, respawn: 240, food: 40, restPerSecond: 10,
+    slam: { radius: 100, push: 45, slam: 26, warning: 1.6, first: .8, every: 4.13, notice: "Flying quills! Tap Dodge." } },
+  hawk: { health: 190, attack: 36, defense: 0, radius: 16, facing: 1, windup: .56, interval: 1.35, roamSpeed: 90, chaseSpeed: 170, respawn: 240, food: 25, restPerSecond: 8 },
+  rat: { health: 106, attack: 20, defense: 0, radius: 11, facing: 1, windup: .26, interval: .83, roamSpeed: 48, chaseSpeed: 95, respawn: Infinity, food: 0, restPerSecond: 8 },
+  raccoon: { health: 156, attack: 25, defense: 0, radius: 11, facing: 1, windup: .26, interval: .83, roamSpeed: 48, chaseSpeed: 95, respawn: Infinity, food: 0, restPerSecond: 8 },
+  badger: { health: 200, attack: 24, defense: 0, radius: 12, facing: 1, windup: .3, interval: .9, roamSpeed: 44, chaseSpeed: 88, respawn: Infinity, food: 0, restPerSecond: 8 },
 };
 // What a settler's role changes: health is a share of the usual, attack and defense are added.
 const SETTLER_ROLES = {
@@ -321,14 +321,14 @@ const SETTLER_ROLES = {
   shieldbearer: { health: .9, attack: -10, defense: 0 },
 };
 // Slingers lob stones over whoever is in front of them, from closer than an archer shoots.
-const SLINGER_RANGE = 150, STONE_SPEED = 260, STONE_ARC = 34;
+const SLINGER_RANGE = 150, STONE_SPEED = 385, STONE_ARC = 34;
 const shootsFrom = enemy => enemy.perched ? TOWER_RANGE : enemy.role === "archer" ? SETTLER_ARCHER_RANGE : enemy.role === "slinger" ? SLINGER_RANGE : 0;
 // A shield bearer's tall shield takes most of the harm out of arrows from the side it faces.
 const SHIELD_LETS_THROUGH = .25;
 const stopsArrows = (enemy, archer) => enemy.role === "shieldbearer" && (archer.x - enemy.x) * enemy.facing > -8;
 // Rope snares hold every warrior standing in them for a while. Held warriors can still fight whoever is in reach. Raccoons
 // lay them outside all gates but one, and trappers throw more in a fight. The King steps over them.
-const SNARE_REACH = 32, SNARE_SECONDS = 2.5, SNARE_ATTACK = 8, SNARE_FLIGHT = .55, SNARE_ARMING = .35, SNARE_EVERY = 7;
+const SNARE_REACH = 32, SNARE_SECONDS = 1.9, SNARE_ATTACK = 8, SNARE_FLIGHT = .55, SNARE_ARMING = .3, SNARE_EVERY = 5.25;
 const isHeld = unit => unit.heldUntil > villageTime;
 // Settlers and warriors who haven't met yet notice each other only from close by, so a camp can be looked over first.
 const SETTLER_NOTICE_RANGE = 135;
@@ -337,9 +337,9 @@ const SETTLER_NOTICE_RANGE = 135;
 // are seconds, counted from when warriors get close. The first slam uses `opening` and never kills, so it teaches the
 // player what to do. At half health the chieftain uses `angry`.
 const CHIEFTAINS = {
-  raccoon: { health: 4.5, attack: 7, defense: 3, radius: 90, push: 60, slam: 5, warning: 2, first: 2, every: 9 },
-  badger: { health: 10, attack: 8, defense: 5, radius: 145, push: 120, slam: 18, warning: 1.5, first: 1, every: 5.5,
-    opening: { slam: 5, warning: 1.7 }, angry: { slam: 24, warning: 1.3, every: 4.5 } },
+  raccoon: { health: 4.5, attack: 7, defense: 3, radius: 90, push: 60, slam: 5, warning: 2, first: 2, every: 6.75 },
+  badger: { health: 10, attack: 8, defense: 5, radius: 145, push: 120, slam: 18, warning: 1.5, first: 1, every: 4.13,
+    opening: { slam: 5, warning: 1.7 }, angry: { slam: 24, warning: 1.3, every: 3.38 } },
 };
 const kindName = enemy => enemy.kind === "beast" ? "giant boar" : enemy.kind;
 const slamBase = enemy => enemy.role === "chieftain" ? CHIEFTAINS[enemy.kind] : ENEMY_KINDS[enemy.kind]?.slam;
@@ -388,9 +388,9 @@ const WARRIOR_SPEED = WALK_SPEED * 1.15, FIGHT_SPEED = WALK_SPEED * .75; // keep
 // How quickly warriors reach their speed: following (share per second), nearing their place, and in a fight (px/s each second).
 const FOLLOW_EASE = 24, FOLLOW_SETTLE = 12, FIGHT_RAMP = 1200, CATCH_UP = .3;
 // Archers shoot from ARCHER_DISTANCE, on the far side of the swordsmen from the enemy.
-const ARCHER_RANGE = 235, ARCHER_DISTANCE = 190, ARCHER_FORMATION_GAP = 30, ARROW_SPEED = 420, ARCHER_BACK_SECONDS = .3, ARCHER_CROWDED = 100, ARCHER_NEAREST = 90, ARCHER_SETTLE_SECONDS = .6;
+const ARCHER_RANGE = 235, ARCHER_DISTANCE = 190, ARCHER_FORMATION_GAP = 30, ARROW_SPEED = 620, ARCHER_BACK_SECONDS = .3, ARCHER_CROWDED = 100, ARCHER_NEAREST = 90, ARCHER_SETTLE_SECONDS = .6;
 const SIDE_STEP = .22; // radians around the enemy, about 8 pixels
-const SWING_SECONDS = .26, KNOCK_SECONDS = .18, FIGHT_NOTICE_SECONDS = 4;
+const ATTACK_SECONDS = .75, SWING_SECONDS = .22, KNOCK_SECONDS = .18, FIGHT_NOTICE_SECONDS = 4;
 // A settlement left alone this many seconds replaces its lost defenders. A guess, to tune in play.
 const REINFORCE_AFTER = 180;
 // The ellipse is both the visible clearing and the exact healing boundary.
@@ -2805,6 +2805,85 @@ const bandOf = enemy => enemy.site.settlement ?? enemy.site.pack;
 const groupOf = enemy => bandOf(enemy) ? activeEnemies().filter(other => bandOf(other) === bandOf(enemy)) : [enemy];
 
 const groupLabel = enemy => { const group = groupOf(enemy); return group.find(other => other.role === "chieftain") ?? group[0]; };
+// Whether the King's squad would probably lose to an enemy and everyone who fights beside it. It weighs how fast each side
+// wears the other down against how much each can take, so it is a rough guess: the ground and the dodging decide the rest.
+const DANGER_BELOW = .7, DANGER_UNTIL = .75, SQUAD_RANGE = 600;
+const SLAM_CATCHES = 2; // how many warriors a slam is taken to hit, as a player dodges some of them
+function fightOdds(enemy) {
+  const foes = bandOf(enemy) ? combat.enemies.filter(other => other.hp > 0 && bandOf(other) === bandOf(enemy)) : [enemy];
+  const squad = workers.filter(fox => isWarrior(fox) && (flight.airborne || Math.hypot(fox.x - king.x, fox.y - king.y) < SQUAD_RANGE));
+  if (!squad.length) return 0;
+  const sum = (units, value) => units.reduce((total, unit) => total + value(unit), 0);
+  const foeHealth = sum(foes, foe => foe.hp), squadHealth = sum(squad, fox => foes.every(foe => outOfReach(foe, fox)) ? 0 : fox.hp);
+  // Each side spreads its blows over the other, in proportion to health.
+  if (!squadHealth) return 0;
+  const squadPower = sum(foes, foe => foe.hp / foeHealth *
+    sum(squad, fox => outOfReach(foe, fox) ? 0 : hitDamage(attackOf(fox.assignment), foe.defense) / ATTACK_SECONDS *
+      (foe.role === "shieldbearer" && fox.assignment === "archer" ? SHIELD_LETS_THROUGH : 1)));
+  const allHealth = sum(squad, fox => fox.hp), foePower = sum(squad, fox => fox.hp / allHealth *
+    sum(foes, foe => {
+      const slam = slamBase(foe), defense = defenseOf(fox.assignment);
+      return hitDamage(foe.attack, defense) / ENEMY_KINDS[foe.kind].interval +
+        (slam ? SLAM_CATCHES * hitDamage(foe.attack + slam.slam, defense) / slam.every : 0);
+    }));
+  return squadPower * squadHealth / (foePower * foeHealth);
+}
+// A red sign warns about enemies in view that would probably win. One enemy carries it for its whole group. It stays
+// during the fight for as long as the squad is losing, and it never stops anyone from fighting.
+const DANGER_CHECK_SECONDS = .4;
+const danger = { signs: [], checkAt: 0 };
+const inPlainView = ({ x, y }) => x > camera.x && x < camera.x + camera.width && y > camera.y + 20 && y < camera.y + camera.height + 40;
+// A camp's sign shows a second before its first wall or tent comes into view. Until its fighters are in view too, it waits at the edge of the screen, on the camp's side.
+const CAMP_SIGN_MARGIN = 260;
+function signInView(enemy) {
+  const camp = enemy.site.settlement;
+  if (!camp) return inPlainView(enemy);
+  const { half, top, bottom } = camp.wall ?? { half: camp.radius, top: -camp.radius, bottom: camp.radius };
+  return camp.x + half + CAMP_SIGN_MARGIN > camera.x && camp.x - half - CAMP_SIGN_MARGIN < camera.x + camera.width &&
+    camp.y + bottom + CAMP_SIGN_MARGIN > camera.y && camp.y + top - CAMP_SIGN_MARGIN < camera.y + camera.height;
+}
+function updateDanger() {
+  if (villageTime < danger.checkAt) return;
+  danger.checkAt = villageTime + DANGER_CHECK_SECONDS;
+  const carriers = new Map(), away = enemy => Math.hypot(enemy.x - king.x, enemy.y - king.y);
+  const groupIn = enemy => bandOf(enemy) ?? enemy, warned = new Set(danger.signs.map(groupIn));
+  for (const enemy of activeEnemies()) {
+    if (enemy.hp <= 0 || !signInView(enemy)) continue;
+    const group = groupIn(enemy);
+    const carrier = carriers.get(group);
+    // Whoever carries the sign keeps it while in view, so that it doesn't jump about.
+    const rank = other => (danger.signs.includes(other) ? 2 : 0) + (other.role === "chieftain" ? 1 : 0);
+    if (!carrier || rank(enemy) > rank(carrier) || rank(enemy) === rank(carrier) && away(enemy) < away(carrier)) carriers.set(group, enemy);
+  }
+  const signs = [...carriers.values()].filter(enemy => fightOdds(enemy) < (warned.has(groupIn(enemy)) ? DANGER_UNTIL : DANGER_BELOW));
+  if (signs.length || danger.signs.length) needsDraw = true;
+  danger.signs = signs;
+}
+function drawDangerSigns() {
+  const unit = camera.width / canvas.clientWidth;
+  const lowest = camera.y + camera.height - Math.max(camera.covered * camera.height, 90 * unit); // above the buttons
+  for (const enemy of danger.signs) {
+    if (enemy.hp <= 0 || !combat.enemies.includes(enemy) || !signInView(enemy)) continue;
+    const head = (barHeights[enemy.kind] ?? (enemy.role === "chieftain" ? -101 : -72)) - (enemy.level > 1 ? 26 : 12) - liftOf(enemy);
+    ctx.font = "800 15px Nunito, system-ui";
+    const half = ctx.measureText("Danger").width / 2 + 20;
+    // A camp's sign is easy to miss at the very edge of a wide window, so it stays further in.
+    const top = enemy.site.settlement ? Math.max(34, Math.min(120, canvas.clientHeight * .16)) : 34;
+    // With no room above its head, the sign goes below its feet rather than over its face.
+    const above = enemy.y + head, y0 = above < camera.y + top * unit && enemy.y > camera.y ? enemy.y + 36 * unit : above;
+    const [x, y] = clearOfPanels(clamp(enemy.x, camera.x + (half + 6) * unit, camera.x + camera.width - (half + 6) * unit),
+      clamp(y0, camera.y + top * unit, lowest), half, 24, 2);
+    ctx.save(); ctx.translate(x, y); ctx.scale(unit, unit);
+    block(ctx, -half, -24, half * 2, 26, 9, "#c62f24", ink);
+    ctx.fillStyle = "#fff6e0"; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+    ctx.fillText("Danger", -half + 29, -10);
+    // A small skull.
+    ellipse(ctx, -half + 17, -13, 7, 6.4, "#fff6e0"); ctx.fillRect(-half + 13.2, -9.5, 7.6, 5.2);
+    for (const side of [-1, 1]) ellipse(ctx, -half + 17 + side * 2.7, -12.4, 1.8, 2, "#c62f24");
+    ctx.fillStyle = "#c62f24"; for (const x of [-1.6, .8]) ctx.fillRect(-half + 17 + x, -7, .9, 2.7);
+    ctx.restore();
+  }
+}
 function leaveShelter(enemy) {
   Object.assign(enemy, { ...enemy.home, inside: false, emergeAt: null, combatPath: null, along: undefined });
   enemy.target = groupOf(enemy).find(ally => ally.target)?.target ?? null;
@@ -3506,7 +3585,7 @@ function updateHawk(hawk, target, targets, fighters, dt) {
   } else if (villageTime >= hawk.attackAt && hawk.lift > HAWK_LIFT * .8 && Math.hypot(target.x - hawk.x, target.y - hawk.y) < 170) {
     beginEnemyWindup(hawk, target, "dive", stats.windup);
     hawk.windup.mark = { x: target.x, y: target.y };
-    takeTurns(hawk, "attackAt", .7);
+    takeTurns(hawk, "attackAt", .5);
   }
 }
 
@@ -3594,7 +3673,7 @@ function updateCombat(dt) {
         fox.aim = { x: (boar.x - fox.x) / distance, y: (boar.y - fox.y) / distance };
         fox.attackUntil = villageTime + SWING_SECONDS;
         // Varied, so that a squad doesn't swing in step. An archer with an enemy at close quarters shoots more slowly.
-        fox.attackAt = villageTime + .92 + Math.random() * .16 + (archer && distance < ARCHER_CROWDED ? .6 : 0);
+        fox.attackAt = villageTime + ATTACK_SECONDS + (Math.random() - .5) * .12 + (archer && distance < ARCHER_CROWDED ? .45 : 0);
         if (archer) {
           arrows.push({x:fox.x,y:fox.y,target:boar,from:fox,attack:attackOf("archer"),life:2});
         } else {
@@ -3712,7 +3791,7 @@ function updateCombat(dt) {
     if (windup.kind === "slam") {
       boar.slammedAt = villageTime;
       boar.attackUntil = villageTime + SWING_SECONDS;
-      boar.attackAt = villageTime + .8;
+      boar.attackAt = villageTime + .6;
       boar.slamAt = villageTime + slam.every;
       const opening = !boar.slams;
       boar.slams = (boar.slams || 0) + 1;
@@ -3772,7 +3851,7 @@ function updateCombat(dt) {
   }
   if (boar.role === "trapper" && target && target !== king && inReach(boar) && villageTime >= (boar.snareAt ?? 0) &&
       dist(boar, target) > 70 && dist(boar, target) < 190 && clearShot(boar, target)) {
-    beginEnemyWindup(boar, target, "snare", .5);
+    beginEnemyWindup(boar, target, "snare", .38);
     continue;
   }
   if (!target || !inReach(boar)) {
@@ -4308,6 +4387,7 @@ function update(dt) {
   healWarriorsAtTownHall(dt);
   updateCombat(dt);
   updateEvents(dt);
+  updateDanger();
   refreshFightAction();
   refreshFlyAction();
   refreshBoatActions();
@@ -6479,6 +6559,7 @@ function draw(now = 0) {
     ctx.restore();
   }
   drawEventArrow();
+  drawDangerSigns();
 
 }
 
@@ -7231,6 +7312,21 @@ function drawEventSigns() {
     }
   }
 }
+// Moves a sign out from under whatever covers the top of the screen, below or beside it, whichever is closer. The sign
+// reaches `half` to each side of its spot, `up` above it and `down` below it, in screen pixels.
+const coveringPanels = [statusPanel, openingGuide, eventCard, notice, ...document.querySelectorAll("#open-map, #help-toggle")];
+function clearOfPanels(x, y, half, up, down) {
+  const unit = camera.width / canvas.clientWidth, view = canvas.getBoundingClientRect(), gap = 6;
+  let left = (x - camera.x) / unit, top = (y - camera.y) / unit;
+  for (const panel of coveringPanels) {
+    const box = panel.getBoundingClientRect(), from = box.left - view.left, to = box.right - view.left, bottom = box.bottom - view.top;
+    if (!box.height || left + half + gap <= from || left - half - gap >= to || top - up - gap >= bottom || top + down + gap <= box.top - view.top) continue;
+    const lower = bottom + gap + up, aside = from < view.width / 2 ? to + gap + half : from - gap - half;
+    if (Math.abs(aside - left) < lower - top) left = aside;
+    else top = lower;
+  }
+  return [camera.x + left * unit, camera.y + top * unit];
+}
 // While an event is out of view, a gold arrow at the edge of the screen points to it, clear of the bars and buttons.
 function drawEventArrow() {
   const event = events.active;
@@ -7242,15 +7338,7 @@ function drawEventArrow() {
   const middleX = clamp(king.x, left + 1, right - 1), middleY = clamp(king.y - 25, top + 1, bottom - 1);
   const dx = event.x - middleX, dy = event.y - middleY;
   const share = Math.min(dx > 0 ? (right - middleX) / dx : dx < 0 ? (left - middleX) / dx : Infinity, dy > 0 ? (bottom - middleY) / dy : dy < 0 ? (top - middleY) / dy : Infinity);
-  let x = middleX + dx * share, y = middleY + dy * share;
-  // The arrow stays clear of the supplies and the event card, beside or below them, whichever is closer.
-  const view = canvas.getBoundingClientRect();
-  for (const panel of [statusPanel, eventCard]) {
-    const box = panel.getBoundingClientRect(), beside = camera.x + (box.right - view.left + 26) * unit, below = camera.y + (box.bottom - view.top + 26) * unit;
-    if (!box.height || x >= beside || y >= below) continue;
-    if (beside - x < below - y && beside < right) x = beside;
-    else y = below;
-  }
+  const [x, y] = clearOfPanels(middleX + dx * share, middleY + dy * share, 20, 20, 20);
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(unit, unit);
@@ -7422,7 +7510,7 @@ function drawMap(target, left, top, scale, mark) {
     paint.fillStyle = "#493524"; paint.fillRect(x - .9 * mark, y - 3.2 * mark, 1.8 * mark, 3.8 * mark); dot(x, y + 2.3 * mark, "#493524", 1);
   }
   for (const enemy of activeEnemies()) {
-    if (enemy.hp > 0 && combat.discovered.has(enemy.site)) dot(sx(enemy.x), sy(enemy.y), "#e0241b", ["bear", "beast"].includes(enemy.kind) ? 4 : 3);
+    if (enemy.hp > 0 && combat.discovered.has(enemy.site)) dot(sx(enemy.x), sy(enemy.y), "#e0241b", ["bear", "beast"].includes(enemy.kind) ? 2.8 : 2.1);
   }
   paint.strokeStyle = "#fff9dd"; paint.lineWidth = mark;
   paint.strokeRect(sx(camera.x), sy(camera.y), camera.width * scale, camera.height * scale);

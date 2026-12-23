@@ -144,6 +144,10 @@ Archers stand still to shoot, step back after being hit, and shoot more slowly w
 
 Notices appear under the resource bar, so they don't cover the action. An open goal folds to its title while one shows, and hides during a fight. Small news, such as a delivery or a new villager, floats up where it happens, and so does the reason an order didn't work, over the King. A band across the screen marks a beaten camp and a new outpost or town hall (`showBanner`).
 
+Warriors attack about every .75 seconds (`ATTACK_SECONDS`). An enemy's `interval` and `windup` are in `ENEMY_KINDS`. Warnings before a slam are longer, so there is time to tap Dodge.
+
+A red **Danger** sign over an enemy means the King's squad would probably lose to it and everyone fighting beside it. `fightOdds` compares how fast each side wears the other down with how much each can take, and the sign shows below `DANGER_BELOW`. It counts warriors within `SQUAD_RANGE` of the King, shows for a camp just before its walls come into view, stays during the fight while the squad is losing, and never prevents a fight. In scripted fights it was right about 9 times in 10.
+
 Enemies get stronger with distance from the town hall. Everything within 1,200 pixels (`SAFE_DISTANCE`) is threat 1. Past that, `THREAT_SHARES` sets where threats 2 to 5 begin: 20%, 45%, 70% and 90% of the distance from the town hall to the far corner. An enemy's level is the threat at its home, except that every defender of a settlement has the settlement's level. Each level above 1 adds 5 attack and 5 defense, which matches one full warrior tool. Enemies above level 1 show their level overhead. The boar, wildcat and bear all live within threat 1.
 
 ### Enemy settlements
@@ -172,14 +176,14 @@ Rats live in tents, raccoons around a timber hall inside a log fence, and badger
 Each kind has a fighter of its own, listed in `SETTLER_ROLES`:
 
 - **Rat slingers** lob stones from up to 150 pixels, over the rats in front. They are weaker than sword rats, so archers or a quick rush deal with them.
-- **Raccoon trappers** throw rope snares in front of warriors who come closer. A village also has snares on the ground outside three of its four gates, and the free gate differs from game to game. A snare holds every warrior standing in it for 2.5 seconds and hurts a little, but never kills. Held warriors can still fight whoever is in reach, and Dodge frees them. The King steps over snares.
+- **Raccoon trappers** throw rope snares in front of warriors who come closer. A village also has snares on the ground outside three of its four gates, and the free gate differs from game to game. A snare holds every warrior standing in it for 1.9 seconds and hurts a little, but never kills. Held warriors can still fight whoever is in reach, and Dodge frees them. The King steps over snares.
 - **Badger shield bearers** let only a quarter of the harm from arrows through on the side they face. Archers shoot at someone else when they can, so swordsmen should take these on.
 
 While a warrior is within 480 pixels of an enemy (`KING_GUARD_RANGE`), that enemy leaves the King alone, and a slam only throws him back. Alone, he is attacked.
 
 Rats carry forks, raccoons clubs and badgers axes, and each kind has its own build and walk. The swordsmen's helmet and shield and the archers' hood and bow change with every new tool. Head coverings belong to the armor ladder: warriors with starting armor go bareheaded.
 
-Chieftains slam the ground, which hits everyone in a circle and throws them back. A red circle gives warning, and the Fight button becomes Dodge (F on a keyboard): one tap sends every warrior in the circle out of it, and they return to the fight afterward. Nobody dodges without the tap. The badger chieftain's slam reaches 145 pixels, throws warriors 120 pixels and builds up: the first gives 1.7 seconds of warning, does little damage and never kills, later ones give 1.5 seconds and come every 5.5, and from half health they give 1.3 seconds, hit harder and come every 4.5. The raccoon chieftains' reaches 90, throws 60, gives 2 seconds and comes every 9. No chieftain's first slam kills. Their numbers are in `CHIEFTAINS`. At half health the badger chieftain calls eight more badgers out of the keep.
+Chieftains slam the ground, which hits everyone in a circle and throws them back. A red circle gives warning, and the Fight button becomes Dodge (F on a keyboard): one tap sends every warrior in the circle out of it, and they return to the fight afterward. Nobody dodges without the tap. The badger chieftain's slam reaches 145 pixels, throws warriors 120 pixels and builds up: the first gives 1.7 seconds of warning, does little damage and never kills, later ones give 1.5 seconds and come every 4.1, and from half health they give 1.3 seconds, hit harder and come every 3.4. The raccoon chieftains' reaches 90, throws 60, gives 2 seconds and comes every 6.75. No chieftain's first slam kills. Their numbers are in `CHIEFTAINS`. At half health the badger chieftain calls eight more badgers out of the keep.
 
 Each settlement is tuned in scripted fights for one squad and one tier of gear at level 3: 4 swordsmen and 3 archers with stone gear, 8 and 8 with bronze, 11 and 11 with iron weapons, then 15 and 15 with steel weapons and bronze armor.
 
