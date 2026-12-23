@@ -250,10 +250,18 @@ const upgrades = {
     weapon: { tool: 0, level: 0, names: ["Short bow", "Hunting bow", "Longbow", "Iron-tipped bow", "Steel-tipped bow"] },
     armor: { tool: 0, level: 0, names: ["Leaf cloak", "Padded jerkin", "Studded leather", "Iron mail", "Steel mail"] },
   },
+  // The King's own gear works the same for the Stag, the Wolf and the Owl.
+  king: {
+    weapon: { tool: 0, level: 0, names: ["Twig scepter", "Oak scepter", "Bronze scepter", "Iron scepter", "Golden scepter"] },
+    armor: { tool: 0, level: 0, names: ["Plain tunic", "Wool mantle", "Leather mantle", "Iron mantle", "Golden mantle"] },
+  },
 };
 const upgradeLevelCosts = [[25, 35, 45], [60, 70, 80], [100, 110, 120], [140, 155, 170], [190, 210, 230]]; // wood
 const upgradeToolCosts = [null, { wood: 100, stone: 40 }, { wood: 175, stone: 80 },
   { wood: 250, stone: 120, iron: 20 }, { wood: 350, stone: 175, iron: 40 }];
+// The King's last two tools cost food in place of iron, so they never compete with the warriors for it.
+const kingToolCosts = [...upgradeToolCosts.slice(0, 3), { wood: 250, stone: 120, food: 60 }, { wood: 350, stone: 175, food: 120 }];
+const toolCost = (job, tool) => (job === "king" ? kingToolCosts : upgradeToolCosts)[tool];
 const ladderPoints = ({ tool, level }) => tool * UPGRADE_PER_TOOL + level * UPGRADE_PER_LEVEL;
 // The King has upgrades of his own, so he stays at his starting numbers until `upgrades` has a king entry.
 // The ruler's might helps warriors only.
@@ -1455,12 +1463,13 @@ function refreshBarracks() {
   for (const tab of barracksPanel.querySelectorAll("[data-warrior-tab]")) {
     const job = tab.dataset.warriorTab;
     tab.setAttribute("aria-pressed", String(job === shownWarrior));
-    tab.querySelector("b").textContent = count(job);
+    if (job !== "king") tab.querySelector("b").textContent = count(job);
   }
   document.querySelector("#warrior-health").textContent = FIGHTERS[shownWarrior].health;
   document.querySelector("#warrior-attack").textContent = attackOf(shownWarrior);
   document.querySelector("#warrior-defense").textContent = defenseOf(shownWarrior);
   const train = document.querySelector("#train-warrior"), waiting = queued(shownWarrior);
+  train.hidden = document.querySelector("#barracks-summary").hidden = shownWarrior === "king";
   train.disabled = !selectedBarracks || !workers.some(canTrainIdleFox);
   train.setAttribute("aria-label", (shownWarrior === "swordsman" ? "Train a swordsman" : "Train an archer") +
     (waiting ? `. ${waiting} in training` : ""));
@@ -1497,9 +1506,10 @@ function refreshTrainingList() {
     wait += left;
   });
 }
-function nextUpgrade({ tool, level, names }) {
+function nextUpgrade(job, part) {
+  const { tool, level, names } = upgrades[job][part];
   if (level < UPGRADE_LEVELS) return { cost: { wood: upgradeLevelCosts[tool][level] }, label: "Improve" };
-  return tool + 1 < names.length ? { cost: upgradeToolCosts[tool + 1], label: names[tool + 1] } : null;
+  return tool + 1 < names.length ? { cost: toolCost(job, tool + 1), label: names[tool + 1] } : null;
 }
 function upgradeEffect(job, part) {
   return part === "weapon" ? `Attack ${attackOf(job)}` : `Defense ${defenseOf(job)}`;
@@ -1515,15 +1525,18 @@ function missingSupplies(cost) {
 function refreshUpgrades() {
   const setText = (element, text) => { if (element.textContent !== text) element.textContent = text; };
   const job = shownWarrior;
-  const gear = job + Object.values(upgrades).flatMap(({ weapon, armor }) => [weapon.tool, armor.tool]).join();
+  const gear = job + king.kind + Object.values(upgrades).flatMap(({ weapon, armor }) => [weapon.tool, armor.tool]).join();
   if (barracksPanel.dataset.gear !== gear) {
     barracksPanel.dataset.gear = gear;
-    for (const face of barracksPanel.querySelectorAll("[data-warrior-face]")) drawPortrait(face, "fox", face.dataset.warriorFace || job);
+    for (const face of barracksPanel.querySelectorAll("[data-warrior-face]")) {
+      const shown = face.dataset.warriorFace || job;
+      drawPortrait(face, shown === "king" ? king.kind : "fox", shown);
+    }
     for (const card of barracksPanel.querySelectorAll("[data-ladder]")) drawToolPath(card.querySelector(".tool-path"), job, card.dataset.ladder);
   }
   for (const card of barracksPanel.querySelectorAll("[data-ladder]")) {
     const part = card.dataset.ladder, ladder = upgrades[job][part], button = card.querySelector("[data-upgrade]");
-    const next = nextUpgrade(ladder), missing = next ? missingSupplies(next.cost) : [];
+    const next = nextUpgrade(job, part), missing = next ? missingSupplies(next.cost) : [];
     const newTool = Boolean(next) && ladder.level === UPGRADE_LEVELS, points = part === "weapon" ? attackOf(job) : defenseOf(job);
     const effect = next ? `${upgradeEffect(job, part)} → ${points + upgradeGain(ladder)}` : upgradeEffect(job, part);
     setText(card.querySelector("strong"), ladder.names[ladder.tool]);
@@ -1549,7 +1562,7 @@ function drawToolPath(path, job, part) {
     step.title = name;
     drawTool(art, job, part, tool);
     step.append(art);
-    if (tool > current && upgradeToolCosts[tool].iron) {
+    if (tool > current && toolCost(job, tool).iron) {
       const lock = document.createElement("span");
       lock.className = "icon lock";
       step.append(lock);
@@ -1558,16 +1571,16 @@ function drawToolPath(path, job, part) {
   }));
 }
 function buyUpgrade(job, part) {
-  const ladder = upgrades[job][part], next = nextUpgrade(ladder);
+  const ladder = upgrades[job][part], next = nextUpgrade(job, part);
   if (!selectedBarracks || !next || missingSupplies(next.cost).length) return;
   for (const [name, amount] of Object.entries(next.cost)) resources[name] -= amount;
   if (ladder.level < UPGRADE_LEVELS) ladder.level++;
   else { ladder.tool++; ladder.level = 0; }
-  markOpeningProgress("upgraded");
-  if (part === "weapon" && ladder.tool > 0) markOpeningProgress("newWeapon");
+  if (job !== "king") markOpeningProgress("upgraded");
+  if (job !== "king" && part === "weapon" && ladder.tool > 0) markOpeningProgress("newWeapon");
   updateResourceHud(); refreshBarracks();
   document.querySelector("#training-status").textContent =
-    `${ladder.names[ladder.tool]}: ${upgradeEffect(job, part)} for every ${job}.`;
+    `${ladder.names[ladder.tool]}: ${upgradeEffect(job, part)} for ${job === "king" ? "the King" : "every " + job}.`;
   needsDraw = true;
 }
 // Haulers can train too. One already carrying supplies drops them off on the way, so nothing is lost.
@@ -2966,13 +2979,29 @@ const SHIELD_COLORS = ["#795038", "#5f7a45", "#cf8f40", "#7d93a5", "#dcebf2"];
 const BOW_COLORS = ["#8a5a3a", "#b8702f", "#5a3a28", "#7d93a5", "#dcebf2"];
 const ARROW_COLORS = ["#dcebf2", "#dcebf2", "#dcebf2", "#7d93a5", "#f7fbfd"];
 const ARMOR_COLORS = ["#58853b", "#c2a06a", "#7a4f36", "#7d93a5", "#dcebf2"];
+const SCEPTER_COLORS = ["#a5703f", "#8a5a3a", "#e0a050", "#7d93a5", "#f7cf57"];
+const MANTLE_COLORS = ["#b58ac0", "#4f7a8a", "#8a5a3c", "#7d93a5", "#f7cf57"];
+function drawScepter(paint, tool, bottom, top) {
+  smoothLine(paint, ink, 5.6, `M0 ${bottom} L0 ${top}`);
+  smoothLine(paint, SCEPTER_COLORS[tool], 2.6, `M0 ${bottom} L0 ${top}`);
+  if (!tool) return smoothOutlined(paint, "#6d9a45", `M0 ${top + 3} C5 ${top + 2} 7 ${top - 2} 6 ${top - 5} C2 ${top - 4} 0 ${top - 1} 0 ${top + 3} Z`, 1.5);
+  const size = 3.6 + tool * .4;
+  smoothOutlined(paint, ["", "#6d9a45", "#5aa7c0", "#c94f3b", "#c94f3b"][tool], `M0 ${top - size * 1.7} L${size} ${top - 2} L0 ${top + size} L${-size} ${top - 2} Z`, 1.8);
+}
 // One piece of gear on its own, for the Warriors menu.
 function drawTool(icon, job, part, tool) {
   icon.width = icon.height = Math.round(40 * Math.min(window.devicePixelRatio || 1, 3));
   const paint = icon.getContext("2d");
   paint.scale(icon.width / 40, icon.height / 40);
   paint.translate(20, 20);
-  if (job === "swordsman" && part === "weapon") {
+  if (job === "king" && part === "weapon") {
+    paint.rotate(.6);
+    drawScepter(paint, tool, 14, -12);
+  } else if (job === "king") {
+    smoothOutlined(paint, MANTLE_COLORS[tool], "M-6 -13 C-12 -11 -14 2 -15 14 C-6 17 6 17 15 14 C14 2 12 -11 6 -13 C3 -9 -3 -9 -6 -13 Z", 1.9);
+    if (tool) smoothLine(paint, "#fff0ce", 3.4, "M-13 11.5 C-5 14 5 14 13 11.5");
+    smoothOutlined(paint, tool === 4 ? "#c94f3b" : "#f7cf57", "M-2.6 -9 L0 -11.6 L2.6 -9 L0 -6.4 Z", 1.2);
+  } else if (job === "swordsman" && part === "weapon") {
     paint.rotate(.75);
     const width = 3 + tool * .35, length = 16 + tool * .5;
     smoothOutlined(paint, SWORD_COLORS[tool], `M${-width} 7 L${-width} ${5 - length} L0 ${-length} L${width} ${5 - length} L${width} 7 Z`, 1.8);
@@ -3041,7 +3070,21 @@ function drawAnimal(paint, animal) {
   block(paint, 4 - sway, -8, 7, 9, 3, "#684736");
   block(paint, -14, -29, 27, 25, 9, tunic);
 
+  // The King's gear shows from the second tool on.
+  const { weapon: scepter, armor: mantle } = upgrades.king;
+  if (royal && mantle.tool) {
+    smoothOutlined(paint, MANTLE_COLORS[mantle.tool], "M-14 -26 C-17 -20 -17.6 -13 -17 -7 L-6 -9 C-8 -15 -7 -21 -4 -26 Z", 1.9);
+    smoothLine(paint, "#fff0ce", 2.2, "M-15.4 -9.4 L-8 -10.8");
+  }
   drawCachedArt(paint, animal.kind + " head", drawHead, animal.kind);
+  if (royal && scepter.tool && !flying) {
+    paint.save();
+    const swing = animal.attackUntil > villageTime ? Math.sin(Math.PI * (animal.attackUntil - villageTime) / .2) : 0;
+    paint.translate(20 + 5 * swing, -9);
+    paint.rotate(.15 + .5 * swing);
+    drawScepter(paint, scepter.tool, 10, -10);
+    paint.restore();
+  }
   if (animal.assignment === "swordsman") {
     paint.save();
     if (animal.attackUntil > villageTime) {

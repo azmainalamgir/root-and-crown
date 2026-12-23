@@ -270,12 +270,12 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 #barracks-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 0 12px 6px; text-align: center; }
 #barracks-empty canvas { width: 150px; height: 108px; }
 #barracks-summary { font-size: 14px; color: var(--muted); }
-.warrior-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 9px; }
-.warrior-tabs button { display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 48px; padding: 0 6px; border: 2px solid var(--line); border-radius: 12px; background: none; color: var(--muted); font: 700 16px var(--title); white-space: nowrap; }
+.warrior-tabs { display: grid; grid-template-columns: auto auto auto; gap: 6px; margin-top: 9px; }
+.warrior-tabs button { display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 48px; padding: 0 6px; border: 2px solid var(--line); border-radius: 12px; background: none; color: var(--muted); font: 700 15px var(--title); white-space: nowrap; }
 @media (hover: hover) { .warrior-tabs button:hover { background: var(--card); } }
 .warrior-tabs [aria-pressed="true"] { border: var(--outline); background: var(--green); color: #fffbea; }
 @media (hover: hover) { .warrior-tabs [aria-pressed="true"]:hover { background: var(--green); } }
-.warrior-tabs canvas { width: 36px; height: 36px; margin-top: -4px; }
+.warrior-tabs canvas { width: 32px; height: 32px; margin: -4px -2px 0 -4px; }
 .warrior-stats { display: flex; align-items: center; gap: 10px; }
 .warrior-stats canvas { width: 80px; height: 80px; margin: -2px -6px 0 -8px; }
 .warrior-stats dl { display: grid; grid-template-columns: repeat(3, 1fr); flex: 1; margin: 0; text-align: center; }
@@ -363,6 +363,7 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 @media (max-width: 640px) and (min-height: 471px) {
   .minimap-frame { width: 92px; height: 64px; border-radius: 12px; }
   .round-button { top: calc(var(--top) + 72px); }
+  .warrior-tabs canvas { display: none; }
   .supplies { padding: 0 2px; }
   .status-panel { width: min(292px, calc(100vw - var(--edge) * 2 - 98px)); }
   .roles button { min-height: 44px; padding: 0 5px; gap: 4px; font-size: 13px; }
@@ -395,7 +396,7 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   .build-card canvas { width: 76px; height: 55px; }
   .build-card .cost { gap: 3px; font-size: 12.5px; }
   .build-card .cost .icon { width: 15px; height: 15px; }
-  .warrior-tabs canvas { display: none; }
+  .warrior-tabs button { padding: 0 4px; font-size: 14px; }
   .warrior-stats { gap: 4px; }
   .warrior-stats canvas { width: 58px; height: 58px; }
   .warrior-stats .button { min-width: 64px; padding: 0 8px; }
@@ -436,7 +437,7 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   #barracks-summary, #training-list { grid-column: 1 / -1; }
   .warrior-tabs { margin-top: 5px; }
   .warrior-tabs button { min-height: 44px; font-size: 14px; }
-  .warrior-tabs canvas { width: 28px; height: 28px; }
+  .warrior-tabs canvas { display: none; }
   .warrior-stats { gap: 6px; margin-top: 5px; }
   .warrior-stats canvas { width: 48px; height: 48px; margin: 0; }
   .warrior-stats .button { min-width: 70px; min-height: 44px; }
