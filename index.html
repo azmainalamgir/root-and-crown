@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#6b4a35">
   <link rel="icon" href="data:,">
   <title>Root and Crown</title>
-  <link rel="stylesheet" href="style.css?v=698bc47a">
-  <script src="game.js?v=9e2f9ecc" defer></script>
+  <link rel="stylesheet" href="style.css?v=86069465">
+  <script src="game.js?v=622b82cd" defer></script>
 </head>
 <body>
   <main class="game" aria-label="Root and Crown">
@@ -76,6 +76,10 @@
         <section class="help-section"><h3>Build your village</h3>
           <p>Open <strong>Build</strong> and choose a building, then move the preview to clear land and select <strong>Place</strong>. <span class="keyboard-help">With a mouse, just click the spot.</span> Tap the circled i for details.</p>
         </section>
+        <section class="help-section"><h3>Travel by boat</h3>
+          <p>Build a <strong>Dock</strong> on the bank of the river to get a boat. Steer it along the river and its streams; your warriors follow on rafts, and nothing can attack you on the water.</p>
+          <p><strong>Step off</strong> at any bank. <strong>Back to boat</strong> walks everyone back to where you left it, and <strong>Dock at village</strong> sails home.</p>
+        </section>
         <section class="help-section"><h3>Lead your warriors</h3>
           <p>Open <strong>Warriors</strong> to train idle villagers and upgrade their weapons and armor.</p>
           <p>Tap or click an enemy to send warriors to fight. <strong>Follow</strong> escorts the King; <strong>Retreat</strong> calls the squad back without fighting.</p>
@@ -83,7 +87,7 @@
           <p>Bring injured warriors and the King to the campfire clearing to heal.</p>
         </section>
         <section class="help-section keyboard-help"><h3>Keyboard shortcuts</h3>
-          <p><kbd>E</kbd> recruits nearby or opens a nearby barracks. <kbd>F</kbd> fights or gathers nearby; <kbd>R</kbd> sets a gathering area. <kbd>Q</kbd> makes the Owl King fly or land.</p>
+          <p><kbd>E</kbd> recruits nearby or opens a nearby barracks. <kbd>F</kbd> fights or gathers nearby; <kbd>R</kbd> sets a gathering area. <kbd>Q</kbd> makes the Owl King fly or land. <kbd>C</kbd> boards or leaves the boat; <kbd>X</kbd> sails it home.</p>
           <p><kbd>V</kbd> opens Villagers, <kbd>G</kbd> opens Warriors and <kbd>B</kbd> opens Build. In a menu, use <kbd>↑</kbd> / <kbd>↓</kbd> to move between buttons and <kbd>Enter</kbd> to use one.</p>
           <p><kbd>H</kbd> toggles Help; <kbd>Esc</kbd> closes any menu.</p>
         </section>
@@ -119,6 +123,8 @@
       <div class="context-actions" aria-label="Nearby actions">
         <button id="fight-boar" class="button" type="button" aria-keyshortcuts="F" aria-pressed="false" hidden>Fight boar <kbd>F</kbd></button>
         <button id="fly-action" class="button" type="button" aria-keyshortcuts="Q" aria-pressed="false" hidden>Fly <kbd>Q</kbd></button>
+        <button id="boat-action" class="button" type="button" aria-keyshortcuts="C" hidden></button>
+        <button id="sail-home" class="button" type="button" aria-keyshortcuts="X" hidden></button>
         <button id="resource-order" class="button" type="button" aria-keyshortcuts="F" hidden>Chop tree</button>
         <button id="area-order" class="button" type="button" aria-keyshortcuts="R" hidden>Gather area <kbd>R</kbd></button>
         <button id="barracks-action" class="button" type="button" aria-keyshortcuts="E" hidden>Train warriors <kbd>E</kbd></button>

@@ -90,6 +90,18 @@ The map is 12,600 by 8,600 pixels, about 20 seconds from the town hall to the ea
 
 `LANDS` sets each kind of land's color and how much grows there, and `WORLD` sets the size. Positions north or west of the home area are negative, so compare against `WORLD.left` and `WORLD.top`, not 0.
 
+Three shallow streams join the river, one to the northeast, one to the southeast, and one to the west. Everyone can wade through them at 0.55 times their pace, so they never cut off land.
+
+## The boat
+
+A **Dock** (120 wood, 30 stone) goes on the bank of the river and comes with a boat. A settlement has one Dock. The King steers the boat with the usual controls, at 2.5 times walking speed, along the river, under the bridges, and up the streams. Warriors within 260 pixels board with him and ride on rafts of four. Nobody can fight or be attacked on the water.
+
+- **Board boat** or **Back to boat** (`C`) walks the King to the boat, with his warriors, and boards after waiting up to 3 seconds for them. Steering the King stops the walk.
+- **Step off** (`C`) lands everyone on the closest bank, preferring the direction the King is heading. The boat stays there.
+- **Dock at village** (`X`) sails back to the Dock and steps off. Steering takes over again.
+
+The numbers are guesses to tune in play: `TRAVEL_PACE`, `WADING_PACE`, `BOAT_SPEED`, and the Dock's cost in `buildings`.
+
 ## Opening goals
 
 The guide leads through a wood delivery, a recruit, a second farm, a cottage, a lumber camp, a quarry, seven villagers, a barracks, two warriors, the boar and the wildcat. Building costs and the 50-unit piles (`buildings` and `WILD_YIELD` in `game.js`) set the pace.

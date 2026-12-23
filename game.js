@@ -78,6 +78,8 @@ const areaDetails = document.querySelector("#area-details");
 const confirmArea = document.querySelector("#confirm-area");
 const hallButton = document.querySelector("#town-hall-action");
 const flyButton = document.querySelector("#fly-action");
+const boatButton = document.querySelector("#boat-action");
+const sailHomeButton = document.querySelector("#sail-home");
 const fightButton = document.querySelector("#fight-boar");
 const barracksButton = document.querySelector("#barracks-action");
 const barracksPanel = document.querySelector("#barracks-panel");
@@ -283,7 +285,14 @@ const travel = { pace: 1, unsafeAt: 0 };
 const FLY_SPEED = WALK_SPEED * 1.6, FLY_RANGE = 850, FLY_EDGE = 110, FLY_LIFT = 58, FLY_HIT_DELAY = 3;
 const flight = { airborne: false, landing: null, height: 0, vx: 0, vy: 0, perch: null, edgeNoticed: false };
 // Warriors, enemies and healing treat an airborne King as if he were away.
-const squadLeader = () => flight.airborne ? flight.perch : king;
+// The boat a Dock provides. The King steers it, and his warriors ride behind on rafts of four. It stays where he leaves it.
+// `walk` is his way back to it, and `perch` is where warriors who missed the boat wait. Speeds are guesses, to tune in play.
+const BOAT_SPEED = WALK_SPEED * 2.5, BOAT_MARGIN = 22, RAFT_ROOM = 4, RAFT_GAP = 62, LANDING_REACH = 190;
+const LEAP_SECONDS = .38, BOARDING_WAIT = 3, BOARDING_REACH = 260;
+const boat = { kind: "boat", x: 0, y: 0, vx: 0, vy: 0, angle: Math.PI / 2, dock: null, aboard: false, sailingHome: false,
+  walk: null, perch: null, rafts: [] };
+const isAboard = unit => boat.aboard && (unit === king || Boolean(unit.raft));
+const squadLeader = () => flight.airborne ? flight.perch : boat.aboard ? boat.perch : king;
 const isWarrior = fox => ["swordsman", "archer"].includes(fox.assignment);
 
 let nextStaffRefresh = 0;
@@ -369,9 +378,8 @@ const bridges = [makeBridge(BRIDGE.y), straightestBridge(townHall.y + (WORLD.top
 const nearBridge = (y, margin = 0) => bridges.some(bridge => Math.abs(y - bridge.y) <= BRIDGE.halfHeight + margin);
 
 // The same river outline is used for painting and collision.
-function inWater(x, y) {
-  return Math.abs(x - riverX(y)) < RIVER_HALF_WIDTH && !nearBridge(y);
-}
+const inRiver = (x, y) => Math.abs(x - riverX(y)) < RIVER_HALF_WIDTH;
+const inWater = (x, y) => inRiver(x, y) && !nearBridge(y);
 
 // Shallow streams run from the river to the side edges. Anyone can wade through them, slowly, so they never cut off land,
 // and a boat can follow them. The course is worked out once: its middle, and how much taller than wide a slanted part is.
@@ -398,9 +406,10 @@ function makeStream(side, from, to, channel) {
 const streams = [makeStream(1, -900, -2100, 41), makeStream(1, 2050, 2500, 42), makeStream(-1, 1900, 500, 43)];
 const inStream = (x, y, margin = 0) => streams.some(stream => y > stream.top && y < stream.bottom && stream.has(x) &&
   Math.abs(y - stream.y(x)) < stream.reach(x, margin));
-const wadingPace = unit => inStream(unit.x, unit.y) && Math.abs(unit.x - riverX(unit.y)) > RIVER_HALF_WIDTH ? WADING_PACE : 1;
+const wadingPace = unit => inStream(unit.x, unit.y) && !inRiver(unit.x, unit.y) ? WADING_PACE : 1;
 
 const gardenFootprint = [[-59, -50], [69, -50], [69, 13], [-59, 13]];
+const dockFootprint = [[-20, -24], [30, -24], [30, 14], [-20, 14]]; // the hut on the bank; the deck reaches over the water
 const cottageFootprint = [[-71, -31], [81, -31], [81, 21], [-71, 21]];
 const buildings = [
   { name: "Farm", kind: "garden", cost: { wood: 50 }, footprint: gardenFootprint,
@@ -410,6 +419,7 @@ const buildings = [
     production: { resource: "stone", interval: 5 } },
   { name: "Cottage", kind: "cottage", cost: { wood: 100, stone: 20 }, footprint: cottageFootprint },
   { name: "Barracks", kind: "barracks", cost: { wood: 250, stone: 50 }, footprint: [[-77, -38], [85, -38], [85, 23], [-77, 23]] },
+  { name: "Dock", kind: "dock", cost: { wood: 120, stone: 30 }, footprint: dockFootprint },
 ].map(building => ({ ...building, size: BUILDING_SCALE }));
 
 const landmarks = [
@@ -768,6 +778,11 @@ function placementProblem(item) {
       circleOverlaps(bounds, { x: fox.parking[0], y: fox.parking[1] }, fox.radius))) {
     return "Leave room for villagers at the town hall.";
   }
+  if (item.kind === "dock") {
+    if (constructionSites.some(site => site.kind === "dock")) return "You already have a Dock.";
+    if (!item.side) return "Place it on the bank of the river.";
+    if (nearBridge(item.y, 70)) return "Leave the bridge clear.";
+  }
   if (circleOverlaps(bounds, king, king.radius)) return "Move the King out of the way.";
   if (supplyPiles.some(pile => circleOverlaps(bounds, pile, 13))) return "Wait for a villager to collect the supplies.";
   if (bounds.left < WORLD.left || bounds.top < WORLD.top || bounds.right > WORLD.right || bounds.bottom > WORLD.bottom) {
@@ -812,6 +827,11 @@ function refreshPlacement() {
 
 function startPlacement(building) {
   if (flight.airborne) { closeBuild(); showNotice("Land before placing a building."); return; }
+  if (boat.aboard) { closeBuild(); showNotice("Step off the boat before placing a building."); return; }
+  if (building.kind === "dock" && constructionSites.some(site => site.kind === "dock")) {
+    closeBuild(); showNotice("You already have a Dock."); return;
+  }
+  boat.walk = null;
   placement = { ...building, x: king.x, y: king.y };
   placeBesideKing();
   buildMenu.hidden = true;
@@ -829,8 +849,24 @@ function startPlacement(building) {
 
 function placeBesideKing() {
   const left = Math.min(...placement.footprint.map(([x]) => x)) * placement.size;
-  placement.x = king.x + king.radius + 10 - left;
-  placement.y = king.y;
+  setPlacement(king.x + king.radius + 10 - left, king.y);
+}
+
+// `spot` is where the preview was moved to. A Dock near the river then slides to the closer bank and faces the water.
+function setPlacement(x, y) {
+  placement.spot = { x, y };
+  placement.x = x;
+  placement.y = y;
+  if (placement.kind !== "dock") return;
+  const side = x < riverX(y) ? -1 : 1;
+  const footprint = dockFootprint.map(([cornerX, cornerY]) => [cornerX * side, cornerY]);
+  const { top, bottom } = footprintBounds({ x, y, size: placement.size }, footprint);
+  let bank = -Infinity;
+  for (let row = top; row <= bottom; row += 4) bank = Math.max(bank, side * riverX(row));
+  bank = side * (bank + RIVER_HALF_WIDTH + 6 - dockFootprint[0][0] * placement.size);
+  const near = Math.abs(bank - x) < 240;
+  placement.side = near ? side : 0;
+  if (near) { placement.x = bank; placement.footprint = footprint; }
 }
 
 // Center the footprint, not the roof, on the cursor.
@@ -843,8 +879,7 @@ function placeUnderCursor() {
 
 function movePlacement(x, y) {
   // Walking or rotating a phone could otherwise leave the preview off screen.
-  placement.x = clamp(x, camera.x, camera.x + camera.width);
-  placement.y = clamp(y, camera.y, camera.y + camera.height);
+  setPlacement(clamp(x, camera.x, camera.x + camera.width), clamp(y, camera.y, camera.y + camera.height));
   refreshPlacement();
   needsDraw = true;
 }
@@ -855,9 +890,9 @@ function confirmPlacement() {
     refreshPlacement();
     return;
   }
-  const { name, kind, x, y, footprint, cost, size } = placement;
+  const { name, kind, x, y, footprint, cost, size, side } = placement;
   const production = placement.production;
-  const landmark = { kind, x, y, footprint, size };
+  const landmark = { kind, x, y, footprint, size, side };
   const site = { ...landmark, ...getScenerySprite(landmark), name, production, progress: 0 };
   solidLandmarks.push(landmark);
   solidIndex.add(landmark);
@@ -897,6 +932,11 @@ function completeConstruction(site) {
   if (milestone in openingProgress) markOpeningProgress(milestone);
   showNotice(site.name + " constructed" + (site.kind === "garden" ? ". Assign a villager to Food to work it." : ""));
   if (site.kind === "cottage") resources.capacity += 2;
+  if (site.kind === "dock") {
+    boat.dock = site;
+    Object.assign(boat, mooring());
+    showNotice("Dock constructed. A boat is waiting there for the King.");
+  }
   if (site.kind === "mill" && workAreas.wood?.mode !== "manual") {
     setAutomaticArea("wood", site);
   }
@@ -956,7 +996,7 @@ function walk(animal, dx, dy) {
 function refreshResourceAction() {
   let closest = null;
   let range = WORK_RANGE;
-  if (ruler && !flight.airborne && !placement && help.hidden && buildMenu.hidden && !villageDialog.open && !areaPreview) {
+  if (ruler && !flight.airborne && !boat.aboard && !placement && help.hidden && buildMenu.hidden && !villageDialog.open && !areaPreview) {
     for (const item of solidIndex.around(king.x, king.y, WORK_RANGE)) {
       if (!wildResource(item) || item.queued || item.claimed) continue;
       const distance = Math.hypot(item.x - king.x, item.y - king.y);
@@ -1193,7 +1233,7 @@ function findFoxPath(fox, goal) {
   // are tried first (A*), so a normal route touches only the ground between the two ends.
   const { spacing, columns, rows, parent, cost, seen } = routes;
   const search = ++routes.search;
-  const point = id => [WORLD.left + (id % columns + .5) * spacing, WORLD.top + (Math.floor(id / columns) + .5) * spacing];
+  const point = routePoint;
   // The length of a route over open ground, in straight and diagonal steps.
   const between = (x, y, [toX, toY]) => {
     const across = Math.abs(x - toX), down = Math.abs(y - toY);
@@ -1231,7 +1271,7 @@ function findFoxPath(fox, goal) {
   }
   for (let tried = 1; open.size && tried <= ROUTE_LIMIT; tried++) {
     // A long search may mean the goal is walled in, which is quicker to see from its own side.
-    if (tried === 800 && walledIn(goal, radius, point)) return null;
+    if (tried === 800 && walledIn(goal, radius)) return null;
     const id = open.take();
     const from = point(id);
     if (Math.hypot(from[0] - goal[0], from[1] - goal[1]) <= spacing * 1.5 &&
@@ -1263,20 +1303,26 @@ function neighborCells(id) {
   return found;
 }
 
+// The middle of a cell.
+function routePoint(id) {
+  const { spacing, columns } = routes;
+  return [WORLD.left + (id % columns + .5) * spacing, WORLD.top + (Math.floor(id / columns) + .5) * spacing];
+}
+
 // Whether the ground around a spot is a small pocket with no way out.
-function walledIn([x, y], radius, point) {
+function walledIn([x, y], radius) {
   const { spacing, columns, rows } = routes;
   const column = Math.floor((x - WORLD.left) / spacing), row = Math.floor((y - WORLD.top) / spacing);
   const pocket = new Set();
   for (let cellY = Math.max(0, row - 2); cellY <= Math.min(rows - 1, row + 2); cellY++) {
     for (let cellX = Math.max(0, column - 2); cellX <= Math.min(columns - 1, column + 2); cellX++) {
       const id = cellY * columns + cellX;
-      if (clearSegment(point(id), [x, y], radius)) pocket.add(id);
+      if (clearSegment(routePoint(id), [x, y], radius)) pocket.add(id);
     }
   }
   for (const id of pocket) { // cells added on the way are visited too
     if (pocket.size > 400) return false;
-    for (const [next] of neighborCells(id)) if (!pocket.has(next) && clearSegment(point(id), point(next), radius)) pocket.add(next);
+    for (const [next] of neighborCells(id)) if (!pocket.has(next) && clearSegment(routePoint(id), routePoint(next), radius)) pocket.add(next);
   }
   return true;
 }
@@ -2049,7 +2095,7 @@ function findEnemyHome({ kind, x, y, reach, step, allows }) {
     for (let a = 0; a < Math.PI * 2; a += Math.PI / 8) {
       const spot = { x: x + Math.cos(a) * r, y: y + Math.sin(a) * r };
       if (allows && !allows(spot.x, spot.y)) continue;
-      if (canStand(spot.x, spot.y, radius) && findFoxPath({ ...king, radius }, [spot.x, spot.y])) return spot;
+      if (canStand(spot.x, spot.y, radius) && findFoxPath({ ...squadLeader(), radius }, [spot.x, spot.y])) return spot;
     }
   }
   return null;
@@ -2342,7 +2388,7 @@ function updateCombat(dt) {
   const enemies = [...activeEnemies()], leader = squadLeader();
   const nearestEnemy = (unit, range) => enemies.filter(e => e.hp > 0 && Math.hypot(e.x-unit.x,e.y-unit.y) < range)
     .sort((a,b) => Math.hypot(a.x-unit.x,a.y-unit.y)-Math.hypot(b.x-unit.x,b.y-unit.y))[0] || null;
-  const fighters = workers.filter(isWarrior);
+  const fighters = workers.filter(fox => isWarrior(fox) && !isAboard(fox));
   const dist = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
   if (combat.order === "fight" && (!fighters.length || !enemies.includes(combat.fightTarget) ||
       combat.fightTarget.hp <= 0 || dist(leader, combat.fightTarget) > FIGHT_DISENGAGE_RANGE)) {
@@ -2416,7 +2462,7 @@ function updateCombat(dt) {
     updateHop(fox, Boolean(engage), dt);
   }
   for (const boar of enemies) {
-  if (!flight.airborne && dist(king,boar) < boar.radius + king.radius + 12 && villageTime >= king.attackAt) {
+  if (!flight.airborne && !boat.aboard && dist(king,boar) < boar.radius + king.radius + 12 && villageTime >= king.attackAt) {
     hitEnemy(boar,attackOf("king"),null); king.attackAt = villageTime + 1; king.attackUntil = villageTime + .2;
   }
   if (boar.hp <= 0) {
@@ -2438,7 +2484,7 @@ function updateCombat(dt) {
     showNotice(villageStatus.textContent); needsDraw = true; continue;
   }
   const home = boar.home, stats = ENEMY_KINDS[boar.kind];
-  const targets = flight.airborne ? fighters : [king,...fighters];
+  const targets = flight.airborne || boat.aboard ? fighters : [king,...fighters];
   const inReach = unit => dist(unit, home) <= ENEMY_HOME_RANGE;
   if (boar.target && (!targets.includes(boar.target) || !inReach(boar.target))) boar.target = null;
   if (!boar.target) {
@@ -2530,7 +2576,7 @@ function applyEnemyStrike(enemy, target, fighters) {
   if (target.hp > 0) return;
   enemy.target = null;
   if (target === king) {
-    king.x = 1210; king.y = 750; king.hp = king.maxHp;
+    king.x = 1210; king.y = 750; king.hp = king.maxHp; boat.walk = null;
     for (const fox of fighters) { fox.x = 1190; fox.y = 750; fox.combatPath = null; }
     setSquadOrder("retreat");
     villageStatus.textContent = "King defeated · returned home";
@@ -2559,12 +2605,13 @@ function refreshFightAction() {
   const b = activeEnemies().filter(enemy => enemy.hp > 0)
     .sort((a,b) => Math.hypot(a.x-king.x,a.y-king.y)-Math.hypot(b.x-king.x,b.y-king.y))[0];
   fightButton.innerHTML = `Fight ${b?.kind ?? "boar"} <kbd>F</kbd>`;
-  fightButton.hidden = !ruler || flight.airborne || !b || b.hp <= 0 || !!placement || !help.hidden ||
+  fightButton.hidden = !ruler || flight.airborne || boat.aboard || !b || b.hp <= 0 || !!placement || !help.hidden ||
     !buildMenu.hidden || villageDialog.open || (villageDialog.open && !barracksPanel.hidden) || areaPreview ||
     Math.hypot(king.x-b.x, king.y-b.y) > FIGHT_COMMAND_RANGE;
 }
 function fightBoar(target = null) {
   if (flight.airborne) { showNotice("Land to give orders."); return; }
+  if (boat.aboard) { showNotice("Step off the boat to fight."); return; }
   refreshFightAction();
   const enemy = target && activeEnemies().includes(target) && target.hp > 0
     ? target : activeEnemies().filter(item => item.hp > 0)
@@ -2627,7 +2674,7 @@ function landingSpot() {
   return null;
 }
 function toggleFlight() {
-  if (king.kind !== "owl" || placement) return;
+  if (king.kind !== "owl" || placement || boat.aboard) return;
   if (flight.airborne) {
     if (flight.landing) return;
     flight.landing = landingSpot();
@@ -2639,6 +2686,7 @@ function toggleFlight() {
     return;
   }
   if (combat.order === "fight") setSquadOrder("follow");
+  boat.walk = null;
   Object.assign(flight, { airborne: true, landing: null, vx: 0, vy: 0, perch: { x: king.x, y: king.y }, edgeNoticed: false });
   king.step = 0;
   needsDraw = true;
@@ -2678,7 +2726,7 @@ function updateFlight(dt, inputX, inputY) {
   if (Math.abs(flight.vx) > 8) king.facing = Math.sign(flight.vx);
 }
 function refreshFlyAction() {
-  flyButton.hidden = king.kind !== "owl" || !ruler || !!placement || !help.hidden || !buildMenu.hidden ||
+  flyButton.hidden = king.kind !== "owl" || !ruler || boat.aboard || !!placement || !help.hidden || !buildMenu.hidden ||
     villageDialog.open || areaPreview;
   const label = flight.airborne ? "Land" : "Fly";
   if (flyButton.dataset.label !== label) {
@@ -2688,6 +2736,218 @@ function refreshFlyAction() {
   }
 }
 flyButton.addEventListener("click", toggleFlight);
+
+// Where the boat waits at its Dock: just past the end of the deck.
+const mooring = () => ({ x: riverX(boat.dock.y) + boat.dock.side * 12, y: boat.dock.y });
+// The closest place to a spot where a boat floats, clear of the banks.
+function nearestWater(x, y) {
+  x = clamp(x, WORLD.left + 60, WORLD.right - 60);
+  y = clamp(y, WORLD.top + 60, WORLD.bottom - 60);
+  const room = RIVER_HALF_WIDTH - BOAT_MARGIN;
+  let best = { x: clamp(x, riverX(y) - room, riverX(y) + room), y }, shortest = Math.abs(best.x - x);
+  for (const stream of streams) {
+    const inside = stream.side > 0 ? Math.max(x, stream.start) : Math.min(x, stream.start);
+    const reach = stream.reach(inside, -BOAT_MARGIN), middle = stream.y(inside);
+    const spot = { x: inside, y: clamp(y, middle - reach, middle + reach) };
+    const distance = Math.hypot(spot.x - x, spot.y - y);
+    if (distance < shortest) { best = spot; shortest = distance; }
+  }
+  return best;
+}
+const onRiver = ({ x, y }) => Math.abs(x - riverX(y)) <= RIVER_HALF_WIDTH - BOAT_MARGIN + 1;
+
+// The King's way back to the boat: to the closest bank he can reach, where he waits a moment for his warriors.
+function walkToBoat() {
+  const spots = [];
+  for (let distance = 0; distance <= LANDING_REACH; distance += 14) {
+    for (let turn = 0; turn < 16; turn++) {
+      const x = boat.x + Math.cos(turn * Math.PI / 8) * distance, y = boat.y + Math.sin(turn * Math.PI / 8) * distance;
+      if (!canStand(x, y, king.radius) || spots.some(([otherX, otherY]) => Math.hypot(otherX - x, otherY - y) < 60)) continue;
+      spots.push([x, y]);
+    }
+  }
+  for (const spot of spots) {
+    if (Math.hypot(spot[0] - king.x, spot[1] - king.y) > 400 && walledIn(spot, king.radius)) continue;
+    const path = findFoxPath(king, spot);
+    if (!path) continue;
+    boat.walk = { path, spot, version: terrainVersion, arrivedAt: null };
+    if (combat.order === "fight") setSquadOrder("follow");
+    return;
+  }
+  showNotice("The King can't reach the boat from here.");
+}
+function followWalkToBoat(dt) {
+  const { walk: trip } = boat;
+  if (trip.version !== terrainVersion) { walkToBoat(); if (boat.walk === trip) boat.walk = null; return; }
+  let left = WALK_SPEED * travel.pace * wadingPace(king) * dt;
+  while (left > 0 && trip.path.length) {
+    const [x, y] = trip.path[0], distance = Math.hypot(x - king.x, y - king.y), step = Math.min(left, distance);
+    if (distance) {
+      kingHeading = { x: (x - king.x) / distance, y: (y - king.y) / distance };
+      walk(king, kingHeading.x * step, kingHeading.y * step);
+    }
+    if (step === distance) trip.path.shift();
+    left -= step || .01;
+  }
+  if (trip.path.length) return;
+  king.step = 0;
+  trip.arrivedAt ??= villageTime;
+  const late = workers.some(fox => isWarrior(fox) && Math.hypot(fox.x - king.x, fox.y - king.y) > BOARDING_REACH / 2);
+  if (!late || villageTime - trip.arrivedAt >= BOARDING_WAIT) boardBoat();
+}
+
+const leapFrom = (unit, x, y) => { unit.leap = { x, y, at: villageTime }; };
+function boardBoat() {
+  boat.walk = null;
+  if (combat.order === "fight") setSquadOrder("follow");
+  const crew = workers.filter(fox => isWarrior(fox) && Math.hypot(fox.x - king.x, fox.y - king.y) <= BOARDING_REACH);
+  boat.perch = { x: king.x, y: king.y };
+  boat.aboard = true;
+  boat.vx = boat.vy = 0;
+  boat.rafts.length = Math.min(boat.rafts.length, Math.ceil(crew.length / RAFT_ROOM));
+  while (boat.rafts.length * RAFT_ROOM < crew.length) {
+    const last = boat.rafts.at(-1) ?? boat;
+    const spot = nearestWater(last.x - Math.cos(boat.angle) * RAFT_GAP, last.y - Math.sin(boat.angle) * RAFT_GAP);
+    boat.rafts.push({ kind: "raft", ...spot, angle: boat.angle });
+  }
+  for (const [index, fox] of crew.entries()) {
+    fox.raft = boat.rafts[Math.floor(index / RAFT_ROOM)];
+    fox.combatPath = null; fox.step = fox.hopHeight = fox.hopPhase = fox.backUntil = 0;
+    leapFrom(fox, fox.x, fox.y);
+  }
+  leapFrom(king, king.x, king.y);
+  king.step = 0;
+  carryPassengers();
+  villageStatus.textContent = "Aboard the boat";
+}
+function carryPassengers() {
+  king.x = boat.x; king.y = boat.y;
+  for (const fox of workers) if (fox.raft) { fox.x = fox.raft.x; fox.y = fox.raft.y; }
+}
+
+// Dry ground beside the boat, preferably in the direction the King is heading.
+function landingBeside(direction) {
+  const spots = [];
+  for (let distance = 20; distance <= LANDING_REACH; distance += 10) {
+    for (let turn = 0; turn < 24; turn++) {
+      const across = Math.cos(turn * Math.PI / 12), down = Math.sin(turn * Math.PI / 12);
+      const x = boat.x + across * distance, y = boat.y + down * distance;
+      if (!canStand(x, y, king.radius + 4) || inStream(x, y, 6) || inRiver(x, y)) continue;
+      spots.push({ x, y, score: distance - 60 * (across * direction.x + down * direction.y) });
+    }
+  }
+  return spots.sort((a, b) => a.score - b.score).slice(0, 12).find(({ x, y }) => !walledIn([x, y], king.radius));
+}
+function stepOffBoat(direction = kingHeading) {
+  const spot = landingBeside(direction);
+  boat.sailingHome = false;
+  if (!spot) { showNotice("Steer closer to a bank to step off."); return; }
+  boat.aboard = false;
+  boat.vx = boat.vy = 0;
+  const taken = [spot];
+  const land = (unit, x, y) => { leapFrom(unit, unit.x, unit.y); unit.x = x; unit.y = y; };
+  land(king, spot.x, spot.y);
+  for (const fox of workers) {
+    if (!fox.raft) continue;
+    fox.raft = null;
+    let place = spot;
+    search: for (let distance = 26; distance <= 130; distance += 13) {
+      for (let turn = 0; turn < 12; turn++) {
+        const x = spot.x + Math.cos(turn * Math.PI / 6) * distance, y = spot.y + Math.sin(turn * Math.PI / 6) * distance;
+        if (taken.some(other => Math.hypot(other.x - x, other.y - y) < 24) || inStream(x, y) ||
+            !canStand(x, y, fox.radius) || !clearSegment([spot.x, spot.y], [x, y], fox.radius)) continue;
+        place = { x, y };
+        break search;
+      }
+    }
+    taken.push(place);
+    land(fox, place.x, place.y);
+    fox.combatPath = null;
+  }
+  villageStatus.textContent = "Ashore";
+  needsDraw = true;
+}
+
+// Along a stream to the river, then along the river to the Dock.
+function headingHome() {
+  const berth = mooring();
+  if (!onRiver(boat)) {
+    const stream = streams.filter(item => item.has(boat.x))
+      .sort((a, b) => Math.abs(a.y(boat.x) - boat.y) - Math.abs(b.y(boat.x) - boat.y))[0];
+    const x = boat.x - stream.side * 70;
+    return { x: x - boat.x, y: stream.y(x) - boat.y, left: Infinity };
+  }
+  const away = berth.y - boat.y;
+  if (Math.abs(away) > 90) {
+    const y = boat.y + Math.sign(away) * 70;
+    return { x: riverX(y) - boat.x, y: y - boat.y, left: Infinity };
+  }
+  return { x: berth.x - boat.x, y: away, left: Math.hypot(berth.x - boat.x, away) };
+}
+function sailBoat(dt, x, y) {
+  needsDraw = true;
+  let pace = Math.min(1, Math.hypot(x, y));
+  if (pace) boat.sailingHome = false;
+  if (boat.sailingHome) {
+    const home = headingHome();
+    if (home.left < 16) {
+      Object.assign(boat, mooring());
+      carryPassengers();
+      stepOffBoat({ x: boat.dock.side * 2, y: 0 });
+      return;
+    }
+    ({ x, y } = home);
+    pace = clamp(home.left / 120, .2, 1);
+  }
+  const length = Math.hypot(x, y) || 1, ease = 1 - Math.exp(-(pace ? 4 : 2.2) * dt);
+  boat.vx += (x / length * BOAT_SPEED * pace - boat.vx) * ease;
+  boat.vy += (y / length * BOAT_SPEED * pace - boat.vy) * ease;
+  const from = { x: boat.x, y: boat.y };
+  Object.assign(boat, nearestWater(boat.x + boat.vx * dt, boat.y + boat.vy * dt));
+  const dx = boat.x - from.x, dy = boat.y - from.y;
+  if (Math.hypot(dx, dy) > .4) {
+    const turn = Math.atan2(dy, dx) - boat.angle;
+    boat.angle += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-7 * dt));
+    if (Math.abs(dx) > .4) king.facing = Math.sign(dx);
+  }
+  // Each raft is pulled along by the one in front.
+  let front = boat;
+  for (const raft of boat.rafts) {
+    const distance = Math.hypot(front.x - raft.x, front.y - raft.y);
+    if (distance > RAFT_GAP) {
+      const pull = (distance - RAFT_GAP) / distance;
+      raft.angle = Math.atan2(front.y - raft.y, front.x - raft.x);
+      Object.assign(raft, nearestWater(raft.x + (front.x - raft.x) * pull, raft.y + (front.y - raft.y) * pull));
+    }
+    front = raft;
+  }
+  carryPassengers();
+  for (const fox of workers) if (fox.raft) fox.facing = king.facing;
+}
+
+const nearBoat = () => Math.hypot(boat.x - king.x, boat.y - king.y) < LANDING_REACH + 60;
+const setLabel = (button, label, key) => {
+  if (button.dataset.label === label) return;
+  button.dataset.label = label;
+  button.innerHTML = `${label} <kbd>${key}</kbd>`;
+};
+function refreshBoatActions() {
+  const busy = !ruler || !boat.dock || flight.airborne || placement || areaPreview || !help.hidden || !buildMenu.hidden || villageDialog.open;
+  // In the village, a boat resting at its Dock needs no button until the King walks up to it.
+  const resting = Boolean(boat.dock) && Math.hypot(boat.x - mooring().x, boat.y - mooring().y) < 5 &&
+    Math.hypot(king.x - townHall.x, king.y - townHall.y) < SAFE_DISTANCE;
+  boatButton.hidden = Boolean(busy) || (!boat.aboard && !boat.walk && resting && !nearBoat());
+  setLabel(boatButton, boat.aboard ? "Step off" : boat.walk ? "Stop walking" : nearBoat() ? "Board boat" : "Back to boat", "C");
+  sailHomeButton.hidden = Boolean(busy) || !boat.aboard;
+  setLabel(sailHomeButton, boat.sailingHome ? "Stop sailing" : "Dock at village", "X");
+}
+function useBoat() {
+  if (boat.aboard) stepOffBoat();
+  else if (boat.walk) boat.walk = null;
+  else walkToBoat();
+}
+boatButton.addEventListener("click", useBoat);
+sailHomeButton.addEventListener("click", () => { boat.sailingHome = !boat.sailingHome; });
 
 // The row under the supplies counts foxes by role. Each count opens the menu that manages it.
 const idleRole = document.querySelector("#idle-role");
@@ -2750,7 +3010,10 @@ function update(dt) {
   if (x || y) { const d = Math.hypot(x,y); kingHeading = {x:x/d,y:y/d}; }
   updateTravelPace(dt);
   const speed = WALK_SPEED * travel.pace * wadingPace(king) * dt / Math.max(1, Math.hypot(x, y));
+  if (x || y) boat.walk = null;
   if (flight.airborne) updateFlight(dt, x, y);
+  else if (boat.aboard) sailBoat(dt, x, y);
+  else if (boat.walk) followWalkToBoat(dt);
   else walk(king, x * speed, y * speed);
   refreshResourceAction();
   refreshHallAction();
@@ -2771,12 +3034,13 @@ function update(dt) {
   updateCombat(dt);
   refreshFightAction();
   refreshFlyAction();
+  refreshBoatActions();
   refreshActionPresentation();
   easeView(dt);
   updateCamera();
   noticeEnemies();
   if (placement?.follow === "cursor") placeUnderCursor();
-  else if (placement) movePlacement(placement.x + king.x - kingX, placement.y + king.y - kingY);
+  else if (placement) movePlacement(placement.spot.x + king.x - kingX, placement.spot.y + king.y - kingY);
   else if (areaPreview?.follow === "cursor" && cursor.inside) moveAreaPreview(...worldPoint(cursor));
   refreshHover();
 }
@@ -3493,6 +3757,79 @@ function drawQuarry(paint) {
   }
 }
 
+function drawDock(paint) {
+  // The deck, on posts that stand in the water.
+  for (const x of [-76, -50, -28]) block(paint, x - 3, 0, 7, 17, 3, "#7d5534", ink, 2);
+  block(paint, -84, -15, 82, 22, 4, "#c4915a", ink, 3);
+  for (let x = -74; x < -8; x += 11) line(paint, "#a37348", 1.4, [[x, -12], [x, 4]]);
+  for (const x of [-81, -52]) block(paint, x - 3.5, -25, 8, 15, 3, "#8a5f3c", ink, 2);
+  smoothLine(paint, "#e8d6a8", 2.4, "M-77 -20 C-70 -13 -62 -13 -56 -20");
+  // The hut on the bank.
+  block(paint, -20, -26, 50, 40, 5, "#edb96d", ink, 3.5);
+  drawRoof(paint, 32, -66, -24, "#6fb0b8", "#4a8b9c");
+  block(paint, -3, -15, 18, 29, 5, "#885034", ink, 3);
+  ellipse(paint, 11, 1, 1.7, 1.7, "#edbd71");
+  // A lantern to find it by, and an oar against the wall.
+  line(paint, ink, 3.5, [[-16, 12], [-16, -34]]);
+  block(paint, -21, -44, 10, 12, 3, "#ffd879", ink, 2);
+  line(paint, "#a4703f", 3, [[24, 12], [27, -16]]);
+  ellipse(paint, 27.4, -18, 3.4, 6, "#a4703f");
+}
+
+// Boats lie flat on the water, so they are drawn from above, turned to their heading and then squashed to the camera's tilt.
+const WATER_TILT = .74;
+function drawVessel(paint, vessel) {
+  const hull = "M31 0 C24 -13 6 -16 -20 -13 C-26 -12 -27 -7 -27 0 C-27 7 -26 12 -20 13 C6 16 24 13 31 0 Z";
+  const lie = (lift, shapes) => {
+    paint.save();
+    paint.translate(0, -lift);
+    paint.scale(1, WATER_TILT);
+    paint.rotate(vessel.angle);
+    shapes();
+    paint.restore();
+  };
+  const bob = Math.sin(villageTime * 2.2 + vessel.x * .01) * 1.2, moving = boat.aboard && Math.hypot(boat.vx, boat.vy) > 60;
+  if (moving) lie(0, () => {
+    for (const side of [-1, 1]) smoothLine(paint, "#d8f2f0aa", 2.5, `M20 ${side * 15} C0 ${side * 22} -22 ${side * 25} -44 ${side * 32}`);
+  });
+  paint.translate(0, bob);
+  if (vessel.kind === "boat") {
+    lie(-3, () => smoothFill(paint, "#28596655", hull));
+    lie(0, () => smoothOutlined(paint, "#7a4a2f", hull, 3));
+    lie(7, () => {
+      smoothOutlined(paint, "#b87842", hull, 3);
+      smoothFill(paint, "#8a5636", "M23 0 C17 -8 4 -10 -17 -8.5 C-21 -8 -21 8 -17 8.5 C4 10 17 8 23 0 Z");
+      for (const x of [-13, 9]) block(paint, x - 3, -9.5, 6, 19, 2, "#d9a163", "#69482f", 1.5);
+    });
+  } else {
+    lie(-2, () => block(paint, -27, -21, 54, 42, 6, "#28596655", null));
+    lie(3, () => { for (let y = -18; y <= 18; y += 9) block(paint, -27, y - 4.5, 54, 9, 4.5, "#b07a47", "#5d3f2a", 1.8); });
+    lie(3, () => { for (const x of [-17, 17]) line(paint, "#ead9ae", 2.6, [[x, -21], [x, 21]]); });
+  }
+  if (!boat.aboard) return;
+  const riders = vessel === boat ? [king] : workers.filter(fox => fox.raft === vessel);
+  const seats = riders.map((unit, index) => {
+    if (vessel === boat) return { unit, x: 0, y: -5 };
+    const along = index < 2 ? 12 : -13, across = index % 2 ? 10 : -10, cos = Math.cos(vessel.angle), sin = Math.sin(vessel.angle);
+    return { unit, x: cos * along - sin * across, y: (sin * along + cos * across) * WATER_TILT - 2 };
+  });
+  for (const { unit, x, y } of seats.sort((a, b) => a.y - b.y)) {
+    const leap = leapOffset(unit);
+    paint.save();
+    paint.translate(x + leap.x, y + leap.y);
+    drawAnimal(paint, unit);
+    if (unit.hp < unit.maxHp) drawCombatHealth(paint, unit);
+    paint.restore();
+  }
+}
+// How far a character jumping aboard or ashore still is from where they are going.
+function leapOffset({ leap, x, y }) {
+  const progress = leap ? (villageTime - leap.at) / LEAP_SECONDS : 1;
+  if (progress >= 1) return { x: 0, y: 0 };
+  needsDraw = true;
+  return { x: (leap.x - x) * (1 - progress), y: (leap.y - y) * (1 - progress) - Math.sin(Math.PI * progress) * 26 };
+}
+
 // Heads and tails never change shape, so each is drawn once and reused by every fox.
 const cachedArt = new Map();
 function drawCachedArt(paint, key, drawPart, kind) {
@@ -3619,7 +3956,7 @@ function drawAnimal(paint, animal) {
   const settler = settlerLooks[animal.kind]; // drawEnemy paints a settler's shadow
   paint.save();
   if (motion) paint.translate(motion.x, motion.y);
-  if (!flying && !settler) ellipse(paint, 0, 0, 18, 6, "#4f773d80");
+  if (!flying && !settler && !isAboard(animal)) ellipse(paint, 0, 0, 18, 6, "#4f773d80");
   if (motion) paint.translate(0, -motion.lift);
   paint.scale(animal.facing, 1);
   if (motion) paint.scale(1 + motion.squash, 1 - motion.squash);
@@ -3736,8 +4073,9 @@ const inView = index => index.within(camera.x - 145, camera.y - 145, camera.x + 
 
 // Share drawings between props of the same kind and palette.
 const scenerySprites = new Map();
+const artKey = item => item.kind + (item.side < 0 ? " mirrored" : ""); // a Dock faces either bank
 function getScenerySprite(item) {
-  const key = item.kind;
+  const key = artKey(item);
   if (scenerySprites.has(key)) return scenerySprites.get(key);
   const sprite = document.createElement("canvas");
   const originX = 104;
@@ -3746,7 +4084,9 @@ function getScenerySprite(item) {
   sprite.height = originY + 32;
   const paint = sprite.getContext("2d");
   paint.translate(originX, originY);
+  if (item.side < 0) paint.scale(-1, 1);
   switch (item.kind) {
+    case "dock": drawDock(paint); break;
     case "tree": drawTree(paint); break;
     case "hall": drawBuilding(paint, "hall"); break;
     case "cottage": drawBuilding(paint, "cottage"); break;
@@ -3795,7 +4135,7 @@ function getResourceHighlight(kind) {
 }
 const buildingHighlights = new Map();
 function getBuildingHighlight(item) {
-  if (buildingHighlights.has(item.kind)) return buildingHighlights.get(item.kind);
+  if (buildingHighlights.has(artKey(item))) return buildingHighlights.get(artKey(item));
   const { sprite } = getScenerySprite(item);
   const outline = document.createElement("canvas");
   outline.width = sprite.width; outline.height = sprite.height;
@@ -3803,7 +4143,7 @@ function getBuildingHighlight(item) {
   for (let i = 0; i < 8; i++) paint.drawImage(sprite, Math.cos(i * Math.PI / 4) * 3, Math.sin(i * Math.PI / 4) * 3);
   paint.globalCompositeOperation = "source-in";
   paint.fillStyle = "#fffdf5"; paint.fillRect(0, 0, outline.width, outline.height);
-  buildingHighlights.set(item.kind, outline);
+  buildingHighlights.set(artKey(item), outline);
   return outline;
 }
 function drawResourceHighlight(paint, kind, x, y, size = 1) {
@@ -3817,7 +4157,7 @@ const sceneryIndex = makeIndex(scenery);
 const previewSprites = new Map();
 
 function getPreviewSprite(item, valid) {
-  const key = item.kind + (valid ? ":valid" : ":invalid");
+  const key = artKey(item) + (valid ? ":valid" : ":invalid");
   if (previewSprites.has(key)) return previewSprites.get(key);
   const art = getScenerySprite(item);
   const sprite = document.createElement("canvas");
@@ -4085,11 +4425,18 @@ function draw(now = 0) {
     }
     ctx.restore();
   }
+  const vessels = boat.dock ? [boat, ...boat.rafts].filter(isVisible) : [];
+  const passing = vessels.filter(({ y }) => nearBridge(y, 50)); // under a bridge, which is painted again on top
+  for (const vessel of passing) {
+    ctx.save(); ctx.translate(vessel.x, vessel.y); drawVessel(ctx, vessel); ctx.restore();
+  }
+  for (const bridge of bridges) if (passing.some(({ y }) => Math.abs(y - bridge.y) < 200)) drawTimberBridge(ctx, bridge);
   if (flight.height > 0) ellipse(ctx, king.x, king.y + 2, 23 - 7 * flight.height, 9 - 3 * flight.height, "#34432877");
-  else ellipse(ctx, king.x, king.y + 2, 23, 9, "#ffe28d");
+  else if (!boat.aboard) ellipse(ctx, king.x, king.y + 2, 23, 9, "#ffe28d");
 
   // Objects lower on the screen appear in front of objects behind them.
-  const visible = [...inView(sceneryIndex), ...animals, {kind:"campfire", x:clearing.x, y:clearing.y}, ...campFires(), ...activeEnemies()].filter(isVisible)
+  const visible = [...inView(sceneryIndex), ...animals.filter(unit => !isAboard(unit)),
+    ...vessels.filter(vessel => !passing.includes(vessel)), {kind:"campfire", x:clearing.x, y:clearing.y}, ...campFires(), ...activeEnemies()].filter(isVisible)
     .sort((a, b) => (flight.airborne && (a === king) - (b === king)) || a.y - b.y); // an airborne King is above everything
   for (const item of visible) {
     const source = item.source ?? item;
@@ -4140,7 +4487,12 @@ function draw(now = 0) {
         ctx.translate(0, -FLY_LIFT * flight.height + Math.sin(villageTime * 3) * 3 * flight.height);
         drawAnimal(ctx, item);
       }
-      else drawAnimal(ctx, item);
+      else if (item === boat || item.kind === "raft") drawVessel(ctx, item);
+      else {
+        const leap = leapOffset(item);
+        ctx.translate(leap.x, leap.y);
+        drawAnimal(ctx, item);
+      }
       ctx.filter = "none";
       if (item.radius && !(item === king && flight.airborne) && wadingPace(item) < 1) {
         ellipse(ctx, 0, 2, item.radius + 9, 7, "#e1f8f2aa"); // feet under water
@@ -4227,6 +4579,7 @@ const buildingInfo = {
   mill: { description: "Wood Drop-off", detail: "Villagers can deliver wood here. Once complete, the latest lumber camp also becomes the automatic wood-gathering area unless you have set a manual area." },
   quarry: { description: "+Stone", detail: "Assign stone workers to collect stone at the quarry. A manually set stone-gathering area takes priority over the quarry." },
   cottage: { description: "Room for 2 more", detail: "Adds room for two more villagers when construction is complete." },
+  dock: { description: "Boat travel", detail: "Build it on the bank of the river to get a boat. The King steers it along the river and its streams, and his warriors follow on rafts. You can have one Dock." },
   barracks: { description: "Train Warriors", detail: "Train available idle villagers as swordsmen or archers. Warriors cannot return to civilian jobs, and training is free in the current prototype." },
 };
 function showBuildings() {
@@ -4531,6 +4884,8 @@ window.addEventListener("keydown", event => {
   }
   if (key === "t" && !hallButton.hidden) openVillageDialog();
   if (key === "q" && !flyButton.hidden) toggleFlight();
+  if (key === "c" && !boatButton.hidden) useBoat();
+  if (key === "x" && !sailHomeButton.hidden) sailHomeButton.click();
   if (key === "g") openBarracks();
   if (key === "v") openVillageDialog();
   if (key === "b") toggleBuild();
@@ -4701,6 +5056,7 @@ function drawMap(target, left, top, scale, mark) {
     paint.strokeStyle = "#fff9ddaa"; paint.lineWidth = mark; paint.setLineDash([3 * mark, 3 * mark]); paint.stroke(); paint.setLineDash([]);
   }
   for (const site of constructionSites) dot(sx(site.x), sy(site.y), "#806043", 2.5);
+  if (boat.dock && !boat.aboard) { dot(sx(boat.x), sy(boat.y), "#493524", 4); dot(sx(boat.x), sy(boat.y), "#f0a848", 2.8); }
   // The town hall waits at the rim when it is out of view, to point the way home.
   const rim = 6 * mark, hallX = clamp(sx(townHall.x), rim, target.width - rim), hallY = clamp(sy(townHall.y), rim, target.height - rim);
   dot(hallX, hallY, "#493524", 4.5); dot(hallX, hallY, "#f5e3a4", 3.5);
