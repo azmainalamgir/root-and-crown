@@ -225,6 +225,7 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 @keyframes idle-attention { to { background: #fff3d6; } }
 .game[data-placing] :is(.main-nav, .action-stack) { display: none; }
 
+.strolling :is(#resource-order, #area-order) { display: none; }
 #hover-label { position: fixed; z-index: 4; left: 0; top: 0; padding: 5px 13px 6px; border: var(--outline); border-radius: 12px; background: var(--wood); color: var(--cream); line-height: 1.2; text-align: center; white-space: nowrap; pointer-events: none; }
 #hover-label strong { display: block; font-family: var(--title); }
 #hover-label small { color: #ecd3a4; }

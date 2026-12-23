@@ -142,7 +142,7 @@ A hit takes the attacker's attack minus the target's defense, and never less tha
 
 Archers stand still to shoot, step back after being hit, and shoot more slowly when an enemy is close, so they need swordsmen in front.
 
-Notices appear under the resource bar, so they don't cover the action. An open goal folds to its title while one shows, and hides during a fight. Small news, such as a delivery or a new villager, floats up where it happens, and so does the reason an order didn't work, over the King. A band across the screen marks a beaten camp and a new outpost or town hall (`showBanner`).
+Notices appear under the resource bar, so they don't cover the action. An open goal folds to its title while one shows, and hides during a fight. Hover labels and the tree and rock buttons wait until the King stops (`QUIET_SECONDS`), though their keys work on the move. Small news, such as a delivery or a new villager, floats up where it happens, and so does the reason an order didn't work, over the King. A band across the screen marks a beaten camp and a new outpost or town hall (`showBanner`).
 
 Warriors attack about every .75 seconds (`ATTACK_SECONDS`). An enemy's `interval` and `windup` are in `ENEMY_KINDS`. Warnings before a slam are longer, so there is time to tap Dodge.
 

@@ -4446,6 +4446,7 @@ function update(dt) {
   else if (boat.aboard) sailBoat(dt, x, y);
   else if (boat.walk) followWalkToBoat(dt);
   else walk(king, x * speed, y * speed);
+  if (Math.hypot(king.x - kingX, king.y - kingY) > .1) king.steppedAt = villageTime;
   refreshResourceAction();
   refreshHallAction();
   refreshBarracksAction();
@@ -6506,7 +6507,7 @@ function draw(now = 0) {
     const source = item.source ?? item;
     const active = isTimedWork(source.claimed?.task);
     const resource = wildResource(item);
-    const highlighted = resource && (source === hovered?.target || source === nearbyResource || source.queued ||
+    const highlighted = resource && (source === hovered?.target || source === nearbyResource && !strolling() || source.queued ||
       visibleAreas.some(area => area.resource === resource && inWorkArea(area, source)));
     const jitter = active && resource ? Math.sin(villageTime * 22) * 2 : 0;
     if (item.kind === "rock") {
@@ -6827,13 +6828,19 @@ function hoverText({ type, target }) {
   }
   return type === "hall" ? ["Town hall", "Manage villagers"] : ["Barracks", "Train warriors"];
 }
+// Labels and tree or rock buttons wait until the King stops, so that they don't flash past on a walk. Their keys always work.
+const QUIET_SECONDS = .4, LABEL_SECONDS = .3;
+const strolling = () => villageTime - (king.steppedAt ?? -Infinity) < QUIET_SECONDS;
+let hoveredAt = 0;
+const nearbyActions = document.querySelector(".context-actions");
 function refreshHover() {
+  nearbyActions.classList.toggle("strolling", strolling());
   const busy = !ruler || !cursor.inside || placement || areaPreview || flight.airborne || villageDialog.open ||
-    !help.hidden || !buildMenu.hidden;
+    !help.hidden || !buildMenu.hidden || king.steppedAt > cursor.movedAt; // the land moved under a resting mouse
   const next = busy ? null : thingAt(...worldPoint(cursor));
-  if (next?.target !== hovered?.target) needsDraw = true;
+  if (next?.target !== hovered?.target) { needsDraw = true; hoveredAt = villageTime; }
   hovered = next;
-  hoverLabel.hidden = !hovered;
+  hoverLabel.hidden = !hovered || strolling() || villageTime - hoveredAt < LABEL_SECONDS;
   canvas.style.cursor = hovered ? "pointer" : "";
   if (!hovered) return;
   const [title, detail] = hoverText(hovered);
@@ -6848,6 +6855,7 @@ canvas.addEventListener("pointermove", event => {
   if (event.pointerType !== "mouse") { cursor.inside = false; return; }
   const moved = !cursor.inside || Math.hypot(event.clientX - cursor.clientX, event.clientY - cursor.clientY) > 0;
   cursor.clientX = event.clientX; cursor.clientY = event.clientY; cursor.inside = true;
+  if (moved) cursor.movedAt = villageTime;
   // The mouse takes over a preview as soon as it moves, unless a walking key is held.
   if (moved && !keys.size) {
     if (placement) placement.follow = "cursor";
