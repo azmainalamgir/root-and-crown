@@ -142,7 +142,7 @@ A hit takes the attacker's attack minus the target's defense, and never less tha
 
 Archers stand still to shoot, step back after being hit, and shoot more slowly when an enemy is close, so they need swordsmen in front.
 
-During a fight, notices appear under the resource bar in place of the goal, so they don't cover the action.
+Notices appear under the resource bar, so they don't cover the action. An open goal folds to its title while one shows, and hides during a fight.
 
 Enemies get stronger with distance from the town hall. Everything within 1,200 pixels (`SAFE_DISTANCE`) is threat 1. Past that, `THREAT_SHARES` sets where threats 2 to 5 begin: 20%, 45%, 70% and 90% of the distance from the town hall to the far corner. An enemy's level is the threat at its home, except that every defender of a settlement has the settlement's level. Each level above 1 adds 5 attack and 5 defense, which matches one full warrior tool. Enemies above level 1 show their level overhead. The boar, wildcat and bear all live within threat 1.
 
