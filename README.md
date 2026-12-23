@@ -151,4 +151,4 @@ A bear lives in a den in the northeast. It has 550 health, 45 attack and 10 defe
 
 These are balance guesses to tune in play. In `game.js`, change `upgradeLevelCosts`, `upgradeToolCosts`, `UPGRADE_PER_LEVEL`, and `UPGRADE_PER_TOOL` for upgrades, `ENEMY_KINDS` for enemies, and the `FLY_` constants for flight.
 
-The minimap shows the King, settlement buildings, river, bridge, and the current camera view. Each enemy appears as a red dot once it has been on screen, and is shown again whenever it returns. No part of a new building, roof included, may cover the campfire clearing or the town hall. A stone assignment shows a notice if the current gathering area has no stone and no usable quarry.
+The minimap shows the King, settlement buildings, river, bridge, and the current camera view. Each enemy appears as a red dot once it has been on screen, and is shown again whenever it returns. No part of a new building, roof included, may come within 40 pixels of the campfire clearing or the town hall (`CENTER_GAP`). A stone assignment shows a notice if the current gathering area has no stone and no usable quarry.

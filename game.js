@@ -644,7 +644,7 @@ function circleOverlaps(bounds, item, radius) {
   return Math.hypot(x - item.x, y - item.y) <= radius;
 }
 
-// Points spread over a building's artwork, roof included, measured from its position.
+// Points spread over a building's artwork, roof included, measured from its position and at the size it is drawn.
 function artworkPoints(item) {
   const art = getScenerySprite(item);
   if (!art.points) {
@@ -653,23 +653,32 @@ function artworkPoints(item) {
       if (art.opacity[y * art.sprite.width + x] > 160) art.points.push([x - art.originX, y - art.originY]);
     }
   }
-  return art.points;
+  const size = item.size || 1;
+  return art.points.map(([x, y]) => [x * size, y * size]);
 }
-const coversClearing = item => artworkPoints(item).some(([x, y]) => inClearing({ x: item.x + x, y: item.y + y }));
-// Only a building in front of the town hall can hide it.
-function coversTownHall(item) {
-  if (item.y <= townHall.y) return false;
-  const { sprite, originX, originY, opacity } = getScenerySprite({ kind: "hall" });
-  return artworkPoints(item).some(([x, y]) => {
-    const column = Math.round((item.x + x - townHall.x) / HALL_SCALE + originX), row = Math.round((item.y + y - townHall.y) / HALL_SCALE + originY);
-    return column >= 0 && column < sprite.width && row >= 0 && row < sprite.height && opacity[row * sprite.width + column] > 160;
-  });
+// The strip of grass kept free around the campfire clearing and the town hall.
+const CENTER_GAP = 40;
+const crowdsClearing = item => artworkPoints(item).some(([x, y]) =>
+  ((item.x + x - clearing.x) / (clearing.rx + CENTER_GAP)) ** 2 + ((item.y + y - clearing.y) / (clearing.ry + CENTER_GAP)) ** 2 <= 1);
+// Squares of 4 pixels within the gap of the town hall's artwork, worked out once.
+let hallSurroundings = null;
+const gridKey = (x, y) => Math.round(x / 4) * 10000 + Math.round(y / 4);
+function crowdsTownHall(item) {
+  if (!hallSurroundings) {
+    hallSurroundings = new Set();
+    for (const [x, y] of artworkPoints({ kind: "hall", size: HALL_SCALE })) {
+      for (let dy = -CENTER_GAP; dy <= CENTER_GAP; dy += 4) for (let dx = -CENTER_GAP; dx <= CENTER_GAP; dx += 4) {
+        if (Math.hypot(dx, dy) <= CENTER_GAP) hallSurroundings.add(gridKey(x + dx, y + dy));
+      }
+    }
+  }
+  return artworkPoints(item).some(([x, y]) => hallSurroundings.has(gridKey(item.x + x - townHall.x, item.y + y - townHall.y)));
 }
 
 function placementProblem(item) {
   const bounds = footprintBounds(item, item.footprint);
-  if (coversClearing(item)) return "Keep the campfire clearing in view.";
-  if (coversTownHall(item)) return "Keep the town hall in view.";
+  if (crowdsClearing(item)) return "Leave space around the campfire clearing.";
+  if (crowdsTownHall(item)) return "Leave space around the town hall.";
   if (circleOverlaps(bounds, { x: deliveryPoint[0], y: deliveryPoint[1] + 12 }, 30)) return "Keep the town hall entrance clear.";
   if (workers.some(fox => ["idle", "wood", "stone", "food"].includes(fox.assignment) &&
       circleOverlaps(bounds, { x: fox.parking[0], y: fox.parking[1] }, fox.radius))) {
