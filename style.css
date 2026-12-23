@@ -241,7 +241,12 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 .context-actions #claim-camp { flex-wrap: wrap; column-gap: 10px; row-gap: 0; background: var(--gold); }
 .context-actions #claim-camp .cost { font-size: 15px; }
 .context-actions #fight-boar.primary-action { background: var(--red); }
-.context-actions #fight-boar.primary-action.dodge { background: #f6cf4b; color: #3b2a20; min-height: 60px; font-size: 20px; }
+.context-actions #fight-boar.primary-action.dodge {
+  background: linear-gradient(to right, #79401c var(--dodge-time-left, 100%), #edba3c 0) left bottom / 100% 5px no-repeat, #f6cf4b;
+  color: #3b2a20;
+  min-height: 60px;
+  font-size: 20px;
+}
 .squad-actions { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
 .squad-actions .button { background: var(--wood); color: var(--cream); padding: 0 8px; border-radius: 12px 0 0 12px; }
 .squad-actions .button + .button { margin-left: -3px; border-radius: 0; }

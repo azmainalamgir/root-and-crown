@@ -240,7 +240,7 @@ function refreshOpeningGuide() {
       hint: "Its den is in the northeast. Bring at least five warriors with stone swords and hunting bows, and heal at the campfire first." },
     ...[["rat", "Clear the second rat camp", "It lies", "More rats wait in its tents, so bring about seven warriors with stone swords and hunting bows at level 3."],
       ["raccoon", "Clear the raccoon villages", "They lie", "Most raccoons stay in their tents until you attack. Bring sixteen warriors or more with bronze gear at level 3. When a chieftain's red circle appears, tap Dodge."],
-      ["badger", "Clear the badger stronghold", "It lies", "Spend your iron on steel swords and bows, raise them to level 3 and bring about thirty warriors. Tap Dodge when the chieftain's red circle appears, or his slam throws your warriors back."]].map(([kind, title, where, advice]) => {
+      ["badger", "Clear the badger stronghold", "It lies", "Spend your iron on steel swords and bows, raise them to level 1 and bring about thirty warriors with level-3 bronze armor. Tap Dodge as soon as the red circle appears. More weapon levels can help if the fight is close."]].map(([kind, title, where, advice]) => {
       const camps = settlements.filter(camp => camp.kind === kind && camp !== settlements[0]), cleared = camps.filter(camp => camp.cleared).length;
       const left = [...new Set(camps.filter(camp => !camp.cleared).map(compassFromHall))].join(" and ");
       return { done: cleared === camps.length, passes: kind === "rat",
@@ -429,7 +429,7 @@ const SETTLER_NOTICE_RANGE = 135;
 const CHIEFTAINS = {
   raccoon: { health: 4.5, attack: 7, defense: 3, radius: 90, push: 60, slam: 5, warning: 2, first: 2, every: 6.75 },
   badger: { health: 10, attack: 8, defense: 5, radius: 145, push: 120, slam: 18, warning: 1.5, first: 1, every: 4.13,
-    opening: { slam: 5, warning: 1.7 }, angry: { slam: 24, warning: 1.3, every: 3.38 } },
+    opening: { slam: 5, warning: 1.7 }, angry: { slam: 16, warning: 1.6, every: 4.6, radius: 125, push: 95, recovery: 1.1 } },
 };
 const kindName = enemy => enemy.kind === "beast" ? "giant boar" : enemy.kind;
 const slamBase = enemy => enemy.role === "chieftain" ? CHIEFTAINS[enemy.kind] : ENEMY_KINDS[enemy.kind]?.slam;
@@ -890,7 +890,7 @@ const settlements = [
   raccoonVillage([.3, .8], 6, 2, 15, 5, 90, 4),
   { name: "badger stronghold", kind: "badger", spot: [.87, .81], level: 4, radius: 530,
     defenders: [[0, 44, "chieftain"], ...patrol(6, { wall: BADGER_WALL }, "shieldbearer", 3), ...inTents(BADGER_TENTS, 13, 4),
-      ...[-84, -60, -36, -12, 12, 36, 60, 84].map(x => [x, -22, Math.abs(x) === 36 ? "shieldbearer" : undefined, "reserve"]),
+      ...[-60, -36, 36, 60].map(x => [x, -22, Math.abs(x) === 36 ? "shieldbearer" : undefined, "reserve"]),
       ...towerSpots(BADGER_WALL).map(([x, y]) => [x, y + 9, "archer", undefined, true])],
     hall: { kind: "keep", y: -60, size: 1, footprint: [[-160, -56], [160, -56], [160, 14], [-160, 14]] },
     wall: BADGER_WALL, tents: BADGER_TENTS, chieftainLevel: 5, loot: { food: 120, wood: 350, stone: 180, iron: 60 } },
@@ -3171,7 +3171,10 @@ function leaveShelter(enemy) {
 function updateShelters(camp) {
   const group = combat.enemies.filter(enemy => enemy.site.settlement === camp), outside = group.filter(enemy => !enemy.inside);
   const callOut = shelter => group.filter(enemy => enemy.inside && enemy.site.inside === shelter && !enemy.emergeAt)
-    .forEach((enemy, index) => { enemy.emergeAt = villageTime + .3 + index * .25; });
+    .forEach((enemy, index) => {
+      const reserve = shelter === "reserve";
+      enemy.emergeAt = villageTime + (reserve ? .8 + index * .65 : .3 + index * .25);
+    });
   if (outside.some(enemy => enemy.target)) camp.alarmedAt = villageTime;
   if (alarmed(camp)) {
     callOut("tent");
@@ -3725,9 +3728,10 @@ const slammingChieftain = () => activeEnemies().find(enemy => enemy.hp > 0 && en
   Math.hypot(enemy.x - king.x, enemy.y - king.y) < FIGHT_COMMAND_RANGE + 280);
 function dodgeSlam() {
   const chieftain = slammingChieftain();
-  if (!chieftain) return;
-  const reach = slamBase(chieftain).radius, until = chieftain.windup.ends + .1;
-  chieftain.windup.dodged = true;
+  const windup = chieftain?.windup;
+  if (!windup || windup.dodged || villageTime >= windup.ends) return;
+  const reach = windup.slam.radius, until = windup.ends + .1;
+  windup.dodged = true;
   for (const fox of workers.filter(isWarrior)) {
     const distance = Math.hypot(fox.x - chieftain.x, fox.y - chieftain.y);
     if (distance > reach + 12) continue;
@@ -4037,7 +4041,7 @@ function updateCombat(dt) {
     updateHawk(boar, boar.target, targets, fighters, dt);
     continue;
   }
-  const slam = slamOf(boar);
+  const slam = boar.windup?.slam ?? slamOf(boar);
   const cat = boar.kind === "wildcat";
   const archer = shootsFrom(boar) > 0;
   // Settlers come a little closer than they need to, so that small steps by their target don't keep them moving.
@@ -4076,8 +4080,9 @@ function updateCombat(dt) {
     const validTarget = targets.includes(target) && inReach(target) && inReach(boar);
     if (windup.kind === "slam") {
       boar.slammedAt = villageTime;
+      boar.lastSlam = slam;
       boar.attackUntil = villageTime + SWING_SECONDS;
-      boar.attackAt = villageTime + .6;
+      boar.attackAt = villageTime + (slam.recovery ?? .6);
       boar.slamAt = villageTime + slam.every;
       const opening = !boar.slams;
       boar.slams = (boar.slams || 0) + 1;
@@ -4129,7 +4134,7 @@ function updateCombat(dt) {
     const near = targets.some(unit => dist(unit, boar) < slam.radius * .7);
     if (near) boar.slamAt ??= villageTime + slam.first;
     if (near && villageTime >= boar.slamAt) {
-      beginEnemyWindup(boar, target, "slam", slam.warning);
+      beginEnemyWindup(boar, target, "slam", slam.warning, slam);
       takeTurns(boar, "slamAt", slam.warning + .9);
       showNotice(slam.notice ?? "Ground slam! Tap Dodge.");
       continue;
@@ -4185,8 +4190,8 @@ function enemyName(enemy) {
   const name = kindName(enemy)[0].toUpperCase() + kindName(enemy).slice(1);
   return enemy.role ? name + " " + enemy.role : name;
 }
-function beginEnemyWindup(enemy, target, kind, duration) {
-  enemy.windup = { kind, target, started: villageTime, ends: villageTime + duration };
+function beginEnemyWindup(enemy, target, kind, duration, slam) {
+  enemy.windup = { kind, target, started: villageTime, ends: villageTime + duration, slam };
   enemy.facing = target.x >= enemy.x ? 1 : -1;
   enemy.moveSpeed = 0;
   needsDraw = true;
@@ -4235,12 +4240,14 @@ function setSquadOrder(order) {
 function refreshFightAction() {
   const b = activeEnemies().filter(enemy => enemy.hp > 0)
     .sort((a,b) => Math.hypot(a.x-king.x,a.y-king.y)-Math.hypot(b.x-king.x,b.y-king.y))[0];
-  const slam = slammingChieftain()?.windup;
-  fightButton.innerHTML = slam ? slam.dodged ? "Dodging" : "Dodge! <kbd>F</kbd>" : `Fight ${b ? kindName(b) : "boar"} <kbd>F</kbd>`;
-  fightButton.classList.toggle("dodge", Boolean(slam && !slam.dodged));
+  const warning = slammingChieftain(), windup = warning?.windup;
+  const label = windup ? windup.dodged ? "Dodging" : "Dodge! <kbd>F</kbd>" : `Fight ${b ? kindName(b) : "boar"} <kbd>F</kbd>`;
+  if (fightButton.innerHTML !== label) fightButton.innerHTML = label;
+  fightButton.classList.toggle("dodge", Boolean(windup));
+  if (warning) fightButton.style.setProperty("--dodge-time-left", `${100 * (1 - windupProgress(warning))}%`);
   fightButton.hidden = !ruler || flight.airborne || boat.aboard || !b || b.hp <= 0 || !!placement || !help.hidden ||
     !buildMenu.hidden || villageDialog.open || (villageDialog.open && !barracksPanel.hidden) || areaPreview ||
-    !slam && Math.hypot(king.x-b.x, king.y-b.y) > FIGHT_COMMAND_RANGE;
+    !windup && Math.hypot(king.x-b.x, king.y-b.y) > FIGHT_COMMAND_RANGE;
 }
 function fightBoar(target = null) {
   if (flight.airborne) { refuse("Land to give orders"); return; }
@@ -6632,7 +6639,7 @@ function drawFlyingQuills({ x, y }, radius, progress) {
   }
 }
 function drawSlam(enemy) {
-  const slam = slamBase(enemy);
+  const slam = enemy.windup?.slam ?? enemy.lastSlam ?? slamBase(enemy);
   if (!slam) return;
   const since = villageTime - (enemy.slammedAt ?? -Infinity), circle = radius => { ctx.beginPath(); ctx.arc(enemy.x, enemy.y, radius, 0, Math.PI * 2); };
   if (enemy.windup?.kind === "slam") {
