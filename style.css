@@ -92,6 +92,10 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 .cost { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-weight: 800; }
 .cost .icon { width: 20px; height: 20px; }
 .cost-part { display: inline-flex; align-items: center; gap: 3px; }
+/* What was just won, in messages and on the banner. */
+.loot { display: inline-flex; flex-wrap: wrap; gap: 2px 9px; vertical-align: middle; }
+.loot > span { display: inline-flex; align-items: center; gap: 3px; }
+.loot .icon { width: 20px; height: 20px; }
 .cost-part.insufficient { color: var(--red); }
 
 /* World */
@@ -192,9 +196,18 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 .banner::before { top: 0; }
 .banner::after { bottom: 0; }
 .banner strong { color: var(--gold); font: 800 clamp(24px, 7vw, 36px)/1.1 var(--title); }
-.banner span { font-size: clamp(14px, 4vw, 18px); font-weight: 800; line-height: 1.25; white-space: pre-wrap; }
-@media (max-width: 379px) { .banner { padding-left: 6px; padding-right: 6px; } .banner span { font-size: 13px; } }
-@media (max-height: 470px) { .banner { top: 54%; } }
+.banner > span { font-size: clamp(14px, 4vw, 18px); font-weight: 800; line-height: 1.25; white-space: pre-wrap; }
+.banner .loot { display: flex; justify-content: center; gap: 2px 14px; font-size: clamp(17px, 5vw, 22px); }
+.banner .loot .icon { width: 26px; height: 26px; }
+@media (max-width: 379px) { .banner { padding-left: 6px; padding-right: 6px; } .banner > span { font-size: 13px; } }
+/* A sideways phone has room only for a slim band just above the menu, with the warrior counts out of its way. */
+@media (max-height: 470px) {
+  .banner { top: auto; bottom: var(--above-nav); gap: 0; padding: 4px 16px 6px; }
+  .banner strong { font-size: 24px; }
+  .banner .loot { font-size: 17px; }
+  .banner .loot .icon { width: 21px; height: 21px; }
+  .game:has(.banner:not([hidden])) .squad-count { visibility: hidden; }
+}
 @keyframes banner { 0%, 100% { opacity: 0; } 6%, 85% { opacity: 1; } 0% { transform: translateY(8px); } 6% { transform: none; } }
 
 .minimap-frame { position: absolute; z-index: 2; padding: 0; top: var(--top); right: var(--right); width: 150px; height: 102px; overflow: hidden; border: var(--outline); border-radius: 12px; background: #a4c878; }
