@@ -6113,6 +6113,9 @@ const explored = (() => {
   };
 })();
 explored.reveal(townHall.x, townHall.y, 1300);
+// The stronghold's ground is known from the start, so the player always has somewhere to head for.
+const stronghold = settlements.find(camp => camp.kind === "badger");
+explored.reveal(stronghold.x, stronghold.y, 900);
 
 // A picture of the whole map at a tenth of its size, shared by the minimap and the full map.
 const MAP_SCALE = .1;
@@ -6143,6 +6146,23 @@ function paintMapPicture() {
   }
 }
 
+// The stronghold's mark on the maps: a dark tower with a red flag.
+function drawTowerMark(paint, x, y, size) {
+  paint.save();
+  paint.translate(x, y);
+  paint.scale(size, size);
+  paint.lineJoin = "round";
+  const shapes = [["#d8352a", [[0, -13], [7, -10.5], [0, -8]]],
+    ["#4a4a5c", [[-6, 6], [-6, -7], [-3, -7], [-3, -4.5], [-1.5, -4.5], [-1.5, -7], [1.5, -7], [1.5, -4.5], [3, -4.5], [3, -7], [6, -7], [6, 6]]]];
+  const trace = points => { paint.beginPath(); points.forEach(([px, py]) => paint.lineTo(px, py)); paint.closePath(); };
+  for (const [color, width] of [["#fff4d8", 5], ["#2f2a1c", 2]]) {
+    paint.strokeStyle = color; paint.lineWidth = width;
+    for (const [, points] of shapes) { trace(points); paint.stroke(); }
+  }
+  for (const [color, points] of shapes) { trace(points); paint.fillStyle = color; paint.fill(); }
+  paint.restore();
+}
+
 // Draw the part of the world that starts at (left, top) into a map. `scale` is pixels of screen per pixel of world.
 function drawMap(target, left, top, scale, mark) {
   const paint = target.getContext("2d");
@@ -6165,6 +6185,13 @@ function drawMap(target, left, top, scale, mark) {
   // The town hall waits at the rim when it is out of view, to point the way home.
   const rim = 6 * mark, hallX = clamp(sx(townHall.x), rim, target.width - rim), hallY = clamp(sy(townHall.y), rim, target.height - rim);
   dot(hallX, hallY, "#493524", 4.5); dot(hallX, hallY, "#f5e3a4", 3.5);
+  // So does the stronghold until it falls, on the straight line from the King to it.
+  if (!stronghold.cleared) {
+    const edge = 14 * mark, fromX = sx(king.x), fromY = sy(king.y), dx = sx(stronghold.x) - fromX, dy = sy(stronghold.y) - fromY;
+    const room = (from, step, size) => step > 0 ? Math.max(0, size - edge - from) / step : step < 0 ? Math.max(0, from - edge) / -step : 1;
+    const along = Math.min(1, room(fromX, dx, target.width), room(fromY, dy, target.height));
+    drawTowerMark(paint, fromX + dx * along, fromY + dy * along, mark);
+  }
   for (const enemy of activeEnemies()) {
     if (enemy.hp > 0 && combat.discovered.has(enemy.site)) dot(sx(enemy.x), sy(enemy.y), "#e0241b", enemy.kind === "bear" ? 4 : 3);
   }
