@@ -2785,7 +2785,7 @@ const groupOf = enemy => bandOf(enemy) ? activeEnemies().filter(other => bandOf(
 const groupLabel = enemy => { const group = groupOf(enemy); return group.find(other => other.role === "chieftain") ?? group[0]; };
 // Whether the King's squad would probably lose to an enemy and everyone who fights beside it. It weighs how fast each side
 // wears the other down against how much each can take, so it is a rough guess: the ground and the dodging decide the rest.
-const DANGER_BELOW = .7, DANGER_UNTIL = .85, SQUAD_RANGE = 600;
+const DANGER_BELOW = .7, DANGER_UNTIL = .75, SQUAD_RANGE = 600;
 const SLAM_CATCHES = 2; // how many warriors a slam is taken to hit, as a player dodges some of them
 function fightOdds(enemy) {
   const foes = bandOf(enemy) ? combat.enemies.filter(other => other.hp > 0 && bandOf(other) === bandOf(enemy)) : [enemy];
@@ -2846,8 +2846,10 @@ function drawDangerSigns() {
     const half = ctx.measureText("Danger").width / 2 + 20;
     // A camp's sign is easy to miss at the very edge of a wide window, so it stays further in.
     const top = enemy.site.settlement ? Math.max(34, Math.min(120, canvas.clientHeight * .16)) : 34;
+    // With no room above its head, the sign goes below its feet rather than over its face.
+    const above = enemy.y + head, y0 = above < camera.y + top * unit && enemy.y > camera.y ? enemy.y + 36 * unit : above;
     const [x, y] = clearOfPanels(clamp(enemy.x, camera.x + (half + 6) * unit, camera.x + camera.width - (half + 6) * unit),
-      clamp(enemy.y + head, camera.y + top * unit, lowest), half, 24, 2);
+      clamp(y0, camera.y + top * unit, lowest), half, 24, 2);
     ctx.save(); ctx.translate(x, y); ctx.scale(unit, unit);
     block(ctx, -half, -24, half * 2, 26, 9, "#c62f24", ink);
     ctx.fillStyle = "#fff6e0"; ctx.textAlign = "left"; ctx.textBaseline = "middle";
