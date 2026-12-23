@@ -796,6 +796,7 @@ function confirmPlacement() {
   solidLandmarks.push(landmark);
   solidIndex.add(landmark);
   terrainVersion++;
+  stepAside();
   scenery.push(site);
   sceneryIndex.add(site);
   constructionSites.push(site);
@@ -803,6 +804,25 @@ function confirmPlacement() {
   updateResourceHud();
   document.querySelector("#build-announcement").textContent = name + " queued for construction.";
   closeBuild(true);
+}
+
+// Warriors follow the King too closely to be asked to move, so any inside a new building step out to the nearest clear
+// ground that leads back to him.
+function stepAside() {
+  for (const fox of workers) {
+    if (canStand(fox.x, fox.y, fox.radius)) continue;
+    const spots = [];
+    for (let distance = 10; distance <= 240; distance += 10) {
+      for (let turn = 0; turn < 16; turn++) {
+        const x = fox.x + Math.cos(turn * Math.PI / 8) * distance, y = fox.y + Math.sin(turn * Math.PI / 8) * distance;
+        if (canStand(x, y, fox.radius)) spots.push([x, y]);
+      }
+    }
+    const spot = spots.find(([x, y]) => findFoxPath({ x, y, radius: fox.radius }, [king.x, king.y]));
+    if (!spot) continue;
+    [fox.x, fox.y] = spot;
+    fox.combatPath = null;
+  }
 }
 
 function completeConstruction(site) {
