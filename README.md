@@ -153,14 +153,16 @@ Five settlements can be raided. They are listed in `settlements` in `game.js`. T
 | Settlement | Distance | Level | Defenders | Loot: food, wood, stone, iron |
 | --- | --- | --- | --- | --- |
 | Rat camp | South of home | 1 | 3 rats | 40, 60, 30, 20 |
-| Rat camp | 35% | 2 | 8 rats, 5 of them in tents | 60, 120, 60, 20 |
-| Raccoon village | 60% | 3 | A chieftain and 10 raccoons, 5 of them in tents | 80, 200, 100, 40 |
-| Larger raccoon village | 60% | 3 | A chieftain and 12 raccoons, 7 of them in tents | 80, 200, 100, 40 |
-| Badger stronghold | 85% | 4 (chieftain 5) | A chieftain and 16 badgers, 8 of them in tents, then 4 more from the keep | 120, 350, 180, 60 |
+| Rat camp | 35% | 2 | 11 rats, 8 of them in tents | 60, 120, 60, 20 |
+| Raccoon village | 60% | 3 | A chieftain and 16 raccoons, 8 of them in tents | 80, 200, 100, 40 |
+| Larger raccoon village | 60% | 3 | A chieftain and 26 raccoons, 16 of them in tents | 80, 200, 100, 40 |
+| Badger stronghold | 85% | 4 (chieftain 5) | A chieftain and 25 badgers, 13 of them in tents, then 6 more from the keep | 120, 350, 180, 60 |
 
 Rats live in tents, raccoons around a timber hall inside a log fence, and badgers around a stone keep inside a rampart. Walled camps have open gates in front and on both sides. Near one, the view draws back and leans toward its hall. A few defenders patrol outside; the ones in the tents come out when the camp is alarmed and go back in once it has been quiet for 5 seconds. Settlers and warriors who haven't met notice each other from 135 pixels.
 
-The badger chieftain slams the ground about every 9 seconds. A red circle (120 pixels) warns for 1.5 seconds, long enough to retreat out of it. At half health the chieftain calls four more badgers out of the keep.
+A chieftain waits by the campfire until warriors come within 230 pixels of it, hurt the chieftain, or beat most of the camp. Chieftains slam the ground, which hits everyone in a circle and throws them back. A red circle gives about 1.5 seconds of warning, long enough to retreat out of it. The badger chieftain's slam reaches 145 pixels, throws warriors 120 pixels and comes every 5.5 seconds; the raccoon chieftains' reaches 90, throws 60 and comes every 9. Their numbers are in `CHIEFTAINS`. At half health the badger chieftain calls six more badgers out of the keep.
+
+Each settlement is tuned in scripted fights for one squad and one tier of gear at level 3: 4 swordsmen and 3 archers with stone gear, 8 and 8 with bronze, 11 and 11 with iron weapons, then 15 and 15 with steel weapons and bronze armor.
 
 Defenders fight as a group: hurting or alarming one brings the others, and an order to fight one carries on to the rest. Archers shoot from up to 205 pixels and need a clear shot. Beating every defender clears a settlement for good, and its loot goes straight into the village's supplies. If a settlement is left alone for 180 seconds before that, its lost defenders return. At rest, sword-bearers walk a loop around their settlement, archers stay near their posts and the chieftain walks around the campfire. Defenders never leave to attack the village. A saved village keeps its settlements in place; one saved before they existed gets them clear of its buildings.
 
@@ -178,7 +180,7 @@ The Warriors menu shows swordsmen, archers or the King, with their stats and upg
 | Fourth | 250 wood, 120 stone, 20 iron | 140, 155, 170 wood |
 | Fifth | 350 wood, 175 stone, 40 iron | 190, 210, 230 wood |
 
-Iron is meant to come from raiding enemy settlements. Nothing gives iron yet, so the last two tools can't be bought. Add to `resources.iron` to award it; the resource bar shows iron from the first piece on.
+Iron comes only from raiding enemy settlements. The resource bar shows iron from the first piece on.
 
 A bear lives in a den in the northeast. It has 550 health, 45 attack and 10 defense, so better weapons matter more than numbers. It rests back to full health when left alone, drops 40 food, and returns after 120 seconds. The guided goals continue past the wildcat: upgrade a warrior, make a better weapon, defeat the bear, then clear the settlements from nearest to farthest. The hint for each of the farther ones gives its direction from the town hall.
 
