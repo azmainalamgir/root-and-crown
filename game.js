@@ -189,8 +189,8 @@ const upgrades = {
     armor: { tool: 0, level: 0, names: ["Leaf cloak", "Padded jerkin", "Studded leather"] },
   },
 };
-const upgradeLevelCosts = [[10, 15, 20], [25, 30, 35], [40, 45, 50]]; // wood
-const upgradeToolCosts = [null, { wood: 40, stone: 20 }, { wood: 70, stone: 40 }];
+const upgradeLevelCosts = [[25, 35, 45], [60, 70, 80], [100, 110, 120]]; // wood
+const upgradeToolCosts = [null, { wood: 100, stone: 40 }, { wood: 175, stone: 80 }];
 const upgradePower = (job, part) => 1 + upgrades[job][part].tool * UPGRADE_PER_TOOL + upgrades[job][part].level * UPGRADE_PER_LEVEL;
 // The Owl King's flight. Speed, range and the delay after a hit are guesses, to tune in play.
 const FLY_SPEED = WALK_SPEED * 1.6, FLY_RANGE = 850, FLY_EDGE = 110, FLY_LIFT = 58, FLY_HIT_DELAY = 3;

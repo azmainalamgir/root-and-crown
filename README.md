@@ -101,8 +101,8 @@ The Barracks tab also upgrades warriors. Swordsmen and archers each have a weapo
 
 | Step | First tool | Second tool | Third tool |
 | --- | --- | --- | --- |
-| Buying the tool | Free | 40 wood, 20 stone | 70 wood, 40 stone |
-| Its three levels | 10, 15, 20 wood | 25, 30, 35 wood | 40, 45, 50 wood |
+| Buying the tool | Free | 100 wood, 40 stone | 175 wood, 80 stone |
+| Its three levels | 25, 35, 45 wood | 60, 70, 80 wood | 100, 110, 120 wood |
 
 A bear lives in a den in the northeast. It has 850 health, hits for 55, and its thick hide takes 7 off every blow, so better weapons matter more than numbers. It rests back to full health when left alone, drops 40 food, and returns after 120 seconds. The guided goals continue past the boar: upgrade a warrior, make a better weapon, then defeat the bear.
 
