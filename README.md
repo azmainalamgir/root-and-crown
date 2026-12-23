@@ -17,6 +17,7 @@ python3 -m http.server 8000
 | Move the King | WASD, arrow keys, or drag the on-screen stick |
 | Settlement action | Press E near the hall to recruit, or near a barracks to manage training |
 | Field action | Click or tap a visible enemy, tree or rock to order warriors or workers there; or press F for the nearest action (fighting takes priority) |
+| See the whole map | Tap the minimap, or press M; the game waits while the map is open |
 | Main menus | Tap Build, Villagers or Warriors along the bottom, or press B, V or G from anywhere |
 | Set a gathering area | Approach a tree or rock, press R or tap Gather area, then confirm |
 | Recruit an idle villager | Click or tap the town hall, then Recruit villager |
@@ -42,7 +43,7 @@ On a touchscreen, tap visible resources or enemies for a specific order; drag on
 
 To test on an iPhone, connect the phone and computer to the same Wi-Fi network, start the local server, and open `http://YOUR-COMPUTER-IP:8000` in Safari. Use your computer's local network IP address. This prototype runs in the browser.
 
-The camera follows the King. Trees and rocks block movement, and the bridge crosses the river. Three villagers start at the town hall: one farms and two are idle. The King does not count toward the five-villager capacity. Each resource goes to the nearest reachable eligible drop-off: the town hall accepts all supplies, farms accept food, lumber camps accept wood, and quarries accept stone. Reload to choose another King.
+The camera follows the King. Trees and rocks block movement, and three bridges cross the river. Three villagers start at the town hall: one farms and two are idle. The King does not count toward the five-villager capacity. Each resource goes to the nearest reachable eligible drop-off: the town hall accepts all supplies, farms accept food, lumber camps accept wood, and quarries accept stone. Reload to choose another King.
 
 A white outline marks each explicitly queued tree or rock until it is cleared. Selecting a queued one again cancels the order; selecting one that a villager is already working on under their own job keeps their progress and marks it as ordered. An available idle villager takes a one-time harvest order first, followed by an available villager assigned to the matching resource. A villager working on another resource is not interrupted. If neither is available, a notice appears and the order waits. The 10-second timer starts when the worker arrives. The resulting pile holds 50 wood or stone and shrinks as villagers take 10 units per trip.
 
@@ -82,6 +83,12 @@ The Stag speeds up gathering and building production by 20%. The Wolf adds 3 att
 The Owl King takes off with **Fly** and glides over trees, rocks, and the river at 1.6 times walking speed, with a soft start and stop. He turns back 850 pixels from the town hall, which reaches the boar and the bear but not the wildcat. In the air he cannot attack, be hurt, place buildings, or give orders to villagers and warriors, and enemies ignore him. His warriors wait where he took off. He lands on clear ground, and cannot take off for 3 seconds after being hit.
 
 The high overhead view uses broad roof planes and short front walls. Every character uses the same style: smooth curves, a dark outline, and flat color, drawn with the `smooth` helpers in `game.js`. The villagers share one silhouette and carry different supplies. Characters are drawn facing right with their feet at the origin.
+
+## The land
+
+The map is 12,600 by 8,600 pixels, about 30 seconds' walk from the town hall to the east and west edges, and ends in woods too thick to pass. The area around the town hall (`HOME` in `game.js`) is the same in every game. Everything beyond it is grown from `GAME_NUMBER`, which is random for each game: open meadow, woods rich in trees, and hills rich in rocks. Add `?map=123` to the address to grow the same land every time.
+
+`LANDS` sets each kind of land's color and how much grows there, and `WORLD` sets the size. Positions north or west of the home area are negative, so compare against `WORLD.left` and `WORLD.top`, not 0.
 
 ## Opening goals
 
@@ -131,4 +138,4 @@ A bear lives in a den in the northeast. It has 550 health, 45 attack and 10 defe
 
 These are balance guesses to tune in play. In `game.js`, change `upgradeLevelCosts`, `upgradeToolCosts`, `UPGRADE_PER_LEVEL`, and `UPGRADE_PER_TOOL` for upgrades, `ENEMY_KINDS` for enemies, and the `FLY_` constants for flight.
 
-The minimap shows the King, settlement buildings, river, bridge, and the current camera view. Each kind of enemy appears as a red dot once it has been on screen, and is shown again whenever it returns. The campfire clearing must remain unobstructed when placing buildings. A stone assignment shows a notice if the current gathering area has no stone and no usable quarry.
+The minimap shows the land around the King, with settlement buildings, the river, bridges, and the current camera view. The town hall stays at its rim when out of range, pointing the way home. Land stays blank on both maps until the King has been near it. Each kind of enemy appears as a red dot once it has been on screen, and is shown again whenever it returns. The campfire clearing must remain unobstructed when placing buildings. A stone assignment shows a notice if the current gathering area has no stone and no usable quarry.

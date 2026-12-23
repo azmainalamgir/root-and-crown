@@ -158,8 +158,10 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
   100% { opacity: 0; transform: translate(-50%, -6px); }
 }
 
-.minimap-frame { position: absolute; z-index: 2; top: var(--top); right: var(--right); width: 150px; height: 102px; overflow: hidden; border: var(--outline); border-radius: 12px; background: #a4c878; }
+.minimap-frame { position: absolute; z-index: 2; padding: 0; top: var(--top); right: var(--right); width: 150px; height: 102px; overflow: hidden; border: var(--outline); border-radius: 12px; background: #a4c878; }
 #minimap { display: block; width: 100%; height: 100%; }
+#map-dialog { width: min(860px, calc(100% - 24px), calc((100dvh - 130px) * 1.465)); }
+#full-map { display: block; width: 100%; aspect-ratio: 1260 / 860; margin-top: 10px; border: var(--outline); border-radius: 8px; background: #e6d3a3; }
 .round-button {
   position: absolute; z-index: 3; top: calc(var(--top) + 110px); right: var(--right);
   display: grid; place-items: center; width: 46px; height: 46px; padding: 0;
