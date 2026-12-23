@@ -47,7 +47,7 @@ The camera follows the King. Trees and rocks block movement, and bridges cross t
 
 A white outline marks each explicitly queued tree or rock until it is cleared. Selecting a queued one again cancels the order; selecting one that a villager is already working on under their own job keeps their progress and marks it as ordered. An available idle villager takes a one-time harvest order first, followed by an available villager assigned to the matching resource. A villager working on another resource is not interrupted. If neither is available, a notice appears and the order waits. The 10-second timer starts when the worker arrives. The resulting pile holds 50 wood or stone and shrinks as villagers take 10 units per trip.
 
-Recruitment costs 10 food and reserves a population slot when queued. Villagers arrive one at a time, 25 seconds apart, and the indicator includes the current recruit. If the entrance is blocked, the completed recruit waits until it is clear. New villagers start idle. When assigned to wood or stone, a villager automatically searches a hidden 424-pixel-radius area around the town hall (346 around a lumber camp). A completed lumber camp establishes that area around itself for wood, unless the King has set a manual area. Stone villagers work at a completed quarry.
+Recruitment costs 10 food and reserves a population slot when queued. Each town hall brings one villager every 15 seconds, and the indicator includes the current recruit. If the entrance is blocked, the completed recruit waits until it is clear. New villagers start idle. When assigned to wood or stone, a villager automatically searches a hidden 424-pixel-radius area around the town hall (346 around a lumber camp). A completed lumber camp establishes that area around itself for wood, unless the King has set a manual area. Stone villagers work at a completed quarry.
 
 To redirect gathering, approach a matching resource, select Gather area, move the marked circle (283-pixel radius) by dragging, with the arrow keys or with the mouse, and set it. With a mouse, you can also point at any tree or rock and press R. If no villager has that assignment, one available idle villager is assigned automatically. Assign more villagers through the town hall. Near a manual area, press R or tap Change gather area to move it, or choose Remove there to restore automatic gathering near the town hall, the latest completed lumber camp, or the quarry. Near a different resource type, R can set a separate area for that resource. A manually directed stone area takes priority over a quarry. Once an area is exhausted and its deliveries finish, its villagers return to the town hall and become idle, and a pop-up says that the trees or rocks have run out. Manual area boundaries and matching highlighted resources appear when the King is close to the area's center. Each farm takes one villager, who keeps that farm; an unstaffed farm shows a 0/1 label. Tap a villager to see what they are doing or why they stopped.
 
@@ -63,7 +63,7 @@ Construction takes **4 seconds after a villager arrives**. An idle villager is p
 | --- | --- |
 | Farm | About 9 Food per minute from one villager at the starting farm; closer farms are faster |
 | Lumber Camp | Accepts wood deliveries; no passive production |
-| Quarry | 1 Stone per delivery, at least 5 seconds between pickups |
+| Quarry | 1 Stone per delivery, at least 2.5 seconds between pickups |
 
 Supplies are credited when a villager reaches the appropriate drop-off. After delivering, the villager chooses its next task from that location. A villager assigned Idle finishes a carried load, then waits by the campfire. Idle villagers haul loose supplies on their own. Villager movement and deliveries run during active play. The village saves itself in the browser every few seconds and when the page is hidden, and time stands still while you are away. On return, choose Continue or New village. One village is kept per browser, and a `?map=` test map is never saved. Clearing the browser's site data removes it, and Safari may do so after a week without a visit.
 
@@ -88,7 +88,7 @@ Each King has a boost that grows with an upgrade of his own (the Stag's antlers,
 
 Attack keeps its fractions in a fight, but the menu shows whole numbers.
 
-The Owl King takes off with **Fly** and glides over trees, rocks, and the river at 1.6 times walking speed, with a soft start and stop. He turns back 85 steps (850 pixels) from the town hall, and farther with better feathers. In the air he cannot be hurt, place buildings, or give orders to villagers and warriors, and enemies ignore him. His warriors wait where he took off. He lands on clear ground, and cannot take off for 3 seconds after being hit.
+The Owl King takes off with **Fly** and glides over trees, rocks, and the river at 1.6 times walking speed, with a soft start and stop. He turns back 85 steps (850 pixels) from the town hall, and farther with better feathers. That range is set at takeoff and doesn't move during a flight. If he takes off beyond a town hall's range, it is measured from where he took off. In the air he cannot be hurt, place buildings, or give orders to villagers and warriors, and enemies ignore him. His warriors wait where he took off. He lands on clear ground, and cannot take off for 3 seconds after being hit.
 
 The high overhead view uses broad roof planes and short front walls. Every character uses the same style: smooth curves, a dark outline, and flat color, drawn with the `smooth` helpers in `game.js`. The villagers share one silhouette and carry different supplies. Characters are drawn facing right with their feet at the origin.
 
@@ -116,13 +116,13 @@ The guide leads through a wood delivery, a recruit, a second farm, a cottage, a 
 
 ## Combat test
 
-Build a barracks and approach it, then tap **Train warriors** (or press G anywhere). Pick Swordsmen or Archers and tap **Train** to queue an available idle villager. Training takes 10 seconds after the villager reaches the barracks; queued villagers train one at a time per barracks. The timer and queue count appear over the barracks. Training is free for this test and becoming a warrior is permanent. The town hall shows the number of workers, idle villagers, warriors, and trainees.
+Build a barracks and approach it, then tap **Train warriors** (or press G anywhere). Pick Swordsmen or Archers and tap **Train** to queue an available idle villager. Training takes 10 seconds after the villager reaches the barracks; queued villagers train one at a time per barracks. The timer and queue count appear over the barracks. Training costs 15 food and becoming a warrior is permanent. The town hall shows the number of workers, idle villagers, warriors, and trainees.
 
-Follow makes warriors escort the King and fight nearby enemies; Retreat immediately stops squad attacks and keeps them following without re-engaging. Select Follow to fight again. Near the town hall, Defend posts the warriors around the campfire clearing: they stay when the King leaves, heal there, and fight only enemies that come within `GUARD_RANGE` of it. Follow, Retreat or an order to fight calls them away. A boar roams a territory southeast of town. Defeating it leaves 10 food for an available idle or food worker to collect; it respawns after 45 seconds. Villager warriors die permanently; the King returns to town with surviving warriors and no resource penalty for this test. Refreshing resets the settlement.
+Follow makes warriors escort the King and fight nearby enemies; Retreat immediately stops squad attacks and keeps them following without re-engaging. Select Follow to fight again. Near a town hall or outpost, Defend posts the warriors around its campfire clearing: they stay when the King leaves, heal there, and fight only enemies that come within `GUARD_RANGE` of it. Follow, Retreat or an order to fight calls them away. A boar roams a territory southeast of town. Defeating it leaves 10 food for an available idle or food worker to collect; it respawns after 45 seconds. Villager warriors die permanently; the King returns to town with surviving warriors and no resource penalty for this test. Refreshing resets the settlement.
 
 Warriors follow in ranks behind the King and catch up when left behind. In a fight, swordsmen lunge and shift a short step from side to side, while archers fan out well behind them and hold their place. An archer moves only when hit, or when the enemy is out of range or hidden behind a tree or building. The boar wanders near its territory and trees fade when they obscure it. Its visible steak contains 10 food.
 
-Near the boar, tap **Fight boar** or press F to send the squad in, including from Retreat. Follow and Retreat remain available. Injured swordsmen and archers regain 20 HP per second while near the town hall; defeated warriors remain lost. Hurt units show a plain red health bar. A defeated boar drops a steak worth 10 food, which an available idle or food worker can collect.
+Near the boar, tap **Fight boar** or press F to send the squad in, including from Retreat. Follow and Retreat remain available. Injured swordsmen and archers regain 20 HP per second while near the town hall; defeated warriors remain lost. Hurt units show a plain red health bar. A defeated boar drops a steak worth 15 food, which an available idle or food worker can collect. Food from animals beaten more than 1,200 pixels from the town hall goes straight into the village's supplies.
 
 The boar has an elongated, rounded woodland silhouette with a dark mane and pale tusks. It wanders to reachable points 40–115 pixels from its territory center. Steak drops are drawn fully opaque with stronger color contrast.
 
@@ -142,7 +142,7 @@ A hit takes the attacker's attack minus the target's defense, and never less tha
 
 Archers stand still to shoot, step back after being hit, and shoot more slowly when an enemy is close, so they need swordsmen in front.
 
-During a fight, notices appear under the resource bar in place of the goal, so they don't cover the action.
+Notices appear under the resource bar, so they don't cover the action. An open goal folds to its title while one shows, and hides during a fight. Small news, such as a delivery or a new villager, floats up where it happens, and so does the reason an order didn't work, over the King. A band across the screen marks a beaten camp and a new outpost or town hall (`showBanner`).
 
 Enemies get stronger with distance from the town hall. Everything within 1,200 pixels (`SAFE_DISTANCE`) is threat 1. Past that, `THREAT_SHARES` sets where threats 2 to 5 begin: 20%, 45%, 70% and 90% of the distance from the town hall to the far corner. An enemy's level is the threat at its home, except that every defender of a settlement has the settlement's level. Each level above 1 adds 5 attack and 5 defense, which matches one full warrior tool. Enemies above level 1 show their level overhead. The boar, wildcat and bear all live within threat 1.
 
@@ -152,11 +152,20 @@ Five settlements can be raided. They are listed in `settlements` in `game.js`. T
 
 | Settlement | Place | Level | Defenders | Loot: food, wood, stone, iron |
 | --- | --- | --- | --- | --- |
-| Rat camp | South of home | 1 | 3 rats | 40, 60, 30, 20 |
-| Rat camp | On the way out, about 15 seconds from home | 2 | 11 rats, 8 of them in tents | 60, 120, 60, 20 |
-| Raccoon village | Toward one side corner, about 28 seconds | 3 | A chieftain and 14 raccoons, 6 of them in tents | 80, 200, 100, 40 |
-| Larger raccoon village | Toward the other side corner, about 28 seconds | 3 | A chieftain and 25 raccoons, 15 of them in tents | 80, 200, 100, 40 |
+| Rat camp | South of home | 1 | 3 rats | 60, 60, 30, 25 |
+| Rat camp | On the way out, about 15 seconds from home | 2 | 11 rats, 8 of them in tents | 80, 120, 60, 25 |
+| Raccoon village | Toward one side corner, about 28 seconds | 3 | A chieftain and 14 raccoons, 6 of them in tents | 120, 200, 100, 50 |
+| Larger raccoon village | Toward the other side corner, about 28 seconds | 3 | A chieftain and 25 raccoons, 15 of them in tents | 120, 200, 100, 90 |
 | Badger stronghold | Near the opposite corner, about 40 seconds | 4 (chieftain 5) | A chieftain and 23 badgers, 13 of them in tents and 4 on towers, then 8 more from the keep | 120, 350, 180, 60 |
+
+Once a camp is cleared, the King can build on some of them. Walk into the camp and tap the gold button (or press N). The squad builds it in 8 seconds, and the enemy buildings make way. Until then the spot is kept free.
+
+| Built at | Building | Cost | What it does |
+| --- | --- | --- | --- |
+| Second rat camp | Outpost | 100 wood, 30 stone | Campfire that heals, drop-off for every supply, view of the land around it |
+| Raccoon villages | Town hall | 400 wood, 100 stone | All of that, room for 5 more villagers, and one more villager recruited at a time |
+
+Every town hall shares one recruiting queue, and villagers arrive at the hall nearest the King. The Owl's flight range counts from the hall nearest to where he takes off. Costs and effects are in `BASES` in `game.js`.
 
 Rats live in tents, raccoons around a timber hall inside a log fence, and badgers around a stone keep inside a rampart. Walled camps have an open gate on each of their four sides; the back one at the stronghold is beside the keep, which would hide it. Four of the stronghold's archers stand on towers, two at the front gate and one at each side gate. They shoot from up to 250 pixels, over walls, and only arrows can reach them. When nobody else is left they climb down to fight. Near one, the view draws back and leans toward its hall. A few defenders patrol outside; the ones in the tents come out when the camp is alarmed and go back in once it has been quiet for 5 seconds. An alarmed camp attacks all at once, chieftain included, however far apart its defenders are, and gives up 450 pixels outside its clearing. Settlers and warriors who haven't met notice each other from 135 pixels.
 
@@ -176,13 +185,13 @@ The Warriors menu shows swordsmen, archers or the King, with their stats and upg
 | --- | --- | --- |
 | First | Free | 25, 35, 45 wood |
 | Second | 100 wood, 40 stone | 60, 70, 80 wood |
-| Third | 175 wood, 80 stone | 100, 110, 120 wood |
+| Third | 175 wood, 80 stone, 10 iron | 100, 110, 120 wood |
 | Fourth | 250 wood, 120 stone, 20 iron | 140, 155, 170 wood |
 | Fifth | 350 wood, 175 stone, 40 iron | 190, 210, 230 wood |
 
-Iron comes only from raiding enemy settlements. The resource bar shows iron from the first piece on.
+Iron comes only from raiding enemy settlements, so each one pays for the gear the next calls for: the rat camps for bronze, the smaller raccoon village for iron weapons and the larger one for steel weapons, with 30 iron to spare. The resource bar shows iron from the first piece on.
 
-A bear lives in a den in the northeast. It has 550 health, 45 attack and 10 defense, so better weapons matter more than numbers. It rests back to full health when left alone, drops 40 food, and returns after 120 seconds. The guided goals continue past the wildcat: upgrade a warrior, make a better weapon, defeat the bear, then clear the settlements from nearest to farthest. The hint for each of the farther ones gives its direction from the town hall.
+A bear lives in a den in the northeast. It has 550 health, 45 attack and 10 defense, so better weapons matter more than numbers. It rests back to full health when left alone, drops 60 food, and returns after 120 seconds. The guided goals continue past the wildcat: upgrade a warrior, make a better weapon, defeat the bear, then clear the settlements from nearest to farthest. The hint for each of the farther ones gives its direction from the town hall.
 
 ### Wild animals
 
