@@ -373,6 +373,33 @@ function inWater(x, y) {
   return Math.abs(x - riverX(y)) < RIVER_HALF_WIDTH && !nearBridge(y);
 }
 
+// Shallow streams run from the river to the side edges. Anyone can wade through them, slowly, so they never cut off land,
+// and a boat can follow them. The course is worked out once: its middle, and how much taller than wide a slanted part is.
+const STREAM_HALF_WIDTH = 58, STREAM_BANK_WIDTH = 22, WADING_PACE = .55;
+function makeStream(side, from, to, channel) {
+  const start = riverX(from), length = side * ((side > 0 ? WORLD.right : WORLD.left) - start);
+  const course = Float64Array.from({ length: Math.ceil(length / DRIFT_STEP) + 4 }, (_, i) => {
+    const along = clamp((i - 1) * DRIFT_STEP / length, 0, 1), x = start + side * (i - 1) * DRIFT_STEP;
+    return from + (to - from) * smoothStep(along) + (chanceField(x / 900, 0, channel) - .5) * 700 * Math.min(1, along * 4);
+  });
+  const read = (values, x) => {
+    const at = clamp(side * (x - start) / DRIFT_STEP + 1, 0, values.length - 2), i = Math.floor(at);
+    return values[i] + (values[i + 1] - values[i]) * (at - i);
+  };
+  const stretch = course.map((y, i) => {
+    const slope = (course[Math.min(i + 1, course.length - 1)] - course[Math.max(i - 1, 0)]) / (DRIFT_STEP * 2);
+    return Math.hypot(1, slope);
+  });
+  return { side, start, y: x => read(course, x),
+    reach: (x, margin = 0) => (STREAM_HALF_WIDTH + margin) * read(stretch, x), // from the middle, straight up or down
+    has: x => side * (x - start) >= 0,
+    top: Math.min(...course) - 200, bottom: Math.max(...course) + 200 };
+}
+const streams = [makeStream(1, -900, -2100, 41), makeStream(1, 2050, 2500, 42), makeStream(-1, 1900, 500, 43)];
+const inStream = (x, y, margin = 0) => streams.some(stream => y > stream.top && y < stream.bottom && stream.has(x) &&
+  Math.abs(y - stream.y(x)) < stream.reach(x, margin));
+const wadingPace = unit => inStream(unit.x, unit.y) && Math.abs(unit.x - riverX(unit.y)) > RIVER_HALF_WIDTH ? WADING_PACE : 1;
+
 const gardenFootprint = [[-59, -50], [69, -50], [69, 13], [-59, 13]];
 const cottageFootprint = [[-71, -31], [81, -31], [81, 21], [-71, 21]];
 const buildings = [
@@ -479,7 +506,8 @@ for (let i = landmarks.length - 1; i >= 0; i--) {
 const EDGE_WOODS = 150; // trees too close together to pass, so the map ends in forest
 function growLand() {
   const free = (x, y) => Math.abs(x - riverX(y)) > RIVER_HALF_WIDTH + RIVER_BANK_WIDTH + 30 &&
-    !bridges.some(bridge => Math.abs(y - bridge.y) < 75 && x > bridge.left - 130 && x < bridge.right + 130);
+    !bridges.some(bridge => Math.abs(y - bridge.y) < 75 && x > bridge.left - 130 && x < bridge.right + 130) &&
+    !inStream(x, y, STREAM_BANK_WIDTH + 30);
   const distanceToEdge = (x, y) => Math.min(x - WORLD.left, WORLD.right - x, y - WORLD.top, WORLD.bottom - y);
   const spots = (step, channel, visit) => {
     for (let row = Math.floor(WORLD.top / step); row * step < WORLD.bottom; row++) {
@@ -501,7 +529,8 @@ function growLand() {
   spots(46, 20, (column, row) => {
     const x = (column + .4 + chance(column, row, 20) * .2) * 46, y = (row + .4 + chance(column, row, 21) * .2) * 46;
     const distance = distanceToEdge(x, y);
-    if (distance > 5 && distance < EDGE_WOODS && Math.abs(x - riverX(y)) > RIVER_HALF_WIDTH + 20) landmarks.push({ kind: "tree", x, y, radius: 19 });
+    if (distance > 5 && distance < EDGE_WOODS && Math.abs(x - riverX(y)) > RIVER_HALF_WIDTH + 20 &&
+        !inStream(x, y, 20)) landmarks.push({ kind: "tree", x, y, radius: 19 });
   });
 }
 growLand();
@@ -750,6 +779,11 @@ function placementProblem(item) {
     const reach = RIVER_HALF_WIDTH + 2;
     if (bounds.left <= riverX(row) + reach && bounds.right >= riverX(row) - reach) return "Build on dry land.";
     if (row === bounds.bottom) break;
+  }
+  for (let column = bounds.left; ; column = Math.min(column + 8, bounds.right)) {
+    if (streams.some(stream => stream.has(column) && bounds.top <= stream.y(column) + stream.reach(column, 4) &&
+        bounds.bottom >= stream.y(column) - stream.reach(column, 4))) return "Build on dry land.";
+    if (column === bounds.right) break;
   }
   const besides = 160; // farther than any building reaches from its own position
   for (const obstacle of solidIndex.within(bounds.left - besides, bounds.top - besides, bounds.right + besides, bounds.bottom + besides)) {
@@ -1295,7 +1329,7 @@ function walkTo(fox, [x, y], dt) {
   const dx = x - fox.x;
   const dy = y - fox.y;
   const distance = Math.hypot(dx, dy);
-  const fraction = distance ? Math.min(1, FOX_SPEED * ruler.gathering * dt / distance) : 0;
+  const fraction = distance ? Math.min(1, FOX_SPEED * ruler.gathering * wadingPace(fox) * dt / distance) : 0;
   walk(fox, dx * fraction, dy * fraction);
   return Math.hypot(x - fox.x, y - fox.y) <= .01;
 }
@@ -1988,7 +2022,7 @@ function combatMove(unit, target, dt, speed, stop) {
     unit.moveSpeed = (unit.moveSpeed || 0) + (speed-(unit.moveSpeed || 0))*Math.min(1,dt*6);
     speed = unit.moveSpeed;
   }
-  const step=Math.min(d,speed*dt,Math.max(0,distance-stop));
+  const step=Math.min(d,speed*wadingPace(unit)*dt,Math.max(0,distance-stop));
   if (d && step) {
     const startX = unit.x, startY = unit.y;
     walk(unit,dx*step/d,dy*step/d);
@@ -2715,7 +2749,7 @@ function update(dt) {
   }
   if (x || y) { const d = Math.hypot(x,y); kingHeading = {x:x/d,y:y/d}; }
   updateTravelPace(dt);
-  const speed = WALK_SPEED * travel.pace * dt / Math.max(1, Math.hypot(x, y));
+  const speed = WALK_SPEED * travel.pace * wadingPace(king) * dt / Math.max(1, Math.hypot(x, y));
   if (flight.airborne) updateFlight(dt, x, y);
   else walk(king, x * speed, y * speed);
   refreshResourceAction();
@@ -3037,6 +3071,15 @@ function riverPath(extra, top, bottom) {
   return path;
 }
 
+function streamPath(stream, extra, left, right) {
+  const path = new Path2D(), from = Math.max(left, stream.side > 0 ? stream.start : left);
+  const to = Math.min(right, stream.side > 0 ? right : stream.start);
+  for (let x = from; x < to + 4; x += 4) path.lineTo(x, stream.y(x) - stream.reach(x, extra));
+  for (let x = to; x > from - 4; x -= 4) path.lineTo(x, stream.y(x) + stream.reach(x, extra));
+  path.closePath();
+  return path;
+}
+
 // Tint the ground by its kind of land: one color per square of `step` pixels, blended smoothly when enlarged.
 function paintLand(paint, left, top, right, bottom, step) {
   const column = Math.floor(left / step) - 1, row = Math.floor(top / step) - 1;
@@ -3142,8 +3185,26 @@ function paintGroundPiece(column, row) {
   }
 
   const bends = [from(top, 4), Math.ceil(bottom / 4) * 4 + 4];
+  const across = [from(left, 4) - 4, Math.ceil(right / 4) * 4 + 4];
+  const shallows = streams.filter(stream => stream.top < bottom && stream.bottom > top &&
+    (stream.side > 0 ? stream.start < right : stream.start > left));
   paint.fillStyle = "#e5c48d";
+  for (const stream of shallows) paint.fill(streamPath(stream, STREAM_BANK_WIDTH, ...across));
   paint.fill(riverPath(RIVER_BANK_WIDTH, ...bends));
+  for (const [color, inset] of [["#83c9c6", 0], ["#74bfc3", -6], ["#69b6bd", -20]]) {
+    paint.fillStyle = color;
+    for (const stream of shallows) paint.fill(streamPath(stream, inset, ...across));
+  }
+  // Stones showing through the water tell that it's shallow.
+  if (shallows.length) {
+    for (let y = from(top, 44); y < bottom + 44; y += 44) {
+      for (let x = from(left, 44); x < right + 44; x += 44) {
+        const px = x + noise(x, y, 41) * 44, py = y + noise(x, y, 42) * 44, size = 2.5 + noise(x, y, 43) * 4;
+        if (noise(x, y, 44) < .45 || !inStream(px, py, -10)) continue;
+        ellipse(paint, px, py, size, size * .62, noise(x, y, 45) < .3 ? "#cfdccb" : "#8fb5ab");
+      }
+    }
+  }
   paint.fillStyle = "#69b6bd";
   paint.fill(riverPath(0, ...bends));
   paint.fillStyle = "#51a4ba";
@@ -3157,6 +3218,7 @@ function paintGroundPiece(column, row) {
       const y = row + noise(row, side, 31) * 25;
       if (nearBridge(y, 19) || noise(row, side, 32) < .32) continue;
       const x = riverX(y) + side * (RIVER_HALF_WIDTH + 12 + noise(row, side, 33) * 14);
+      if (inStream(x, y, 8)) continue;
       const size = 2 + noise(row, side, 34) * 2.5;
       ellipse(paint, x, y, size + 1, size * .7 + 1, "#ae956c");
       ellipse(paint, x - .6, y - .9, size, size * .64, "#d9c5a0");
@@ -3238,6 +3300,19 @@ function drawRiverRipples(now) {
     line(ctx, `rgba(188,235,231,${alpha})`, 2, [[x, y], [x + length * .36, y + 2],
       [x + length * .7, y + 2.5], [x + length, y + 1]]);
     if (index % 3 === 0) ellipse(ctx, x - 5, y - 2, 2, 1.1, "#c1eae8ad");
+  }
+}
+
+function drawStreamRipples(now) {
+  for (const stream of streams) {
+    if (stream.top > camera.y + camera.height || stream.bottom < camera.y) continue;
+    const spacing = 64, drift = -stream.side * now * .02; // toward the river
+    for (let number = Math.ceil((camera.x - 30 - drift) / spacing); number * spacing + drift < camera.x + camera.width; number++) {
+      const x = number * spacing + drift, index = ((number % 12) + 12) % 12;
+      if (!stream.has(x) || Math.abs(x - riverX(stream.y(x))) < RIVER_HALF_WIDTH + 20) continue;
+      const y = stream.y(x) + [-.5, .25, -.1, .55][index % 4] * STREAM_HALF_WIDTH, length = 10 + index % 3 * 5;
+      line(ctx, "rgba(225,248,242,.45)", 2, [[x, y], [x + length * .5, y + 1.5], [x + length, y]]);
+    }
   }
 }
 
@@ -3958,6 +4033,7 @@ function draw(now = 0) {
   ctx.translate(-camera.x, -camera.y);
   drawGround();
   drawRiverRipples(now);
+  drawStreamRipples(now);
   drawClearingHealing();
 
   const visibleAreas = [];
@@ -4066,6 +4142,10 @@ function draw(now = 0) {
       }
       else drawAnimal(ctx, item);
       ctx.filter = "none";
+      if (item.radius && !(item === king && flight.airborne) && wadingPace(item) < 1) {
+        ellipse(ctx, 0, 2, item.radius + 9, 7, "#e1f8f2aa"); // feet under water
+        ellipse(ctx, 0, 1, item.radius + 6, 5.5, "#74bfc3");
+      }
       if (item.hp !== undefined && item.hp < item.maxHp) drawCombatHealth(ctx, item);
       if (item.level > 1) drawEnemyLevel(ctx, item);
       if (item.kind === "fox" && !isWarrior(item) && item.assignment !== "training") {
@@ -4593,7 +4673,11 @@ function paintMapPicture() {
     paint.fillRect(item.x - 25, item.y - 30, 50, 50);
   }
   const course = [Math.ceil(WORLD.top / 4) * 4 - 4, Math.floor(WORLD.bottom / 4) * 4 + 4];
+  const across = [WORLD.left, WORLD.right];
   paint.fillStyle = "#e5c48d"; paint.fill(riverPath(RIVER_BANK_WIDTH, ...course));
+  for (const stream of streams) paint.fill(streamPath(stream, STREAM_BANK_WIDTH, ...across));
+  paint.fillStyle = "#83c9c6";
+  for (const stream of streams) paint.fill(streamPath(stream, 0, ...across));
   paint.fillStyle = "#69b6bd"; paint.fill(riverPath(0, ...course));
   paint.fillStyle = "#95734d";
   for (const { y, left, right } of bridges) paint.fillRect(left, y - 40, right - left, 80);
@@ -4673,7 +4757,9 @@ function frame(now) {
   if (isVisible(clearing)) needsDraw = true;
   const riverVisible = [0, .25, .5, .75, 1].some(part =>
     Math.abs(riverX(camera.y + camera.height * part) - camera.x - camera.width / 2) < camera.width / 2 + 220);
-  if (needsDraw || (riverVisible && now - lastDraw >= 30)) {
+  const streamVisible = streams.some(stream => [0, .5, 1].some(part =>
+    Math.abs(stream.y(camera.x + camera.width * part) - camera.y - camera.height / 2) < camera.height / 2 + 100));
+  if (needsDraw || ((riverVisible || streamVisible) && now - lastDraw >= 30)) {
     draw(now);
     lastDraw = now;
     needsDraw = false;
