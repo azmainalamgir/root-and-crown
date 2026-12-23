@@ -213,10 +213,17 @@ const ENEMY_KINDS = {
   wildcat: { health: 220, attack: 20, defense: 2, radius: 25, facing: 1, windup: .35, interval: .85, roamSpeed: 72, chaseSpeed: 135, respawn: 45, food: 10 },
   bear: { health: 550, attack: 45, defense: 10, radius: 30, facing: -1, windup: .6, interval: 1.4, roamSpeed: 52, chaseSpeed: 105, respawn: 120, food: 40, restPerSecond: 15 },
 };
-// Enemies get stronger with distance from the town hall. Threat 1 starts at the hall, and each later number
-// is the distance in pixels where the next threat begins. An enemy's level is the threat at its home.
-const THREAT_STARTS = [0, 1200, 2700, 4300, 5700];
-const threatAt = (x, y) => THREAT_STARTS.filter(start => Math.hypot(x - townHall.x, y - townHall.y) >= start).length;
+// Enemies get stronger with distance from the town hall. Threat 1 covers everything within SAFE_DISTANCE pixels.
+// Past that, threats 2 to 5 begin at these shares of the way from the hall to the map's edge, so they fit a map
+// of any size or shape. An enemy's level is the threat at its home.
+const SAFE_DISTANCE = 1200, THREAT_SHARES = [.2, .45, .7, .9];
+function threatAt(x, y) {
+  const dx = x - townHall.x, dy = y - townHall.y;
+  if (Math.hypot(dx, dy) < SAFE_DISTANCE) return 1;
+  const share = Math.max(Math.abs(dx) / (dx < 0 ? townHall.x : WORLD.width - townHall.x),
+    Math.abs(dy) / (dy < 0 ? townHall.y : WORLD.height - townHall.y));
+  return 1 + THREAT_SHARES.filter(start => share >= start).length;
+}
 king.hp = king.maxHp = FIGHTERS.king.health;
 king.attackAt = 0;
 const TRAIN_SECONDS = 10;

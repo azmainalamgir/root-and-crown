@@ -116,7 +116,7 @@ A hit takes the attacker's attack minus the target's defense, and never less tha
 
 Archers stand still to shoot and step back after being hit, so they need swordsmen in front.
 
-Enemies get stronger with distance from the town hall. `THREAT_STARTS` lists the distances where threats 1 to 5 begin: 0, 1,200, 2,700, 4,300 and 5,700 pixels. An enemy's level is the threat at its home, and each level above 1 adds 5 attack and 5 defense, which matches one full warrior tool. Enemies above level 1 show their level overhead. Every enemy on the current map lives within threat 1.
+Enemies get stronger with distance from the town hall. Everything within 1,200 pixels (`SAFE_DISTANCE`) is threat 1. Past that, `THREAT_SHARES` sets where threats 2 to 5 begin: 20%, 45%, 70% and 90% of the way from the town hall to the edge of the map. An enemy's level is the threat at its home, and each level above 1 adds 5 attack and 5 defense, which matches one full warrior tool. Enemies above level 1 show their level overhead. Every enemy on the current map lives within threat 1.
 
 ### Upgrades and the bear
 
