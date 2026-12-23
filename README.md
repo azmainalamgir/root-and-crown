@@ -192,7 +192,7 @@ Past threat 1, wild packs live on the land between the camps, in new places each
 | --- | --- | --- | --- | --- | --- |
 | Weasel | Woods | 4 to 5, 7 to 8, none | 115, 15, 0 | 5 | The pack runs past the swordsmen to the archers |
 | Porcupine | Meadow | 1, 2 to 3, none | 750, 18, 2 | 25 | Slow. Its quills hit everyone close by, after a red circle that Dodge gets warriors out of |
-| Hawk | Hills | 1 to 2, 3 to 4, 4 to 5 | 190, 36, 0 | 15 | Stays in the air, where only archers can hit it, and dives at a red mark on the ground |
+| Hawk | Hills | 1 to 2, 3 to 4, 4 to 5 | 190, 36, 0 | 15 | Stays in the air, where only archers can hit it, and dives at one warrior after hanging still for a moment |
 
 In a pack, porcupines and hawks take turns with their big attacks. An enemy with a `slam` entry in `ENEMY_KINDS` uses the same warning and Dodge button as the chieftains.
 

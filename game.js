@@ -3159,7 +3159,7 @@ function weaselPrey(weasel, targets) {
     110 * groupOf(weasel).filter(other => other !== weasel && other.prey === unit).length;
   return targets.map(unit => ({ unit, order: order(unit), cost: cost(unit) })).sort((a, b) => a.order - b.order || a.cost - b.cost)[0]?.unit ?? null;
 }
-// A hawk circles high up. It hangs still for a moment, with a red mark on the ground below, then dives at that mark.
+// A hawk circles high up. It hangs still for a moment, then dives at where its target stood.
 function updateHawk(hawk, target, targets, fighters, dt) {
   const stats = ENEMY_KINDS.hawk;
   const glide = (x, y, speed) => {
@@ -5631,11 +5631,6 @@ function drawFlyingQuills({ x, y }, radius, progress) {
   }
 }
 function drawSlam(enemy) {
-  const mark = enemy.windup?.mark ?? enemy.dive;
-  if (mark) { // where a hawk is about to land
-    ctx.beginPath(); ctx.ellipse(mark.x, mark.y, HAWK_STRIKE, HAWK_STRIKE * .6, 0, 0, Math.PI * 2);
-    ctx.fillStyle = "#c93b2c50"; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = "#c93b2c"; ctx.stroke();
-  }
   const slam = slamBase(enemy);
   if (!slam) return;
   const since = villageTime - (enemy.slammedAt ?? -Infinity), circle = radius => { ctx.beginPath(); ctx.arc(enemy.x, enemy.y, radius, 0, Math.PI * 2); };
