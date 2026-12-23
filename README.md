@@ -146,9 +146,18 @@ During a fight, notices appear under the resource bar in place of the goal, so t
 
 Enemies get stronger with distance from the town hall. Everything within 1,200 pixels (`SAFE_DISTANCE`) is threat 1. Past that, `THREAT_SHARES` sets where threats 2 to 5 begin: 20%, 45%, 70% and 90% of the way from the town hall to the edge of the map. An enemy's level is the threat at its home, and each level above 1 adds 5 attack and 5 defense, which matches one full warrior tool. Enemies above level 1 show their level overhead. Every enemy on the current map lives within threat 1.
 
-### The rat camp
+### Enemy settlements
 
-A rat camp lies south of the town hall, listed in `settlements` in `game.js`. Its three rats (110 health, 20 attack, no defense) fight as a group: hurting or alarming one brings the others. An order to fight one rat carries on to the rest. Beating all three clears the camp for good and leaves 40 food, 60 wood and 30 stone. If the camp is left alone for 180 seconds before that, its lost defenders return. The rats never leave to attack the village.
+Five settlements can be raided. They are listed in `settlements` in `game.js`. The first rat camp is always south of the town hall. The other four lie at a share of the way from the town hall to the map's edge, in new directions each game.
+
+| Settlement | Distance | Level | Defenders | Loot: food, wood, stone, iron |
+| --- | --- | --- | --- | --- |
+| Rat camp | South of home | 1 | 3 rats | 40, 60, 30, 20 |
+| Rat camp | 35% | 2 | 3 rats | 60, 120, 60, 20 |
+| Raccoon village (two) | 60% | 3 | 4 raccoons, 2 archers | 80, 200, 100, 40 each |
+| Badger stronghold | 85% | 4 | A chief, 5 badgers, 4 archers | 120, 350, 180, 60 |
+
+Defenders fight as a group: hurting or alarming one brings the others, and an order to fight one carries on to the rest. Archers shoot from up to 205 pixels and need a clear shot. Beating every defender clears a settlement for good, and its loot goes straight into the village's supplies. If a settlement is left alone for 180 seconds before that, its lost defenders return. Defenders never leave to attack the village.
 
 These numbers are guesses to tune in play. Raccoon and badger art is ready in `settlerLooks` for settlements farther out on a larger map.
 
@@ -166,7 +175,7 @@ The Warriors menu shows swordsmen, archers or the King, with their stats and upg
 
 Iron is meant to come from raiding enemy settlements. Nothing gives iron yet, so the last two tools can't be bought. Add to `resources.iron` to award it; the resource bar shows iron from the first piece on.
 
-A bear lives in a den in the northeast. It has 550 health, 45 attack and 10 defense, so better weapons matter more than numbers. It rests back to full health when left alone, drops 40 food, and returns after 120 seconds. The guided goals continue past the wildcat: upgrade a warrior, make a better weapon, defeat the bear, then clear the rat camp.
+A bear lives in a den in the northeast. It has 550 health, 45 attack and 10 defense, so better weapons matter more than numbers. It rests back to full health when left alone, drops 40 food, and returns after 120 seconds. The guided goals continue past the wildcat: upgrade a warrior, make a better weapon, defeat the bear, then clear the settlements from nearest to farthest. The hint for each of the farther ones gives its direction from the town hall.
 
 These are balance guesses to tune in play. In `game.js`, change `upgradeLevelCosts`, `upgradeToolCosts`, `UPGRADE_PER_LEVEL`, and `UPGRADE_PER_TOOL` for upgrades, `ENEMY_KINDS` for enemies, and the `FLY_` constants for flight.
 
