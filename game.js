@@ -1210,7 +1210,7 @@ function trainWarrior(job) {
   fox.assignment = "training";
   fox.returnHome = false;
   (selectedBarracks.trainingQueue ||= []).push({fox, job});
-  document.querySelector("#training-status").textContent = `${fox.name} reserved for ${job} training. This choice is permanent.`;
+  document.querySelector("#training-status").textContent = `Villager reserved for ${job} training. This choice is permanent.`;
   villageStatus.textContent = "Warrior training queued";
   refreshBarracks(); needsDraw = true;
 }
@@ -1338,7 +1338,7 @@ function spawnBoar() {
 function hitBoar(boar, damage, from) {
   if (combat.boar !== boar && combat.wildcat !== boar) return;
   boar.hp -= damage; boar.hurtUntil = villageTime + .18;
-  floatEvent(boar.x, boar.y - 55, "−" + damage, "#fff2ce");
+  floatEvent(boar.x, boar.y - 55, "−" + Math.round(damage), "#fff2ce");
   const rank = unit => unit?.assignment === "swordsman" ? 2 : unit?.assignment === "archer" ? 1 : 0;
   if (from && rank(from) > rank(boar.target)) boar.target = from;
   needsDraw = true;
@@ -1675,7 +1675,7 @@ function applyEnemyStrike(enemy, target, fighters) {
   const damage = enemy.kind === "wildcat" ? WILDCAT_DAMAGE : 12;
   target.hp -= damage;
   target.hurtUntil = villageTime + .18;
-  floatEvent(target.x, target.y - 70, "−" + damage, "#ffe3da");
+  floatEvent(target.x, target.y - 70, "−" + Math.round(damage), "#ffe3da");
   if (target.hp > 0) return;
   enemy.target = null;
   if (target === king) {
@@ -1688,7 +1688,7 @@ function applyEnemyStrike(enemy, target, fighters) {
     animals.splice(animals.indexOf(target), 1);
     resources.population--;
     updateResourceHud();
-    villageStatus.textContent = `${target.name} (${target.assignment}) has fallen`;
+    villageStatus.textContent = "Warrior died";
   }
   showNotice(villageStatus.textContent);
 }
@@ -3024,6 +3024,22 @@ window.addEventListener("keydown", event => {
   if (villageDialog.open) {
     if (key === "escape") {
       event.preventDefault(); closeVillageDialog(); document.querySelector("#village-shortcut").focus(); return;
+    }
+    if (["arrowup", "arrowdown"].includes(key)) {
+      const panel = selectedFox ? document.querySelector("#fox-jobs")
+        : barracksPanel.hidden ? villagersPanel : barracksPanel;
+      if (panel.hidden) return;
+      const selector = selectedFox ? "[data-job]"
+        : barracksPanel.hidden ? "[data-staff] [data-change]" : "[data-train]";
+      const buttons = [...panel.querySelectorAll(selector)].filter(button => !button.disabled);
+      if (buttons.length) {
+        event.preventDefault();
+        const index = buttons.indexOf(document.activeElement);
+        const next = index < 0 ? (key === "arrowdown" ? 0 : buttons.length - 1)
+          : (index + (key === "arrowdown" ? 1 : -1) + buttons.length) % buttons.length;
+        buttons[next].focus();
+      }
+      return;
     }
     const canSwitchTabs = !selectedFox && !villageTabs.hidden;
     if (!event.repeat && canSwitchTabs && ["arrowleft", "arrowright", "home", "end"].includes(key)) {
