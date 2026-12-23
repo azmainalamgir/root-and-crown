@@ -52,7 +52,7 @@ const AREA_MOVE_SPEED = 460;
 const WILD_YIELD = 50;
 const HAUL_LIMIT = 10;
 const RECRUIT_COST = 10;
-const RECRUIT_SECONDS = 25, HALL_ROOM = 5, COTTAGE_ROOM = 3;
+const RECRUIT_SECONDS = 15, HALL_ROOM = 5, COTTAGE_ROOM = 4;
 const FOX_SPEED = 81.07;
 const BRIDGE = { y: 795, halfHeight: 30 };
 const resources = { food: 20, wood: 40, stone: 20, iron: 0, population: 3, capacity: HALL_ROOM };
@@ -153,9 +153,9 @@ function refreshOpeningGuide() {
     [done.deliveredWood, "Watch for a wood delivery", done.woodPile
       ? "Villagers carry wood from the pile in batches. Your total rises when a load reaches a drop-off."
       : "A villager needs to reach a tree and spend 10 seconds chopping it."],
-    [done.recruited, "Recruit a villager", "Open Villagers and recruit a villager for 10 food. A new villager arrives after 25 seconds."],
+    [done.recruited, "Recruit a villager", "Open Villagers and recruit a villager for 10 food. A new villager arrives after 15 seconds."],
     [done.farm, "Build a second farm", "Each farm needs one villager. Build a farm, then assign another villager to Food."],
-    [done.cottage, "Make room with a cottage", "A cottage holds three more villagers. If you need stone, tap a rock or assign a villager to Stone."],
+    [done.cottage, "Make room with a cottage", "A cottage holds four more villagers. If you need stone, tap a rock or assign a villager to Stone."],
     [done.mill, "Build a lumber camp", "Place it beside uncut trees. Villagers assigned to Wood will then gather around it."],
     [done.quarry, "Build a quarry", "Rocks run out, but a quarry gives stone for as long as a villager works there."],
     [done.sevenFoxes, `Grow to 7 villagers (${resources.population} / 7)`, "Recruit more in Villagers. Build a cottage whenever you run out of room."],
@@ -555,7 +555,7 @@ const buildings = [
     production: { resource: "food", interval: 6 } },
   { name: "Lumber Camp", kind: "mill", cost: { wood: 80, stone: 15 }, footprint: [[-59, -41], [53, -41], [53, 16], [-59, 16]] },
   { name: "Quarry", kind: "quarry", cost: { wood: 150, stone: 25 }, footprint: [[-50, -40], [52, -40], [52, 15], [-50, 15]],
-    production: { resource: "stone", interval: 5 } },
+    production: { resource: "stone", interval: 2.5 } },
   { name: "Cottage", kind: "cottage", cost: { wood: 100, stone: 20 }, footprint: cottageFootprint },
   { name: "Barracks", kind: "barracks", cost: { wood: 250, stone: 50 }, footprint: [[-77, -38], [85, -38], [85, 23], [-77, 23]] },
   { name: "Dock", kind: "dock", cost: { wood: 120, stone: 30 }, footprint: dockFootprint },
@@ -5891,7 +5891,7 @@ const buildingInfo = {
   garden: { description: "+Food", detail: "Assign food workers to grow food here. Villagers deliver food to a suitable drop-off; the farm also accepts food deliveries." },
   mill: { description: "Wood Drop-off", detail: "Villagers can deliver wood here. Once complete, the latest lumber camp also becomes the automatic wood-gathering area unless you have set a manual area." },
   quarry: { description: "+Stone", detail: "Assign stone workers to collect stone at the quarry. A manually set stone-gathering area takes priority over the quarry." },
-  cottage: { description: "Room for 3 more", detail: "Adds room for three more villagers when construction is complete." },
+  cottage: { description: "Room for 4 more", detail: "Adds room for four more villagers when construction is complete." },
   dock: { description: "Boat travel", detail: "Build it on the bank of the river to get a boat. The King steers it along the rivers, and his warriors follow on rafts. You can have one Dock." },
   barracks: { description: "Train Warriors", detail: "Train available idle villagers as swordsmen or archers. Warriors cannot return to civilian jobs, and training is free in the current prototype." },
 };
