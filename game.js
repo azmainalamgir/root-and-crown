@@ -81,6 +81,7 @@ const flyButton = document.querySelector("#fly-action");
 const boatButton = document.querySelector("#boat-action");
 const sailHomeButton = document.querySelector("#sail-home");
 const fightButton = document.querySelector("#fight-boar");
+const defendButton = document.querySelector('[data-squad="defend"]');
 const barracksButton = document.querySelector("#barracks-action");
 const barracksPanel = document.querySelector("#barracks-panel");
 const villagersPanel = document.querySelector("#villagers-panel");
@@ -290,6 +291,8 @@ const boat = { kind: "boat", x: 0, y: 0, vx: 0, vy: 0, angle: Math.PI / 2, dock:
   walk: null, perch: null, rafts: [] };
 const isAboard = unit => boat.aboard && (unit === king || Boolean(unit.raft));
 const squadLeader = () => flight.airborne ? flight.perch : boat.aboard ? boat.perch : king;
+// On the Defend order, warriors ring the campfire clearing and leave it only for enemies this close to it.
+const GUARD_RANGE = 430;
 const isWarrior = fox => ["swordsman", "archer"].includes(fox.assignment);
 
 let nextStaffRefresh = 0;
@@ -2385,8 +2388,26 @@ function formationSpot(fox, fighters) {
   const inRow=Math.min(width,group.length-row*width), col=i%width-(inRow-1)/2;
   const swordRows=fox.assignment==="archer" ? Math.ceil(swords.length/width) : 0;
   const back=50+(row+swordRows)*32+(swordRows ? ARCHER_FORMATION_GAP : 0), side=col*32;
-  return {x:leader.x-kingHeading.x*back-kingHeading.y*side,
-          y:leader.y-kingHeading.y*back+kingHeading.x*side};
+  const spot = {x:leader.x-kingHeading.x*back-kingHeading.y*side,
+                y:leader.y-kingHeading.y*back+kingHeading.x*side};
+  // With his back to a river, places in the water or on the far bank are pulled in to his side. Near a bridge the squad
+  // may be spread over both banks.
+  const crossing = allBridges.some(({ left, right, top, bottom }) => leader.x > left - 150 && leader.x < right + 150 &&
+    leader.y > top - 150 && leader.y < bottom + 150);
+  const land = landNumber(leader.x, leader.y);
+  for (let share = 1; share > .1; share -= .2) {
+    const x = leader.x + (spot.x - leader.x) * share, y = leader.y + (spot.y - leader.y) * share;
+    if (!inWater(x, y) && (crossing || landNumber(x, y) === land)) return { x, y };
+  }
+  return { x: leader.x, y: leader.y };
+}
+
+// Swordsmen stand along the clearing's edge and archers inside it. All of it heals and stays free of buildings.
+function guardSpot(fox, fighters) {
+  const group = fighters.filter(unit => unit.assignment === fox.assignment), archer = fox.assignment === "archer";
+  const angle = Math.PI * 2 * (group.indexOf(fox) + (archer ? .5 : 0)) / group.length + Math.PI / 2;
+  const reach = archer ? .55 : .9;
+  return { x: clearing.x + Math.cos(angle) * clearing.rx * reach, y: clearing.y + Math.sin(angle) * clearing.ry * reach };
 }
 
 function meleePosition(fox, enemy, fighters, radius) {
@@ -2431,7 +2452,7 @@ function archerPosition(fox, enemy, fighters) {
   if (away(fox) > ARCHER_RANGE) {
     const swords = fighters.filter(unit => unit.assignment === "swordsman" && unit.positionTarget === enemy);
     const front = swords.length ? { x: swords.reduce((sum, unit) => sum + unit.x, 0) / swords.length,
-      y: swords.reduce((sum, unit) => sum + unit.y, 0) / swords.length } : squadLeader();
+      y: swords.reduce((sum, unit) => sum + unit.y, 0) / swords.length } : combat.order === "defend" ? clearing : squadLeader();
     if (away(front) > 12) angle = Math.atan2(front.y - enemy.y, front.x - enemy.x);
     angle += (index % 5 - (inRow - 1) / 2) * .28;
   }
@@ -2469,8 +2490,10 @@ function updateCombat(dt) {
     else { a.x += dx/d*step; a.y += dy/d*step; }
     needsDraw = true;
   }
+  const defending = combat.order === "defend";
+  const intruders = defending ? enemies.filter(e => e.hp > 0 && dist(e, clearing) < GUARD_RANGE) : [];
   for (const fox of fighters) {
-    if (inClearing(leader) && combat.order !== "fight") {
+    if (inClearing(leader) && combat.order !== "fight" && !defending) {
       const i = fighters.indexOf(fox), count = Math.max(1, fighters.length);
       const angle = Math.PI * 2 * i / count + Math.PI / 2;
       const spot = {x: clearing.x + Math.cos(angle)*72, y: clearing.y + Math.sin(angle)*43};
@@ -2480,10 +2503,10 @@ function updateCombat(dt) {
     }
     const fighting = combat.order === "follow" || combat.order === "fight";
     const boar = combat.order === "fight" && enemies.includes(combat.fightTarget)
-      ? combat.fightTarget : nearestEnemy(fox, 450);
+      ? combat.fightTarget : defending ? intruders.sort((a, b) => dist(a, fox) - dist(b, fox))[0] : nearestEnemy(fox, 450);
     const orderedTarget = combat.order === "fight" && combat.fightTarget === boar;
-    const engage = boar && boar.hp > 0 && fighting && (orderedTarget ||
-      (dist(fox,boar) < AUTO_FIGHT_WARRIOR_RANGE && dist(leader,boar) < AUTO_FIGHT_KING_RANGE && dist(boar,boar.home) < ENEMY_HOME_RANGE));
+    const engage = boar && boar.hp > 0 && (defending || fighting && (orderedTarget ||
+      (dist(fox,boar) < AUTO_FIGHT_WARRIOR_RANGE && dist(leader,boar) < AUTO_FIGHT_KING_RANGE && dist(boar,boar.home) < ENEMY_HOME_RANGE)));
     if (engage) {
       const archer = fox.assignment === "archer", range = archer ? ARCHER_RANGE : boar.radius+fox.radius+8;
       const blocked = archer && !clearSegment([fox.x,fox.y],[boar.x,boar.y],4);
@@ -2519,6 +2542,10 @@ function updateCombat(dt) {
         needsDraw = true;
       }
       if (dist(fox, boar) <= range + 40) fox.facing = boar.x >= fox.x ? 1 : -1;
+    } else if (defending) {
+      const spot = guardSpot(fox, fighters);
+      followMove(fox, spot, dt, Math.min(WARRIOR_SPEED, dist(fox, spot) * 7));
+      if (dist(fox, spot) <= 6) fox.facing = Math.sign(spot.x - clearing.x) || 1; // look outward
     } else {
       const spot = formationSpot(fox,fighters), lag=Math.min(1,dist(fox,spot)/100);
       const far=dist(fox,leader)>350 ? 1.6 : 1;
@@ -2643,8 +2670,10 @@ function applyEnemyStrike(enemy, target, fighters) {
   enemy.target = null;
   if (target === king) {
     king.x = 1210; king.y = 750; king.hp = king.maxHp; boat.walk = null;
-    for (const fox of fighters) { fox.x = 1190; fox.y = 750; fox.combatPath = null; }
-    setSquadOrder("retreat");
+    if (combat.order !== "defend") {
+      for (const fox of fighters) { fox.x = 1190; fox.y = 750; fox.combatPath = null; }
+      setSquadOrder("retreat");
+    }
     villageStatus.textContent = "King defeated · returned home";
   } else {
     workers.splice(workers.indexOf(target), 1);
@@ -2665,7 +2694,7 @@ function setSquadOrder(order) {
   }
   fightButton.setAttribute("aria-pressed", order === "fight");
   if (order === "fight") villageStatus.textContent = "Squad attacking " + (combat.fightTarget?.kind || "enemy");
-  else villageStatus.textContent = order === "retreat" ? "Squad retreating" : "Squad following";
+  else villageStatus.textContent = order === "retreat" ? "Squad retreating" : order === "defend" ? "Squad defending the town hall" : "Squad following";
 }
 function refreshFightAction() {
   const b = activeEnemies().filter(enemy => enemy.hp > 0)
@@ -2859,7 +2888,7 @@ function followWalkToBoat(dt) {
   if (trip.path.length) return;
   king.step = 0;
   trip.arrivedAt ??= villageTime;
-  const late = workers.some(fox => isWarrior(fox) && Math.hypot(fox.x - king.x, fox.y - king.y) > BOARDING_REACH / 2);
+  const late = combat.order !== "defend" && workers.some(fox => isWarrior(fox) && Math.hypot(fox.x - king.x, fox.y - king.y) > BOARDING_REACH / 2);
   if (!late || villageTime - trip.arrivedAt >= BOARDING_WAIT) boardBoat();
 }
 
@@ -2867,7 +2896,8 @@ const leapFrom = (unit, x, y) => { unit.leap = { x, y, at: villageTime }; };
 function boardBoat() {
   boat.walk = null;
   if (combat.order === "fight") setSquadOrder("follow");
-  const crew = workers.filter(fox => isWarrior(fox) && Math.hypot(fox.x - king.x, fox.y - king.y) <= BOARDING_REACH);
+  const crew = combat.order === "defend" ? [] // they stay to guard the town hall
+    : workers.filter(fox => isWarrior(fox) && Math.hypot(fox.x - king.x, fox.y - king.y) <= BOARDING_REACH);
   boat.perch = { x: king.x, y: king.y };
   boat.aboard = true;
   boat.vx = boat.vy = 0;
@@ -3085,6 +3115,8 @@ function update(dt) {
   }
   refreshRoles(counts);
   document.querySelector(".squad-actions").hidden = !counts.warriors;
+  // Defend can be given near the town hall, and stays in view while it is the current order.
+  defendButton.hidden = combat.order !== "defend" && Math.hypot(king.x - clearing.x, king.y - clearing.y) > GUARD_RANGE;
 
   updateWorkers(dt);
   updateTrainingQueues();
@@ -4708,7 +4740,10 @@ for (const button of document.querySelectorAll("[data-train]")) {
   button.addEventListener("click", () => trainWarrior(button.dataset.train));
 }
 for (const button of document.querySelectorAll("[data-squad]")) {
-  button.addEventListener("click", () => setSquadOrder(button.dataset.squad));
+  button.addEventListener("click", () => {
+    setSquadOrder(button.dataset.squad);
+    if (button === defendButton) showNotice("Warriors will guard the town hall until you call them.");
+  });
 }
 fightButton.addEventListener("click", () => fightBoar());
 for (const row of villageDialog.querySelectorAll("[data-staff]")) {

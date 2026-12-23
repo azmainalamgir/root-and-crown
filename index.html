@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#6b4a35">
   <link rel="icon" href="data:,">
   <title>Root and Crown</title>
-  <link rel="stylesheet" href="style.css?v=86069465">
-  <script src="game.js?v=5d3c6f1f" defer></script>
+  <link rel="stylesheet" href="style.css?v=88ce5f6e">
+  <script src="game.js?v=12713282" defer></script>
 </head>
 <body>
   <main class="game" aria-label="Root and Crown">
@@ -82,7 +82,7 @@
         </section>
         <section class="help-section"><h3>Lead your warriors</h3>
           <p>Open <strong>Warriors</strong> to train idle villagers and upgrade their weapons and armor.</p>
-          <p>Tap or click an enemy to send warriors to fight. <strong>Follow</strong> escorts the King; <strong>Retreat</strong> calls the squad back without fighting.</p>
+          <p>Tap or click an enemy to send warriors to fight. <strong>Follow</strong> escorts the King; <strong>Retreat</strong> calls the squad back without fighting. Near the town hall, <strong>Defend</strong> leaves warriors there on guard while you move around.</p>
           <p>The Owl King can <strong>Fly</strong> over trees and water near the village. Enemies ignore him in the air, and his warriors wait where he took off.</p>
           <p>Bring injured warriors and the King to the campfire clearing to heal.</p>
         </section>
@@ -133,6 +133,7 @@
       <div class="squad-actions" role="group" aria-label="Squad orders" hidden>
         <button class="button" type="button" data-squad="follow" aria-pressed="true">Follow</button>
         <button class="button" type="button" data-squad="retreat" aria-pressed="false">Retreat</button>
+        <button class="button" type="button" data-squad="defend" aria-pressed="false" hidden>Defend</button>
       </div>
     </div>
     <div class="movement-hint keyboard-help" aria-hidden="true"><kbd>WASD</kbd> or <kbd>↑ ↓ ← →</kbd> to move</div>
