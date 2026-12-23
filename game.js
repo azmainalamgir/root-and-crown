@@ -251,10 +251,11 @@ const upgrades = {
 const upgradeLevelCosts = [[25, 35, 45], [60, 70, 80], [100, 110, 120]]; // wood
 const upgradeToolCosts = [null, { wood: 100, stone: 40 }, { wood: 175, stone: 80 }];
 const ladderPoints = ({ tool, level }) => tool * UPGRADE_PER_TOOL + level * UPGRADE_PER_LEVEL;
-// The King shares the swordsmen's upgrades. The ruler's might helps warriors only.
-const attackOf = job => FIGHTERS[job].attack + ladderPoints(upgrades[job === "king" ? "swordsman" : job].weapon) +
-  (job === "king" ? 0 : ruler?.might || 0);
-const defenseOf = job => FIGHTERS[job].defense + ladderPoints(upgrades[job === "king" ? "swordsman" : job].armor);
+// The King has upgrades of his own, so he stays at his starting numbers until `upgrades` has a king entry.
+// The ruler's might helps warriors only.
+const upgradePoints = (job, part) => upgrades[job] ? ladderPoints(upgrades[job][part]) : 0;
+const attackOf = job => FIGHTERS[job].attack + upgradePoints(job, "weapon") + (job === "king" ? 0 : ruler?.might || 0);
+const defenseOf = job => FIGHTERS[job].defense + upgradePoints(job, "armor");
 // The Owl King's flight. Speed, range and the delay after a hit are guesses, to tune in play.
 const FLY_SPEED = WALK_SPEED * 1.6, FLY_RANGE = 850, FLY_EDGE = 110, FLY_LIFT = 58, FLY_HIT_DELAY = 3;
 const flight = { airborne: false, landing: null, height: 0, vx: 0, vy: 0, perch: null, edgeNoticed: false };
