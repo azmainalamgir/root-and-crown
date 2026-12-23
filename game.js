@@ -240,7 +240,7 @@ const ENEMY_NOTICE_RANGE = 188, ENEMY_HOME_RANGE = 325;
 const WARRIOR_SPEED = WALK_SPEED * 1.15;
 // Archers shoot from ARCHER_DISTANCE, on the far side of the swordsmen from the enemy.
 const ARCHER_RANGE = 235, ARCHER_DISTANCE = 190, ARCHER_FORMATION_GAP = 30, ARROW_SPEED = 420, ARCHER_BACK_SECONDS = .45, ARCHER_CROWDED = 100;
-const SWING_SECONDS = .32, KNOCK_SECONDS = .24, FIGHT_NOTICE_SECONDS = 4;
+const SWING_SECONDS = .26, KNOCK_SECONDS = .18, FIGHT_NOTICE_SECONDS = 4;
 // A settlement left alone this many seconds replaces its lost defenders. A guess, to tune in play.
 const REINFORCE_AFTER = 180;
 // The ellipse is both the visible clearing and the exact healing boundary.
@@ -1789,7 +1789,7 @@ function hitEnemy(boar, attack, from) {
   }
   boar.hp -= damage; boar.hurtUntil = villageTime + .18;
   combat.lastBlowAt = villageTime;
-  knockBack(boar, from || king, 5);
+  knockBack(boar, from || king, 3);
   floatEvent(boar.x, boar.y - 55, "−" + Math.round(damage), "#fff2ce");
   const rank = unit => unit?.assignment === "swordsman" ? 2 : unit?.assignment === "archer" ? 1 : 0;
   if (from && rank(from) > rank(boar.target)) boar.target = from;
@@ -1930,12 +1930,12 @@ function knockOffset({ knock }) {
   const push = progress < 1 ? Math.sin(Math.PI * progress ** .7) : 0;
   return { x: push ? knock.x * push : 0, y: push ? knock.y * push : 0 };
 }
-// Warriors hop as they run and stay light on their feet in a fight.
+// Small, quick hops: a light bounce when running and barely any in place, so that a crowded fight stays readable on a phone.
 function updateHop(fox, engaged, dt) {
-  const height = fox.step ? 7 : engaged ? 4 : 0;
-  fox.hopHeight = (fox.hopHeight || 0) + (height - (fox.hopHeight || 0)) * Math.min(1, dt * 12);
+  const height = fox.step ? 3 : engaged ? 1.2 : 0;
+  fox.hopHeight = (fox.hopHeight || 0) + (height - (fox.hopHeight || 0)) * Math.min(1, dt * 16);
   if (!height && fox.hopHeight < .1) { fox.hopHeight = fox.hopPhase = 0; return; }
-  fox.hopPhase = (fox.hopPhase || 0) + dt * (fox.step ? 14 : 9);
+  fox.hopPhase = (fox.hopPhase || 0) + dt * (fox.step ? 19 : 11);
   needsDraw = true;
 }
 function warriorMotion(fox) {
@@ -1945,9 +1945,9 @@ function warriorMotion(fox) {
   const swing = 1 - (fox.attackUntil - villageTime) / SWING_SECONDS;
   if (fox.aim && swing >= 0 && swing < 1) {
     const reach = Math.sin(Math.PI * swing ** .7), archer = fox.assignment === "archer";
-    motion.x += fox.aim.x * reach * (archer ? -5 : 17);
-    motion.y += fox.aim.y * reach * (archer ? -5 : 17);
-    if (!archer) motion.lift += 6 * reach;
+    motion.x += fox.aim.x * reach * (archer ? -3 : 10);
+    motion.y += fox.aim.y * reach * (archer ? -3 : 10);
+    if (!archer) motion.lift += 2 * reach;
   }
   return motion;
 }
@@ -1984,7 +1984,7 @@ function circleEnemy(fox, enemy, fighters, radius) {
   const others = fighters.filter(unit => unit !== fox && unit.assignment === "swordsman" && unit.positionTarget === enemy);
   fox.circling ||= Math.random() < .5 ? -1 : 1;
   for (const turn of [fox.circling, -fox.circling]) {
-    const angle = fox.meleeAngle + turn * .5;
+    const angle = fox.meleeAngle + turn * .4;
     if (others.some(unit => Math.cos(unit.meleeAngle - angle) > Math.cos(.55)) ||
         !canStand(enemy.x + Math.cos(angle) * radius, enemy.y + Math.sin(angle) * radius, fox.radius)) continue;
     fox.meleeAngle = angle; fox.circling = turn;
@@ -2195,7 +2195,7 @@ function applyEnemyStrike(enemy, target, fighters) {
   target.hp -= damage;
   target.hurtUntil = villageTime + .18;
   combat.lastBlowAt = villageTime;
-  knockBack(target, enemy, 11);
+  knockBack(target, enemy, 6);
   if (target === king) king.struckAt = villageTime;
   floatEvent(target.x, target.y - 70, "−" + Math.round(damage), "#ffe3da");
   if (target.hp > 0) return;
@@ -3217,7 +3217,7 @@ function drawAnimal(paint, animal) {
   if (animal.assignment === "swordsman") {
     paint.save();
     if (animal.attackUntil > villageTime) {
-      const lunge=Math.sin(Math.PI*(animal.attackUntil-villageTime)/.32);
+      const lunge=Math.sin(Math.PI*(animal.attackUntil-villageTime)/SWING_SECONDS);
       paint.translate(7*lunge,-2*lunge); paint.rotate(-.4*lunge);
     } else if (animal.windup) {
       const pull = windupProgress(animal);
@@ -3241,7 +3241,7 @@ function drawAnimal(paint, animal) {
     paint.restore();
   } else if (animal.assignment === "archer") {
     paint.save();
-    const draw = animal.attackUntil > villageTime ? Math.sin(Math.PI*(animal.attackUntil-villageTime)/.32) : 0;
+    const draw = animal.attackUntil > villageTime ? Math.sin(Math.PI*(animal.attackUntil-villageTime)/SWING_SECONDS) : 0;
     paint.translate(-3*draw, 0);
     const { weapon: bow, armor: jerkin } = upgrades.archer;
     if (jerkin.tool) block(paint, -11, -23, 21, 12, 4, ["", "#c2a06a", "#7a4f36"][jerkin.tool], ink, 2);
