@@ -360,27 +360,23 @@ const RIVER_HALF_WIDTH = 95;
 const RIVER_BANK_WIDTH = 36;
 const RIVER_MAX_SLOPE = 2; // the river never moves sideways faster than this
 
-// The home bridge, then one about halfway to the north and south edges, each where the river runs straightest.
+// The home bridge, then two on the way to the north edge and two to the south, each where the river runs straightest.
 function makeBridge(y) {
   const rows = Array.from({ length: BRIDGE.halfHeight * 2 + 1 }, (_, i) => riverX(y - BRIDGE.halfHeight + i));
   const reach = RIVER_HALF_WIDTH + RIVER_BANK_WIDTH + 8;
-  return { y, left: Math.floor(Math.min(...rows) - reach), right: Math.ceil(Math.max(...rows) + reach) };
+  return { y, left: Math.floor(Math.min(...rows) - reach), right: Math.ceil(Math.max(...rows) + reach),
+    top: y - BRIDGE.halfHeight, bottom: y + BRIDGE.halfHeight };
 }
 function straightestBridge(middle) {
   const choices = Array.from({ length: 41 }, (_, i) => makeBridge(Math.round(middle + (i - 20) * 15)));
   return choices.sort((a, b) => (a.right - a.left) - (b.right - b.left))[0];
 }
-const bridges = [makeBridge(BRIDGE.y), straightestBridge(townHall.y + (WORLD.top - townHall.y) * .55),
-  straightestBridge(townHall.y + (WORLD.bottom - townHall.y) * .55)];
+const bridges = [makeBridge(BRIDGE.y), ...[WORLD.top, WORLD.bottom].flatMap(edge =>
+  [.55, .85].map(share => straightestBridge(townHall.y + (edge - townHall.y) * share)))];
 const nearBridge = (y, margin = 0) => bridges.some(bridge => Math.abs(y - bridge.y) <= BRIDGE.halfHeight + margin);
 
-// The same river outline is used for painting and collision.
-const inRiver = (x, y) => Math.abs(x - riverX(y)) < RIVER_HALF_WIDTH;
-const inWater = (x, y) => inRiver(x, y) && !nearBridge(y);
-
-// Shallow streams run from the river to the side edges. Anyone can wade through them, slowly, so they never cut off land,
-// and a boat can follow them. The course is worked out once: its middle, and how much taller than wide a slanted part is.
-const STREAM_HALF_WIDTH = 58, WADING_PACE = .55;
+// Three narrower rivers, called streams here, run from the river to the side edges. The course is worked out once: its middle, and how much taller than wide a slanted part is.
+const STREAM_HALF_WIDTH = 58;
 function makeStream(side, from, to, channel) {
   const start = riverX(from), length = side * ((side > 0 ? WORLD.right : WORLD.left) - start);
   const course = Float64Array.from({ length: Math.ceil(length / DRIFT_STEP) + 4 }, (_, i) => {
@@ -403,7 +399,40 @@ function makeStream(side, from, to, channel) {
 const streams = [makeStream(1, -900, -2100, 41), makeStream(1, 2050, 2500, 42), makeStream(-1, 1900, 500, 43)];
 const inStream = (x, y, margin = 0) => streams.some(stream => y > stream.top && y < stream.bottom && stream.has(x) &&
   Math.abs(y - stream.y(x)) < stream.reach(x, margin));
-const wadingPace = unit => inStream(unit.x, unit.y) && !inRiver(unit.x, unit.y) ? WADING_PACE : 1;
+
+// Bridges are scattered along each stream, one in every stretch of this length, where the stream runs straightest nearby.
+const STREAM_BRIDGE_GAP = 1300;
+const streamBridges = streams.flatMap((stream, number) => {
+  const found = [], length = Math.abs((stream.side > 0 ? WORLD.right : WORLD.left) - stream.start);
+  for (let from = 450; from + STREAM_BRIDGE_GAP * .6 < length; from += STREAM_BRIDGE_GAP) {
+    const middle = from + STREAM_BRIDGE_GAP * (.15 + .4 * chance(number, found.length, 44));
+    const choices = Array.from({ length: 21 }, (_, i) => {
+      const x = Math.round(stream.start + stream.side * (middle + (i - 10) * 15));
+      const columns = Array.from({ length: BRIDGE.halfHeight * 2 + 1 }, (_, j) => x - BRIDGE.halfHeight + j);
+      const reach = RIVER_BANK_WIDTH + 8;
+      return { stream, x, left: x - BRIDGE.halfHeight, right: x + BRIDGE.halfHeight,
+        top: Math.floor(Math.min(...columns.map(column => stream.y(column) - stream.reach(column))) - reach),
+        bottom: Math.ceil(Math.max(...columns.map(column => stream.y(column) + stream.reach(column))) + reach) };
+    });
+    found.push(choices.sort((a, b) => (a.bottom - a.top) - (b.bottom - b.top))[0]);
+  }
+  return found;
+});
+const allBridges = [...bridges, ...streamBridges];
+const onStreamBridge = (x, y, margin = 0) => streamBridges.some(bridge => x >= bridge.left - margin && x <= bridge.right + margin &&
+  y >= bridge.top - margin && y <= bridge.bottom + margin);
+
+// The same outlines are used for painting and collision.
+const inRiver = (x, y) => Math.abs(x - riverX(y)) < RIVER_HALF_WIDTH;
+const inWater = (x, y) => (inRiver(x, y) && !nearBridge(y)) || (inStream(x, y) && !onStreamBridge(x, y));
+
+// The rivers divide the map into five lands, joined only by bridges. Each bridge knows the two it joins.
+const landNumber = (x, y) => x < riverX(y) ? (y < streams[2].y(x) ? 0 : 1) : y < streams[0].y(x) ? 2 : y < streams[1].y(x) ? 3 : 4;
+for (const bridge of allBridges) {
+  const { left, right, top, bottom } = bridge, x = (left + right) / 2, y = (top + bottom) / 2;
+  bridge.middle = [x, y];
+  bridge.joins = bridge.stream ? [landNumber(x, top), landNumber(x, bottom)] : [landNumber(left, y), landNumber(right, y)];
+}
 
 const gardenFootprint = [[-59, -50], [69, -50], [69, 13], [-59, 13]];
 const dockFootprint = [[-20, -24], [30, -24], [30, 14], [-20, 14]]; // the hut on the bank; the deck reaches over the water
@@ -514,6 +543,7 @@ const EDGE_WOODS = 150; // trees too close together to pass, so the map ends in 
 function growLand() {
   const free = (x, y) => Math.abs(x - riverX(y)) > RIVER_HALF_WIDTH + RIVER_BANK_WIDTH + 30 &&
     !bridges.some(bridge => Math.abs(y - bridge.y) < 75 && x > bridge.left - 130 && x < bridge.right + 130) &&
+    !streamBridges.some(bridge => Math.abs(x - bridge.x) < 75 && y > bridge.top - 130 && y < bridge.bottom + 130) &&
     !inStream(x, y, RIVER_BANK_WIDTH + 30);
   const distanceToEdge = (x, y) => Math.min(x - WORLD.left, WORLD.right - x, y - WORLD.top, WORLD.bottom - y);
   const spots = (step, channel, visit) => {
@@ -623,7 +653,7 @@ function canStand(x, y, radius) {
   if (x < WORLD.left + radius || y < WORLD.top + radius || x > WORLD.right - radius || y > WORLD.bottom - radius) return false;
 
   // Sample around the character's feet so it stops just short of the bank.
-  if (Math.abs(x - riverX(y)) < RIVER_HALF_WIDTH + radius * (1 + RIVER_MAX_SLOPE)) {
+  if (Math.abs(x - riverX(y)) < RIVER_HALF_WIDTH + radius * (1 + RIVER_MAX_SLOPE) || inStream(x, y, radius * 1.5)) {
     if (inWater(x, y)) return false;
     for (let index = 0; index < 8; index++) {
       const angle = index * Math.PI / 4;
@@ -785,7 +815,7 @@ function placementProblem(item) {
   if (bounds.left < WORLD.left || bounds.top < WORLD.top || bounds.right > WORLD.right || bounds.bottom > WORLD.bottom) {
     return "Keep the whole building inside the map.";
   }
-  if (bridges.some(({ y, left, right }) => boundsOverlap(bounds, { left, right, top: y - 33, bottom: y + 41 }))) return "Leave the bridge clear.";
+  if (allBridges.some(({ left, right, top, bottom }) => boundsOverlap(bounds, { left, right, top: top - 3, bottom: bottom + 11 }))) return "Leave the bridge clear.";
   // Sample the full depth of the footprint. A two-pixel margin covers bends between rows.
   for (let row = bounds.top; ; row = Math.min(row + 4, bounds.bottom)) {
     const reach = RIVER_HALF_WIDTH + 2;
@@ -1236,16 +1266,25 @@ function findFoxPath(fox, goal) {
     const across = Math.abs(x - toX), down = Math.abs(y - toY);
     return Math.max(across, down) + (Math.SQRT2 - 1) * Math.min(across, down);
   };
-  // Only a bridge leads to the other bank, so a goal over there is as far as the best way across.
-  const goalIsWest = goal[0] < riverX(goal[1]);
-  const crossings = bridges.map(bridge => {
-    const middle = [riverX(bridge.y), bridge.y];
-    return [middle, between(...middle, goal)];
-  });
+  // Only bridges lead from one land to another. Work out how far the goal is from each bridge, crossing others if needed,
+  // so that a search heads for the best bridge.
+  const goalLand = landNumber(...goal);
+  const onward = allBridges.map(({ middle, joins }) => joins.includes(goalLand) ? between(...middle, goal) : Infinity);
+  for (let round = 0; round < 4; round++) {
+    allBridges.forEach((bridge, i) => allBridges.forEach((other, j) => {
+      if (i !== j && bridge.joins.some(land => other.joins.includes(land))) {
+        onward[i] = Math.min(onward[i], between(...bridge.middle, other.middle) + onward[j]);
+      }
+    }));
+  }
   const estimate = id => {
-    const [x, y] = point(id);
-    if (x < riverX(y) === goalIsWest) return between(x, y, goal) / spacing;
-    return Math.min(...crossings.map(([middle, onward]) => between(x, y, middle) + onward)) / spacing;
+    const [x, y] = point(id), land = landNumber(x, y);
+    if (land === goalLand) return between(x, y, goal) / spacing;
+    let shortest = Infinity;
+    allBridges.forEach(({ middle, joins }, i) => {
+      if (joins.includes(land)) shortest = Math.min(shortest, between(x, y, middle) + onward[i]);
+    });
+    return shortest / spacing;
   };
   const open = makeQueue();
   const visit = (id, from, steps) => {
@@ -1372,7 +1411,7 @@ function walkTo(fox, [x, y], dt) {
   const dx = x - fox.x;
   const dy = y - fox.y;
   const distance = Math.hypot(dx, dy);
-  const fraction = distance ? Math.min(1, FOX_SPEED * ruler.gathering * wadingPace(fox) * dt / distance) : 0;
+  const fraction = distance ? Math.min(1, FOX_SPEED * ruler.gathering * dt / distance) : 0;
   walk(fox, dx * fraction, dy * fraction);
   return Math.hypot(x - fox.x, y - fox.y) <= .01;
 }
@@ -2073,7 +2112,7 @@ function followMove(unit, target, dt, speed) {
   const path = unit.combatPath, { x: startX, facing } = unit;
   if (!path?.length) { unit.glide = 0; unit.step = 0; return; }
   straightenPath(unit, path);
-  let left = unit.glide * wadingPace(unit) * dt;
+  let left = unit.glide * dt;
   const reach = left;
   while (left > 0 && path.length) {
     const [x, y] = path[0], distance = Math.hypot(x - unit.x, y - unit.y), step = Math.min(left, distance);
@@ -2095,7 +2134,7 @@ function combatMove(unit, target, dt, speed, stop) {
     unit.moveSpeed = (unit.moveSpeed || 0) + (speed-(unit.moveSpeed || 0))*Math.min(1,dt*6);
     speed = unit.moveSpeed;
   }
-  const step=Math.min(d,speed*wadingPace(unit)*dt,Math.max(0,distance-stop));
+  const step=Math.min(d,speed*dt,Math.max(0,distance-stop));
   if (d && step) {
     const startX = unit.x, startY = unit.y;
     walk(unit,dx*step/d,dy*step/d);
@@ -2122,7 +2161,7 @@ function findEnemyHome({ kind, x, y, reach, step, allows }) {
     for (let a = 0; a < Math.PI * 2; a += Math.PI / 8) {
       const spot = { x: x + Math.cos(a) * r, y: y + Math.sin(a) * r };
       if (allows && !allows(spot.x, spot.y)) continue;
-      if (canStand(spot.x, spot.y, radius) && findFoxPath({ ...squadLeader(), radius }, [spot.x, spot.y])) return spot;
+      if (canStand(spot.x, spot.y, radius) && findFoxPath({ x: clearing.x, y: clearing.y + 30, radius }, [spot.x, spot.y])) return spot;
     }
   }
   return null;
@@ -2807,7 +2846,7 @@ function followWalkToBoat(dt) {
   const { walk: trip } = boat;
   if (trip.version !== terrainVersion) { walkToBoat(); if (boat.walk === trip) boat.walk = null; return; }
   straightenPath(king, trip.path);
-  let left = WALK_SPEED * wadingPace(king) * dt;
+  let left = WALK_SPEED * dt;
   while (left > 0 && trip.path.length) {
     const [x, y] = trip.path[0], distance = Math.hypot(x - king.x, y - king.y), step = Math.min(left, distance);
     if (distance) {
@@ -3028,7 +3067,7 @@ function update(dt) {
     x = y = 0;
   }
   if (x || y) { const d = Math.hypot(x,y); kingHeading = {x:x/d,y:y/d}; }
-  const speed = WALK_SPEED * wadingPace(king) * dt / Math.max(1, Math.hypot(x, y));
+  const speed = WALK_SPEED * dt / Math.max(1, Math.hypot(x, y));
   if (x || y) boat.walk = null;
   if (flight.airborne) updateFlight(dt, x, y);
   else if (boat.aboard) sailBoat(dt, x, y);
@@ -3469,15 +3508,15 @@ function paintGroundPiece(column, row) {
 
   const bends = [from(top, 4), Math.ceil(bottom / 4) * 4 + 4];
   const across = [from(left, 4) - 4, Math.ceil(right / 4) * 4 + 4];
-  const shallows = streams.filter(stream => stream.top < bottom && stream.bottom > top &&
+  const nearStreams = streams.filter(stream => stream.top < bottom && stream.bottom > top &&
     (stream.side > 0 ? stream.start < right : stream.start > left));
   paint.fillStyle = "#e5c48d";
-  for (const stream of shallows) paint.fill(streamPath(stream, RIVER_BANK_WIDTH, ...across));
+  for (const stream of nearStreams) paint.fill(streamPath(stream, RIVER_BANK_WIDTH, ...across));
   paint.fill(riverPath(RIVER_BANK_WIDTH, ...bends));
   // Each layer covers the river and its streams together, so that they run into each other without a seam.
   for (const [color, inset] of [["#69b6bd", 0], ["#51a4ba", -5], ["#4a9db4", -16]]) {
     paint.fillStyle = color;
-    for (const stream of shallows) paint.fill(streamPath(stream, inset, ...across));
+    for (const stream of nearStreams) paint.fill(streamPath(stream, inset, ...across));
     paint.fill(riverPath(inset, ...bends));
   }
 
@@ -3496,12 +3535,12 @@ function paintGroundPiece(column, row) {
       pebble(x, y, size);
       if (noise(row, side, 35) > .55) ellipse(paint, x + side * 3, y + 6, 2.2, 1.5, "#b69e75");
     }
-    for (const stream of shallows) {
+    for (const stream of nearStreams) {
       for (let column = 24 + from(left, 48); column < right + 48; column += 48) {
         const seed = side * (2 + stream.start % 7), x = column + noise(column, seed, 31) * 25;
         if (!stream.has(x) || noise(column, seed, 32) < .32) continue;
         const y = stream.y(x) + side * stream.reach(x, 12 + noise(column, seed, 33) * 14);
-        if (Math.abs(x - riverX(y)) < RIVER_HALF_WIDTH + 8) continue;
+        if (Math.abs(x - riverX(y)) < RIVER_HALF_WIDTH + 8 || onStreamBridge(x, y, 8)) continue;
         const size = 2 + noise(column, seed, 34) * 2.5;
         pebble(x, y, size);
         if (noise(column, seed, 35) > .55) ellipse(paint, x + 6, y + side * 3, 2.2, 1.5, "#b69e75");
@@ -3509,30 +3548,28 @@ function paintGroundPiece(column, row) {
     }
   }
 
-  for (const bridge of bridges) {
-    if (bridge.y > top - 50 && bridge.y < bottom + 50 && bridge.left < right + 10 && bridge.right > left - 10) drawTimberBridge(paint, bridge);
+  for (const bridge of allBridges) {
+    if (bridge.top < bottom + 20 && bridge.bottom > top - 20 && bridge.left < right + 20 && bridge.right > left - 20) drawTimberBridge(paint, bridge);
   }
   return ground;
 }
 
-function drawTimberBridge(paint, { y: middle, left: bridgeLeft, right: bridgeRight }) {
-  const width = bridgeRight - bridgeLeft;
-  const top = middle - BRIDGE.halfHeight;
-  const bottom = middle + BRIDGE.halfHeight;
-  block(paint, bridgeLeft + 2, top + 4, width, 61, 5, "#284b4840");
-  block(paint, bridgeLeft, top, width, 60, 4, "#c4915a", "#69482f", 2.5);
+// The deck runs along whichever side is longer, with planks across it and a rail on both long sides.
+function drawTimberBridge(paint, { left, right, top, bottom }) {
+  const width = right - left, height = bottom - top, wide = width > height;
+  block(paint, left + 2, top + 4, width, height + 1, 5, "#284b4840");
+  block(paint, left, top, width, height, 4, "#c4915a", "#69482f", 2.5);
 
-  const plankCount = Math.round(width / 23);
+  const plankCount = Math.round(Math.max(width, height) / 23);
   for (let i = 1; i < plankCount; i++) {
-    const x = bridgeLeft + width * i / plankCount;
-    line(paint, "#a37348", 1.4, [[x, top + 5], [x, bottom - 5]]);
+    const x = left + width * i / plankCount, y = top + height * i / plankCount;
+    line(paint, "#a37348", 1.4, wide ? [[x, top + 5], [x, bottom - 5]] : [[left + 5, y], [right - 5, y]]);
   }
-  for (const y of [top + 2, bottom - 2]) {
-    line(paint, "#805535", 4, [[bridgeLeft + 3, y], [bridgeRight - 3, y]]);
-    for (const x of [bridgeLeft + 3, bridgeRight - 3]) {
-      block(paint, x - 4, y - 4, 8, 9, 2, "#ac794b", "#69482f", 1.5);
-    }
-  }
+  const posts = wide ? [[left + 3, top + 2], [right - 3, top + 2], [left + 3, bottom - 2], [right - 3, bottom - 2]]
+    : [[left + 2, top + 3], [left + 2, bottom - 3], [right - 2, top + 3], [right - 2, bottom - 3]];
+  line(paint, "#805535", 4, posts.slice(0, 2));
+  line(paint, "#805535", 4, posts.slice(2));
+  for (const [x, y] of posts) block(paint, x - 4, y - 4, 8, 9, 2, "#ac794b", "#69482f", 1.5);
 }
 
 const groundPieces = new Map(); // in order of use, oldest first
@@ -3597,6 +3634,7 @@ function drawStreamRipples(now) {
       const x = number * spacing + drift, index = ((number % 12) + 12) % 12;
       if (!stream.has(x) || Math.abs(x - riverX(stream.y(x))) < RIVER_HALF_WIDTH + 20) continue;
       const y = stream.y(x) + [-.35, .08, .36, -.12][index % 4] * STREAM_HALF_WIDTH;
+      if (onStreamBridge(x, y, 11) || onStreamBridge(x + 24, y, 11)) continue;
       drawRipple(x, y, 12 + index % 3 * 6, .24 + .23 * Math.abs(Math.sin(Math.PI * x / 1520)), index);
     }
   }
@@ -4448,11 +4486,13 @@ function draw(now = 0) {
     ctx.restore();
   }
   const vessels = boat.dock ? [boat, ...boat.rafts].filter(isVisible) : [];
-  const passing = vessels.filter(({ y }) => nearBridge(y, 50)); // under a bridge, which is painted again on top
+  const under = (vessel, bridge) => vessel.x > bridge.left - 50 && vessel.x < bridge.right + 50 &&
+    vessel.y > bridge.top - 50 && vessel.y < bridge.bottom + 50;
+  const passing = vessels.filter(vessel => allBridges.some(bridge => under(vessel, bridge))); // the bridge is painted again on top
   for (const vessel of passing) {
     ctx.save(); ctx.translate(vessel.x, vessel.y); drawVessel(ctx, vessel); ctx.restore();
   }
-  for (const bridge of bridges) if (passing.some(({ y }) => Math.abs(y - bridge.y) < 200)) drawTimberBridge(ctx, bridge);
+  for (const bridge of allBridges) if (passing.some(vessel => under(vessel, bridge))) drawTimberBridge(ctx, bridge);
   if (flight.height > 0) ellipse(ctx, king.x, king.y + 2, 23 - 7 * flight.height, 9 - 3 * flight.height, "#34432877");
   else if (!boat.aboard) ellipse(ctx, king.x, king.y + 2, 23, 9, "#ffe28d");
 
@@ -4516,10 +4556,6 @@ function draw(now = 0) {
         drawAnimal(ctx, item);
       }
       ctx.filter = "none";
-      if (item.radius && !(item === king && flight.airborne) && wadingPace(item) < 1) {
-        ellipse(ctx, 0, 2, item.radius + 9, 7, "#bcebe7aa"); // feet under water
-        ellipse(ctx, 0, 1, item.radius + 6, 5.5, "#4a9db4");
-      }
       if (item.hp !== undefined && item.hp < item.maxHp) drawCombatHealth(ctx, item);
       if (item.level > 1) drawEnemyLevel(ctx, item);
       if (item.kind === "fox" && !isWarrior(item) && item.assignment !== "training") {
@@ -4601,7 +4637,7 @@ const buildingInfo = {
   mill: { description: "Wood Drop-off", detail: "Villagers can deliver wood here. Once complete, the latest lumber camp also becomes the automatic wood-gathering area unless you have set a manual area." },
   quarry: { description: "+Stone", detail: "Assign stone workers to collect stone at the quarry. A manually set stone-gathering area takes priority over the quarry." },
   cottage: { description: "Room for 2 more", detail: "Adds room for two more villagers when construction is complete." },
-  dock: { description: "Boat travel", detail: "Build it on the bank of the river to get a boat. The King steers it along the river and its streams, and his warriors follow on rafts. You can have one Dock." },
+  dock: { description: "Boat travel", detail: "Build it on the bank of the river to get a boat. The King steers it along the rivers, and his warriors follow on rafts. You can have one Dock." },
   barracks: { description: "Train Warriors", detail: "Train available idle villagers as swordsmen or archers. Warriors cannot return to civilian jobs, and training is free in the current prototype." },
 };
 function showBuildings() {
@@ -5056,7 +5092,10 @@ function paintMapPicture() {
   paint.fillStyle = "#69b6bd"; paint.fill(riverPath(0, ...course));
   for (const stream of streams) paint.fill(streamPath(stream, 0, ...across));
   paint.fillStyle = "#95734d";
-  for (const { y, left, right } of bridges) paint.fillRect(left, y - 40, right - left, 80);
+  for (const { left, right, top, bottom, stream } of allBridges) {
+    const [across, down] = stream ? [10, 0] : [0, 10]; // a little wider than life, to stand out
+    paint.fillRect(left - across, top - down, right - left + across * 2, bottom - top + down * 2);
+  }
 }
 
 // Draw the part of the world that starts at (left, top) into a map. `scale` is pixels of screen per pixel of world.
