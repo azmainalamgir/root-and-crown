@@ -77,7 +77,7 @@ Supplies are credited when a villager reaches the appropriate drop-off. After de
 
 In `game.js`, change `WALK_SPEED` to tune movement and `landmarks` to place scenery. The terrain and all character art are drawn from shapes in Canvas 2D.
 
-The Stag speeds up gathering and building production by 20%. The Wolf adds 20% to the displayed warband strength. The Owl can fly.
+The Stag speeds up gathering and building production by 20%. The Wolf adds 3 attack to every warrior. The Owl can fly.
 
 The Owl King takes off with **Fly** and glides over trees, rocks, and the river at 1.6 times walking speed, with a soft start and stop. He turns back 850 pixels from the town hall, which reaches the boar and the bear but not the wildcat. In the air he cannot attack, be hurt, place buildings, or give orders to villagers and warriors, and enemies ignore him. His warriors wait where he took off. He lands on clear ground, and cannot take off for 3 seconds after being hit.
 
@@ -101,17 +101,34 @@ The boar has an elongated, rounded woodland silhouette with a dark mane and pale
 
 The enlarged dirt clearing in front of the Town Hall is the campfire healing area. Enter it with the King to gather warriors around the fire; the King and warriors inside recover 10 HP per second. The clearing shows group healing progress, then briefly turns green when everyone present is fully healed. Leaving interrupts recovery.
 
+### Attack, defense and threat
+
+A hit takes the attacker's attack minus the target's defense, and never less than 3. Starting numbers are in `FIGHTERS` and `ENEMY_KINDS` in `game.js`.
+
+| | Health | Attack | Defense |
+| --- | --- | --- | --- |
+| Swordsman | 150 | 16 | 5 |
+| Archer | 75 | 13 | 1 |
+| King | 200 | 16 | 5 |
+| Boar | 180 | 17 | 0 |
+| Wildcat | 220 | 20 | 2 |
+| Bear | 550 | 45 | 10 |
+
+Archers stand still to shoot and step back after being hit, so they need swordsmen in front.
+
+Enemies get stronger with distance from the town hall. `THREAT_STARTS` lists the distances where threats 1 to 5 begin: 0, 1,200, 2,700, 4,300 and 5,700 pixels. An enemy's level is the threat at its home, and each level above 1 adds 5 attack and 5 defense, which matches one full warrior tool. Enemies above level 1 show their level overhead. Every enemy on the current map lives within threat 1.
+
 ### Upgrades and the bear
 
-The Warriors menu also upgrades warriors. Swordsmen and archers each have a weapon ladder and an armor ladder, and an upgrade applies to every warrior of that kind. A ladder has three tools with three small levels each: buy all three levels, then the next tool. Each level adds 10% and each new tool starts 50% above the last one's start. Weapons raise damage; armor divides the damage taken.
+The Warriors menu also upgrades warriors. Swordsmen and archers each have a weapon ladder and an armor ladder, and an upgrade applies to every warrior of that kind. A ladder has three tools with three small levels each: buy all three levels, then the next tool. Each level adds 1 point and each new tool starts 5 points above the last one's start. Weapons add attack; armor adds defense. The King shares the swordsmen's upgrades.
 
 | Step | First tool | Second tool | Third tool |
 | --- | --- | --- | --- |
 | Buying the tool | Free | 100 wood, 40 stone | 175 wood, 80 stone |
 | Its three levels | 25, 35, 45 wood | 60, 70, 80 wood | 100, 110, 120 wood |
 
-A bear lives in a den in the northeast. It has 850 health, hits for 55, and its thick hide takes 7 off every blow, so better weapons matter more than numbers. It rests back to full health when left alone, drops 40 food, and returns after 120 seconds. The guided goals continue past the wildcat: upgrade a warrior, make a better weapon, then defeat the bear.
+A bear lives in a den in the northeast. It has 550 health, 45 attack and 10 defense, so better weapons matter more than numbers. It rests back to full health when left alone, drops 40 food, and returns after 120 seconds. The guided goals continue past the wildcat: upgrade a warrior, make a better weapon, then defeat the bear.
 
-These are balance guesses to tune in play. In `game.js`, change `upgradeLevelCosts`, `upgradeToolCosts`, `UPGRADE_PER_LEVEL`, and `UPGRADE_PER_TOOL` for upgrades, the `BEAR_` constants for the bear, and the `FLY_` constants for flight.
+These are balance guesses to tune in play. In `game.js`, change `upgradeLevelCosts`, `upgradeToolCosts`, `UPGRADE_PER_LEVEL`, and `UPGRADE_PER_TOOL` for upgrades, `ENEMY_KINDS` for enemies, and the `FLY_` constants for flight.
 
 The minimap shows the King, settlement buildings, river, bridge, and the current camera view. Each kind of enemy appears as a red dot once it has been on screen, and is shown again whenever it returns. The campfire clearing must remain unobstructed when placing buildings. A stone assignment shows a notice if the current gathering area has no stone and no usable quarry.

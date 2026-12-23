@@ -23,9 +23,9 @@ const townHall = { x: 1211, y: 611 };
 const HALL_SCALE = 1.1;
 const BUILDING_SCALE = 1.2;
 const rulers = {
-  stag: { name: "Stag King", trait: "+20% gathering speed", gathering: 1.2, might: 1 },
-  wolf: { name: "Wolf King", trait: "+20% warband strength", gathering: 1, might: 1.2 },
-  owl: { name: "Owl King", trait: "Flies over the woods", gathering: 1, might: 1 },
+  stag: { name: "Stag King", trait: "+20% gathering speed", gathering: 1.2, might: 0 },
+  wolf: { name: "Wolf King", trait: "+3 warrior attack", gathering: 1, might: 3 },
+  owl: { name: "Owl King", trait: "Flies over the woods", gathering: 1, might: 0 },
 };
 const deliveryPoint = [townHall.x, townHall.y + 35];
 const workers = [];
@@ -195,17 +195,31 @@ let areaPreview = null;
 const workAreas = { wood: null, stone: null };
 const recruitment = [];
 // The combat test is session-only, like the village prototype.
-const combat = { order: "follow", boar: null, respawnAt: 0, home: null,
-  wildcat: null, wildcatHome: null, wildcatRespawnAt: 0,
-  discovered: new Set(), bear: null, bearHome: null, bearRespawnAt: 0, fightTarget: null };
-const activeEnemies = () => [combat.boar, combat.wildcat, combat.bear].filter(Boolean);
-king.hp = king.maxHp = 120;
+const combat = { order: "follow", enemies: [], discovered: new Set(), fightTarget: null };
+const activeEnemies = () => combat.enemies;
+// Every fighter has health, attack and defense. A hit takes attack minus defense, never less than MIN_DAMAGE.
+// These numbers are balance guesses, to tune in play.
+const MIN_DAMAGE = 3;
+const FIGHTERS = {
+  swordsman: { health: 150, attack: 16, defense: 5 },
+  archer: { health: 75, attack: 13, defense: 1 },
+  king: { health: 200, attack: 16, defense: 5 },
+};
+const hitDamage = (attack, defense) => Math.max(MIN_DAMAGE, attack - defense);
+// The numbers are for a level 1 enemy. Each further level adds LEVEL_POINTS attack and defense, as a full warrior tool does.
+const LEVEL_POINTS = 5;
+const ENEMY_KINDS = {
+  boar: { health: 180, attack: 17, defense: 0, radius: 22, facing: 1, windup: .42, interval: 1, roamSpeed: 52, chaseSpeed: 90, respawn: 45, food: 10 },
+  wildcat: { health: 220, attack: 20, defense: 2, radius: 25, facing: 1, windup: .35, interval: .85, roamSpeed: 72, chaseSpeed: 135, respawn: 45, food: 10 },
+  bear: { health: 550, attack: 45, defense: 10, radius: 30, facing: -1, windup: .6, interval: 1.4, roamSpeed: 52, chaseSpeed: 105, respawn: 120, food: 40, restPerSecond: 15 },
+};
+// Enemies get stronger with distance from the town hall. Threat 1 starts at the hall, and each later number
+// is the distance in pixels where the next threat begins. An enemy's level is the threat at its home.
+const THREAT_STARTS = [0, 1200, 2700, 4300, 5700];
+const threatAt = (x, y) => THREAT_STARTS.filter(start => Math.hypot(x - townHall.x, y - townHall.y) >= start).length;
+king.hp = king.maxHp = FIGHTERS.king.health;
 king.attackAt = 0;
-const TRAIN_SECONDS = 10, BOAR_RESPAWN = 45;
-const WILDCAT_HP = 220, WILDCAT_DAMAGE = 15;
-// Balance guesses, to tune in play. The hide takes a flat amount off every blow, so better weapons count for more.
-const BEAR_HP = 850, BEAR_DAMAGE = 55, BEAR_HIDE = 7, BEAR_RESPAWN = 120, BEAR_FOOD = 40, BEAR_REST_PER_SECOND = 15;
-const BOAR_WINDUP = .42, WILDCAT_WINDUP = .35, BEAR_WINDUP = .6;
+const TRAIN_SECONDS = 10;
 const WILDCAT_POUNCE_SECONDS = .36, WILDCAT_SWIPE_SECONDS = .32;
 const FIGHT_COMMAND_RANGE = 320, FIGHT_DISENGAGE_RANGE = 375, TOWN_HEAL_PER_SECOND = 10;
 const AUTO_FIGHT_KING_RANGE = 300, AUTO_FIGHT_WARRIOR_RANGE = 250;
@@ -216,7 +230,7 @@ const healingDisplay = { active: false, initialRemaining: 0, progress: 0, comple
 const inClearing = unit => ((unit.x-clearing.x)/clearing.rx)**2 + ((unit.y-clearing.y)/clearing.ry)**2 <= 1;
 // Swordsmen and archers each have a weapon and an armor ladder: buy a tool's three
 // small levels, then the next tool. Prices and strengths are balance guesses, to tune in play.
-const UPGRADE_LEVELS = 3, UPGRADE_PER_LEVEL = .1, UPGRADE_PER_TOOL = .5;
+const UPGRADE_LEVELS = 3, UPGRADE_PER_LEVEL = 1, UPGRADE_PER_TOOL = LEVEL_POINTS;
 const upgrades = {
   swordsman: {
     weapon: { tool: 0, level: 0, names: ["Wooden sword", "Stone sword", "Iron sword"] },
@@ -229,7 +243,11 @@ const upgrades = {
 };
 const upgradeLevelCosts = [[25, 35, 45], [60, 70, 80], [100, 110, 120]]; // wood
 const upgradeToolCosts = [null, { wood: 100, stone: 40 }, { wood: 175, stone: 80 }];
-const upgradePower = (job, part) => 1 + upgrades[job][part].tool * UPGRADE_PER_TOOL + upgrades[job][part].level * UPGRADE_PER_LEVEL;
+const ladderPoints = ({ tool, level }) => tool * UPGRADE_PER_TOOL + level * UPGRADE_PER_LEVEL;
+// The King shares the swordsmen's upgrades. The ruler's might helps warriors only.
+const attackOf = job => FIGHTERS[job].attack + ladderPoints(upgrades[job === "king" ? "swordsman" : job].weapon) +
+  (job === "king" ? 0 : ruler?.might || 0);
+const defenseOf = job => FIGHTERS[job].defense + ladderPoints(upgrades[job === "king" ? "swordsman" : job].armor);
 // The Owl King's flight. Speed, range and the delay after a hit are guesses, to tune in play.
 const FLY_SPEED = WALK_SPEED * 1.6, FLY_RANGE = 850, FLY_EDGE = 110, FLY_LIFT = 58, FLY_HIT_DELAY = 3;
 const flight = { airborne: false, landing: null, height: 0, vx: 0, vy: 0, perch: null, edgeNoticed: false };
@@ -1464,9 +1482,7 @@ function nextUpgrade({ tool, level, names }) {
   return tool + 1 < names.length ? { cost: upgradeToolCosts[tool + 1], label: names[tool + 1] } : null;
 }
 function upgradeEffect(job, part) {
-  const power = upgradePower(job, part);
-  if (power === 1) return part === "weapon" ? "Base damage" : "Base protection";
-  return part === "weapon" ? `+${Math.round((power - 1) * 100)}% damage` : `${Math.round((1 - 1 / power) * 100)}% less damage taken`;
+  return part === "weapon" ? `Attack ${attackOf(job)}` : `Defense ${defenseOf(job)}`;
 }
 function missingSupplies(cost) {
   return Object.entries(cost).filter(([name, amount]) => resources[name] < amount)
@@ -1533,7 +1549,7 @@ function updateTrainingQueues() {
       queue.shift(); fox.assignment = entry.job;
       if (workers.filter(isWarrior).length >= 2) markOpeningProgress("twoWarriors");
       refreshOpeningGuide();
-      fox.maxHp = entry.job === "swordsman" ? 150 : 65; fox.hp = fox.maxHp;
+      fox.maxHp = FIGHTERS[entry.job].health; fox.hp = fox.maxHp;
       fox.attackAt = 0; fox.combatPath = null;
       villageStatus.textContent = (entry.job === "swordsman" ? "Swordsman" : "Archer") + " trained";
       showNotice(villageStatus.textContent);
@@ -1552,6 +1568,12 @@ function drawCombatHealth(paint, unit) {
   const y = unit.kind === "boar" ? -64 : unit.kind === "wildcat" ? -76 : unit.kind === "bear" ? -117 : -72;
   paint.fillStyle = "#e65050";
   paint.fillRect(-19, y, 38 * clamp(unit.hp / unit.maxHp, 0, 1), 5);
+}
+function drawEnemyLevel(paint, enemy) {
+  const y = { boar: -71, wildcat: -83, bear: -124 }[enemy.kind];
+  paint.font = "700 13px sans-serif"; paint.textAlign = "center";
+  paint.lineWidth = 3; paint.strokeStyle = "#2d211a"; paint.fillStyle = "#fff6e0";
+  paint.strokeText("Level " + enemy.level, 0, y); paint.fillText("Level " + enemy.level, 0, y);
 }
 function windupProgress(enemy) {
   const windup = enemy.windup;
@@ -1667,66 +1689,46 @@ function combatMove(unit, target, dt, speed, stop) {
   if (d <= step+.1) path.shift();
 }
 
-function spawnBoar() {
-  if (!combat.home) {
-    for (let r = 0; r < 450 && !combat.home; r += 28) {
-      for (let a = 0; a < Math.PI * 2; a += Math.PI / 8) {
-        const x = 1780 + Math.cos(a)*r, y = 1120 + Math.sin(a)*r;
-        if (canStand(x,y,22) && findFoxPath({...king, radius:22},[x,y])) { combat.home = {x,y}; break; }
-      }
+// One enemy lives at each site. The first clear, reachable spot around the site becomes its home.
+const enemySites = [
+  { kind: "boar", x: 1780, y: 1120, reach: 450, step: 28, respawnAt: 0 },
+  // The wildcat's home is entirely west of the river.
+  { kind: "wildcat", x: 230, y: 850, reach: 330, step: 24, respawnAt: 0,
+    allows: (x, y) => x + 34 < riverX(y) - RIVER_HALF_WIDTH },
+  { kind: "bear", x: bearDen.x, y: bearDen.y + 75, reach: 200, step: 20, respawnAt: 0 },
+];
+function findEnemyHome({ kind, x, y, reach, step, allows }) {
+  const radius = ENEMY_KINDS[kind].radius;
+  for (let r = 0; r < reach; r += step) {
+    for (let a = 0; a < Math.PI * 2; a += Math.PI / 8) {
+      const spot = { x: x + Math.cos(a) * r, y: y + Math.sin(a) * r };
+      if (allows && !allows(spot.x, spot.y)) continue;
+      if (canStand(spot.x, spot.y, radius) && findFoxPath({ ...king, radius }, [spot.x, spot.y])) return spot;
     }
   }
-  if (!combat.home) return;
-  combat.boar = {kind:"boar", ...combat.home, radius:22, facing:1, step:0, hp:180, maxHp:180,
-    attackAt:0, combatPath:null, roamAt:0, target:null, hurtUntil:0, biteUntil:0};
+  return null;
+}
+function spawnEnemy(site) {
+  site.home ||= findEnemyHome(site);
+  if (!site.home) return;
+  const stats = ENEMY_KINDS[site.kind], level = threatAt(site.home.x, site.home.y), extra = (level - 1) * LEVEL_POINTS;
+  site.enemy = { kind: site.kind, site, home: site.home, ...site.home, level, radius: stats.radius, facing: stats.facing, step: 0,
+    hp: stats.health, maxHp: stats.health, attack: stats.attack + extra, defense: stats.defense + extra, attackAt: 0,
+    combatPath: null, roamAt: 0, target: null, hurtUntil: 0, biteUntil: 0, pounceUntil: 0 };
+  combat.enemies.push(site.enemy);
   needsDraw = true;
 }
-function hitBoar(boar, damage, from) {
+function hitEnemy(boar, attack, from) {
   if (!activeEnemies().includes(boar)) return;
-  if (boar.kind === "bear") {
-    damage = Math.max(1, damage - BEAR_HIDE);
-    if (from && upgrades[from.assignment].weapon.tool === 0 && !boar.hideNoticed) {
-      boar.hideNoticed = true;
-      showNotice("The bear's thick hide dulls your blows. Better weapons will help.");
-    }
+  const damage = hitDamage(attack, boar.defense);
+  if (boar.kind === "bear" && from && upgrades[from.assignment].weapon.tool === 0 && !boar.hideNoticed) {
+    boar.hideNoticed = true;
+    showNotice("The bear's thick hide dulls your blows. Better weapons will help.");
   }
   boar.hp -= damage; boar.hurtUntil = villageTime + .18;
   floatEvent(boar.x, boar.y - 55, "−" + Math.round(damage), "#fff2ce");
   const rank = unit => unit?.assignment === "swordsman" ? 2 : unit?.assignment === "archer" ? 1 : 0;
   if (from && rank(from) > rank(boar.target)) boar.target = from;
-  needsDraw = true;
-}
-function spawnWildcat() {
-  if (!combat.wildcatHome) {
-    // Find a clear, reachable den entirely west of the river.
-    for (let r = 0; r < 330 && !combat.wildcatHome; r += 24) {
-      for (let a = 0; a < Math.PI * 2; a += Math.PI / 8) {
-        const x = 230 + Math.cos(a) * r, y = 850 + Math.sin(a) * r;
-        if (x + 34 >= riverX(y) - RIVER_HALF_WIDTH) continue;
-        if (canStand(x, y, 25) && findFoxPath({...king, radius:25}, [x,y])) {
-          combat.wildcatHome = {x,y}; break;
-        }
-      }
-    }
-  }
-  if (!combat.wildcatHome) return;
-  combat.wildcat = {kind:"wildcat", ...combat.wildcatHome, home:combat.wildcatHome,
-    radius:25, facing:1, step:0, hp:WILDCAT_HP, maxHp:WILDCAT_HP, attackAt:0,
-    combatPath:null, roamAt:0, target:null, hurtUntil:0, biteUntil:0, pounceUntil:0};
-  needsDraw = true;
-}
-function spawnBear() {
-  if (!combat.bearHome) {
-    for (let r = 0; r < 200 && !combat.bearHome; r += 20) {
-      for (let a = 0; a < Math.PI * 2; a += Math.PI / 8) {
-        const x = bearDen.x + Math.cos(a) * r, y = bearDen.y + 75 + Math.sin(a) * r;
-        if (canStand(x, y, 30) && findFoxPath({...king, radius:30}, [x,y])) { combat.bearHome = {x,y}; break; }
-      }
-    }
-  }
-  if (!combat.bearHome) return;
-  combat.bear = {kind:"bear", ...combat.bearHome, home:combat.bearHome, radius:30, facing:-1, step:0,
-    hp:BEAR_HP, maxHp:BEAR_HP, attackAt:0, combatPath:null, roamAt:0, target:null, hurtUntil:0, biteUntil:0};
   needsDraw = true;
 }
 const BOAR_SCALE = 1.4, WILDCAT_SCALE = 1.65, BEAR_SCALE = 1.95;
@@ -1868,10 +1870,8 @@ function meleePosition(fox, enemy, fighters, radius) {
 }
 
 function updateCombat(dt) {
-  if (!combat.boar && villageTime >= combat.respawnAt) spawnBoar();
-  if (!combat.wildcat && villageTime >= combat.wildcatRespawnAt) spawnWildcat();
-  if (!combat.bear && villageTime >= combat.bearRespawnAt) spawnBear();
-  const enemies = activeEnemies(), leader = squadLeader();
+  for (const site of enemySites) if (!site.enemy && villageTime >= site.respawnAt) spawnEnemy(site);
+  const enemies = [...activeEnemies()], leader = squadLeader();
   const nearestEnemy = (unit, range) => enemies.filter(e => e.hp > 0 && Math.hypot(e.x-unit.x,e.y-unit.y) < range)
     .sort((a,b) => Math.hypot(a.x-unit.x,a.y-unit.y)-Math.hypot(b.x-unit.x,b.y-unit.y))[0] || null;
   const fighters = workers.filter(isWarrior);
@@ -1885,7 +1885,7 @@ function updateCombat(dt) {
     const boar = a.target;
     if (!enemies.includes(boar) || boar.hp <= 0 || a.life <= 0) { arrows.splice(i,1); continue; }
     const dx = boar.x-a.x, dy = boar.y-a.y, d = Math.hypot(dx,dy), step = 310*dt;
-    if (d <= step + 8) { hitBoar(boar,a.damage,a.from); arrows.splice(i,1); }
+    if (d <= step + 8) { hitEnemy(boar,a.attack,a.from); arrows.splice(i,1); }
     else { a.x += dx/d*step; a.y += dy/d*step; }
     needsDraw = true;
   }
@@ -1902,7 +1902,7 @@ function updateCombat(dt) {
       ? combat.fightTarget : nearestEnemy(fox, 450);
     const orderedTarget = combat.order === "fight" && combat.fightTarget === boar;
     const engage = boar && boar.hp > 0 && fighting && (orderedTarget ||
-      (dist(fox,boar) < AUTO_FIGHT_WARRIOR_RANGE && dist(leader,boar) < AUTO_FIGHT_KING_RANGE && dist(boar,boar.home || combat.home) < ENEMY_HOME_RANGE));
+      (dist(fox,boar) < AUTO_FIGHT_WARRIOR_RANGE && dist(leader,boar) < AUTO_FIGHT_KING_RANGE && dist(boar,boar.home) < ENEMY_HOME_RANGE));
     if (fox.assignment === "archer" && fox.backUntil > villageTime && fighting) {
       combatMove(fox,leader,dt,WALK_SPEED,40);
     } else if (engage) {
@@ -1912,13 +1912,9 @@ function updateCombat(dt) {
       if (archer) {
         if (fox.positionTarget !== boar) fox.archerMoving = false;
         fox.positionTarget = boar;
-        if (distance < 90 && !blocked) {
-          const angle = Math.atan2(fox.y - boar.y, fox.x - boar.x);
-          combatMove(fox, {x: boar.x + 115 * Math.cos(angle), y: boar.y + 115 * Math.sin(angle)}, dt, WALK_SPEED, 5);
-        } else {
-          fox.archerMoving = blocked || distance > range || (fox.archerMoving && distance > 128);
-          if (fox.archerMoving) combatMove(fox, boar, dt, WALK_SPEED, blocked ? 25 : 128);
-        }
+        // Archers stand still to shoot, so they need swordsmen in front. A hit drives them back for a moment.
+        fox.archerMoving = blocked || distance > range || (fox.archerMoving && distance > 128);
+        if (fox.archerMoving) combatMove(fox, boar, dt, WALK_SPEED, blocked ? 25 : 128);
       } else {
         const spot = meleePosition(fox, boar, fighters, range - 5);
         const speed = Math.min(WALK_SPEED, Math.max(55, dist(fox, spot) * 5));
@@ -1927,8 +1923,8 @@ function updateCombat(dt) {
       if (dist(fox, boar) <= range && !blocked && villageTime >= fox.attackAt) {
         fox.facing = boar.x >= fox.x ? 1 : -1;
         fox.attackUntil = villageTime + .32; fox.attackAt = villageTime + 1;
-        if (archer) arrows.push({x:fox.x,y:fox.y,target:boar,from:fox,damage:22*(ruler?.might||1)*upgradePower("archer", "weapon"),life:2});
-        else hitBoar(boar,10*(ruler?.might||1)*upgradePower("swordsman", "weapon"),fox);
+        if (archer) arrows.push({x:fox.x,y:fox.y,target:boar,from:fox,attack:attackOf("archer"),life:2});
+        else hitEnemy(boar,attackOf("swordsman"),fox);
         needsDraw = true;
       }
     } else {
@@ -1940,23 +1936,23 @@ function updateCombat(dt) {
   }
   for (const boar of enemies) {
   if (!flight.airborne && dist(king,boar) < boar.radius + king.radius + 12 && villageTime >= king.attackAt) {
-    hitBoar(boar,14,null); king.attackAt = villageTime + 1; king.attackUntil = villageTime + .2;
+    hitEnemy(boar,attackOf("king"),null); king.attackAt = villageTime + 1; king.attackUntil = villageTime + .2;
   }
   if (boar.hp <= 0) {
-    supplyPiles.push({x:boar.x, y:boar.y, resource:"food", amount:boar.kind === "bear" ? BEAR_FOOD : 10, reserved:0, area:null});
-    if (boar.kind === "wildcat") { combat.wildcat = null; combat.wildcatRespawnAt = villageTime + BOAR_RESPAWN; markOpeningProgress("wildcat"); }
-    else if (boar.kind === "bear") { combat.bear = null; combat.bearRespawnAt = villageTime + BEAR_RESPAWN; markOpeningProgress("bear"); }
-    else { combat.boar = null; combat.respawnAt = villageTime + BOAR_RESPAWN; markOpeningProgress("boar"); }
+    supplyPiles.push({x:boar.x, y:boar.y, resource:"food", amount:ENEMY_KINDS[boar.kind].food, reserved:0, area:null});
+    combat.enemies.splice(combat.enemies.indexOf(boar), 1);
+    boar.site.enemy = null; boar.site.respawnAt = villageTime + ENEMY_KINDS[boar.kind].respawn;
+    markOpeningProgress(boar.kind);
     if (combat.order === "fight" && combat.fightTarget === boar) { combat.fightTarget = null; setSquadOrder("follow"); }
     for (const fox of workers) fox.retryAt = 0;
     villageStatus.textContent = enemyName(boar) + " defeated. Food dropped!";
     showNotice(villageStatus.textContent); needsDraw = true; continue;
   }
-  const home = boar.home || combat.home;
+  const home = boar.home, stats = ENEMY_KINDS[boar.kind];
   const targets = flight.airborne ? fighters : [king,...fighters];
   if (boar.target && (!targets.includes(boar.target) || dist(boar.target,home)>ENEMY_HOME_RANGE)) boar.target = null;
   if (!boar.target) boar.target = targets.filter(t => dist(t,boar)<ENEMY_NOTICE_RANGE && dist(t,home)<ENEMY_HOME_RANGE).sort((a,b)=>dist(a,boar)-dist(b,boar))[0] || null;
-  const cat = boar.kind === "wildcat", bear = boar.kind === "bear";
+  const cat = boar.kind === "wildcat";
   const strikeRange = unit => boar.radius + unit.radius + 6;
   let target = boar.target;
   if (cat) boar.moveSpeed = 0;
@@ -1975,15 +1971,15 @@ function updateCombat(dt) {
       continue;
     }
     boar.biteUntil = villageTime + (cat ? WILDCAT_SWIPE_SECONDS : .272);
-    boar.attackAt = villageTime + (cat ? .85 : bear ? 1.4 : 1) - (windup.ends - windup.started);
+    boar.attackAt = villageTime + stats.interval - (windup.ends - windup.started);
     if (!validTarget || dist(boar, target) > strikeRange(target)) continue;
     applyEnemyStrike(boar, target, fighters);
     continue;
   }
   if (!target || dist(boar,home)>ENEMY_HOME_RANGE) {
     boar.target = null;
-    // The bear rests when left alone, so it can't be worn down over several visits.
-    if (bear && boar.hp < boar.maxHp) { boar.hp = Math.min(boar.maxHp, boar.hp + BEAR_REST_PER_SECOND*dt); needsDraw = true; }
+    // An enemy that rests heals when left alone, so it can't be worn down over several visits.
+    if (stats.restPerSecond && boar.hp < boar.maxHp) { boar.hp = Math.min(boar.maxHp, boar.hp + stats.restPerSecond*dt); needsDraw = true; }
     if (villageTime >= boar.roamAt) {
       boar.roamAt = villageTime + 2 + Math.random()*2;
       for (let attempt = 0; attempt < 8; attempt++) {
@@ -1995,17 +1991,17 @@ function updateCombat(dt) {
         }
       }
     }
-    combatMove(boar, dist(boar,home)>145 ? home : boar.roamGoal || home, dt, boar.kind === "wildcat" ? 72 : 52, 8);
+    combatMove(boar, dist(boar,home)>145 ? home : boar.roamGoal || home, dt, stats.roamSpeed, 8);
   } else if (dist(boar,target) > strikeRange(target)) {
     if (cat && dist(boar,target) < 95 && villageTime >= boar.biteUntil &&
         villageTime >= (boar.nextPounceAt || 0)) {
-      beginEnemyWindup(boar, target, "pounce", WILDCAT_WINDUP);
+      beginEnemyWindup(boar, target, "pounce", stats.windup);
     } else {
-      const speed = cat ? (boar.pounceUntil > villageTime ? 195 : 135) : bear ? 105 : 90;
+      const speed = boar.pounceUntil > villageTime ? 195 : stats.chaseSpeed;
       combatMove(boar, target, dt, speed, strikeRange(target) - 2);
     }
   } else if (villageTime >= boar.attackAt && villageTime >= (boar.pounceUntil || 0)) {
-    beginEnemyWindup(boar, target, "strike", cat ? WILDCAT_WINDUP : bear ? BEAR_WINDUP : BOAR_WINDUP);
+    beginEnemyWindup(boar, target, "strike", stats.windup);
   }
   if (boar.hurtUntil > villageTime || boar.biteUntil > villageTime || boar.pounceUntil > villageTime || fighters.some(f => f.attackUntil > villageTime)) needsDraw = true;
   }
@@ -2023,8 +2019,7 @@ function beginEnemyWindup(enemy, target, kind, duration) {
 
 function applyEnemyStrike(enemy, target, fighters) {
   if (target.assignment === "archer") target.backUntil = villageTime + .9;
-  const strike = enemy.kind === "wildcat" ? WILDCAT_DAMAGE : enemy.kind === "bear" ? BEAR_DAMAGE : 12;
-  const damage = isWarrior(target) ? strike / upgradePower(target.assignment, "armor") : strike;
+  const damage = hitDamage(enemy.attack, defenseOf(target === king ? "king" : target.assignment));
   target.hp -= damage;
   target.hurtUntil = villageTime + .18;
   if (target === king) king.struckAt = villageTime;
@@ -3427,6 +3422,7 @@ function draw(now = 0) {
       else drawAnimal(ctx, item);
       ctx.filter = "none";
       if (item.hp !== undefined && item.hp < item.maxHp) drawCombatHealth(ctx, item);
+      if (item.level > 1) drawEnemyLevel(ctx, item);
       if (item.kind === "fox" && !isWarrior(item) && item.assignment !== "training") {
         const color = item.load ? "#f6cd64" : item.task ? "#70a55b" : "#eee0bf";
         ellipse(ctx, 0, -64, 5, 5, ink);
