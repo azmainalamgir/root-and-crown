@@ -660,7 +660,7 @@ function artworkPoints(item) {
   return art.points.map(([x, y]) => [x * size, y * size]);
 }
 // The strip of grass kept free around the campfire clearing and the town hall.
-const CENTER_GAP = 40;
+const CENTER_GAP = 20;
 const crowdsClearing = item => artworkPoints(item).some(([x, y]) =>
   ((item.x + x - clearing.x) / (clearing.rx + CENTER_GAP)) ** 2 + ((item.y + y - clearing.y) / (clearing.ry + CENTER_GAP)) ** 2 <= 1);
 // Squares of 4 pixels within the gap of the town hall's artwork, worked out once.
