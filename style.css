@@ -152,6 +152,13 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 }
 .game-notice.event-active { animation: event-banner 5s linear both; }
 .game:has(#village-dialog[open]) .game-notice { display: none; }
+/* During a fight, notices take the goal's place under the resource bar, clear of the action. */
+.game-notice.in-fight { position: relative; top: auto; left: auto; max-width: min(290px, calc(100vw - 130px)); padding: 8px 13px; font-size: 14px; line-height: 1.25; text-align: left; transform: none; }
+.game-notice.in-fight.event-active { animation-name: fight-notice; }
+.game-notice.in-fight:not([hidden]) { order: -1; }
+.status-panel { order: -2; }
+.hud:has(.in-fight:not([hidden])) #opening-guide { display: none; }
+@keyframes fight-notice { 0%, 100% { opacity: 0; } 5%, 90% { opacity: 1; } }
 @keyframes event-banner {
   0% { opacity: 0; transform: translate(-50%, 8px); }
   5%, 90% { opacity: 1; transform: translate(-50%, 0); }
