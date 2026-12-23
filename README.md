@@ -79,7 +79,7 @@ The Stag speeds up gathering and building production by 20%. The Wolf adds 20% t
 
 The Owl King takes off with **Fly** and glides over trees, rocks, and the river at 1.6 times walking speed, with a soft start and stop. He turns back 850 pixels from the town hall, which reaches the boar and the bear but not the wildcat. In the air he cannot attack, be hurt, place buildings, or give orders to foxes and warriors, and enemies ignore him. His warriors wait where he took off. He lands on clear ground, and cannot take off for 3 seconds after being hit.
 
-The high overhead view uses broad roof planes and short front walls. The foxes share one silhouette and carry different supplies. Characters are drawn facing right with their feet at the origin.
+The high overhead view uses broad roof planes and short front walls. Every character uses the same style: smooth curves, a dark outline, and flat color, drawn with the `smooth` helpers in `game.js`. The foxes share one silhouette and carry different supplies. Characters are drawn facing right with their feet at the origin.
 
 ## Opening goals
 

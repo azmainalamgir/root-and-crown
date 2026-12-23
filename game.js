@@ -1459,38 +1459,74 @@ function windupProgress(enemy) {
   const windup = enemy.windup;
   return windup ? clamp((villageTime - windup.started) / (windup.ends - windup.started), 0, 1) : 0;
 }
-function drawBoar(paint, boar, shadow = true) {
-  paint.save(); paint.scale((boar.facing || 1) * 1.4, 1.4);
+// Every character shares one look: smooth curves, a dark outline and flat color.
+// Shapes are SVG paths, kept so that they aren't parsed again each frame.
+const smoothPaths = new Map();
+function smoothPath(path) {
+  let shape = smoothPaths.get(path);
+  if (!shape) {
+    if (smoothPaths.size > 500) smoothPaths.clear();
+    smoothPaths.set(path, shape = new Path2D(path));
+  }
+  return shape;
+}
+function smoothFill(paint, color, path) {
+  paint.fillStyle = color;
+  paint.fill(smoothPath(path));
+}
+function smoothLine(paint, color, width, path) {
+  paint.strokeStyle = color;
+  paint.lineWidth = width;
+  paint.lineCap = paint.lineJoin = "round";
+  paint.stroke(smoothPath(path));
+}
+function smoothOutlined(paint, color, path, weight = 2.4) {
+  smoothLine(paint, ink, weight * 2, path);
+  smoothFill(paint, color, path);
+}
+function drawEye(paint, x, y, size = 2) {
+  ellipse(paint, x, y, size, size * 1.08, "#2d211a");
+  ellipse(paint, x + size * .3, y - size * .38, size * .31, size * .31, "#fff1d1");
+}
+// Only the lower leg has an outline, so the thigh and shoulder melt into the body.
+function beastLeg(paint, x, y, height, width, color, claws = false) {
+  const w = width, h = -height;
+  const foot = `C${-w * .7} ${h * .5} ${-w * .55} -6 ${-w * .5} -3 C${-w * .5} 1 ${w * .75} 1.4 ${w * .8} -2.4 ` +
+    `C${w * .8} -6 ${w * .42} -7 ${w * .45} -9 C${w * .5} ${h * .55} ${w * .66} ${h * .6} ${w * .74} ${h * .72}`;
+  paint.save(); paint.translate(x, y);
+  smoothLine(paint, ink, 3.2, `M${-w * .72} ${h * .62} ${foot}`);
+  smoothFill(paint, color, `M${-w * .8} ${h * .8} L${-w * .72} ${h * .62} ${foot} ` +
+    `C${w * .8} ${h * 1.15} ${-w * .6} ${h * 1.2} ${-w * .8} ${h * .8} Z`);
+  if (claws) for (const claw of [.26, .48, .7]) smoothLine(paint, "#f0e0bf", 1.3, `M${w * claw} -1.8 l1.8 1.8`);
+  paint.restore();
+}
+function drawBoar(paint, boar) {
+  paint.save(); paint.scale((boar.facing || 1) * BOAR_SCALE, BOAR_SCALE);
   const stride = Math.sin(boar.step || 0) * 4;
   const bite = boar.biteUntil > villageTime ? 6 * Math.sin(Math.PI * (boar.biteUntil-villageTime)/.272) : 0;
-  const coat = boar.hurtUntil > villageTime ? "#e3b298" : "#9b704b";
-  if (shadow) ellipse(paint, -2, 2, 29, 8, "#34432866");
-  // A longer rounded body, sturdy shoulders and short dark hooves.
-  for (const [x, phase] of [[-20, stride], [12, -stride]]) {
-    block(paint, x + phase, -8, 7, 11, 3, "#513b2c");
-  }
-  line(paint, "#604331", 4, [[-27,-16],[-34,-21],[-35,-27]]);
-  outlined(paint, coat, [[-30,-12],[-31,-22],[-26,-30],[-15,-35],[5,-36],
-    [18,-30],[22,-19],[17,-9],[2,-5],[-19,-6]], 2.5);
-  ellipse(paint, -13, -20, 14, 8, "#b98b5c");
-  // Dark woodland mane, with rounded flanks and a softer face.
-  outlined(paint, "#624735", [[-24,-29],[-28,-35],[-18,-33],[-19,-40],[-8,-35],
-    [-5,-42],[3,-36],[9,-40],[15,-32],[20,-27],[10,-27],[-4,-30]], 2);
   const windup = windupProgress(boar);
-  paint.save(); paint.translate(bite - 4 * windup, 6 * windup);
-  ellipse(paint, 16, -20, 14, 13, coat);
-  outlined(paint, "#9b704b", [[10,-29],[9,-39],[16,-36],[19,-28]], 2);
-  polygon(paint, "#d5a77b", [[12,-32],[12,-36],[16,-31]]);
-  ellipse(paint, 21, -15, 11, 8, "#bd9166");
-  ellipse(paint, 29, -16, 8, 6, "#ca957a");
-  ellipse(paint, 29, -16, 1.3, 2, "#633c31");
-  ellipse(paint, 33, -15, 1.2, 1.8, "#633c31");
-  ellipse(paint, 20, -24, 2.2, 2.4, "#302a23");
-  ellipse(paint, 20.5, -24.8, .65, .7, "#fff1d1");
-  line(paint, "#63472f", 2.5, [[16,-28],[22,-29]]);
-  outlined(paint, "#fffdf1", [[25,-10],[19,-9],[17,-14],[18,-22],[22,-27],[21,-19],[22,-15]], 1.5);
-  outlined(paint, "#fffdf1", [[32,-10],[36,-10],[39,-15],[39,-24],[36,-20],[36,-15]], 1.5);
-  paint.restore(); paint.restore();
+  const coat = boar.hurtUntil > villageTime ? "#e3b298" : "#9b704b", dark = "#624735", hoof = "#513b2c";
+  const tail = "M-28 -20 C-34 -22 -36 -26 -35 -30";
+  smoothLine(paint, ink, 6, tail); smoothLine(paint, dark, 2.6, tail);
+  beastLeg(paint, -14 - stride, 0, 13, 7.5, hoof);
+  beastLeg(paint, 14 + stride, 0, 13, 7.5, hoof);
+  smoothOutlined(paint, coat, "M-32 -19 C-33 -31 -24 -36 -12 -36.5 C0 -38 14 -37 20 -28 C25 -18 18 -8 4 -6.5 C-10 -5 -30 -5 -32 -19 Z", 2);
+  beastLeg(paint, -21 + stride, 0, 14, 8.6, dark);
+  beastLeg(paint, 9 - stride, 0, 14, 8.6, dark);
+  // The dark tufted mane sets the boar apart at a glance.
+  smoothOutlined(paint, dark, "M-26 -29 C-29 -33 -27 -37 -23 -35 C-22 -41 -17 -42 -14 -37 C-12 -44 -5 -45 -2 -39 C2 -45 9 -44 10 -37 C15 -38 19 -33 20 -27 C14 -30 8 -27 2 -29 C-8 -32 -17 -28 -26 -29 Z", 1.7);
+  paint.translate(bite - 4 * windup, 5 * windup);
+  smoothOutlined(paint, coat, "M8 -29 C6 -36 9 -40 14 -37 C19 -35 20 -31 18 -28 Z", 1.6);
+  smoothFill(paint, "#d5a77b", "M11 -31 C10.4 -35 13 -36 16 -31 Z");
+  smoothOutlined(paint, coat, "M3 -19 C3 -29 10 -33.5 18 -31.6 C25 -30 28 -24.6 34 -23.6 C39.4 -22.4 39.4 -10 33.4 -9.4 C27 -7 19 -6 13 -7.6 C6 -9.4 3 -13 3 -19 Z", 1.8);
+  smoothFill(paint, "#bd9166", "M16 -14 C19 -19 27 -20 31 -18 C32 -12 27 -9 21 -9 C17 -9 15 -11 16 -14 Z");
+  smoothFill(paint, "#ca957a", "M29.6 -21 C33 -24 38 -21 37.6 -16 C37.4 -11 33 -9.6 30.6 -12 C28.6 -14 28.4 -19 29.6 -21 Z");
+  ellipse(paint, 32, -16.6, 1.1, 1.8, "#633c31"); ellipse(paint, 35.4, -16.4, 1, 1.7, "#633c31");
+  smoothOutlined(paint, "#fffdf1", "M26 -9 C20 -8 17 -13 19 -20 C19 -22 21 -23 21.4 -20 C21 -16 23 -13 26 -12.6 Z", 1.1);
+  smoothOutlined(paint, "#fffdf1", "M33 -9 C38 -9 41 -15 39.6 -22 C39 -24 37 -23 37 -20 C37.6 -15 35 -13 33 -12.6 Z", 1.1);
+  drawEye(paint, 20, -24.6);
+  smoothLine(paint, "#3e291d", 2, "M16 -29 L22.6 -27");
+  paint.restore();
 }
 // Follow moving goals directly when clear, otherwise reuse the terrain-aware pathfinder.
 function combatMove(unit, target, dt, speed, stop) {
@@ -1595,50 +1631,20 @@ function spawnBear() {
     hp:BEAR_HP, maxHp:BEAR_HP, attackAt:0, combatPath:null, roamAt:0, target:null, hurtUntil:0, biteUntil:0};
   needsDraw = true;
 }
-// Smooth shapes for the bear, written as SVG paths.
-function smoothFill(paint, color, path) {
-  paint.fillStyle = color;
-  paint.fill(new Path2D(path));
-}
-function smoothLine(paint, color, width, path) {
-  paint.strokeStyle = color;
-  paint.lineWidth = width;
-  paint.lineCap = paint.lineJoin = "round";
-  paint.stroke(new Path2D(path));
-}
-function smoothOutlined(paint, color, path, weight = 2.4) {
-  smoothLine(paint, ink, weight * 2, path);
-  smoothFill(paint, color, path);
-}
-// Only the lower leg has an outline, so the thigh and shoulder melt into the body.
-function bearLeg(paint, x, y, height, width, color, near) {
-  const w = width, h = -height;
-  const foot = `C${-w * .7} ${h * .5} ${-w * .55} -6 ${-w * .5} -3 C${-w * .5} 1 ${w * .75} 1.4 ${w * .8} -2.4 ` +
-    `C${w * .8} -6 ${w * .42} -7 ${w * .45} -9 C${w * .5} ${h * .55} ${w * .66} ${h * .6} ${w * .74} ${h * .72}`;
-  paint.save(); paint.translate(x, y);
-  smoothLine(paint, ink, 3.2, `M${-w * .72} ${h * .62} ${foot}`);
-  smoothFill(paint, color, `M${-w * .8} ${h * .8} L${-w * .72} ${h * .62} ${foot} ` +
-    `C${w * .8} ${h * 1.15} ${-w * .6} ${h * 1.2} ${-w * .8} ${h * .8} Z`);
-  if (near) for (const claw of [.26, .48, .7]) smoothLine(paint, "#f0e0bf", 1.3, `M${w * claw} -1.8 l1.8 1.8`);
-  paint.restore();
-}
-const BEAR_SCALE = 1.95;
+const BOAR_SCALE = 1.4, WILDCAT_SCALE = 1.65, BEAR_SCALE = 1.95;
 function drawBearBody(paint, bear) {
   paint.save(); paint.scale((bear.facing || 1) * BEAR_SCALE, BEAR_SCALE);
   const stride = Math.sin(bear.step || 0) * 4;
   const swipe = bear.biteUntil > villageTime ? Math.sin(Math.PI * (bear.biteUntil - villageTime) / .272) : 0;
   const rear = windupProgress(bear);
   const hurt = bear.hurtUntil > villageTime;
-  const coat = hurt ? "#c9a184" : "#74503a", dark = hurt ? "#a98469" : "#573a29", light = hurt ? "#dcbb9f" : "#96704f";
-  bearLeg(paint, -13 - stride, 0, 19, 11.5, dark, false);
-  bearLeg(paint, 18 + stride, 0, 19, 11.5, dark, false);
+  const coat = hurt ? "#c9a184" : "#74503a", dark = hurt ? "#a98469" : "#573a29";
+  beastLeg(paint, -13 - stride, 0, 19, 11.5, dark);
+  beastLeg(paint, 18 + stride, 0, 19, 11.5, dark);
   // A deep, round body under the grizzly's high shoulder hump.
   smoothOutlined(paint, coat, "M-40 -25 C-41 -39 -30 -45 -17 -44.5 C-9 -44 -5 -46 3 -50 C12 -54 23 -50 28 -41 C32 -31 29 -18 19 -12 C9 -7 -4 -7 -15 -7.5 C-29 -7 -39 -13 -40 -25 Z");
-  smoothFill(paint, light, "M-34 -35 C-28 -42 -14 -42 -5 -42 C3 -45 9 -51 19 -49 C13 -46 9 -40 1 -37.5 C-10 -34 -24 -34 -34 -35 Z");
-  smoothFill(paint, dark, "M-34 -14 C-22 -10 0 -10 16 -14 C8 -8.5 -4 -8 -14 -8.4 C-24 -8.4 -31 -10 -34 -14 Z");
-  smoothLine(paint, dark, 1.6, "M-20 -31 l3 4 M-13 -30 l3 4 M2 -34 l2.5 4.5 M-26 -26 l3 3.5");
-  bearLeg(paint, -23 + stride, 0, 21, 15, coat, true);
-  bearLeg(paint, 15 - stride + swipe * 14, -swipe * 11 - rear * 9, 23, 14.5, coat, true);
+  beastLeg(paint, -23 + stride, 0, 21, 15, coat, true);
+  beastLeg(paint, 15 - stride + swipe * 14, -swipe * 11 - rear * 9, 23, 14.5, coat, true);
   paint.translate(1 + swipe * 4 - rear * 3, 1 + swipe * 2 - rear * 4); paint.scale(1.08, 1.08);
   smoothOutlined(paint, coat, "M17 -44 C13 -51 22 -55 26 -48 Z", 1.7);
   smoothOutlined(paint, coat, "M28 -47 C28 -54.5 36 -53 34 -45.5 Z", 1.7);
@@ -1648,14 +1654,12 @@ function drawBearBody(paint, bear) {
   smoothFill(paint, "#2d211a", "M43 -36.6 C46 -37.4 50.4 -34.8 49.6 -32 C47 -30.6 43.2 -32.4 43 -36.6 Z");
   smoothLine(paint, "#4a3022", 1.5, "M46.6 -28.4 C43 -26.6 40 -27 37 -29");
   smoothFill(paint, "#fff6e0", "M41 -27.4 l1 2.6 l1.3 -2.7 Z");
-  ellipse(paint, 32.8, -38.4, 1.9, 2, "#2d211a"); ellipse(paint, 33.4, -39.2, .6, .6, "#fff1d1");
+  drawEye(paint, 32.8, -38.4);
   smoothLine(paint, "#3e291d", 2.2, "M28.6 -43 L35.8 -40.4");
-  smoothLine(paint, light, 1.8, "M20 -44 C24 -46 28 -45.8 30.4 -45");
   paint.restore();
 }
 function drawWildcatBody(paint, cat) {
-  paint.save();
-  paint.scale((cat.facing || 1) * 1.65, 1.65);
+  paint.save(); paint.scale((cat.facing || 1) * WILDCAT_SCALE, WILDCAT_SCALE);
   const step = cat.step || 0;
   const stride = Math.sin(step) * Math.min(4, (cat.moveSpeed || 0) / 14);
   const pounceTime = clamp(1 - (cat.pounceUntil - villageTime) / WILDCAT_POUNCE_SECONDS, 0, 1);
@@ -1665,83 +1669,38 @@ function drawWildcatBody(paint, cat) {
     : swipeTime < .57 ? -1 + 2 * (swipeTime - .25) / .32
     : (1 - swipeTime) / .43;
   const lift = Math.sin(swipeTime * Math.PI);
-  const hurt = cat.hurtUntil > villageTime;
-  const fur = hurt ? "#eac39a" : "#bb8957";
-  const shade = hurt ? "#c39572" : "#936544";
-  const tailSway = Math.sin(step * .5 + villageTime * 2) * 4;
-
   const crouch = windupProgress(cat);
+  const hurt = cat.hurtUntil > villageTime;
+  const fur = hurt ? "#eac39a" : "#bb8957", dark = hurt ? "#c39572" : "#936544", cream = "#e6c795";
   paint.translate(leap * 7 + swing * 3 - 3 * crouch, -leap * 9 + lift * 1.5 + 3 * crouch);
   paint.scale(1, 1 - .22 * crouch);
 
-  paint.lineCap = "round";
-  paint.strokeStyle = shade;
-  paint.lineWidth = 5.5;
-  paint.beginPath();
-  paint.moveTo(-23, -17);
-  paint.bezierCurveTo(-35, -13, -46, -20 + tailSway, -49, -28 + tailSway);
-  paint.stroke();
+  // Half-pixel steps are smooth enough for the tail and let its shapes be reused.
+  const sway = Math.round(Math.sin(step * .5 + villageTime * 2) * 8) / 2;
+  const tail = `M-24 -19 C-36 -14 -45 ${-20 + sway / 2} -48 ${-30 + sway}`;
+  smoothLine(paint, ink, 9.4, tail); smoothLine(paint, fur, 5.4, tail);
+  smoothLine(paint, "#70482f", 5.4, `M-47.5 ${-27.6 + sway} L-48 ${-30 + sway}`);
+  beastLeg(paint, -17 - stride - leap * 7, 0, 16, 6.4, dark);
+  beastLeg(paint, 15 + stride + leap * 7, 0, 16, 6.4, dark);
+  smoothOutlined(paint, fur, "M-28 -17 C-31 -27 -24 -31.5 -14 -30.5 C-2 -27.5 10 -32 19 -30 C29 -27 26 -14 16 -11 C6 -9 0 -13 -9 -10.5 C-18 -7 -26 -8 -28 -17 Z", 1.9);
+  smoothFill(paint, cream, "M-20 -10.5 C-12 -13 -6 -14.5 2 -13.6 C8 -13 13 -13.4 17 -14 C13 -10.6 6 -10.6 1 -11.8 C-6 -12.6 -13 -9.4 -20 -10.5 Z");
+  for (const x of [-20, -12, -4, 4, 11]) smoothLine(paint, "#7a4f33", 2, `M${x} -28 q3.6 3 2.4 7`);
+  beastLeg(paint, -21 + stride - leap * 6, 0, 17, 7.6, fur);
+  const pawX = 13 - stride * (1 - lift) + swing * 11 + leap * 9, pawY = -lift * 9 - leap * 4;
+  beastLeg(paint, pawX, pawY, 18, 7.4, fur, swipeTime > .3 && swipeTime < .75);
 
-  // Draw the far legs behind the torso and sweep the near paw from the shoulder.
-  function leg(sx, sy, kx, ky, px, py, color, width) {
-    paint.beginPath();
-    paint.strokeStyle = color;
-    paint.lineWidth = width;
-    paint.moveTo(sx, sy);
-    paint.quadraticCurveTo(kx, ky, px, py);
-    paint.stroke();
-    ellipse(paint, px + 1, py + .4, width * .59, width * .44, color);
-  }
-  leg(-19, -17, -13, -9, -20 - stride - leap * 8, -2, shade, 5);
-  leg(14, -17, 13, -9, 17 + stride + leap * 9, -2, shade, 5);
-
-  const coat = paint.createLinearGradient(0, -29, 0, -6);
-  coat.addColorStop(0, shade);
-  coat.addColorStop(.44, fur);
-  coat.addColorStop(1, "#d6af81");
-  paint.fillStyle = coat;
-  paint.beginPath();
-  paint.moveTo(-27, -14);
-  paint.bezierCurveTo(-32, -25, -25, -30, -14, -28);
-  paint.bezierCurveTo(-1, -25, 11, -29, 20, -27);
-  paint.bezierCurveTo(30, -24, 25, -12, 15, -10);
-  paint.bezierCurveTo(5, -9, 1, -13, -9, -10);
-  paint.bezierCurveTo(-18, -6, -25, -7, -27, -14);
-  paint.fill();
-
-  paint.save();
-  paint.globalAlpha *= .27;
-  for (const [x, y] of [[-21,-26], [-13,-26], [-5,-25], [4,-25], [12,-26]]) {
-    paint.strokeStyle = "#70482f";
-    paint.lineWidth = 2.4;
-    paint.beginPath();
-    paint.moveTo(x, y);
-    paint.quadraticCurveTo(x + 4, y + 3, x + 3, y + 7);
-    paint.stroke();
-  }
-  paint.restore();
-
-  leg(-21, -16, -14, -11, -17 + stride - leap * 9, 0, fur, 6.5);
-  const pawX = 18 - stride * (1 - lift) + swing * 16 + leap * 12;
-  const pawY = -lift * 11 - leap * 4;
-  leg(13, -17, 11 + swing * 13, -8 - lift * 7, pawX, pawY, fur, 6.5);
-  if (swipeTime > .36 && swipeTime < .7) {
-    for (let i = 0; i < 2; i++) {
-      line(paint, "#f5dfbf", 1, [[pawX + 3, pawY + i * 2], [pawX + 5.5, pawY - 1 + i * 2]]);
-    }
-  }
-
-  const head = 22 + leap * 4 + swing * 2;
-  ellipse(paint, head - 6, -31, 4, 4.5, shade);
-  ellipse(paint, head + 2, -31, 3, 4, shade);
-  ellipse(paint, head - 6, -31, 2, 2.6, "#ca967d");
-  ellipse(paint, head, -25, 10, 8, fur);
-  ellipse(paint, head + 7, -22, 6, 4, "#ead0a7");
-  ellipse(paint, head + 3, -26, 1.9, 1.35, "#3b3025");
-  ellipse(paint, head + 11, -23.5, 1.65, 1.3, "#54392d");
+  paint.translate(leap * 4 + swing * 2, 0);
+  smoothOutlined(paint, fur, "M12 -31 C10 -38 15 -40 19 -34 Z", 1.5);
+  smoothOutlined(paint, fur, "M22 -34 C23 -41 29 -40 28.6 -32 Z", 1.5);
+  smoothFill(paint, "#ca967d", "M13.6 -32.6 C13 -36 15 -37 17 -34 Z");
+  smoothOutlined(paint, fur, "M10 -25 C10 -33 17 -36 24 -35 C30 -34 33 -30 35 -27 C39 -26 39.6 -23 38 -20.5 C36 -17 30 -16.4 24 -16.4 C15 -16 10 -18 10 -25 Z", 1.8);
+  smoothFill(paint, cream, "M27 -24 C30 -27 37 -26.6 38 -23.4 C38.4 -19 32 -17.4 27 -17.8 C23 -18.4 24 -22 27 -24 Z");
+  smoothFill(paint, "#33251d", "M34.6 -26.6 C37 -27.4 39.4 -25.6 38.8 -23.8 C37 -23 34.8 -24 34.6 -26.6 Z");
+  smoothLine(paint, "#4a3022", 1.3, "M36.4 -20.8 C34 -19.6 32 -20 30.4 -21");
+  drawEye(paint, 26.6, -27, 1.8);
+  smoothLine(paint, "#4a3022", 1.7, "M23.6 -31 L29.6 -29");
   paint.restore();
 }
-// Render a thin outer silhouette behind the animated cat, matching the fox's 3px outline.
 const enemyArtSize = { width: 280, height: 186, x: 140, y: 136, density: 2 };
 const enemyArtCanvas = document.createElement("canvas");
 const enemyOutlineCanvas = document.createElement("canvas");
@@ -1751,41 +1710,32 @@ for (const surface of [enemyArtCanvas, enemyOutlineCanvas]) {
 }
 const enemyArtContext = enemyArtCanvas.getContext("2d");
 const enemyOutlineContext = enemyOutlineCanvas.getContext("2d");
+const enemyArt = { boar: drawBoar, wildcat: drawWildcatBody, bear: drawBearBody };
 function drawEnemy(paint, enemy) {
-  const cat = enemy.kind === "wildcat", bear = enemy.kind === "bear";
-  const selected = combat.order === "fight" && combat.fightTarget === enemy;
-  if (!cat && !bear && !selected) { drawBoar(paint, enemy); return; }
-  paint.save();
-  if (cat) {
+  const facing = enemy.facing || 1;
+  if (enemy.kind === "wildcat") {
     const leap = Math.sin(clamp((enemy.pounceUntil - villageTime) / WILDCAT_POUNCE_SECONDS, 0, 1) * Math.PI);
-    paint.scale((enemy.facing || 1) * 1.65, 1.65);
-    ellipse(paint, 0, 2, 28 - leap * 4, 6, "#34432855");
-  } else if (bear) {
-    paint.scale((enemy.facing || 1) * BEAR_SCALE, BEAR_SCALE);
-    ellipse(paint, -1, 1.5, 38, 8, "#34432866");
-  } else {
-    paint.scale((enemy.facing || 1) * 1.4, 1.4);
-    ellipse(paint, -2, 2, 29, 8, "#34432866");
-  }
-  paint.restore();
+    ellipse(paint, 0, 3, (28 - leap * 4) * WILDCAT_SCALE, 10, "#34432855");
+  } else if (enemy.kind === "bear") ellipse(paint, -2 * facing, 3, 74, 15.5, "#34432866");
+  else ellipse(paint, -3 * facing, 3, 41, 11, "#34432866");
+  const drawBody = enemyArt[enemy.kind];
+  if (combat.order !== "fight" || combat.fightTarget !== enemy) { drawBody(paint, enemy); return; }
 
   const { width, height, x, y, density } = enemyArtSize;
   enemyArtContext.setTransform(1, 0, 0, 1, 0, 0);
   enemyArtContext.clearRect(0, 0, enemyArtCanvas.width, enemyArtCanvas.height);
   enemyArtContext.setTransform(density, 0, 0, density, x * density, y * density);
-  if (cat) drawWildcatBody(enemyArtContext, enemy);
-  else if (bear) drawBearBody(enemyArtContext, enemy);
-  else drawBoar(enemyArtContext, enemy, false);
+  drawBody(enemyArtContext, enemy);
 
   enemyOutlineContext.setTransform(1, 0, 0, 1, 0, 0);
   enemyOutlineContext.clearRect(0, 0, enemyOutlineCanvas.width, enemyOutlineCanvas.height);
   enemyOutlineContext.globalCompositeOperation = "source-over";
   enemyOutlineContext.drawImage(enemyArtCanvas, 0, 0);
   enemyOutlineContext.globalCompositeOperation = "source-in";
-  enemyOutlineContext.fillStyle = selected ? "#fffdf5" : ink;
+  enemyOutlineContext.fillStyle = "#fffdf5";
   enemyOutlineContext.fillRect(0, 0, enemyOutlineCanvas.width, enemyOutlineCanvas.height);
   enemyOutlineContext.globalCompositeOperation = "source-over";
-  const radius = selected ? 3.5 : 1.5;
+  const radius = 3.5;
   for (let index = 0; index < 8; index++) {
     const angle = index * Math.PI / 4;
     paint.drawImage(enemyOutlineCanvas, -x + Math.cos(angle) * radius, -y + Math.sin(angle) * radius, width, height);
@@ -2773,6 +2723,52 @@ function drawQuarry(paint) {
   }
 }
 
+// Heads and tails never change shape, so each is drawn once and reused by every fox.
+const cachedArt = new Map();
+function drawCachedArt(paint, key, drawPart, kind) {
+  const left = 42, top = 68, size = 76, density = 3;
+  let art = cachedArt.get(key);
+  if (!art) {
+    art = document.createElement("canvas");
+    art.width = art.height = size * density;
+    const part = art.getContext("2d");
+    part.scale(density, density);
+    part.translate(left, top);
+    drawPart(part, kind);
+    cachedArt.set(key, art);
+  }
+  paint.drawImage(art, -left, -top, size, size);
+}
+function drawTail(paint, kind) {
+  smoothOutlined(paint, kind === "wolf" ? "#7d8995" : "#db793c", "M-9 -15 C-14 -8 -21 -7 -26 -10 C-30 -12 -33 -15 -35 -19.4 C-37 -10 -33.6 -2.6 -26 .2 C-18 2.8 -10 -1 -7 -6 Z", 2.2);
+  smoothFill(paint, "#ffedc9", "M-35 -19.4 C-37 -10 -33.6 -2.6 -26.6 0 C-25 -3 -27.4 -5 -26 -10 C-30 -12 -33 -15 -35 -19.4 Z");
+}
+function drawHead(paint, kind) {
+  const stag = kind === "stag", owl = kind === "owl", wolf = kind === "wolf";
+  const fur = stag ? "#bd854c" : wolf ? "#8b97a1" : "#ee863e";
+  if (owl) {
+    block(paint, -16, -48, 34, 27, 12, "#a66d4f");
+    ellipse(paint, -2, -35, 7, 8, "#f7dfb4");
+    ellipse(paint, 10, -35, 7, 8, "#f7dfb4");
+    drawEye(paint, 0, -36);
+    drawEye(paint, 12, -36);
+    smoothFill(paint, "#e5a249", "M3.4 -33.6 C5 -34.8 9 -34.8 10.6 -33.6 C10.4 -31 8.4 -28 7 -27.2 C5.6 -28 3.6 -31 3.4 -33.6 Z");
+  } else {
+    if (stag) {
+      for (const x of [-10, 5]) {
+        smoothLine(paint, ink, 3.4, `M${x} -44 C${x - 1} -50 ${x - 6} -53 ${x - 4} -62 M${x - 4} -54 C${x - 8} -54.6 ${x - 11} -57 ${x - 12} -61`);
+      }
+      smoothOutlined(paint, fur, "M-8 -43.5 C-12 -49 -18 -51 -21 -49 C-22.4 -45 -18 -38 -9 -36 Z", 2.2);
+    } else {
+      smoothOutlined(paint, fur, "M-14 -36 C-15.6 -43 -15.6 -49 -14.4 -52.6 C-13.6 -54.4 -12 -54.2 -10.6 -52.6 C-7 -49 -4 -46 -2 -42.6 L3 -42.6 C4.4 -47 6 -50.6 8 -53.4 C9.2 -55 10.8 -54.6 11.4 -52.6 C12.8 -47 14 -41 14 -36 Z", 2.2);
+      smoothFill(paint, wolf ? "#77808b" : "#c37341", "M-12.6 -43 C-13 -46 -13 -48.6 -12.4 -50.4 C-10 -48.4 -8 -46 -6.6 -43 Z M7 -44 C7.6 -47 8.6 -49.4 9.4 -50.8 C10.4 -48 11 -45 11.2 -42 Z");
+    }
+    smoothOutlined(paint, fur, "M-15.4 -39 C-14 -43.4 -8 -45.4 -2 -45 C4 -44.6 9 -43.2 12 -39.8 C14.6 -37 19 -35.4 24 -33.8 C26 -32.8 25.4 -30.4 23 -28.8 C18 -25.2 13 -23.2 7 -22.7 C0 -22.1 -8 -22.8 -12 -25.8 C-15.4 -28.8 -16.4 -34 -15.4 -39 Z", 2.2);
+    smoothFill(paint, "#fff0ce", "M-14 -31 C-9 -34 -3 -34.8 2 -34 C8 -33 13 -31.2 23.6 -31.6 C21 -28 14 -24.6 7 -24.1 C0 -23.5 -8 -24.2 -11.4 -26.8 C-13 -28.2 -13.8 -29.6 -14 -31 Z");
+    drawEye(paint, 8.6, -36.4);
+    smoothFill(paint, "#33251d", "M21 -33.8 C23 -34.6 26 -33.4 25.4 -31.4 C24 -30.2 21.2 -31 21 -33.8 Z");
+  }
+}
 function drawAnimal(paint, animal) {
   const flying = animal === king && flight.height > 0;
   if (!flying) ellipse(paint, 0, 0, 18, 6, "#4f773d80");
@@ -2782,10 +2778,11 @@ function drawAnimal(paint, animal) {
     // Broad wings beat slowly behind him; the crown and robe stay as they are on the ground.
     const beat = Math.sin(villageTime * 9) * 13 * flight.height, spread = .35 + .65 * flight.height;
     for (const side of [-1, 1]) {
-      const tip = -34 - beat, wing = x => side * x * spread;
-      outlined(paint, "#8d5a42", [[wing(8), -27], [wing(26), -39 - beat * .5], [wing(50), tip], [wing(47), tip + 11],
-        [wing(38), tip + 10 + beat * .2], [wing(34), tip + 18 + beat * .3], [wing(25), -20 - beat * .3], [wing(20), -13], [wing(8), -12]], 2.5);
-      line(paint, "#c79270", 2.5, [[wing(14), -26], [wing(28), -33 - beat * .5], [wing(43), tip + 4]]);
+      // Half-pixel steps let the wing shapes be reused between beats.
+      const at = (x, y) => `${(side * x * spread).toFixed(1)} ${Math.round(y * 2) / 2}`, tip = -34 - beat;
+      smoothOutlined(paint, "#8d5a42", `M${at(8, -27)} C${at(18, -36)} ${at(34, tip - 6)} ${at(50, tip)} ` +
+        `C${at(51, tip + 6)} ${at(46, tip + 12)} ${at(41, tip + 11)} C${at(41, tip + 18)} ${at(35, tip + 21)} ${at(31, tip + 18 + beat * .3)} ` +
+        `C${at(29, -18 - beat * .3)} ${at(20, -12)} ${at(8, -12)} Z`, 2);
     }
   }
   const sway = Math.sin(animal.step) * 3;
@@ -2795,38 +2792,12 @@ function drawAnimal(paint, animal) {
   const royal = stag || owl || wolf;
   const tunic = stag ? "#c84f3b" : owl ? "#795895" : wolf ? "#48759c" : animal.assignment === "archer" ? "#638f46" : "#e3b83e";
 
-  if (!stag && !owl) {
-    outlined(paint, wolf ? "#7d8995" : "#db793c", [[-10, -14], [-24, -9], [-34, -18], [-30, -3], [-19, 1], [-8, -5]]);
-    polygon(paint, "#ffedc9", [[-34, -18], [-30, -3], [-25, -1], [-25, -7]]);
-  }
+  if (!stag && !owl) drawCachedArt(paint, animal.kind + " tail", drawTail, animal.kind);
   block(paint, -9 + sway, -8, 7, 9, 3, "#684736");
   block(paint, 4 - sway, -8, 7, 9, 3, "#684736");
-  block(paint, -14, -29, 27, 25, 8, tunic);
+  block(paint, -14, -29, 27, 25, 9, tunic);
 
-  const fur = stag ? "#bd854c" : wolf ? "#8b97a1" : "#ee863e";
-  if (owl) {
-    block(paint, -16, -48, 34, 27, 10, "#a66d4f");
-    ellipse(paint, -2, -35, 7, 8, "#f7dfb4");
-    ellipse(paint, 10, -35, 7, 8, "#f7dfb4");
-    ellipse(paint, 0, -36, 2, 2, ink);
-    ellipse(paint, 12, -36, 2, 2, ink);
-    polygon(paint, "#e5a249", [[3, -34], [11, -34], [7, -27]]);
-  } else {
-    if (stag) {
-      for (const x of [-10, 5]) {
-        line(paint, ink, 3.5, [[x, -44], [x - 4, -55], [x - 4, -62]]);
-        line(paint, ink, 3, [[x - 4, -54], [x - 11, -57], [x - 12, -61]]);
-      }
-      outlined(paint, fur, [[-8, -44], [-21, -49], [-18, -40], [-9, -36]]);
-    } else {
-      outlined(paint, fur, [[-14, -35], [-14, -53], [-3, -43], [3, -43], [9, -54], [14, -36]]);
-    }
-    outlined(paint, fur, [[-15, -40], [-4, -45], [11, -42], [14, -36], [24, -33],
-      [21, -28], [9, -23], [-6, -24], [-15, -30]]);
-    polygon(paint, "#fff0ce", [[-11, -31], [2, -34], [12, -31], [22, -32], [18, -28], [8, -24], [-5, -25]]);
-    ellipse(paint, 9, -36, 2, 2, ink);
-    ellipse(paint, 23, -32, 2.2, 2, ink);
-  }
+  drawCachedArt(paint, animal.kind + " head", drawHead, animal.kind);
   if (animal.assignment === "swordsman") {
     paint.save();
     if (animal.attackUntil > villageTime) {
@@ -2835,28 +2806,29 @@ function drawAnimal(paint, animal) {
     }
     block(paint, -13, -26, 25, 20, 5, "#a64d37");
     const { weapon: sword, armor: shield } = upgrades.swordsman;
-    if (sword.tool) line(paint, ink, 8, [[13, -18], [28, -33]]);
-    line(paint, ["#e8e3ce", "#a3aaa6", "#dcebf2"][sword.tool], 5, [[13, -18], sword.tool ? [28, -33] : [25, -30]]);
+    const blade = sword.tool ? "M13 -18 L28 -33" : "M13 -18 L25 -30";
+    smoothLine(paint, ink, 7.6, blade);
+    smoothLine(paint, ["#e8e3ce", "#a3aaa6", "#dcebf2"][sword.tool], 4.6, blade);
     line(paint, "#72513b", 4, [[10, -15], [16, -20]]);
-    outlined(paint, ["#795038", "#5f7a45", "#9db0ba"][shield.tool], [[-13,-27],[-1,-27],[1,-13],[-7,-8],[-15,-14]], 2);
+    smoothOutlined(paint, ["#795038", "#5f7a45", "#9db0ba"][shield.tool], "M-14 -26 C-10 -28 -4 -28 0 -26 C1.6 -19 0 -12 -7 -8 C-14 -12 -15.6 -19 -14 -26 Z", 1.9);
     line(paint, "#e3bc7a", 2, [[-7,-24],[-7,-14]]);
     paint.restore();
   } else if (animal.assignment === "archer") {
     paint.save();
     const draw = animal.attackUntil > villageTime ? Math.sin(Math.PI*(animal.attackUntil-villageTime)/.32) : 0;
     paint.translate(-3*draw, 0);
-    line(paint, "#f3e0b3", 3, [[-13,-21],[-22,-37]]);
+    smoothLine(paint, ink, 5, "M-13 -21 L-21 -35");
+    smoothLine(paint, "#f3e0b3", 2.6, "M-13 -21 L-21 -35");
     const { weapon: bow, armor: jerkin } = upgrades.archer;
     if (jerkin.tool) block(paint, -11, -23, 21, 12, 4, ["", "#c2a06a", "#7a4f36"][jerkin.tool], ink, 2);
-    line(paint, ["#68422c", "#a5622f", "#3f2a20"][bow.tool], 3 + bow.tool * .8, [[13,-28],[19,-24],[20,-14],[13,-9]]);
+    smoothLine(paint, ["#68422c", "#a5622f", "#3f2a20"][bow.tool], 3.4 + bow.tool * .8, "M13 -28 C22 -25 23 -13 13 -9");
     line(paint, "#f3dfaa", 1.5, [[13,-28],[11-5*draw,-19],[13,-9]]);
     paint.restore();
   }
   if (royal) {
-    outlined(paint, "#f8cf56", [[-9, -48], [-11, -58], [-4, -54], [0, -62],
-      [5, -55], [12, -59], [10, -48]], 2.5);
+    smoothOutlined(paint, "#f8cf56", "M-8.6 -48 L-11 -57 C-11 -58.6 -9.6 -58.6 -8.8 -57.6 L-4.4 -54.4 L-1 -61 C-.4 -62.4 1 -62.4 1.6 -61 L5.2 -55.4 L10.6 -58.8 C11.8 -59.4 12.6 -58.6 12.2 -57.4 L10 -48 Z", 1.9);
   } else if (animal.load?.resource === "food" || (!animal.load && animal.assignment === "food")) {
-    block(paint, 7, -17, 17, 12, 4, "#ba7e42");
+    block(paint, 7, -17, 17, 12, 5, "#ba7e42");
     if (animal.load) ellipse(paint, 16, -18, 4, 3, "#e5814f");
   } else if (animal.load?.resource === "wood") {
     block(paint, 3, -15, 22, 9, 4, "#ba7e42");
