@@ -449,6 +449,7 @@ function placementProblem(item) {
       circleOverlaps(bounds, { x: fox.parking[0], y: fox.parking[1] }, fox.radius))) {
     return "Leave room for foxes at the town hall.";
   }
+  if (circleOverlaps(bounds, king, king.radius)) return "Move the King out of the way.";
   if (supplyPiles.some(pile => circleOverlaps(bounds, pile, 13))) return "Wait for a fox to collect the supplies.";
   if (bounds.left < 0 || bounds.top < 0 || bounds.right > WORLD.width || bounds.bottom > WORLD.height) {
     return "Keep the whole building inside the map.";
@@ -487,7 +488,7 @@ function refreshPlacement() {
 
 function startPlacement(building) {
   placement = { ...building, x: king.x, y: king.y };
-  followKingWithPlacement();
+  placeBesideKing();
   buildMenu.hidden = true;
   delete canvas.parentElement.dataset.buildMenu;
   placementPanel.hidden = false;
@@ -501,11 +502,16 @@ function startPlacement(building) {
   needsDraw = true;
 }
 
-function followKingWithPlacement() {
-  if (!placement) return;
+function placeBesideKing() {
   const left = Math.min(...placement.footprint.map(([x]) => x)) * placement.size;
   placement.x = king.x + king.radius + 10 - left;
   placement.y = king.y;
+}
+
+function movePlacement(x, y) {
+  // Walking or rotating a phone could otherwise leave the preview off screen.
+  placement.x = clamp(x, camera.x, camera.x + camera.width);
+  placement.y = clamp(y, camera.y, camera.y + camera.height);
   refreshPlacement();
   needsDraw = true;
 }
@@ -1771,6 +1777,7 @@ function healWarriorsAtTownHall(dt) {
 }
 
 function update(dt) {
+  const { x: kingX, y: kingY } = king;
   let { x, y } = stick;
   for (const code of keys) {
     x += directions[code][0];
@@ -1779,7 +1786,6 @@ function update(dt) {
   if (x || y) { const d = Math.hypot(x,y); kingHeading = {x:x/d,y:y/d}; }
   const speed = WALK_SPEED * dt / Math.max(1, Math.hypot(x, y));
   walk(king, x * speed, y * speed);
-  if (placement) followKingWithPlacement();
   refreshResourceAction();
   refreshHallAction();
   refreshBarracksAction();
@@ -1807,8 +1813,8 @@ function update(dt) {
   updateCombat(dt);
   refreshFightAction();
   refreshActionPresentation();
-  refreshPlacement();
   updateCamera();
+  if (placement) movePlacement(placement.x + king.x - kingX, placement.y + king.y - kingY);
 }
 
 function nearTownHall() {
@@ -3021,14 +3027,7 @@ canvas.addEventListener("click", event => {
   const x = camera.x + (event.clientX - bounds.left) * camera.width / bounds.width;
   const y = camera.y + (event.clientY - bounds.top) * camera.height / bounds.height;
   if (placement) {
-    const offset = placement.x - king.x;
-    const destinationX = x - offset;
-    if (canStand(destinationX, y, king.radius)) {
-      king.x = destinationX;
-      king.y = y;
-      followKingWithPlacement();
-      updateCamera();
-    }
+    movePlacement(x, y);
     return;
   }
   if (!help.hidden || !buildMenu.hidden || areaDialog.open) return;
