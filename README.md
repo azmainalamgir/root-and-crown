@@ -153,13 +153,16 @@ Five settlements can be raided. They are listed in `settlements` in `game.js`. T
 | Settlement | Distance | Level | Defenders | Loot: food, wood, stone, iron |
 | --- | --- | --- | --- | --- |
 | Rat camp | South of home | 1 | 3 rats | 40, 60, 30, 20 |
-| Rat camp | 35% | 2 | 5 rats | 60, 120, 60, 20 |
-| Raccoon village (two) | 60% | 3 | A chieftain, 5 raccoons, 3 archers | 80, 200, 100, 40 each |
-| Badger stronghold | 85% | 4 | A chieftain, 7 badgers, 6 archers | 120, 350, 180, 60 |
+| Rat camp | 35% | 2 | 8 rats, 5 of them in tents | 60, 120, 60, 20 |
+| Raccoon village | 60% | 3 | A chieftain and 10 raccoons, 5 of them in tents | 80, 200, 100, 40 |
+| Larger raccoon village | 60% | 3 | A chieftain and 12 raccoons, 7 of them in tents | 80, 200, 100, 40 |
+| Badger stronghold | 85% | 4 (chieftain 5) | A chieftain and 16 badgers, 8 of them in tents, then 4 more from the keep | 120, 350, 180, 60 |
 
-Rats live in tents, raccoons around a timber hall and badgers around a stone keep. In scripted raids, five swordsmen and three archers needed fully leveled bronze gear to clear a raccoon village, and six swordsmen and four archers needed iron gear at about level 3 for the stronghold.
+Rats live in tents, raccoons around a timber hall inside a log fence, and badgers around a stone keep inside a rampart. Walled camps have open gates in front and on both sides. Near one, the view draws back and leans toward its hall. A few defenders patrol outside; the ones in the tents come out when the camp is alarmed and go back in once it has been quiet for 5 seconds. Settlers and warriors who haven't met notice each other from 135 pixels.
 
-Defenders fight as a group: hurting or alarming one brings the others, and an order to fight one carries on to the rest. Archers shoot from up to 205 pixels and need a clear shot. Beating every defender clears a settlement for good, and its loot goes straight into the village's supplies. If a settlement is left alone for 180 seconds before that, its lost defenders return. At rest, sword-bearers walk a loop around their settlement, archers stay near their posts and the chieftain paces in front of the hall. Defenders never leave to attack the village. A saved village keeps its settlements in place; one saved before they existed gets them clear of its buildings.
+The badger chieftain slams the ground about every 9 seconds. A red circle (120 pixels) warns for 1.5 seconds, long enough to retreat out of it. At half health the chieftain calls four more badgers out of the keep.
+
+Defenders fight as a group: hurting or alarming one brings the others, and an order to fight one carries on to the rest. Archers shoot from up to 205 pixels and need a clear shot. Beating every defender clears a settlement for good, and its loot goes straight into the village's supplies. If a settlement is left alone for 180 seconds before that, its lost defenders return. At rest, sword-bearers walk a loop around their settlement, archers stay near their posts and the chieftain walks around the campfire. Defenders never leave to attack the village. A saved village keeps its settlements in place; one saved before they existed gets them clear of its buildings.
 
 These numbers are guesses to tune in play. Raccoon and badger art is ready in `settlerLooks` for settlements farther out on a larger map.
 
