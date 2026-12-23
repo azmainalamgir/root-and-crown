@@ -184,19 +184,18 @@ function riverX(y) {
   return 538 + Math.sin((y - 520) / 215) * 102 + Math.sin(y / 87) * 19;
 }
 
-function riverHalfWidth(y) {
-  return 81 + Math.sin(y / 143) * 16;
-}
+const RIVER_HALF_WIDTH = 76;
+const RIVER_BANK_WIDTH = 18;
 
 // The same river outline is used for painting and collision.
 function inWater(x, y) {
   return Math.abs(y - BRIDGE.y) > BRIDGE.halfHeight &&
-    Math.abs(x - riverX(y)) < riverHalfWidth(y);
+    Math.abs(x - riverX(y)) < RIVER_HALF_WIDTH;
 }
 
-const bridgeRows = [-1, -.5, 0, .5, 1].map(offset => BRIDGE.y + offset * BRIDGE.halfHeight);
-const bridgeLeft = Math.min(...bridgeRows.map(y => riverX(y) - riverHalfWidth(y))) - 18;
-const bridgeRight = Math.max(...bridgeRows.map(y => riverX(y) + riverHalfWidth(y))) + 18;
+const bridgeRows = Array.from({length: BRIDGE.halfHeight * 2 + 1}, (_, i) => BRIDGE.y - BRIDGE.halfHeight + i);
+const bridgeLeft = Math.floor(Math.min(...bridgeRows.map(riverX)) - RIVER_HALF_WIDTH - RIVER_BANK_WIDTH - 8);
+const bridgeRight = Math.ceil(Math.max(...bridgeRows.map(riverX)) + RIVER_HALF_WIDTH + RIVER_BANK_WIDTH + 8);
 const gardenFootprint = [[-59, -50], [69, -50], [69, 13], [-59, 13]];
 const cottageFootprint = [[-71, -31], [81, -31], [81, 21], [-71, 21]];
 const buildings = [
@@ -236,7 +235,9 @@ for (let row = 55; row < WORLD.height; row += 83) {
   for (let column = 32; column < WORLD.width; column += 85) {
     const x = column + random() * 68;
     const y = row + random() * 65;
-    if (Math.abs(x - riverX(y)) < riverHalfWidth(y) + 44) continue;
+    // Keep the original scenery setback so river art changes don't reshuffle the map.
+    const scenerySetback = 125 + Math.sin(y / 143) * 16;
+    if (Math.abs(x - riverX(y)) < scenerySetback) continue;
     if (x > 887 && x < 1550 && y > 495 && y < 1010) continue;
     if (x < 930 && Math.abs(y - BRIDGE.y) < 52) continue;
     if (x > 1440 && Math.abs(y - 720) < 60) continue;
@@ -452,7 +453,7 @@ function placementProblem(item) {
   if (boundsOverlap(bounds, bridge)) return "Leave the bridge clear.";
   // Sample the full depth of the footprint. A two-pixel margin covers bends between rows.
   for (let row = bounds.top; ; row = Math.min(row + 4, bounds.bottom)) {
-    const reach = riverHalfWidth(row) + 2;
+    const reach = RIVER_HALF_WIDTH + 2;
     if (bounds.left <= riverX(row) + reach && bounds.right >= riverX(row) - reach) return "Build on dry land.";
     if (row === bounds.bottom) break;
   }
@@ -1349,7 +1350,7 @@ function spawnWildcat() {
     for (let r = 0; r < 330 && !combat.wildcatHome; r += 24) {
       for (let a = 0; a < Math.PI * 2; a += Math.PI / 8) {
         const x = 230 + Math.cos(a) * r, y = 850 + Math.sin(a) * r;
-        if (x + 34 >= riverX(y) - riverHalfWidth(y)) continue;
+        if (x + 34 >= riverX(y) - RIVER_HALF_WIDTH) continue;
         if (canStand(x, y, 25) && findFoxPath({...king, radius:25}, [x,y])) {
           combat.wildcatHome = {x,y}; break;
         }
@@ -1641,7 +1642,7 @@ function updateCombat(dt) {
       for (let attempt = 0; attempt < 8; attempt++) {
         const a = Math.random()*Math.PI*2, r = 40 + Math.random()*75;
         const goal = {x:home.x+Math.cos(a)*r,y:home.y+Math.sin(a)*r};
-        if (boar.kind === "wildcat" && goal.x + boar.radius >= riverX(goal.y)-riverHalfWidth(goal.y)) continue;
+        if (boar.kind === "wildcat" && goal.x + boar.radius >= riverX(goal.y)-RIVER_HALF_WIDTH) continue;
         if (canStand(goal.x, goal.y, boar.radius) && findFoxPath(boar, [goal.x, goal.y])) {
           boar.roamGoal = goal; boar.combatPath = null; break;
         }
@@ -2048,12 +2049,12 @@ function outlined(paint, color, points, weight = 3) {
 
 function riverPath(extra) {
   const path = new Path2D();
-  path.moveTo(riverX(0) - riverHalfWidth(0) - extra, 0);
+  path.moveTo(riverX(0) - RIVER_HALF_WIDTH - extra, 0);
   for (let y = 4; y <= WORLD.height; y += 4) {
-    path.lineTo(riverX(y) - riverHalfWidth(y) - extra, y);
+    path.lineTo(riverX(y) - RIVER_HALF_WIDTH - extra, y);
   }
   for (let y = WORLD.height; y >= 0; y -= 4) {
-    path.lineTo(riverX(y) + riverHalfWidth(y) + extra, y);
+    path.lineTo(riverX(y) + RIVER_HALF_WIDTH + extra, y);
   }
   path.closePath();
   return path;
@@ -2132,19 +2133,66 @@ function makeGround() {
   soil.globalCompositeOperation = "source-over";
   paint.drawImage(dirt, 0, 0);
 
-  paint.fillStyle = "#efcf86";
-  paint.fill(riverPath(8));
-  paint.fillStyle = "#3b96c6";
+  paint.fillStyle = "#748e46";
+  paint.fill(riverPath(RIVER_BANK_WIDTH + 2));
+  paint.fillStyle = "#e5c48d";
+  paint.fill(riverPath(RIVER_BANK_WIDTH));
+  paint.fillStyle = "#69b6bd";
   paint.fill(riverPath(0));
-  const width = bridgeRight - bridgeLeft;
-  block(paint, bridgeLeft, BRIDGE.y - 29, width, 58, 5, "#be894f");
-  for (let x = bridgeLeft + 15; x < bridgeRight - 5; x += 16) {
-    line(paint, "#a2693f", 2, [[x, BRIDGE.y - 24], [x, BRIDGE.y + 24]]);
+  paint.fillStyle = "#51a4ba";
+  paint.fill(riverPath(-5));
+  paint.fillStyle = "#4a9db4";
+  paint.fill(riverPath(-16));
+
+  // Small, irregular pebble clusters leave most of the sand clear.
+  for (const side of [-1, 1]) {
+    for (let row = 24; row < WORLD.height; row += 48) {
+      const y = row + noise(row, side, 31) * 25;
+      if (Math.abs(y - BRIDGE.y) < 49 || noise(row, side, 32) < .32) continue;
+      const x = riverX(y) + side * (RIVER_HALF_WIDTH + 7 + noise(row, side, 33) * 4);
+      const size = 2 + noise(row, side, 34) * 2.5;
+      ellipse(paint, x, y, size + 1, size * .7 + 1, "#ae956c");
+      ellipse(paint, x - .6, y - .9, size, size * .64, "#d9c5a0");
+      if (noise(row, side, 35) > .55) ellipse(paint, x + side * 3, y + 6, 2.2, 1.5, "#b69e75");
+    }
   }
-  for (const y of [BRIDGE.y - 29, BRIDGE.y + 29]) {
-    line(paint, "#62412d", 5, [[bridgeLeft, y], [bridgeRight, y]]);
-  }
+
+  drawTimberBridge(paint);
   return ground;
+}
+
+function drawTimberBridge(paint) {
+  const width = bridgeRight - bridgeLeft;
+  const top = BRIDGE.y - BRIDGE.halfHeight;
+  const bottom = BRIDGE.y + BRIDGE.halfHeight;
+  block(paint, bridgeLeft + 3, top + 6, width - 2, 65, 7, "#284b4850");
+  block(paint, bridgeLeft, top, width, 64, 5, "#805034", ink, 3);
+  block(paint, bridgeLeft + 2, top + 3, width - 4, 54, 3, "#ce9859");
+
+  const plankCount = Math.round(width / 16);
+  const plankWidth = (width - 8) / plankCount;
+  const tones = ["#ca9052", "#d5a261", "#dba66a", "#cf985a"];
+  for (let i = 0; i < plankCount; i++) {
+    const x = bridgeLeft + 4 + i * plankWidth;
+    const grainX = x + 3 + (i % 3) * 2;
+    paint.fillStyle = tones[i % tones.length];
+    paint.fillRect(x, top + 5, plankWidth - 1, 48);
+    line(paint, "#8b5b3d", 1.4, [[x + plankWidth - 1, top + 6], [x + plankWidth - 1, bottom - 7]]);
+    line(paint, "#f2c38470", 1.2, [[grainX, top + 13 + i % 5], [grainX + .8, top + 33 + i % 7]]);
+  }
+
+  for (const y of [top + 2, bottom - 2]) {
+    for (const x of [bridgeLeft + width / 3, bridgeLeft + width * 2 / 3]) {
+      block(paint, x - 3, y - 3, 6, 12, 2, "#815034", ink, 1.5);
+    }
+    line(paint, ink, 8, [[bridgeLeft + 3, y], [bridgeRight - 3, y]]);
+    line(paint, "#a77145", 5, [[bridgeLeft + 3, y], [bridgeRight - 3, y]]);
+    line(paint, "#e0aa6b", 2, [[bridgeLeft + 3, y - 1.5], [bridgeRight - 3, y - 1.5]]);
+    for (const x of [bridgeLeft + 3, bridgeRight - 3]) {
+      block(paint, x - 6, y - 7, 12, 16, 4, "#a77145", ink, 2.5);
+      ellipse(paint, x, y - 4, 4.2, 2.6, "#e4b377");
+    }
+  }
 }
 
 const ground = makeGround();
@@ -2154,11 +2202,13 @@ function drawRiverRipples(now) {
   const drift = (now * .026) % WORLD.height;
   for (let index = 0; index < count; index++) {
     const y = (index * WORLD.height / count + drift) % WORLD.height;
-    if (y < camera.y || y > camera.y + camera.height || Math.abs(y - BRIDGE.y) < 32) continue;
-    const x = riverX(y) + [-.35, .08, .36, -.12][index % 4] * riverHalfWidth(y);
-    const length = 15;
-    line(ctx, "#83c8e6b8", 2, [[x, y], [x + length * .3, y - 1.5],
-      [x + length * .52, y + .3], [x + length * .75, y - 1.5], [x + length, y]]);
+    if (y < camera.y || y > camera.y + camera.height || Math.abs(y - BRIDGE.y) < BRIDGE.halfHeight + 11) continue;
+    const x = riverX(y) + [-.35, .08, .36, -.12][index % 4] * RIVER_HALF_WIDTH;
+    const length = 12 + (index % 3) * 6;
+    const alpha = .24 + .23 * Math.sin(Math.PI * y / WORLD.height);
+    line(ctx, `rgba(188,235,231,${alpha})`, 2, [[x, y], [x + length * .36, y + 2],
+      [x + length * .7, y + 2.5], [x + length, y + 1]]);
+    if (index % 3 === 0) ellipse(ctx, x - 5, y - 2, 2, 1.1, "#c1eae8ad");
   }
 }
 
@@ -3209,10 +3259,10 @@ function drawMinimap() {
   mapCtx.fillStyle = "#a4c878"; mapCtx.fillRect(0, 0, w, h);
   mapCtx.beginPath();
   for (let y = 0; y <= WORLD.height; y += 20) {
-    const x = (riverX(y) - riverHalfWidth(y)) * sx;
+    const x = (riverX(y) - RIVER_HALF_WIDTH) * sx;
     if (y === 0) mapCtx.moveTo(x, y * sy); else mapCtx.lineTo(x, y * sy);
   }
-  for (let y = WORLD.height; y >= 0; y -= 20) mapCtx.lineTo((riverX(y) + riverHalfWidth(y)) * sx, y * sy);
+  for (let y = WORLD.height; y >= 0; y -= 20) mapCtx.lineTo((riverX(y) + RIVER_HALF_WIDTH) * sx, y * sy);
   mapCtx.closePath(); mapCtx.fillStyle = "#76b9cf"; mapCtx.fill();
   mapCtx.fillStyle = "#95734d"; mapCtx.fillRect(bridgeLeft * sx, (BRIDGE.y - 15) * sy, (bridgeRight - bridgeLeft) * sx, 30 * sy);
   function dot(item, color, radius) { mapCtx.beginPath(); mapCtx.fillStyle = color; mapCtx.arc(item.x * sx, item.y * sy, radius, 0, Math.PI * 2); mapCtx.fill(); }
