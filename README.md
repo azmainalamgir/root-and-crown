@@ -122,7 +122,7 @@ Follow makes warriors escort the King and fight nearby enemies; Retreat immediat
 
 Warriors follow in ranks behind the King and catch up when left behind. In a fight, swordsmen lunge and shift a short step from side to side, while archers fan out well behind them and hold their place. An archer moves only when hit, or when the enemy is out of range or hidden behind a tree or building. The boar wanders near its territory and trees fade when they obscure it.
 
-Near the boar, tap **Fight boar** or press F to send the squad in, including from Retreat. Follow and Retreat remain available. Injured swordsmen and archers regain 20 HP per second while near the town hall; defeated warriors remain lost. Hurt warriors show a plain red health bar; enemies show theirs only during a fight and for a moment after. The squad brings back the food from every animal it beats, so it is added as the animal falls.
+Near the boar, tap **Fight boar** or press F to send the squad in, including from Retreat. Follow and Retreat remain available. Injured swordsmen and archers regain 20 HP per second while near the town hall; defeated warriors remain lost. Hurt warriors show a plain red health bar; enemies show theirs only during a fight and for a moment after. The squad brings back the food from every animal it beats, so it is added as the animal falls. A steak drops there for show, lies for two seconds and flies to the King (`meatDrops`).
 
 The boar has an elongated, rounded woodland silhouette with a dark mane and pale tusks. It wanders to reachable points 40–115 pixels from its territory center.
 
