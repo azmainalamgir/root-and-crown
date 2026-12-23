@@ -4,9 +4,6 @@
 // HOME is the hand-tuned area around the town hall and is the same in every game. The land around it is grown from the
 // game's number, so each game gets new woods. Positions outside HOME can be negative.
 const HOME = { left: 0, top: 0, right: 2240, bottom: 1520 };
-const WORLD = { left: -5090, top: -3690, right: 7510, bottom: 4910 };
-WORLD.width = WORLD.right - WORLD.left;
-WORLD.height = WORLD.bottom - WORLD.top;
 // Adding ?map=123 to the address grows the same land every time, for testing.
 const TEST_MAP = Number(new URLSearchParams(location.search).get("map"));
 // The village saved in this browser, read before anything else because its land has to be grown again. Test maps are
@@ -30,6 +27,19 @@ const reloadReason = (() => {
 })();
 const freshStart = reloadReason === "new" || reloadReason === "unreadable";
 const GAME_NUMBER = TEST_MAP || (!freshStart && savedVillage?.map) || 1 + Math.floor(Math.random() * 999999);
+// HOME sits near one corner of the map, a different one from game to game, and the journey leads to the opposite corner.
+// `AWAY` is the way there: 1 for east or south, -1 for west or north. Villages saved before the corner start have no
+// `layout` and keep the larger map they grew on, with HOME in the middle.
+const OLD_LAYOUT = !TEST_MAP && !freshStart && Boolean(savedVillage) && savedVillage.layout !== "corner";
+const AWAY = { x: chance(0, 0, 80) < .5 ? 1 : -1, y: chance(1, 0, 80) < .5 ? 1 : -1 };
+const HOME_MARGIN = 1090; // land between HOME and the two near edges
+const WORLD = OLD_LAYOUT ? { left: -5090, top: -3690, width: 12600, height: 8600 } : { width: 10080, height: 6880 };
+if (!OLD_LAYOUT) {
+  WORLD.left = AWAY.x > 0 ? HOME.left - HOME_MARGIN : HOME.right + HOME_MARGIN - WORLD.width;
+  WORLD.top = AWAY.y > 0 ? HOME.top - HOME_MARGIN : HOME.bottom + HOME_MARGIN - WORLD.height;
+}
+WORLD.right = WORLD.left + WORLD.width;
+WORLD.bottom = WORLD.top + WORLD.height;
 const WALK_SPEED = 208.12;
 const BUILD_SECONDS = 4;
 const CLEAR_SECONDS = 10;
@@ -299,14 +309,20 @@ const SETTLER_ARCHER_RANGE = 205, CHIEFTAIN_SCALE = 1.35, SETTLER_SLACK = 14;
 // Rats and other settlers walk upright, carry weapons and fight as a group.
 const isSettler = enemy => enemy.kind in settlerLooks;
 // Enemies get stronger with distance from the town hall. Threat 1 covers everything within SAFE_DISTANCE pixels.
-// Past that, threats 2 to 5 begin at these shares of the way from the hall to the map's edge, so they fit a map
-// of any size or shape. An enemy's level is the threat at its home.
+// Past that, threats 2 to 5 begin at these shares of the way from the hall to the far corner, so they fit a map of any
+// size. An enemy's level is the threat at its home, unless its settlement sets one.
 const SAFE_DISTANCE = 1200, THREAT_SHARES = [.2, .45, .7, .9];
+// How far a spot is from the town hall, across and down, at these shares of the way to the far edges.
+const farCorner = (across, down) => [
+  across * (AWAY.x > 0 ? WORLD.right - townHall.x : WORLD.left - townHall.x),
+  down * (AWAY.y > 0 ? WORLD.bottom - townHall.y : WORLD.top - townHall.y)];
 function threatAt(x, y) {
   const dx = x - townHall.x, dy = y - townHall.y;
   if (Math.hypot(dx, dy) < SAFE_DISTANCE) return 1;
-  const share = Math.max(Math.abs(dx) / (dx < 0 ? townHall.x - WORLD.left : WORLD.right - townHall.x),
-    Math.abs(dy) / (dy < 0 ? townHall.y - WORLD.top : WORLD.bottom - townHall.y));
+  const share = OLD_LAYOUT
+    ? Math.max(Math.abs(dx) / (dx < 0 ? townHall.x - WORLD.left : WORLD.right - townHall.x),
+      Math.abs(dy) / (dy < 0 ? townHall.y - WORLD.top : WORLD.bottom - townHall.y))
+    : Math.hypot(dx, dy) / Math.hypot(...farCorner(1, 1));
   return 1 + THREAT_SHARES.filter(start => share >= start).length;
 }
 king.hp = king.maxHp = rulers.stag.health;
@@ -447,7 +463,9 @@ const RIVER_HALF_WIDTH = 95;
 const RIVER_BANK_WIDTH = 36;
 const RIVER_MAX_SLOPE = 2; // the river never moves sideways faster than this
 
-// The home bridge, then two on the way to the north edge and two to the south, each where the river runs straightest.
+// The height at a share of the way from HOME to the far north or south edge.
+const farY = share => AWAY.y > 0 ? HOME.bottom + share * (WORLD.bottom - HOME.bottom) : HOME.top + share * (WORLD.top - HOME.top);
+// The home bridge, then two on the way to the far edge and one toward the near edge, each where the river runs straightest.
 function makeBridge(y) {
   const rows = Array.from({ length: BRIDGE.halfHeight * 2 + 1 }, (_, i) => riverX(y - BRIDGE.halfHeight + i));
   const reach = RIVER_HALF_WIDTH + RIVER_BANK_WIDTH + 8;
@@ -458,8 +476,9 @@ function straightestBridge(middle) {
   const choices = Array.from({ length: 41 }, (_, i) => makeBridge(Math.round(middle + (i - 20) * 15)));
   return choices.sort((a, b) => (a.right - a.left) - (b.right - b.left))[0];
 }
-const bridges = [makeBridge(BRIDGE.y), ...[WORLD.top, WORLD.bottom].flatMap(edge =>
-  [.55, .85].map(share => straightestBridge(townHall.y + (edge - townHall.y) * share)))];
+const bridges = [makeBridge(BRIDGE.y), ...(OLD_LAYOUT
+  ? [WORLD.top, WORLD.bottom].flatMap(edge => [.55, .85].map(share => townHall.y + (edge - townHall.y) * share))
+  : [farY(.45), farY(.8), AWAY.y > 0 ? HOME.top - HOME_MARGIN / 2 : HOME.bottom + HOME_MARGIN / 2]).map(straightestBridge)];
 const nearBridge = (y, margin = 0) => bridges.some(bridge => Math.abs(y - bridge.y) <= BRIDGE.halfHeight + margin);
 
 // Three narrower rivers, called streams here, run from the river to the side edges. The course is worked out once: its middle, and how much taller than wide a slanted part is.
@@ -483,7 +502,9 @@ function makeStream(side, from, to, channel) {
     has: x => side * (x - start) >= 0,
     top: Math.min(...course) - 200, bottom: Math.max(...course) + 200 };
 }
-const streams = [makeStream(1, -900, -2100, 41), makeStream(1, 2050, 2500, 42), makeStream(-1, 1900, 500, 43)];
+// Two cross the land between HOME and the far corner. The third runs to the near side.
+const streams = OLD_LAYOUT ? [makeStream(1, -900, -2100, 41), makeStream(1, 2050, 2500, 42), makeStream(-1, 1900, 500, 43)]
+  : [makeStream(AWAY.x, farY(.115), farY(.3), 41), makeStream(AWAY.x, farY(.58), farY(.68), 42), makeStream(-AWAY.x, farY(.27), farY(.3), 43)];
 const inStream = (x, y, margin = 0) => streams.some(stream => y > stream.top && y < stream.bottom && stream.has(x) &&
   Math.abs(y - stream.y(x)) < stream.reach(x, margin));
 
@@ -514,7 +535,12 @@ const inRiver = (x, y) => Math.abs(x - riverX(y)) < RIVER_HALF_WIDTH;
 const inWater = (x, y) => (inRiver(x, y) && !nearBridge(y)) || (inStream(x, y) && !onStreamBridge(x, y));
 
 // The rivers divide the map into five lands, joined only by bridges. Each bridge knows the two it joins.
-const landNumber = (x, y) => x < riverX(y) ? (y < streams[2].y(x) ? 0 : 1) : y < streams[0].y(x) ? 2 : y < streams[1].y(x) ? 3 : 4;
+function landNumber(x, y) {
+  const side = x < riverX(y) ? -1 : 1;
+  let land = side < 0 ? 0 : streams.length + 1; // then one more for each stream on this side that lies to the north
+  for (const stream of streams) if (stream.side === side && y >= stream.y(x)) land++;
+  return land;
+}
 for (const bridge of allBridges) {
   const { left, right, top, bottom } = bridge, x = (left + right) / 2, y = (top + bottom) / 2;
   bridge.middle = [x, y];
@@ -660,8 +686,9 @@ function growLand() {
 growLand();
 
 // Enemy settlements. Each keeps a round clearing free of trees and rocks. Defenders fight with swords unless given a role.
-// The first camp is always south of home. The others lie at a share of the way from the town hall to the map's edge, so
-// their distance fits a map of any size, and each game puts them in new directions. Loot is a guess, to tune in play.
+// The first camp is always south of home. The others have a `spot`: how far across and down they lie, as shares of the
+// way from the town hall to the far edges. They fan out toward the other three corners, and the raccoons swap places in
+// some games. Every defender has the settlement's `level`. Loot is a guess, to tune in play.
 const RAT_TENTS = [[-78, -38], [6, -72], [86, -30]], RACCOON_TENTS = [[-186, -100], [186, -100], [-186, 30], [186, 30]];
 const BADGER_TENTS = [[-282, -128], [282, -128], [-278, 34], [278, 34]];
 // The loop that sword-bearers patrol. `along` goes from 0 to 1: just inside the clearing of an open camp, and just
@@ -691,7 +718,7 @@ const BADGER_WALL = { kind: "rampart", half: 402, top: -246, bottom: 228, back: 
 // Towers stand where the wall meets the front gate, and behind each side gate. The back gate has none.
 const GATE_HALF = 92, BACK_GATE_HALF = 76, sideGateOf = ({ bottom }) => [bottom - 176, bottom - 30];
 const towerSpots = wall => [-1, 1].flatMap(side => [[side * GATE_HALF, wall.bottom], [side * wall.half, sideGateOf(wall)[0]]]);
-const raccoonVillage = (outside, inside, archersInside) => ({ name: "raccoon village", kind: "raccoon", share: .6, radius: 400,
+const raccoonVillage = (spot, outside, inside, archersInside) => ({ name: "raccoon village", kind: "raccoon", spot, level: 3, radius: 400,
   defenders: [[0, 40, "chieftain"], ...patrol(outside, { wall: RACCOON_WALL }), [-110, 100, "archer"], [110, 100, "archer"], [-200, 110, "archer"], [200, 110, "archer"],
     ...inTents(RACCOON_TENTS, inside, archersInside)],
   hall: { kind: "lodge", y: -46, size: 1, footprint: [[-76, -31], [76, -31], [76, 14], [-76, 14]] },
@@ -699,11 +726,11 @@ const raccoonVillage = (outside, inside, archersInside) => ({ name: "raccoon vil
 const settlements = [
   { name: "rat camp", kind: "rat", x: 1120, y: 1345, radius: 150, defenders: [[-62, 12], [58, 22], [0, 62]],
     tents: RAT_TENTS, loot: { food: 40, wood: 60, stone: 30, iron: 20 } },
-  { name: "rat camp", kind: "rat", share: .35, radius: 160, defenders: [...patrol(3, { radius: 160 }), ...inTents(RAT_TENTS, 8, 0)],
+  { name: "rat camp", kind: "rat", spot: [.28, .3], level: 2, radius: 160, defenders: [...patrol(3, { radius: 160 }), ...inTents(RAT_TENTS, 8, 0)],
     tents: RAT_TENTS, loot: { food: 60, wood: 120, stone: 60, iron: 20 } },
-  raccoonVillage(4, 6, 1),
-  raccoonVillage(6, 15, 5),
-  { name: "badger stronghold", kind: "badger", share: .85, radius: 530,
+  raccoonVillage([.74, .14], 4, 6, 1),
+  raccoonVillage([.3, .8], 6, 15, 5),
+  { name: "badger stronghold", kind: "badger", spot: [.87, .81], level: 4, radius: 530,
     defenders: [[0, 44, "chieftain"], ...patrol(6, { wall: BADGER_WALL }), ...inTents(BADGER_TENTS, 13, 4),
       ...[-84, -60, -36, -12, 12, 36, 60, 84].map(x => [x, -22, undefined, "reserve"]),
       ...towerSpots(BADGER_WALL).map(([x, y]) => [x, y + 9, "archer", undefined, true])],
@@ -711,6 +738,7 @@ const settlements = [
     wall: BADGER_WALL, tents: BADGER_TENTS, chieftainLevel: 5, loot: { food: 120, wood: 350, stone: 180, iron: 60 } },
 ].map(camp => ({ ...camp, cleared: false, foughtAt: -Infinity }));
 const CAMP_SPACING = 1100;
+const CAMP_EDGE = 260; // open land between a camp's clearing and the edge of the map
 // A wall around a camp, in pieces: open gates in the front, both sides and the back (`back` is its middle), and a taller post at each corner and gate.
 const WALL_PIECE = 48;
 function wallPieces({ x, y, wall }) {
@@ -752,27 +780,25 @@ function campFits(x, y, radius) {
   }
   return true;
 }
-// Each camp gets a quarter of the compass to itself, then the nearest spot to its direction and distance that fits.
+// Each camp goes near its spot, a little off it in a new way each game and farther off until it fits. Farther camps are
+// larger and harder to fit, so they choose first.
 function placeSettlements() {
   if (loadedVillage?.camps?.length === settlements.length) {
     settlements.forEach((camp, index) => Object.assign(camp, loadedVillage.camps[index]));
     return;
   }
-  const camps = settlements.filter(camp => camp.share);
-  const quarters = camps.map((_, i) => i).sort((a, b) => chance(a, 0, 50) - chance(b, 0, 50));
-  camps.forEach((camp, number) => {
-    const direction = (quarters[number] + chance(number, 0, 51)) * Math.PI / 2;
-    for (let attempt = 0; attempt < 400 && camp.x === undefined; attempt++) {
-      // Try to either side of the direction in turn, and a little nearer or farther each time around.
-      const turn = direction + (attempt % 40 + 1 >> 1) * (attempt % 2 ? 1 : -1) * .08;
-      const round = Math.floor(attempt / 40), share = camp.share + (round + 1 >> 1) * (round % 2 ? -1 : 1) * .015;
-      const across = Math.cos(turn), down = Math.sin(turn);
-      const reach = share / Math.max(Math.abs(across) / (across < 0 ? townHall.x - WORLD.left : WORLD.right - townHall.x),
-        Math.abs(down) / (down < 0 ? townHall.y - WORLD.top : WORLD.bottom - townHall.y));
-      const x = Math.round(townHall.x + across * reach), y = Math.round(townHall.y + down * reach);
+  const camps = settlements.filter(camp => camp.spot), [, one, other] = camps;
+  if (chance(0, 0, 50) < .5) [one.spot, other.spot] = [other.spot, one.spot];
+  for (const [number, camp] of [...camps.entries()].reverse()) {
+    for (let attempt = 0; attempt < 5000 && camp.x === undefined; attempt++) {
+      const wander = .1 + attempt * .0002;
+      const [across, down] = farCorner(...camp.spot.map((share, i) => share + (chance(number, attempt, 51 + i) - .5) * wander));
+      const x = Math.round(townHall.x + across), y = Math.round(townHall.y + down), room = camp.radius + CAMP_EDGE;
+      if (x < WORLD.left + room || x > WORLD.right - room || y < WORLD.top + room || y > WORLD.bottom - room) continue;
+      if (!OLD_LAYOUT && attempt < 2500 && threatAt(x, y) !== camp.level) continue;
       if (campFits(x, y, camp.radius)) Object.assign(camp, { x, y });
     }
-  });
+  }
 }
 placeSettlements();
 const COMPASS = ["east", "southeast", "south", "southwest", "west", "northwest", "north", "northeast"];
@@ -1606,7 +1632,7 @@ function findFoxPath(fox, goal) {
   return null;
 }
 
-const ROUTE_LIMIT = 40000; // cells tried before giving up
+const ROUTE_LIMIT = 90000; // cells tried before giving up
 
 // The eight cells around a cell, each with the length of the step there.
 function neighborCells(id) {
@@ -2531,7 +2557,7 @@ function placeWildPacks() {
         const level = threatAt(x, y), kind = WILD_PACKS.find(({ land, sizes }) => land === landAt(x, y) && sizes[level]);
         if (!kind || !canStand(x, y, 60) || Math.min(x - WORLD.left, WORLD.right - x, y - WORLD.top, WORLD.bottom - y) < EDGE_WOODS + 250 ||
             settlements.some(camp => Math.hypot(camp.x - x, camp.y - y) < camp.radius + 550) ||
-            settledSpots.some(spot => Math.hypot(spot.x - x, spot.y - y) < 450) ||
+            (loadedVillage?.sites ?? []).some(site => Math.hypot(site.x - x, site.y - y) < 450) ||
             allBridges.some(({ left, right, top, bottom }) => Math.hypot(x - clamp(x, left, right), y - clamp(y, top, bottom)) < 260)) continue;
         const [least, most] = kind.sizes[level], count = least + Math.floor(chance(column, row, 80) * (most - least + 1));
         packs.push({ kind: kind.kind, x, y, count });
@@ -2555,7 +2581,7 @@ const enemySites = [
     allows: (x, y) => x + 34 < riverX(y) - RIVER_HALF_WIDTH },
   { kind: "bear", x: bearDen.x, y: bearDen.y + 75, reach: 200, step: 20, respawnAt: 0 },
   ...settlements.flatMap(camp => camp.defenders.map(([x, y, role, inside, perch]) =>
-    ({ kind: camp.kind, role, inside, perch, level: role === "chieftain" ? camp.chieftainLevel : undefined, x: camp.x + x, y: camp.y + y, reach: 120, step: 20, respawnAt: 0, settlement: camp }))),
+    ({ kind: camp.kind, role, inside, perch, level: (role === "chieftain" && camp.chieftainLevel) || camp.level, x: camp.x + x, y: camp.y + y, reach: 120, step: 20, respawnAt: 0, settlement: camp }))),
   ...wildPacks.flatMap(packSites),
 ];
 // A settlement keeps its ground clear and its gates open, and packs settle on open ground, so only the other enemies need their way checked.
@@ -6308,6 +6334,9 @@ const explored = (() => {
   };
 })();
 explored.reveal(townHall.x, townHall.y, 1300);
+// The stronghold's ground is known from the start, so the player always has somewhere to head for.
+const stronghold = settlements.find(camp => camp.kind === "badger");
+explored.reveal(stronghold.x, stronghold.y, 900);
 
 // A picture of the whole map at a tenth of its size, shared by the minimap and the full map.
 const MAP_SCALE = .1;
@@ -6338,6 +6367,23 @@ function paintMapPicture() {
   }
 }
 
+// The stronghold's mark on the maps: a dark tower with a red flag.
+function drawTowerMark(paint, x, y, size) {
+  paint.save();
+  paint.translate(x, y);
+  paint.scale(size, size);
+  paint.lineJoin = "round";
+  const shapes = [["#d8352a", [[0, -13], [7, -10.5], [0, -8]]],
+    ["#4a4a5c", [[-6, 6], [-6, -7], [-3, -7], [-3, -4.5], [-1.5, -4.5], [-1.5, -7], [1.5, -7], [1.5, -4.5], [3, -4.5], [3, -7], [6, -7], [6, 6]]]];
+  const trace = points => { paint.beginPath(); points.forEach(([px, py]) => paint.lineTo(px, py)); paint.closePath(); };
+  for (const [color, width] of [["#fff4d8", 5], ["#2f2a1c", 2]]) {
+    paint.strokeStyle = color; paint.lineWidth = width;
+    for (const [, points] of shapes) { trace(points); paint.stroke(); }
+  }
+  for (const [color, points] of shapes) { trace(points); paint.fillStyle = color; paint.fill(); }
+  paint.restore();
+}
+
 // Draw the part of the world that starts at (left, top) into a map. `scale` is pixels of screen per pixel of world.
 function drawMap(target, left, top, scale, mark) {
   const paint = target.getContext("2d");
@@ -6360,6 +6406,13 @@ function drawMap(target, left, top, scale, mark) {
   // The town hall waits at the rim when it is out of view, to point the way home.
   const rim = 6 * mark, hallX = clamp(sx(townHall.x), rim, target.width - rim), hallY = clamp(sy(townHall.y), rim, target.height - rim);
   dot(hallX, hallY, "#493524", 4.5); dot(hallX, hallY, "#f5e3a4", 3.5);
+  // So does the stronghold until it falls, on the straight line from the King to it.
+  if (!stronghold.cleared) {
+    const edge = 14 * mark, fromX = sx(king.x), fromY = sy(king.y), dx = sx(stronghold.x) - fromX, dy = sy(stronghold.y) - fromY;
+    const room = (from, step, size) => step > 0 ? Math.max(0, size - edge - from) / step : step < 0 ? Math.max(0, from - edge) / -step : 1;
+    const along = Math.min(1, room(fromX, dx, target.width), room(fromY, dy, target.height));
+    drawTowerMark(paint, fromX + dx * along, fromY + dy * along, mark);
+  }
   for (const enemy of activeEnemies()) {
     if (enemy.hp > 0 && combat.discovered.has(enemy.site)) dot(sx(enemy.x), sy(enemy.y), "#e0241b", enemy.kind === "bear" ? 4 : 3);
   }
@@ -6442,7 +6495,7 @@ function describeVillage() {
   const farms = completedFarms();
   const cargo = ({ resource, amount, area }) => ({ resource, amount, inArea: Boolean(area) && area === workAreas[resource] });
   return {
-    version: SAVE_VERSION, map: GAME_NUMBER, villageTime, resources, workAreas, clearedLand, openingProgress, openingDismissed,
+    version: SAVE_VERSION, map: GAME_NUMBER, layout: OLD_LAYOUT ? undefined : "corner", villageTime, resources, workAreas, clearedLand, openingProgress, openingDismissed,
     king: pick(king, ["kind", "x", "y", "facing", "hp", "maxHp", "struckAt"]), kingHeading,
     workers: workers.map(fox => ({ ...pick(fox, WORKER_FIELDS), load: fox.load && cargo(fox.load),
       farm: farms.includes(fox.farm) ? spotName(fox.farm) : null, raft: fox.raft ? boat.rafts.indexOf(fox.raft) : null })),
