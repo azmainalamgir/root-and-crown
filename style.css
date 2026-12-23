@@ -1019,3 +1019,40 @@ button.hud-role::after { content:""; position:absolute; inset:-12px 0; }
   .supplies dd { font-size:15px; }
   .build-card canvas { width:56px; height:42px; }
 }
+
+/* Pop-up shown when foxes run out of trees or rocks. */
+#village-alert {
+  position: relative;
+  width: min(300px, 100%);
+  margin-top: 3px;
+  padding: 9px 46px 10px 12px;
+  border: 2px solid #513728;
+  border-radius: 10px;
+  background: #865339;
+  color: #fff5df;
+  box-shadow: 0 3px 0 #3d2c22;
+}
+#village-alert[hidden], .game[data-placing] #village-alert { display: none; }
+#village-alert strong { font: bold 15px/1.15 var(--serif); }
+#village-alert p { margin: 3px 0 0; font-size: 12px; line-height: 1.3; }
+#close-village-alert {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 22px;
+}
+button.hud-role.needs-attention { animation: idle-attention 1s ease-in-out infinite alternate; }
+@keyframes idle-attention {
+  from { box-shadow: 0 0 0 0 #f7c96200; }
+  to { box-shadow: 0 0 0 3px #f7c962; }
+}
+@media (prefers-reduced-motion: reduce) {
+  button.hud-role.needs-attention { animation: none; box-shadow: 0 0 0 3px #f7c962; }
+}
+/* The goal returns once the alert closes, so the two never crowd a sideways phone. */
+#village-alert:not([hidden]) ~ #opening-guide { display: none; }

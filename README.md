@@ -41,11 +41,11 @@ To test on an iPhone, connect the phone and computer to the same Wi-Fi network, 
 
 The camera follows the King. Trees and rocks block movement, and the bridge crosses the river. Three foxes start at the town hall: one farms and two are idle. The King does not count toward the five-fox capacity. Each resource goes to the nearest reachable eligible drop-off: the town hall accepts all supplies, farms accept food, lumber camps accept wood, and quarries accept stone. Reload to choose another King.
 
-A white outline marks each explicitly queued tree or rock until it is cleared. Selecting it again leaves the order in place. An available idle fox takes a one-time harvest order first, followed by an available fox assigned to the matching resource. A fox working on another resource is not interrupted. If neither is available the order waits. The 10-second timer starts when the worker arrives. The resulting pile holds 100 wood or stone and shrinks as foxes take 10 units per trip.
+A white outline marks each explicitly queued tree or rock until it is cleared. Selecting a queued one again cancels the order; selecting one that a fox is already working on under their own job keeps their progress and marks it as ordered. An available idle fox takes a one-time harvest order first, followed by an available fox assigned to the matching resource. A fox working on another resource is not interrupted. If neither is available, a notice appears and the order waits. The 10-second timer starts when the worker arrives. The resulting pile holds 50 wood or stone and shrinks as foxes take 10 units per trip.
 
 Recruitment costs 10 food and reserves a population slot when queued. Foxes arrive one at a time, 30 seconds apart, and the indicator includes the current recruit. If the entrance is blocked, the completed recruit waits until it is clear. New foxes start idle. When assigned to wood or stone, a fox automatically searches a hidden 346-pixel-radius area around the town hall. A completed lumber camp establishes that area around itself for wood, unless the King has set a manual area. Stone foxes work at a completed quarry.
 
-To redirect gathering, approach a matching resource, select Gather area, and confirm the smaller marked circle. If no fox has that assignment, one available idle fox is assigned automatically. Assign more foxes through the town hall. Near a manual area, press R or tap End gathering area to restore automatic gathering near the town hall, the latest completed lumber camp, or the quarry. Near a different resource type, R can set a separate area for that resource. A manually directed stone area takes priority over a quarry. Once an area is exhausted and its deliveries finish, its foxes return to their town hall parking positions and become idle. Manual area boundaries and matching highlighted resources appear when the King is close to the area's center. Food foxes work at farms.
+To redirect gathering, approach a matching resource, select Gather area, and confirm the smaller marked circle. If no fox has that assignment, one available idle fox is assigned automatically. Assign more foxes through the town hall. Near a manual area, press R or tap End gathering area to restore automatic gathering near the town hall, the latest completed lumber camp, or the quarry. Near a different resource type, R can set a separate area for that resource. A manually directed stone area takes priority over a quarry. Once an area is exhausted and its deliveries finish, its foxes return to the town hall and become idle, and a pop-up says that the trees or rocks have run out. Manual area boundaries and matching highlighted resources appear when the King is close to the area's center. Each farm takes one fox, who keeps that farm; an unstaffed farm shows a 0/1 label. Tap a fox to see what they are doing or why they stopped.
 
 The settlement starts with **20 Food**, **40 Wood**, **20 Stone**, **3 Population**, and a **Population Capacity of 5**.
 
@@ -57,11 +57,11 @@ Construction takes **4 seconds after a fox arrives**. An idle fox is preferred, 
 
 | Completed building | Output |
 | --- | --- |
-| Farm | About 10 Food per minute at the base rate |
+| Farm | About 9 Food per minute from one fox at the starting farm; closer farms are faster |
 | Lumber Camp | Accepts wood deliveries; no passive production |
 | Quarry | 1 Stone per delivery, at least 5 seconds between pickups |
 
-Supplies are credited when a fox reaches the appropriate drop-off. After delivering, the fox chooses its next task from that location. A fox assigned Idle finishes a carried load, then returns to its town hall parking position. Fox movement and deliveries run during active play. Reloading starts a new settlement.
+Supplies are credited when a fox reaches the appropriate drop-off. After delivering, the fox chooses its next task from that location. A fox assigned Idle finishes a carried load, then waits by the campfire. Idle foxes haul loose supplies on their own. Fox movement and deliveries run during active play. Reloading starts a new settlement.
 
 ## Project files
 
@@ -77,6 +77,10 @@ In `game.js`, change `WALK_SPEED` to tune movement and `landmarks` to place scen
 The Stag speeds up gathering and building production by 20%. The Wolf adds 20% to the displayed warband strength. The Owl is playable, with its scouting perk on hold.
 
 The high overhead view uses broad roof planes and short front walls. The foxes share one silhouette and carry different supplies. Characters are drawn facing right with their feet at the origin.
+
+## Opening goals
+
+The guide leads through a wood delivery, a recruit, a second farm, a cottage, a lumber camp, a quarry, seven foxes, a barracks, two warriors, the boar and the wildcat. Building costs and the 50-unit piles (`buildings` and `WILD_YIELD` in `game.js`) set the pace.
 
 ## Combat test
 
