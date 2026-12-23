@@ -352,7 +352,7 @@ const AUTO_FIGHT_KING_RANGE = 300, AUTO_FIGHT_WARRIOR_RANGE = 250;
 const ENEMY_NOTICE_RANGE = 188, ENEMY_HOME_RANGE = 325;
 const WARRIOR_SPEED = WALK_SPEED * 1.15, FIGHT_SPEED = WALK_SPEED * .75; // keeping up with the King, and in a fight
 // How quickly warriors reach their speed: following (share per second), nearing their place, and in a fight (px/s each second).
-const FOLLOW_EASE = 24, FOLLOW_SETTLE = 12, FIGHT_RAMP = 1200;
+const FOLLOW_EASE = 24, FOLLOW_SETTLE = 12, FIGHT_RAMP = 1200, CATCH_UP = .3;
 // Archers shoot from ARCHER_DISTANCE, on the far side of the swordsmen from the enemy.
 const ARCHER_RANGE = 235, ARCHER_DISTANCE = 190, ARCHER_FORMATION_GAP = 30, ARROW_SPEED = 420, ARCHER_BACK_SECONDS = .3, ARCHER_CROWDED = 100, ARCHER_NEAREST = 90, ARCHER_SETTLE_SECONDS = .6;
 const SIDE_STEP = .22; // radians around the enemy, about 8 pixels
@@ -3395,8 +3395,9 @@ function updateCombat(dt) {
       if (dist(fox, spot) <= 6) fox.facing = Math.sign(spot.x - clearing.x) || 1; // look outward
     } else {
       const spot = formationSpot(fox,fighters), lag=Math.min(1,dist(fox,spot)/100);
-      const far=dist(fox,leader)>350 ? 1.6 : 1;
-      followMove(fox, spot, dt, Math.min(WARRIOR_SPEED*far*(1+.7*lag), dist(fox,spot)*FOLLOW_SETTLE));
+      // Catching up is a brisk run, faster than the King but slow enough to follow by eye. Only those left far behind hurry more.
+      const far=dist(fox,leader)>800 ? 1.4 : 1;
+      followMove(fox, spot, dt, Math.min(WARRIOR_SPEED*far*(1+CATCH_UP*lag), dist(fox,spot)*FOLLOW_SETTLE));
       if (dist(fox,spot)<=7 && kingHeading.x) fox.facing=Math.sign(kingHeading.x);
     }
     updateHop(fox, Boolean(engage), dt, Boolean(engage));
