@@ -772,7 +772,7 @@ button.hud-role:not(:disabled):hover, button.hud-role[aria-expanded="true"] { ba
 #build-toggle[aria-expanded="true"] { color:#fff9e5; background:linear-gradient(#7c985f,#5a7548); border-color:#4c663d; box-shadow:0 4px 0 #40543a,inset 0 1px #dceab8; }
 
 @media (max-width:600px), (hover:none) and (pointer:coarse) {
-  .game .build-anchor #build-menu { position:fixed; left:max(8px,env(safe-area-inset-left)); right:max(8px,env(safe-area-inset-right)); bottom:calc(71px + env(safe-area-inset-bottom)); top:auto; width:auto; max-height:30dvh; overflow-y:auto; padding:0 0 7px; }
+  .game .build-anchor #build-menu { position:fixed; left:max(8px,env(safe-area-inset-left)); right:max(8px,env(safe-area-inset-right)); bottom:calc(71px + env(safe-area-inset-bottom)); top:auto; width:auto; max-height:calc(100dvh - 180px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y:auto; padding:0 0 7px; }
   .game .build-anchor #build-menu .build-heading { padding:4px 6px; gap:5px; }
   .game .build-anchor #build-menu .build-heading h2 { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
   .build-heading .build-tabs { flex:1; display:grid; grid-template-columns:1fr 1fr; gap:4px; padding:0; }
@@ -842,7 +842,7 @@ button.hud-role:not(:disabled):hover, button.hud-role[aria-expanded="true"] { ba
 .game[data-placing] #placement-panel .placement-actions .help-toggle { width:100%; min-height:44px; padding:7px 10px; border:2px solid #866c48; border-radius:10px; background:#f9eed4; color:#493727; box-shadow:0 3px 0 #b09a76; font-weight:800; }
 .game[data-placing] #placement-panel .placement-actions #place-building:enabled { color:#fff9e5; background:#68844f; border-color:#506a40; box-shadow:0 3px 0 #40543a; }
 @media (max-width:600px), (hover:none) and (pointer:coarse) {
-  .game[data-placing] #placement-panel { left:50%; right:auto; bottom:calc(12px + env(safe-area-inset-bottom)); width:min(340px,calc(100% - 20px)); max-height:32dvh; }
+  .game[data-placing] #placement-panel { left:50%; right:auto; bottom:calc(12px + env(safe-area-inset-bottom)); width:min(340px,calc(100% - 20px)); max-height:calc(100dvh - 120px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
   .game[data-placing] #placement-panel h2 { font-size:16px; }
   .placement-body { padding:6px 10px 9px; }
 }
@@ -960,4 +960,62 @@ button.hud-role:not(:disabled):hover, button.hud-role[aria-expanded="true"] { ba
 @keyframes event-banner {
   0%, 50% { opacity: 1; transform: translateY(0); }
   100% { opacity: 0; transform: translateY(-5px); }
+}
+
+/* The role counters stay compact, but accept taps over a finger-sized area. */
+button.hud-role { position:relative; }
+button.hud-role::after { content:""; position:absolute; inset:-12px 0; }
+
+/* Phones narrower than 390px: keep every icon, number and button inside the screen. */
+@media (max-width:389px) {
+  .minimap-frame { width:96px; height:67px; }
+  .hud-stack { width:calc(100vw - 120px); max-width:none; }
+  .supplies { padding:4px 3px; }
+  .supplies > div { flex:1 1 auto; justify-content:center; gap:2px; padding:4px 2px; }
+  .supplies dd { font-size:12px; }
+  /* Scaling leaves the icon's full layout width behind, so pull the number back in. */
+  .supplies .resource-icon { scale:.6; margin-right:-9px; }
+  .supplies .resource-icon.food { margin-left:0; margin-right:-6px; }
+  .hud-role { padding-inline:3px; }
+  .hud-role i { display:none; }
+  .quick-assign { width:min(260px,calc(100vw - 72px)); }
+}
+@media (max-width:349px) {
+  .top-actions { left:max(8px,env(safe-area-inset-left)); }
+  .top-actions .help-toggle .action-icon { display:none; }
+  .bottom-bar { right:max(8px,env(safe-area-inset-right)); }
+  .action-stack { width:calc(100vw - 146px); }
+}
+
+/* Phones held sideways: spend width instead of height, and put Help beside the minimap. */
+@media (max-height:470px) and (min-width:481px) {
+  .top-bar { top:calc(8px + env(safe-area-inset-top)); left:max(12px,env(safe-area-inset-left)); }
+  .bottom-bar { right:max(12px,env(safe-area-inset-right)); }
+  .minimap-frame { top:calc(8px + env(safe-area-inset-top)); width:112px; height:78px; }
+  .help-shell { top:calc(8px + env(safe-area-inset-top)); right:calc(120px + max(10px,env(safe-area-inset-right))); }
+  .game .help-shell #help-toggle.map-help { top:0; right:0; }
+  .game .help-shell #help { max-height:calc(100dvh - 84px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+  .hud-stack { width:max-content; max-width:calc(100vw - 194px - max(12px,env(safe-area-inset-left)) - max(10px,env(safe-area-inset-right))); }
+  .context-actions { max-height:calc(100dvh - 166px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+
+  .game .build-anchor #build-menu { max-height:calc(100dvh - 170px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+  .game .build-anchor #build-menu .building-options .build-card { flex-direction:row; gap:8px; padding:5px 34px 5px 5px; }
+  .build-card canvas { flex:none; width:72px; height:54px; }
+  .build-card-info { align-items:flex-start; width:auto; min-width:0; text-align:left; }
+  .build-card-info .build-description { text-align:left; }
+  .build-cost { justify-content:flex-start; }
+
+  .game[data-placing] #placement-panel { width:min(560px,calc(100% - 24px)); }
+  .game[data-placing] #placement-panel h2 { padding-block:6px; font-size:16px; }
+  .placement-body { display:grid; grid-template-columns:minmax(0,1fr) minmax(180px,auto); column-gap:12px; align-items:center; }
+  .game[data-placing] #placement-panel .placement-actions { grid-column:2; grid-row:1 / 3; margin:0; }
+
+  .village-heading { padding:8px 14px; }
+  .village-eyebrow { display:none; }
+  #village-dialog .village-heading h2 { font-size:22px; }
+}
+@media (max-height:470px) and (min-width:481px) and (max-width:640px) {
+  .supplies > div { padding-inline:6px; }
+  .supplies dd { font-size:15px; }
+  .build-card canvas { width:56px; height:42px; }
 }
