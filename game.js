@@ -213,6 +213,8 @@ function showNotice(message) {
   notice.classList.remove("event-active");
   notice.classList.toggle("in-fight", inFight());
   void notice.offsetWidth;
+  const seconds = clamp(2 + message.length * .04, 3, 5); // short ones go sooner
+  notice.style.animationDuration = `${seconds}s`;
   notice.classList.add("event-active");
   const panelNotice = document.querySelector("#village-notice");
   panelNotice.textContent = message;
@@ -221,7 +223,7 @@ function showNotice(message) {
   noticeTimeout = setTimeout(() => {
     notice.hidden = true;
     panelNotice.hidden = true;
-  }, 5000);
+  }, seconds * 1000);
 }
 // A pop-up for events that leave foxes without work. It outlasts ordinary notices.
 const villageAlert = document.querySelector("#village-alert");
@@ -2840,7 +2842,7 @@ function updateBases() {
     if (base.kind === "hall") resources.capacity += HALL_ROOM;
     explored.reveal(base.x, base.y, BASES[base.kind].sight);
     updateResourceHud();
-    showNotice(base.kind === "hall" ? `Town hall built! Room for ${HALL_ROOM} more, and villagers now arrive ${halls().length} at a time, at the hall nearest the King.`
+    showNotice(base.kind === "hall" ? `Town hall built! Room for ${HALL_ROOM} more. Villagers now arrive ${halls().length} at a time.`
       : "Outpost built! Warriors heal at its fire, and villagers can deliver here.");
   }
 }
@@ -6010,7 +6012,9 @@ function draw(now = 0) {
   }
   for (const { site } of bases.slice(1)) {
     if (site.progress === 1 || !isVisible(site)) continue;
-    drawWorkTimer(site, footprintBounds(site, site.footprint).bottom + 8);
+    // On the building's front and larger than usual, because the squad crowds around its foot.
+    block(ctx, site.x - 42, site.y - 78, 84, 14, 6, "#6c4b34", ink, 3);
+    if (site.progress > .06) block(ctx, site.x - 39, site.y - 75, 78 * site.progress, 8, 4, "#f7c962", null);
     drawWorkChips(site, "#e6bd82");
   }
   for (const target of inView(solidIndex)) {
