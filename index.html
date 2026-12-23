@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#6b4a35">
   <link rel="icon" href="data:,">
   <title>Root and Crown</title>
-  <link rel="stylesheet" href="style.css?v=2bd014a8">
-  <script src="game.js?v=e69801d3" defer></script>
+  <link rel="stylesheet" href="style.css?v=0a705744">
+  <script src="game.js?v=f2068f79" defer></script>
 </head>
 <body>
   <main class="game" aria-label="Root and Crown">
@@ -21,6 +21,7 @@
         <div><span class="icon food" aria-hidden="true"></span><dt>Food</dt><dd id="food"></dd></div>
         <div><span class="icon wood" aria-hidden="true"></span><dt>Wood</dt><dd id="wood"></dd></div>
         <div><span class="icon stone" aria-hidden="true"></span><dt>Stone</dt><dd id="stone"></dd></div>
+        <div hidden><span class="icon iron" aria-hidden="true"></span><dt>Iron</dt><dd id="iron"></dd></div>
         <div><span class="icon fox" aria-hidden="true"></span><dt>Villagers / room</dt><dd><span id="population"></span><span id="capacity"></span></dd></div>
       </dl>
       <div class="roles" role="group" aria-label="Villagers by role">
@@ -171,17 +172,32 @@
         <div id="barracks-ready">
           <p id="barracks-summary"></p>
           <ul id="training-list" aria-label="Training now" hidden></ul>
-          <div class="warrior-group">
-            <div class="warrior-head"><canvas data-warrior-face="swordsman" aria-hidden="true"></canvas><span><strong>Swordsmen</strong><small data-training-count="swordsman"></small></span><button class="button go" type="button" data-train="swordsman" aria-label="Train a swordsman">Train</button></div>
-            <div class="upgrade"><span><strong></strong><span class="pips" aria-hidden="true"><i></i><i></i><i></i></span><small data-upgrade-effect></small></span><button class="button" type="button" data-warrior="swordsman" data-upgrade="weapon"><b></b><span class="cost"></span></button></div>
-            <div class="upgrade"><span><strong></strong><span class="pips" aria-hidden="true"><i></i><i></i><i></i></span><small data-upgrade-effect></small></span><button class="button" type="button" data-warrior="swordsman" data-upgrade="armor"><b></b><span class="cost"></span></button></div>
+          <div class="warrior-tabs" role="group" aria-label="Kind of warrior">
+            <button type="button" data-warrior-tab="swordsman" aria-pressed="true"><canvas data-warrior-face="swordsman" aria-hidden="true"></canvas>Swordsmen <b></b></button>
+            <button type="button" data-warrior-tab="archer" aria-pressed="false"><canvas data-warrior-face="archer" aria-hidden="true"></canvas>Archers <b></b></button>
           </div>
-          <div class="warrior-group">
-            <div class="warrior-head"><canvas data-warrior-face="archer" aria-hidden="true"></canvas><span><strong>Archers</strong><small data-training-count="archer"></small></span><button class="button go" type="button" data-train="archer" aria-label="Train an archer">Train</button></div>
-            <div class="upgrade"><span><strong></strong><span class="pips" aria-hidden="true"><i></i><i></i><i></i></span><small data-upgrade-effect></small></span><button class="button" type="button" data-warrior="archer" data-upgrade="weapon"><b></b><span class="cost"></span></button></div>
-            <div class="upgrade"><span><strong></strong><span class="pips" aria-hidden="true"><i></i><i></i><i></i></span><small data-upgrade-effect></small></span><button class="button" type="button" data-warrior="archer" data-upgrade="armor"><b></b><span class="cost"></span></button></div>
+          <div class="warrior-stats">
+            <canvas data-warrior-face="" aria-hidden="true"></canvas>
+            <dl>
+              <div><dt>Health</dt><dd id="warrior-health"></dd></div>
+              <div><dt>Attack</dt><dd id="warrior-attack"></dd></div>
+              <div><dt>Defense</dt><dd id="warrior-defense"></dd></div>
+            </dl>
+            <button id="train-warrior" class="button go" type="button">Train</button>
           </div>
-          <p id="training-status" role="status"></p>
+          <div class="gear-card" data-ladder="weapon">
+            <div class="gear-name"><strong></strong><span class="pips" aria-hidden="true"><i></i><i></i><i></i></span></div>
+            <ol class="tool-path" aria-hidden="true"></ol>
+            <button class="button go" type="button" data-upgrade="weapon"><span><b></b><small></small></span><span class="cost"></span></button>
+            <p class="iron-note" hidden>Iron will come from raiding enemy settlements.</p>
+          </div>
+          <div class="gear-card" data-ladder="armor">
+            <div class="gear-name"><strong></strong><span class="pips" aria-hidden="true"><i></i><i></i><i></i></span></div>
+            <ol class="tool-path" aria-hidden="true"></ol>
+            <button class="button go" type="button" data-upgrade="armor"><span><b></b><small></small></span><span class="cost"></span></button>
+            <p class="iron-note" hidden>Iron will come from raiding enemy settlements.</p>
+          </div>
+          <p id="training-status" class="sr-only" role="status"></p>
         </div>
       </section>
     </dialog>

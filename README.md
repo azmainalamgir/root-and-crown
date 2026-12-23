@@ -89,7 +89,7 @@ The guide leads through a wood delivery, a recruit, a second farm, a cottage, a 
 
 ## Combat test
 
-Build a barracks and approach it, then tap **Train warriors** (or press G anywhere). Use + beside Swordsmen or Archers to queue an available idle villager. Training takes 10 seconds after the villager reaches the barracks; queued villagers train one at a time per barracks. The timer and queue count appear over the barracks. Training is free for this test and becoming a warrior is permanent. The town hall shows the number of workers, idle villagers, warriors, and trainees.
+Build a barracks and approach it, then tap **Train warriors** (or press G anywhere). Pick Swordsmen or Archers and tap **Train** to queue an available idle villager. Training takes 10 seconds after the villager reaches the barracks; queued villagers train one at a time per barracks. The timer and queue count appear over the barracks. Training is free for this test and becoming a warrior is permanent. The town hall shows the number of workers, idle villagers, warriors, and trainees.
 
 Follow makes warriors escort the King and fight nearby enemies; Retreat immediately stops squad attacks and keeps them following without re-engaging. Select Follow to fight again. The King attacks nearby enemies automatically. A boar roams a territory southeast of town. Defeating it leaves 10 food for an available idle or food worker to collect; it respawns after 45 seconds. Villager warriors die permanently; the King returns to town with surviving warriors and no resource penalty for this test. Refreshing resets the settlement.
 
@@ -120,12 +120,17 @@ Enemies get stronger with distance from the town hall. Everything within 1,200 p
 
 ### Upgrades and the bear
 
-The Warriors menu also upgrades warriors. Swordsmen and archers each have a weapon ladder and an armor ladder, and an upgrade applies to every warrior of that kind. A ladder has three tools with three small levels each: buy all three levels, then the next tool. Each level adds 1 point and each new tool starts 5 points above the last one's start. Weapons add attack; armor adds defense. The King shares the swordsmen's upgrades.
+The Warriors menu shows one kind of warrior at a time, with its health, attack and defense, and also upgrades it. Swordsmen and archers each have a weapon ladder and an armor ladder, and an upgrade applies to every warrior of that kind. A ladder has five tools with three small levels each: buy all three levels, then the next tool. Each level adds 1 point and each new tool starts 5 points above the last one's start. Weapons add attack; armor adds defense. The King shares the swordsmen's upgrades.
 
-| Step | First tool | Second tool | Third tool |
-| --- | --- | --- | --- |
-| Buying the tool | Free | 100 wood, 40 stone | 175 wood, 80 stone |
-| Its three levels | 25, 35, 45 wood | 60, 70, 80 wood | 100, 110, 120 wood |
+| Tool | Buying the tool | Its three levels |
+| --- | --- | --- |
+| First | Free | 25, 35, 45 wood |
+| Second | 100 wood, 40 stone | 60, 70, 80 wood |
+| Third | 175 wood, 80 stone | 100, 110, 120 wood |
+| Fourth | 250 wood, 120 stone, 20 iron | 140, 155, 170 wood |
+| Fifth | 350 wood, 175 stone, 40 iron | 190, 210, 230 wood |
+
+Iron is meant to come from raiding enemy settlements. Nothing gives iron yet, so the last two tools can't be bought. Add to `resources.iron` to award it; the resource bar shows iron from the first piece on.
 
 A bear lives in a den in the northeast. It has 550 health, 45 attack and 10 defense, so better weapons matter more than numbers. It rests back to full health when left alone, drops 40 food, and returns after 120 seconds. The guided goals continue past the wildcat: upgrade a warrior, make a better weapon, then defeat the bear.
 
