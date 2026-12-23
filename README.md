@@ -31,11 +31,11 @@ python3 -m http.server 8000
 | Close Help | Esc |
 | Open Build | B or click Build |
 | Choose a building by keyboard | Press B, use left/right for categories, up/down for buildings, then Enter |
-| Move the building preview | Walk with WASD, arrow keys, or the thumbstick. Click or tap clear land to reposition |
+| Move the building preview | Click or tap where it should go. Walking with WASD, arrow keys, or the thumbstick carries it along |
 | Place the preview | Press Enter or click Place |
 | Cancel placement | Esc or click Cancel |
 
-On a touchscreen, tap visible resources or enemies for a specific order; drag on the world to move using a floating stick, including while positioning a building. Tap a fox or town hall to interact; during building placement, tap the world to position the preview. The Village button toggles its two-tab management panel; V opens or closes Villagers Info and G opens Barracks remotely. Build and Help buttons also toggle their panels. A completed barracks is required for training; if there are multiple, the nearest is used. Menus do not pause the game. The layout supports portrait and landscape.
+On a touchscreen, tap visible resources or enemies for a specific order; drag on the world to move using a floating stick, including while positioning a building. Tap a fox or town hall to interact; during building placement, tap the world to position the preview; the King stays where he is. The Village button toggles its two-tab management panel; V opens or closes Villagers Info and G opens Barracks remotely. Build and Help buttons also toggle their panels. A completed barracks is required for training; if there are multiple, the nearest is used. Menus do not pause the game. The layout supports portrait and landscape.
 
 To test on an iPhone, connect the phone and computer to the same Wi-Fi network, start the local server, and open `http://YOUR-COMPUTER-IP:8000` in Safari. Use your computer's local network IP address. This prototype runs in the browser.
 
@@ -51,7 +51,7 @@ The settlement starts with **20 Food**, **40 Wood**, **20 Stone**, **3 Populatio
 
 ## Build
 
-Choose a building in either the Production or Village & Military tab. Select the circled i on a card for its description and cost. Its preview remains on the King’s right side. Move the preview to clear land and choose **Place**. The outline and status tell you whether the site is available. Water, the bridge, scenery, buildings, and animalfolk block construction. Wood and stone are deducted when you confirm a valid placement. Buildings cost the amounts shown in the menu and stay in the settlement for the current session.
+Choose a building in either the Production or Village & Military tab. Select the circled i on a card for its description and cost. Its preview starts on the King’s right side and keeps its distance from him as he walks. Tapping moves only the preview. Move the preview to clear land and choose **Place**. The outline and status tell you whether the site is available. Water, the bridge, scenery, buildings, and animalfolk block construction. Wood and stone are deducted when you confirm a valid placement. Buildings cost the amounts shown in the menu and stay in the settlement for the current session.
 
 Construction takes **4 seconds after a fox arrives**. An idle fox is preferred, followed by the nearest available fox. If the chosen fox is carrying supplies, they deliver their load before traveling to the worksite. The timer below the site shows progress, and the fox resumes their previous job afterward. Farms and quarries provide recurring work when staffed. Lumber camps are wood drop-off points. Cottages add two population slots, and barracks raise the warband strength displayed in the HUD.
 
