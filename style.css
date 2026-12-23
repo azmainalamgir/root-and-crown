@@ -163,31 +163,33 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 .game[data-placing] :is(#opening-guide, #village-alert),
 .game:has(#help:not([hidden]), #build-menu:not([hidden]), #village-dialog[open]) #opening-guide { display: none; }
 
+/* Notices sit in the corner under the resource bar, clear of the action. An open goal folds to its title to make room, and
+   during a fight it goes away. */
 .game-notice {
-  position: fixed; z-index: 10; top: calc(var(--top) + 160px); left: 50%; width: max-content; max-width: min(360px, calc(100vw - 32px));
-  padding: 10px 18px; border: var(--outline); border-radius: 12px; background: var(--wood); color: var(--cream);
-  font-size: 16px; font-weight: 800; text-align: center; transform: translateX(-50%); pointer-events: none !important;
+  max-width: min(290px, calc(100vw - 130px)); padding: 7px 13px; border: var(--outline); border-radius: 12px; background: var(--wood); color: var(--cream);
+  font-size: 14px; font-weight: 800; line-height: 1.25; pointer-events: none !important;
 }
-.game-notice.event-active { animation: event-banner 5s linear both; }
+.game-notice.event-active { animation: notice 5s linear both; }
 .game:has(#village-dialog[open]) .game-notice { display: none; }
-/* During a fight, notices take the goal's place under the resource bar, clear of the action. */
-.game-notice.in-fight { position: relative; top: auto; left: auto; max-width: min(290px, calc(100vw - 130px)); padding: 8px 13px; font-size: 14px; line-height: 1.25; text-align: left; transform: none; }
-/* On upright phones the event card reaches the middle of the screen, so notices line up under it. */
-@media (max-width: 600px) and (orientation: portrait) {
-  .hud #event-card:not([hidden]) ~ .game-notice:not(.in-fight) { position: relative; top: auto; left: auto; max-width: min(290px, calc(100vw - 130px)); padding: 8px 13px; font-size: 14px; line-height: 1.25; text-align: left; transform: none; animation-name: fight-notice; }
-}
-/* On sideways phones they move to the right of the card. */
-@media (max-height: 470px) { .hud #event-card:not([hidden]) ~ .game-notice:not(.in-fight) { left: calc(50% + 125px); max-width: 300px; } }
-.game-notice.in-fight.event-active { animation-name: fight-notice; }
-.game-notice.in-fight:not([hidden]) { order: -1; }
-.status-panel { order: -2; }
+.hud:has(.game-notice:not([hidden])) #opening-details,
+.hud:has(~ .banner:not([hidden])) #opening-details,
 .hud:has(.in-fight:not([hidden])) #opening-guide { display: none; }
-@keyframes fight-notice { 0%, 100% { opacity: 0; } 5%, 90% { opacity: 1; } }
-@keyframes event-banner {
-  0% { opacity: 0; transform: translate(-50%, 8px); }
-  5%, 90% { opacity: 1; transform: translate(-50%, 0); }
-  100% { opacity: 0; transform: translate(-50%, -6px); }
+@keyframes notice { 0%, 100% { opacity: 0; } 4%, 92% { opacity: 1; } }
+
+/* Big moments: a band across the screen that fades out toward both sides. */
+.banner {
+  position: absolute; z-index: 1; top: 20%; left: 0; right: 0; display: grid; gap: 3px; padding: 11px 16px 13px; text-align: center; pointer-events: none;
+  background: linear-gradient(90deg, transparent, #4b3223d9 22% 78%, transparent); color: var(--cream); animation: banner 4s ease-out both;
 }
+.banner::before, .banner::after { content: ""; position: absolute; left: 0; right: 0; height: 2px; background: linear-gradient(90deg, transparent, var(--gold), transparent); }
+.banner::before { top: 0; }
+.banner::after { bottom: 0; }
+.banner strong { color: var(--gold); font: 800 clamp(24px, 7vw, 36px)/1.1 var(--title); }
+.banner span { font-size: clamp(14px, 4vw, 18px); font-weight: 800; line-height: 1.25; white-space: pre-wrap; }
+@media (max-width: 640px) { .banner { top: 226px; } }
+@media (max-width: 379px) { .banner { padding-left: 6px; padding-right: 6px; } .banner span { font-size: 13px; } }
+@media (max-height: 470px) { .banner { top: 54%; } }
+@keyframes banner { 0%, 100% { opacity: 0; } 6%, 85% { opacity: 1; } 0% { transform: translateY(8px); } 6% { transform: none; } }
 
 .minimap-frame { position: absolute; z-index: 2; padding: 0; top: var(--top); right: var(--right); width: 150px; height: 102px; overflow: hidden; border: var(--outline); border-radius: 12px; background: #a4c878; }
 #minimap { display: block; width: 100%; height: 100%; }
@@ -229,6 +231,8 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 @media (hover: hover) { .context-actions .button:hover { background: var(--card); } }
 .context-actions .button.primary-action { background: var(--green); color: #fffbea; }
 @media (hover: hover) { .context-actions .button.primary-action:hover { background: #48702f; } }
+.context-actions #claim-camp { flex-wrap: wrap; column-gap: 10px; row-gap: 0; background: var(--gold); }
+.context-actions #claim-camp .cost { font-size: 15px; }
 .context-actions #fight-boar.primary-action { background: var(--red); }
 .context-actions #fight-boar.primary-action.dodge { background: #f6cf4b; color: #3b2a20; min-height: 60px; font-size: 20px; }
 .squad-actions { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
@@ -337,7 +341,7 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 .gear-card .button small:empty { display: none; }
 .gear-card .new-tool { background: var(--gold); color: var(--ink); }
 @media (hover: hover) { .gear-card .new-tool:hover:enabled { background: #ffdf78; } }
-.gear-card .button:disabled { opacity: 1; border-color: var(--line); background: none; color: var(--ink); }
+.gear-card .button:disabled, .warrior-stats .button:disabled { opacity: 1; border-color: var(--line); background: none; color: var(--ink); }
 .gear-card .button:disabled > span:first-child { opacity: .65; }
 .gear-card .cost { flex: none; }
 .gear-card .cost:empty { display: none; }
@@ -465,6 +469,7 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   /* Little height to spare, so the resource bar moves into the open menu's header. */
   .game:has(#build-menu:not([hidden]), #village-dialog[open]) .hud { z-index: 6; top: calc(var(--top) + 8px); left: calc(var(--left) + 158px); }
   .game:has(#build-menu:not([hidden]), #village-dialog[open]) .roles { display: none; }
+  .game:has(#build-menu:not([hidden])) .game-notice { display: none; }
   #village-homes { display: none; }
   .action-stack { width: 200px; }
   .context-actions .button { min-height: 44px; }
