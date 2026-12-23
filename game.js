@@ -7260,7 +7260,7 @@ canvas.addEventListener("pointerdown", event => {
   canvas.setPointerCapture(event.pointerId);
 });
 canvas.addEventListener("pointermove", event => {
-  if (event.pointerId === placementTouch?.pointer) {
+  if (placementTouch && event.pointerId === placementTouch.pointer) {
     if (placement === placementTouch.preview) movePlacement(...worldPoint(event));
     return;
   }
@@ -7275,7 +7275,7 @@ canvas.addEventListener("pointermove", event => {
 });
 for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
   canvas.addEventListener(type, event => {
-    if (event.pointerId === placementTouch?.pointer) {
+    if (placementTouch && event.pointerId === placementTouch.pointer) {
       if (type === "pointerup" && placement === placementTouch.preview) movePlacement(...worldPoint(event));
       placementTouch = null;
       return;
