@@ -156,8 +156,24 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 .game-notice.event-active { animation: notice 5s linear both; }
 .game:has(#village-dialog[open]) .game-notice { display: none; }
 .hud:has(.game-notice:not([hidden])) #opening-details,
+.hud:has(~ .banner:not([hidden])) #opening-details,
 .hud:has(.in-fight:not([hidden])) #opening-guide { display: none; }
 @keyframes notice { 0%, 100% { opacity: 0; } 4%, 92% { opacity: 1; } }
+
+/* Big moments: a band across the screen that fades out toward both sides. */
+.banner {
+  position: absolute; z-index: 1; top: 20%; left: 0; right: 0; display: grid; gap: 3px; padding: 11px 16px 13px; text-align: center; pointer-events: none;
+  background: linear-gradient(90deg, transparent, #4b3223d9 22% 78%, transparent); color: var(--cream); animation: banner 4s ease-out both;
+}
+.banner::before, .banner::after { content: ""; position: absolute; left: 0; right: 0; height: 2px; background: linear-gradient(90deg, transparent, var(--gold), transparent); }
+.banner::before { top: 0; }
+.banner::after { bottom: 0; }
+.banner strong { color: var(--gold); font: 800 clamp(24px, 7vw, 36px)/1.1 var(--title); }
+.banner span { font-size: clamp(14px, 4vw, 18px); font-weight: 800; line-height: 1.25; white-space: pre-wrap; }
+@media (max-width: 640px) { .banner { top: 226px; } }
+@media (max-width: 379px) { .banner { padding-left: 6px; padding-right: 6px; } .banner span { font-size: 13px; } }
+@media (max-height: 470px) { .banner { top: 54%; } }
+@keyframes banner { 0%, 100% { opacity: 0; } 6%, 85% { opacity: 1; } 0% { transform: translateY(8px); } 6% { transform: none; } }
 
 .minimap-frame { position: absolute; z-index: 2; padding: 0; top: var(--top); right: var(--right); width: 150px; height: 102px; overflow: hidden; border: var(--outline); border-radius: 12px; background: #a4c878; }
 #minimap { display: block; width: 100%; height: 100%; }

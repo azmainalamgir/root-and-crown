@@ -213,7 +213,7 @@ function showNotice(message) {
   notice.classList.remove("event-active");
   notice.classList.toggle("in-fight", inFight());
   void notice.offsetWidth;
-  const seconds = clamp(2 + message.length * .04, 3, 5); // short ones go sooner
+  const seconds = clamp(4 + message.length * .04, 5, 8); // time to read it
   notice.style.animationDuration = `${seconds}s`;
   notice.classList.add("event-active");
   const panelNotice = document.querySelector("#village-notice");
@@ -242,9 +242,36 @@ function showVillageAlert(title, message) {
   villageAlertTimeout = setTimeout(closeVillageAlert, 15000);
 }
 document.querySelector("#close-village-alert").addEventListener("click", closeVillageAlert);
-function floatEvent(x, y, label, color = "#fff5d7") {
-  floatingEvents.push({ x, y, label, color, started: villageTime });
+function floatEvent(x, y, label, color = "#fff5d7", seconds = .8) {
+  floatingEvents.push({ x, y, label, color, seconds, started: villageTime });
   needsDraw = true;
+}
+// Small news floats up from where it happens. Off screen, or behind an open menu, it is a notice instead.
+function showNews(x, y, label, message = label) {
+  const inView = x > camera.x + 40 && x < camera.x + camera.width - 40 && y > camera.y + 60 && y < camera.y + camera.height - 60;
+  if (!inView || villageDialog.open || !buildMenu.hidden) { showNotice(message); return; }
+  villageStatus.textContent = message;
+  floatEvent(x, y, label, "#fff5d7", 2);
+}
+// Why something the player tried didn't work, over the King.
+function refuse(reason) {
+  for (const event of floatingEvents) if (event.refusal) event.seconds = 0;
+  if (villageDialog.open || !buildMenu.hidden) { showNotice(reason); return; }
+  villageStatus.textContent = reason;
+  floatEvent(king.x, king.y - 95 - (flight.airborne ? FLY_LIFT : 0), reason, "#ffc9a8", 2);
+  floatingEvents.at(-1).refusal = true;
+}
+// A band across the screen for the few big moments.
+const banner = document.querySelector("#banner");
+let bannerTimeout;
+function showBanner(title, hint) {
+  banner.querySelector("strong").textContent = title;
+  banner.querySelector("span").textContent = hint;
+  banner.hidden = true;
+  void banner.offsetWidth; // so that the animation starts again
+  banner.hidden = false;
+  clearTimeout(bannerTimeout);
+  bannerTimeout = setTimeout(() => { banner.hidden = true; }, 4000);
 }
 let needsDraw = true;
 let placement = null;
@@ -1150,8 +1177,8 @@ function refreshPlacement() {
 }
 
 function startPlacement(building) {
-  if (flight.airborne) { closeBuild(); showNotice("Land before placing a building."); return; }
-  if (boat.aboard) { closeBuild(); showNotice("Step off the boat before placing a building."); return; }
+  if (flight.airborne) { closeBuild(); refuse("Land first"); return; }
+  if (boat.aboard) { closeBuild(); refuse("Step off the boat first"); return; }
   if (building.kind === "dock" && constructionSites.some(site => site.kind === "dock")) {
     closeBuild(); showNotice("You already have a Dock."); return;
   }
@@ -1257,7 +1284,8 @@ function completeConstruction(site) {
   site.progress = 1;
   const milestone = site.kind === "garden" ? "farm" : site.kind;
   if (milestone in openingProgress) markOpeningProgress(milestone);
-  showNotice(site.name + " constructed" + (site.kind === "garden" ? ". Assign a villager to Food to work it." : ""));
+  if (site.kind === "garden") showNotice("Farm constructed. Assign a villager to Food to work it.");
+  else if (site.kind !== "dock") showNews(site.x, site.y - 60, site.name + " built", site.name + " constructed");
   if (site.kind === "cottage") resources.capacity += COTTAGE_ROOM;
   if (site.kind === "dock") {
     boat.dock = site;
@@ -1426,7 +1454,7 @@ function endWorkArea() {
 
 // Choosing an area works like placing a building: the circle moves, the King stays put, and nothing changes until it is set.
 function previewWorkArea(source = null) {
-  if (flight.airborne) { showNotice("Land to give orders."); return; }
+  if (flight.airborne) { refuse("Land to give orders"); return; }
   refreshResourceAction();
   const existing = source ? null : activeManualArea();
   const start = source ?? existing ?? nearbyResource;
@@ -1507,7 +1535,7 @@ function wildResource(item) {
 }
 
 function orderHarvest(target = null) {
-  if (flight.airborne) { showNotice("Land to give orders."); return; }
+  if (flight.airborne) { refuse("Land to give orders"); return; }
   refreshResourceAction();
   const resource = target && wildResource(target) ? target : nearbyResource;
   if (!resource) return;
@@ -2012,7 +2040,10 @@ function updateWorkerTask(fox, dt) {
         showNotice(villageStatus.textContent);
       }
     }
-    if (amount === HAUL_LIMIT) villageStatus.textContent = amount + " " + resource + " delivered";
+    if (amount === HAUL_LIMIT) {
+      villageStatus.textContent = amount + " " + resource + " delivered";
+      if (isVisible(fox)) floatEvent(fox.x, fox.y - 70, `+${amount} ${resource}`, "#fff2ce", 1.4);
+    }
     updateResourceHud();
     needsDraw = true;
   } else if (task.type === "leave") {
@@ -2063,8 +2094,7 @@ function updateWorkers(dt) {
       recruitment.splice(arriving, 1);
       startRecruits();
       updateResourceHud();
-      villageStatus.textContent = "New villager arrived";
-      showNotice(villageStatus.textContent);
+      showNews(recruit.x, recruit.y - 70, "New villager", "New villager arrived");
       needsDraw = true;
     }
   }
@@ -2395,7 +2425,7 @@ function updateTrainingQueues() {
       fox.maxHp = FIGHTERS[entry.job].health; fox.hp = fox.maxHp;
       fox.attackAt = 0; fox.combatPath = null;
       villageStatus.textContent = (entry.job === "swordsman" ? "Swordsman" : "Archer") + " trained";
-      showNotice(villageStatus.textContent);
+      showNews(fox.x, fox.y - 70, villageStatus.textContent);
       needsDraw = true; continue;
     }
     if (fox.load) continue;
@@ -2764,16 +2794,14 @@ function settlerDefeated(enemy) {
   if (enemySites.some(site => site.settlement === camp && site.enemy)) return enemyName(enemy) + " defeated.";
   camp.cleared = true;
   // Camps are too far from home for villagers to fetch the loot, so the squad brings it back.
-  Object.entries(camp.loot).forEach(([resource, amount], index) => {
-    resources[resource] += amount;
-    floatEvent(camp.x, camp.y - 30 - index * 26, `+${amount} ${resource}`, "#fff2ce");
-  });
+  for (const [resource, amount] of Object.entries(camp.loot)) resources[resource] += amount;
   updateResourceHud();
   if (camp === settlements[0]) markOpeningProgress("ratCamp");
   refreshOpeningGuide();
-  const { food, wood, stone, iron } = camp.loot;
-  return `The ${camp.name} is cleared! You win ${food} food, ${wood} wood, ${stone} stone and ${iron} iron.` +
-    (camp.base ? ` You can build ${BASES[camp.base].article} ${BASES[camp.base].label} here.` : "");
+  const loot = Object.entries(camp.loot).map(([resource, amount]) => `+${amount} ${resource}`).join("  ");
+  showBanner(`${camp.name[0].toUpperCase()}${camp.name.slice(1)} cleared!`, loot);
+  if (camp.base && !baseBlocked(planBase(camp))) showNotice(`You can build ${BASES[camp.base].article} ${BASES[camp.base].label} here.`);
+  return `The ${camp.name} is cleared! You win ${loot}.`;
 }
 
 // What the King can build at a cleared camp, named by the camp's `base`. His squad builds it, so no villager has to walk
@@ -2814,13 +2842,13 @@ function claimableCamp() {
 function claimCamp() {
   const camp = claimableCamp();
   if (!camp) return;
-  const { cost, label } = BASES[camp.base], missing = missingSupplies(cost);
-  if (missing.length) { showNotice(`You need ${missing.join(" and ")} to build here.`); return; }
+  const { cost } = BASES[camp.base], missing = missingSupplies(cost);
+  if (missing.length) { refuse(`Need ${missing.join(" and ")}`); return; }
   for (const [name, amount] of Object.entries(cost)) resources[name] -= amount;
+  notice.hidden = true; // it may still be saying that this can be built
   addBase(camp);
   if (!canStand(king.x, king.y, king.radius)) stepOut(king, camp);
   stepAside();
-  showNotice(`Your squad is building the ${label}.`);
   updateResourceHud();
   saveVillage();
 }
@@ -2842,8 +2870,8 @@ function updateBases() {
     if (base.kind === "hall") resources.capacity += HALL_ROOM;
     explored.reveal(base.x, base.y, BASES[base.kind].sight);
     updateResourceHud();
-    showNotice(base.kind === "hall" ? `Town hall built! Room for ${HALL_ROOM} more. Villagers now arrive ${halls().length} at a time.`
-      : "Outpost built! Warriors heal at its fire, and villagers can deliver here.");
+    if (base.kind === "hall") showBanner("Town hall built!", `Room for ${HALL_ROOM} more and faster recruiting`);
+    else showBanner("Outpost built!", "Warriors heal and villagers deliver here");
   }
 }
 const claimButton = document.querySelector("#claim-camp");
@@ -3477,7 +3505,8 @@ function updateCombat(dt) {
       if (boar.kind in openingProgress) markOpeningProgress(boar.kind);
     }
     for (const fox of workers) fox.retryAt = 0;
-    showNotice(villageStatus.textContent); needsDraw = true; continue;
+    if (!boar.site.settlement?.cleared) showNotice(villageStatus.textContent);
+    needsDraw = true; continue;
   }
   const home = boar.home, guarded = guardedSpot(boar), stats = ENEMY_KINDS[boar.kind];
   const targets = flight.airborne || boat.aboard ? fighters : [king,...fighters];
@@ -3684,8 +3713,8 @@ function refreshFightAction() {
     !slam && Math.hypot(king.x-b.x, king.y-b.y) > FIGHT_COMMAND_RANGE;
 }
 function fightBoar(target = null) {
-  if (flight.airborne) { showNotice("Land to give orders."); return; }
-  if (boat.aboard) { showNotice("Step off the boat to fight."); return; }
+  if (flight.airborne) { refuse("Land to give orders"); return; }
+  if (boat.aboard) { refuse("Step off the boat first"); return; }
   refreshFightAction();
   const enemy = target && activeEnemies().includes(target) && target.hp > 0
     ? target : activeEnemies().filter(item => item.hp > 0)
@@ -3693,7 +3722,7 @@ function fightBoar(target = null) {
   if (!enemy) return;
   if (!target && (Math.hypot(enemy.x - king.x, enemy.y - king.y) > FIGHT_COMMAND_RANGE || fightButton.hidden)) return;
   if (!workers.some(isWarrior)) {
-    showNotice("Train a warrior first.");
+    refuse("Train a warrior first");
     return;
   }
   if (enemy.kind === "hawk" && !workers.some(fox => fox.assignment === "archer")) {
@@ -3763,11 +3792,11 @@ function toggleFlight() {
   if (flight.airborne) {
     if (flight.landing) return;
     flight.landing = landingSpot();
-    if (!flight.landing) showNotice("Find clear ground to land on.");
+    if (!flight.landing) refuse("No clear ground here");
     return;
   }
   if (villageTime < (king.struckAt ?? -Infinity) + FLY_HIT_DELAY) {
-    showNotice("Too shaken to fly. Try again in a moment.");
+    refuse("Too shaken to fly yet");
     return;
   }
   if (combat.order === "fight") setSquadOrder("follow");
@@ -3929,7 +3958,7 @@ function landingBeside(direction) {
 function stepOffBoat(direction = kingHeading) {
   const spot = landingBeside(direction);
   boat.sailingHome = false;
-  if (!spot) { showNotice("Steer closer to a bank to step off."); return; }
+  if (!spot) { refuse("Steer closer to a bank"); return; }
   boat.aboard = false;
   boat.vx = boat.vy = 0;
   const taken = [spot];
@@ -6030,12 +6059,14 @@ function draw(now = 0) {
   }
 
   for (const effect of floatingEvents) {
-    const progress = clamp((villageTime - effect.started) / .8, 0, 1);
+    const progress = clamp((villageTime - effect.started) / (effect.seconds || .001), 0, 1);
     ctx.save();
-    ctx.globalAlpha = 1 - progress;
-    ctx.font = "bold 18px Nunito, system-ui, sans-serif";
+    // News stays solid long enough to read. Damage numbers fade from the start.
+    ctx.globalAlpha = effect.seconds > 1 ? Math.min(1, (1 - progress) * 3) : 1 - progress;
+    ctx.font = effect.seconds > 1 ? "800 21px Nunito, system-ui, sans-serif" : "bold 18px Nunito, system-ui, sans-serif";
     ctx.textAlign = "center";
-    ctx.lineWidth = 3;
+    ctx.lineWidth = effect.seconds > 1 ? 6 : 3;
+    ctx.lineJoin = "round";
     ctx.strokeStyle = "#493524";
     ctx.strokeText(effect.label, effect.x, effect.y - 20 * progress);
     ctx.fillStyle = effect.color;
@@ -6660,7 +6691,7 @@ function frame(now) {
   }
   if (floatingEvents.length) {
     for (let i = floatingEvents.length - 1; i >= 0; i--) {
-      if (villageTime - floatingEvents[i].started >= .8) floatingEvents.splice(i, 1);
+      if (villageTime - floatingEvents[i].started >= floatingEvents[i].seconds) floatingEvents.splice(i, 1);
     }
     needsDraw = true;
   }
