@@ -280,6 +280,11 @@ const slamOf = enemy => {
   return { ...slam, ...(!enemy.slams ? slam.opening : enemy.hp <= enemy.maxHp / 2 ? slam.angry : null) };
 };
 const PUSH_SECONDS = .3;
+// Archers on towers stand higher, see farther and shoot over walls. Only arrows reach them. They climb down to fight when
+// nobody else is left.
+const TOWER_LIFT = 76, TOWER_RANGE = 250;
+const liftOf = unit => unit.perched ? TOWER_LIFT : 0;
+const clearShot = (from, to) => from.perched || to.perched || clearSegment([from.x, from.y], [to.x, to.y], 4);
 const SETTLER_ARCHER_RANGE = 205, CHIEFTAIN_SCALE = 1.35, SETTLER_SLACK = 14;
 // Rats and other settlers walk upright, carry weapons and fight as a group.
 const isSettler = enemy => enemy.kind in settlerLooks;
@@ -672,7 +677,10 @@ const inTents = (tents, count, archers) => Array.from({ length: count }, (_, i) 
 });
 const RACCOON_WALL = { kind: "fence", half: 288, top: -200, bottom: 180, back: 0 };
 // The keep would hide a gate in the middle of the back wall, so it is to one side.
-const BADGER_WALL = { kind: "rampart", half: 402, top: -246, bottom: 228, back: 296 };
+const BADGER_WALL = { kind: "rampart", half: 402, top: -246, bottom: 228, back: 296, towers: true };
+// Towers stand where the wall meets the front gate, and behind each side gate. The back gate has none.
+const GATE_HALF = 92, BACK_GATE_HALF = 76, sideGateOf = ({ bottom }) => [bottom - 176, bottom - 30];
+const towerSpots = wall => [-1, 1].flatMap(side => [[side * GATE_HALF, wall.bottom], [side * wall.half, sideGateOf(wall)[0]]]);
 const raccoonVillage = (outside, inside, archersInside) => ({ name: "raccoon village", kind: "raccoon", share: .6, radius: 400,
   defenders: [[0, 40, "chieftain"], ...patrol(outside, { wall: RACCOON_WALL }), [-110, 100, "archer"], [110, 100, "archer"], [-200, 110, "archer"], [200, 110, "archer"],
     ...inTents(RACCOON_TENTS, inside, archersInside)],
@@ -686,17 +694,17 @@ const settlements = [
   raccoonVillage(4, 6, 1),
   raccoonVillage(6, 15, 5),
   { name: "badger stronghold", kind: "badger", share: .85, radius: 530,
-    defenders: [[0, 44, "chieftain"], ...patrol(6, { wall: BADGER_WALL }), [-250, 140, "archer"], [250, 140, "archer"],
-      [-170, 160, "archer"], [170, 160, "archer"], [-100, 120, "archer"], [100, 120, "archer"], ...inTents(BADGER_TENTS, 13, 4),
-      ...[-84, -60, -36, -12, 12, 36, 60, 84].map(x => [x, -22, undefined, "reserve"])],
+    defenders: [[0, 44, "chieftain"], ...patrol(6, { wall: BADGER_WALL }), ...inTents(BADGER_TENTS, 13, 4),
+      ...[-84, -60, -36, -12, 12, 36, 60, 84].map(x => [x, -22, undefined, "reserve"]),
+      ...towerSpots(BADGER_WALL).map(([x, y]) => [x, y + 9, "archer", undefined, true])],
     hall: { kind: "keep", y: -60, size: 1, footprint: [[-160, -56], [160, -56], [160, 14], [-160, 14]] },
     wall: BADGER_WALL, tents: BADGER_TENTS, chieftainLevel: 5, loot: { food: 120, wood: 350, stone: 180, iron: 60 } },
 ].map(camp => ({ ...camp, cleared: false, foughtAt: -Infinity }));
 const CAMP_SPACING = 1100;
 // A wall around a camp, in pieces: open gates in the front, both sides and the back (`back` is its middle), and a taller post at each corner and gate.
-const WALL_PIECE = 48, GATE_HALF = 92, BACK_GATE_HALF = 76;
-function wallPieces({ x, y, wall: { kind, half, top, bottom, back } }) {
-  const pieces = [], sideGate = [bottom - 176, bottom - 30];
+const WALL_PIECE = 48;
+function wallPieces({ x, y, wall }) {
+  const { kind, half, top, bottom, back } = wall, pieces = [], sideGate = sideGateOf(wall), towers = wall.towers ? towerSpots(wall) : [];
   const add = (part, dx, dy, footprint) => pieces.push({ kind: `${kind} ${part}`, x: x + dx, y: y + dy, size: 1, footprint });
   const across = [[-24, -12], [24, -12], [24, 8], [-24, 8]], down = [[-13, -46], [13, -46], [13, 6], [-13, 6]], post = [[-16, -14], [16, -14], [16, 8], [-16, 8]];
   const run = (from, to, place) => {
@@ -709,7 +717,9 @@ function wallPieces({ x, y, wall: { kind, half, top, bottom, back } }) {
     run(GATE_HALF, half, dx => add("across", side * dx, bottom, across));
     run(top, sideGate[0], dy => add("down", side * half, dy + 24, down));
     add("post", back + side * BACK_GATE_HALF, top, post);
-    for (const [dx, dy] of [[half, top], [half, sideGate[0]], [half, sideGate[1]], [half, bottom], [GATE_HALF, bottom]]) add("post", side * dx, dy, post);
+    for (const [dx, dy] of [[half, top], [half, sideGate[0]], [half, sideGate[1]], [half, bottom], [GATE_HALF, bottom]]) {
+      add(towers.some(([tx, ty]) => tx === side * dx && ty === dy) ? "tower" : "post", side * dx, dy, post);
+    }
   }
   return pieces;
 }
@@ -1212,7 +1222,7 @@ const viewOffset = { x: 0, y: 0 };
 const raidView = { amount: 0, x: 0, y: 0, camp: null };
 const RAID_VIEW_FROM = 620;
 // On a phone, zoomed out until the wall fits, but no farther than this.
-const RAID_VIEW_ZOOM = [.62, .8];
+const RAID_VIEW_ZOOM = [.6, .8];
 function updateRaidView(dt) {
   const edge = ({ x, y, wall }) => Math.hypot(Math.max(0, Math.abs(king.x - x) - wall.half), Math.max(0, y + wall.top - king.y, king.y - y - wall.bottom));
   const camp = settlements.find(camp => camp.wall && !camp.cleared && edge(camp) < RAID_VIEW_FROM);
@@ -1236,7 +1246,9 @@ function updateCamera() {
   camera.width = camera.fullWidth / zoom;
   camera.height = camera.fullHeight / zoom;
   camera.x = clamp(king.x + viewOffset.x + raidView.x - camera.width / 2, WORLD.left, WORLD.right - camera.width);
-  camera.y = clamp(king.y + viewOffset.y + raidView.y - camera.height / 2, WORLD.top, WORLD.bottom - camera.height);
+  // On a phone the buttons cover the bottom of the screen, so the view may go past the map's south edge to keep the King above them.
+  const covered = canvas.clientHeight > canvas.clientWidth ? 250 * camera.height / canvas.clientHeight : 0;
+  camera.y = clamp(king.y + viewOffset.y + raidView.y - camera.height / 2, WORLD.top, WORLD.bottom + covered - camera.height);
 }
 function easeView(dt) {
   if (areaPreview?.follow === "cursor") return; // a view that chased the cursor would never settle
@@ -2496,11 +2508,12 @@ const enemySites = [
   { kind: "wildcat", x: 230, y: 850, reach: 330, step: 24, respawnAt: 0,
     allows: (x, y) => x + 34 < riverX(y) - RIVER_HALF_WIDTH },
   { kind: "bear", x: bearDen.x, y: bearDen.y + 75, reach: 200, step: 20, respawnAt: 0 },
-  ...settlements.flatMap(camp => camp.defenders.map(([x, y, role, inside]) =>
-    ({ kind: camp.kind, role, inside, level: role === "chieftain" ? camp.chieftainLevel : undefined, x: camp.x + x, y: camp.y + y, reach: 120, step: 20, respawnAt: 0, settlement: camp }))),
+  ...settlements.flatMap(camp => camp.defenders.map(([x, y, role, inside, perch]) =>
+    ({ kind: camp.kind, role, inside, perch, level: role === "chieftain" ? camp.chieftainLevel : undefined, x: camp.x + x, y: camp.y + y, reach: 120, step: 20, respawnAt: 0, settlement: camp }))),
 ];
 // A settlement keeps its ground clear and its gates open, so only the other enemies need their way checked.
-function findEnemyHome({ kind, x, y, reach, step, allows, settlement }) {
+function findEnemyHome({ kind, x, y, reach, step, allows, settlement, perch }) {
+  if (perch) return { x, y };
   const radius = ENEMY_KINDS[kind].radius;
   const from = { x: clearing.x, y: clearing.y + 30, radius };
   for (let r = 0; r < reach; r += step) {
@@ -2520,7 +2533,7 @@ function spawnEnemy(site) {
 function addEnemy(kind, home, site) {
   const stats = ENEMY_KINDS[kind], level = site.level ?? threatAt(home.x, home.y), extra = (level - 1) * LEVEL_POINTS;
   const role = site.role === "chieftain" ? CHIEFTAINS[kind] : SETTLER_ROLES[site.role], health = stats.health * (role?.health ?? 1);
-  const enemy = { kind, site, home, ...home, level, role: site.role, inside: Boolean(site.inside), radius: stats.radius, facing: stats.facing, step: 0,
+  const enemy = { kind, site, home, ...home, level, role: site.role, inside: Boolean(site.inside), perched: Boolean(site.perch), radius: stats.radius, facing: stats.facing, step: 0,
     hp: health, maxHp: health, attack: stats.attack + extra + (role?.attack ?? 0), defense: stats.defense + extra + (role?.defense ?? 0), attackAt: 0,
     combatPath: null, roamAt: 0, target: null, hurtUntil: 0, biteUntil: 0, pounceUntil: 0 };
   combat.enemies.push(enemy);
@@ -2590,9 +2603,20 @@ function updateShelters(camp) {
     else if (Math.hypot(enemy.x - enemy.home.x, enemy.y - enemy.home.y) < 14) { enemy.inside = true; enemy.roamGoal = null; needsDraw = true; }
   }
 }
+function updatePerches(camp) {
+  const group = combat.enemies.filter(enemy => enemy.site.settlement === camp), alone = group.every(enemy => enemy.site.perch);
+  for (const enemy of group) {
+    if (!enemy.site.perch || enemy.perched !== alone) continue;
+    enemy.perched = !alone;
+    if (alone) Object.assign(enemy, findEnemyHome({ ...enemy.site, perch: false, x: enemy.home.x * .9 + camp.x * .1, y: enemy.home.y - 45 }));
+    else Object.assign(enemy, enemy.home);
+    enemy.combatPath = enemy.target = null;
+    needsDraw = true;
+  }
+}
 function updateSettlements() {
   for (const camp of settlements) {
-    if (!camp.cleared) updateShelters(camp);
+    if (!camp.cleared) { updateShelters(camp); updatePerches(camp); }
     if (camp.cleared || villageTime - camp.foughtAt <= REINFORCE_AFTER) continue;
     for (const site of enemySites) if (site.settlement === camp && !site.enemy) site.respawnAt = Math.min(site.respawnAt, villageTime);
   }
@@ -2628,7 +2652,7 @@ function hitEnemy(boar, attack, from) {
   boar.hp -= damage; boar.hurtUntil = villageTime + .18;
   combat.lastBlowAt = villageTime;
   knockBack(boar, from || king, 1.5);
-  floatEvent(boar.x, boar.y - 55, "−" + Math.round(damage), "#fff2ce");
+  floatEvent(boar.x, boar.y - liftOf(boar) - 55, "−" + Math.round(damage), "#fff2ce");
   const rank = unit => unit?.assignment === "swordsman" ? 2 : unit?.assignment === "archer" ? 1 : 0;
   if (from && rank(from) > rank(boar.target)) boar.target = from;
   if (boar.site.settlement) boar.site.settlement.foughtAt = boar.site.settlement.alarmedAt = villageTime;
@@ -2854,9 +2878,9 @@ function opponentFor(fox, ordered, fighters) {
     const crowd = fighters.filter(unit => unit !== fox && unit.opponent === enemy && unit.assignment === fox.assignment).length;
     return away(enemy) + crowd * (archer ? 15 : 45) - (enemy === ordered ? 150 : 0);
   };
-  let best = ordered, least = Infinity;
+  let best = ordered.perched && !archer ? null : ordered, least = Infinity;
   for (const enemy of groupOf(ordered)) {
-    const price = enemy.hp > 0 ? cost(enemy) : Infinity;
+    const price = enemy.hp > 0 && (archer || !enemy.perched) ? cost(enemy) : Infinity;
     if (price < least) { best = enemy; least = price; }
   }
   return fox.opponent = best;
@@ -2933,7 +2957,7 @@ function archerPosition(fox, enemy, fighters) {
   const away = spot => Math.hypot(spot.x - enemy.x, spot.y - enemy.y);
   const nearest = fox.backUntil > villageTime ? ARCHER_NEAREST : 0; // only a hit makes an archer step back
   const canShootFrom = spot => away(spot) > nearest && away(spot) < ARCHER_RANGE - 8 &&
-    clearSegment([spot.x, spot.y], [enemy.x, enemy.y], 4);
+    clearShot(spot, enemy);
   if (fox.positionTarget !== enemy) fox.archerSpot = canShootFrom(fox) ? { x: fox.x, y: fox.y } : null;
   if (fox.archerSpot && (canShootFrom(fox.archerSpot) || villageTime < fox.archerSpot.until)) return fox.archerSpot;
   const around = (angle, distance) => ({ x: enemy.x + Math.cos(angle) * distance, y: enemy.y + Math.sin(angle) * distance });
@@ -2966,7 +2990,7 @@ function updateCombat(dt) {
   updateSettlements();
   for (const site of enemySites) if (!site.enemy && villageTime >= site.respawnAt) spawnEnemy(site);
   const enemies = [...activeEnemies()], leader = squadLeader();
-  const nearestEnemy = (unit, range) => enemies.filter(e => e.hp > 0 && Math.hypot(e.x-unit.x,e.y-unit.y) < range)
+  const nearestEnemy = (unit, range) => enemies.filter(e => e.hp > 0 && !(e.perched && unit.assignment !== "archer") && Math.hypot(e.x-unit.x,e.y-unit.y) < range)
     .sort((a,b) => Math.hypot(a.x-unit.x,a.y-unit.y)-Math.hypot(b.x-unit.x,b.y-unit.y))[0] || null;
   const fighters = workers.filter(fox => isWarrior(fox) && !isAboard(fox));
   const dist = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
@@ -2982,7 +3006,7 @@ function updateCombat(dt) {
     const boar = a.target;
     const flies = isSettler(a.from) ? fighters.includes(boar) || (boar === king && !flight.airborne && !boat.aboard) : enemies.includes(boar);
     if (!flies || boar.hp <= 0 || a.life <= 0) { arrows.splice(i,1); continue; }
-    const dx = boar.x-a.x, dy = boar.y-a.y, d = Math.hypot(dx,dy), step = ARROW_SPEED*dt;
+    const dx = boar.x-a.x, dy = boar.y-liftOf(boar)-a.y, d = Math.hypot(dx,dy), step = ARROW_SPEED*dt;
     if (d <= step + 8) {
       arrows.splice(i,1);
       if (isSettler(a.from)) applyEnemyStrike(a.from, boar, fighters);
@@ -3014,13 +3038,13 @@ function updateCombat(dt) {
     const fighting = combat.order === "follow" || combat.order === "fight";
     if (dodge(fox, dt)) continue;
     const ordered = combat.order === "fight" && enemies.includes(combat.fightTarget) ? combat.fightTarget : null;
-    const boar = ordered ? opponentFor(fox, ordered, fighters) : defending ? intruders.sort((a, b) => dist(a, fox) - dist(b, fox))[0] : nearestEnemy(fox, 450);
+    const boar = ordered ? opponentFor(fox, ordered, fighters) : defending ? intruders.filter(e => !e.perched || fox.assignment === "archer").sort((a, b) => dist(a, fox) - dist(b, fox))[0] : nearestEnemy(fox, 450);
     const orderedTarget = Boolean(ordered);
     const engage = boar && boar.hp > 0 && (defending || fighting && (orderedTarget ||
       (dist(fox,boar) < (isSettler(boar) && !boar.target ? SETTLER_NOTICE_RANGE : AUTO_FIGHT_WARRIOR_RANGE) && dist(leader,boar) < AUTO_FIGHT_KING_RANGE && dist(boar,guardedSpot(boar)) < chaseRange(boar))));
     if (engage) {
       const archer = fox.assignment === "archer", range = archer ? ARCHER_RANGE : boar.radius+fox.radius+8;
-      const blocked = () => archer && !clearSegment([fox.x,fox.y],[boar.x,boar.y],4);
+      const blocked = () => archer && !clearShot(fox, boar);
       const swinging = fox.attackUntil > villageTime;
       if (archer) {
         if (fox.backUntil && fox.backUntil <= villageTime) {
@@ -3102,12 +3126,12 @@ function updateCombat(dt) {
   const cat = boar.kind === "wildcat";
   const archer = boar.role === "archer";
   // Settlers come a little closer than they need to, so that small steps by their target don't keep them moving.
-  const strikeRange = unit => archer ? SETTLER_ARCHER_RANGE : boar.radius + unit.radius + (isSettler(boar) ? SETTLER_SLACK : 6);
+  const strikeRange = unit => boar.perched ? TOWER_RANGE : archer ? SETTLER_ARCHER_RANGE : boar.radius + unit.radius + (isSettler(boar) ? SETTLER_SLACK : 6);
   const blocked = unit => {
     if (!archer) return false;
     if (villageTime >= (boar.lookAt || 0)) {
       boar.lookAt = villageTime + .2 + Math.random() * .1;
-      boar.shotBlocked = !clearSegment([boar.x, boar.y], [unit.x, unit.y], 4);
+      boar.shotBlocked = !clearShot(boar, unit);
     }
     return boar.shotBlocked;
   };
@@ -3115,6 +3139,15 @@ function updateCombat(dt) {
   if (isSettler(boar) && !archer && boar.target && !boar.windup && dist(boar, boar.target) > strikeRange(boar.target) + 20) {
     const near = fighters.filter(unit => dist(unit, boar) < strikeRange(unit) + 45 && inReach(unit)).sort((a, b) => dist(a, boar) - dist(b, boar))[0];
     if (near) boar.target = near;
+  }
+  if (boar.perched && !boar.windup) {
+    // Nobody up here moves: they shoot at whoever is nearest.
+    const near = alarmed(guarded) ? targets.filter(unit => dist(unit, boar) < TOWER_RANGE).sort((a, b) => (a === king) - (b === king) || dist(a, boar) - dist(b, boar))[0] : null;
+    boar.target = near ?? null;
+    if (near) boar.facing = near.x >= boar.x ? 1 : -1;
+    if (near && villageTime >= boar.attackAt) beginEnemyWindup(boar, near, "strike", stats.windup);
+    if (boar.hurtUntil > villageTime) needsDraw = true;
+    continue;
   }
   let target = boar.target;
   if (cat) boar.moveSpeed = 0;
@@ -3159,7 +3192,7 @@ function updateCombat(dt) {
       boar.attackUntil = villageTime + SWING_SECONDS;
     }
     if (!validTarget || dist(boar, target) > strikeRange(target) + (archer ? 30 : 0)) continue;
-    if (archer) { arrows.push({ x: boar.x, y: boar.y, target, from: boar, life: 2 }); continue; }
+    if (archer) { arrows.push({ x: boar.x, y: boar.y - liftOf(boar), target, from: boar, life: 2 }); continue; }
     applyEnemyStrike(boar, target, fighters);
     continue;
   }
@@ -4949,6 +4982,12 @@ function drawFence(paint, part) {
     block(paint, -5, -50, 10, 14, 3, "#ffd879", ink, 2.5);
   }
 }
+// The front edge of a tower's platform. It is drawn again over an archer standing there.
+function drawBattlement(paint) {
+  block(paint, -29, -TOWER_LIFT + 3, 58, 15, 2, "#4d4a52", ink, 3.5);
+  for (const x of [-29, -8, 13]) block(paint, x, -TOWER_LIFT - 7, 16, 13, 2, "#8b878e", ink, 3);
+  for (const side of [-1, 1]) smoothOutlined(paint, "#efe6d2", `M${side * 27} ${-TOWER_LIFT + 15} C${side * 38} ${-TOWER_LIFT + 14} ${side * 42} ${-TOWER_LIFT + 5} ${side * 38} ${-TOWER_LIFT - 6} C${side * 34} ${-TOWER_LIFT + 3} ${side * 30} ${-TOWER_LIFT + 5} ${side * 25} ${-TOWER_LIFT + 6} Z`, 2.2);
+}
 function drawRampart(paint, part) {
   const face = "#6b676d", top = "#8b878e", shade = "#4d4a52";
   if (part === "across") {
@@ -4962,6 +5001,12 @@ function drawRampart(paint, part) {
     for (const x of [-13, 13]) line(paint, ink, 3.5, [[x, -92], [x, -38]]);
     line(paint, ink, 3, [[-13, -38], [13, -38]]);
     for (const y of [-80, -54]) line(paint, shade, 2.5, [[-5, y], [6, y]]);
+  } else if (part === "tower") {
+    ellipse(paint, 0, 8, 29, 7, "#28222c66");
+    outlined(paint, face, [[-24, 9], [-21, -TOWER_LIFT], [21, -TOWER_LIFT], [24, 9]], 4);
+    polygon(paint, shade, [[11, 7], [10, -TOWER_LIFT + 2], [19, -TOWER_LIFT + 2], [22, 7]]);
+    for (const [x, y] of [[-14, -44], [-4, -28], [-16, -12]]) line(paint, shade, 2.5, [[x, y], [x + 11, y]]);
+    drawBattlement(paint);
   } else {
     ellipse(paint, 0, 7, 22, 6, "#28222c66");
     outlined(paint, face, [[-18, 8], [-16, -74], [16, -74], [18, 8]], 4);
@@ -5075,7 +5120,7 @@ function getScenerySprite(item) {
     case "lodge": drawLodge(paint); break;
     case "keep": drawKeep(paint); break;
     case "fence across": case "fence down": case "fence post": drawFence(paint, item.kind.slice(6)); break;
-    case "rampart across": case "rampart down": case "rampart post": drawRampart(paint, item.kind.slice(8)); break;
+    case "rampart across": case "rampart down": case "rampart post": case "rampart tower": drawRampart(paint, item.kind.slice(8)); break;
   }
   // Sample the painted silhouette, including transparent gaps between fence posts.
   const pixels = paint.getImageData(0, 0, sprite.width, sprite.height).data;
@@ -5357,6 +5402,18 @@ function drawSlam(enemy) {
     needsDraw = true;
   }
 }
+// More of the woods that end the map, where the view goes past its south edge.
+function drawWoodsBeyond() {
+  const bottom = camera.y + camera.height;
+  if (bottom <= WORLD.bottom) return;
+  const { sprite, originX, originY } = getScenerySprite({ kind: "tree" });
+  for (let row = Math.floor(WORLD.bottom / 46); row * 46 < bottom + 80; row++) {
+    for (let column = Math.floor(camera.x / 46) - 1; column * 46 < camera.x + camera.width + 46; column++) {
+      const x = (column + .4 + chance(column, row, 20) * .2) * 46, y = (row + .4 + chance(column, row, 21) * .2) * 46;
+      if (y > WORLD.bottom - 5) ctx.drawImage(sprite, x - originX, y - originY);
+    }
+  }
+}
 const campFires = () => settlements.filter(camp => !camp.cleared).map(camp => ({ kind: "campfire", small: true, x: camp.x, y: camp.y }));
 function draw(now = 0) {
   ctx.setTransform(canvas.width / camera.width, 0, 0, canvas.height / camera.height, 0, 0);
@@ -5472,10 +5529,12 @@ function draw(now = 0) {
         ctx.fillStyle = "#fffdf555"; ctx.fill();
         ctx.lineWidth = 3; ctx.strokeStyle = hovered.type === "enemy" ? "#c93b2c" : "#fffdf5"; ctx.stroke();
       }
+      if (item.perched) ctx.translate(0, -TOWER_LIFT);
       if (item.kind in enemyArt) {
         const knock = isSettler(item) ? { x: 0, y: 0 } : knockOffset(item); // a settler's own art moves it
         ctx.translate(knock.x, knock.y);
         drawEnemy(ctx, item);
+        if (item.perched) { ctx.translate(0, TOWER_LIFT - 9); drawBattlement(ctx); ctx.translate(0, 9 - TOWER_LIFT); }
       }
       else if (item.kind === "campfire") drawCampfire(ctx, item.small ? 1.1 : undefined);
       else if (item === king && flight.height > 0) {
@@ -5501,9 +5560,10 @@ function draw(now = 0) {
     }
   }
 
+  drawWoodsBeyond();
   drawClearingLabel();
   for (const arrow of arrows) {
-    const angle = Math.atan2(arrow.target.y-arrow.y, arrow.target.x-arrow.x);
+    const angle = Math.atan2(arrow.target.y-liftOf(arrow.target)-arrow.y, arrow.target.x-arrow.x);
     ctx.save(); ctx.translate(arrow.x, arrow.y-20); ctx.rotate(angle);
     line(ctx, ink, 4, [[-13, 0], [8, 0]]);
     line(ctx, "#efe0ba", 1.8, [[-13, 0], [8, 0]]);
@@ -5690,7 +5750,7 @@ function worldPoint(event) {
 function thingAt(x, y) {
   const enemy = activeEnemies().filter(item => item.hp > 0 &&
     Math.abs(item.x - x) <= (item.kind === "bear" ? 88 : isSettler(item) ? 30 : Math.max(55, item.radius + 30)) &&
-    y >= item.y - (item.kind === "bear" ? 112 : 90) && y <= item.y + 25)
+    y >= item.y - liftOf(item) - (item.kind === "bear" ? 112 : 90) && y <= item.y - liftOf(item) + 25)
     .sort((a, b) => b.y - a.y)[0];
   if (enemy) return { type: "enemy", target: enemy };
   const villager = workers.filter(worker => Math.abs(worker.x - x) < 28 && y >= worker.y - 57 && y <= worker.y + 10)
@@ -6261,7 +6321,10 @@ function restoreVillage(save) {
   }
   for (const site of enemySites) {
     const saved = save.enemies[siteName(site)];
-    if (!saved) continue;
+    if (!saved) {
+      if (site.settlement?.cleared) site.respawnAt = Infinity; // a defender added since the camp was cleared
+      continue;
+    }
     site.respawnAt = saved.respawnAt ?? Infinity;
     if (saved.home) site.home = saved.home;
     if (saved.discovered) combat.discovered.add(site);
