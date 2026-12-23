@@ -7,7 +7,7 @@
   <link rel="icon" href="data:,">
   <title>Root and Crown</title>
   <link rel="stylesheet" href="style.css">
-  <script src="game.js?v=e6e51350" defer></script>
+  <script src="game.js?v=aaaa943d" defer></script>
 </head>
 <body>
   <main class="game" aria-label="Root and Crown">
@@ -77,11 +77,11 @@
       <div class="help-content">
         <section class="help-section"><h3>Move &amp; explore</h3>
           <p>Drag on the world to move the King. On a keyboard, use <kbd>WASD</kbd> or the arrow keys.</p>
-          <p>Use the minimap to find your King, village and enemies. The white outline shows the current view.</p>
+          <p>Use the minimap to find your King and village. Enemies appear as red dots once you have seen them. The white outline shows the current view.</p>
         </section>
         <section class="help-section"><h3>Gather &amp; manage</h3>
           <p>Tap or click a visible tree or rock to order a fox to gather it. Use <strong>Gather area</strong> to direct workers to a resource area.</p>
-          <p>Open <strong>Village</strong> to recruit foxes and assign jobs; the Barracks tab trains idle foxes as warriors. Tap <strong>Idle</strong> in the HUD for quick assignments.</p>
+          <p>Open <strong>Village</strong> to recruit foxes and assign jobs; the Barracks tab trains idle foxes as warriors and upgrades their weapons and armor. Tap <strong>Idle</strong> in the HUD for quick assignments.</p>
         </section>
         <section class="help-section"><h3>Watch your foxes</h3>
           <p>The dot above a fox is <strong>green</strong> on the way to work or working, <strong>gold</strong> when carrying supplies and <strong>cream</strong> when waiting. Tap a fox to see what they are doing.</p>
@@ -92,10 +92,11 @@
         </section>
         <section class="help-section"><h3>Lead your warriors</h3>
           <p>Tap or click an enemy to send warriors to fight. <strong>Follow</strong> escorts the King; <strong>Retreat</strong> calls the squad back without fighting.</p>
+          <p>The Owl King can <strong>Fly</strong> over trees and water near the village. Enemies ignore him in the air, and his warriors wait where he took off.</p>
           <p>Bring injured warriors and the King to the campfire clearing to heal.</p>
         </section>
         <section class="help-section keyboard-help"><h3>Keyboard shortcuts</h3>
-          <p><kbd>E</kbd> recruits nearby or opens a nearby barracks. <kbd>F</kbd> fights or gathers nearby; <kbd>R</kbd> sets a gathering area.</p>
+          <p><kbd>E</kbd> recruits nearby or opens a nearby barracks. <kbd>F</kbd> fights or gathers nearby; <kbd>R</kbd> sets a gathering area. <kbd>Q</kbd> makes the Owl King fly or land.</p>
           <p><kbd>V</kbd> opens Village, <kbd>G</kbd> opens Barracks and <kbd>B</kbd> opens Build. In Village, use <kbd>↑</kbd> / <kbd>↓</kbd> to move between assignment or training buttons and <kbd>Enter</kbd> to use one.</p>
           <p><kbd>H</kbd> toggles Help; <kbd>Esc</kbd> closes it.</p>
         </section>
@@ -122,6 +123,7 @@
       <div class="action-stack" aria-label="Nearby actions and squad orders">
         <div class="context-actions" aria-label="Nearby actions">
           <button id="fight-boar" class="help-toggle" type="button" aria-keyshortcuts="F" aria-pressed="false" hidden>Fight boar <kbd>F</kbd></button>
+          <button id="fly-action" class="help-toggle" type="button" aria-keyshortcuts="Q" aria-pressed="false" hidden>Fly <kbd>Q</kbd></button>
           <button id="resource-order" class="help-toggle" type="button" aria-keyshortcuts="F" hidden>Chop tree</button>
           <button id="area-order" class="help-toggle" type="button" aria-keyshortcuts="R" hidden>Gather area <kbd>R</kbd></button>
           <button id="barracks-action" class="help-toggle" type="button" aria-keyshortcuts="E" hidden>Manage warriors <kbd>E</kbd></button>
@@ -154,7 +156,7 @@
         <canvas width="96" height="96" aria-hidden="true"></canvas><strong>Wolf King</strong><small>+20% warband strength</small>
       </button>
       <button class="king-card" type="button" data-king="owl">
-        <canvas width="96" height="96" aria-hidden="true"></canvas><strong>Owl King</strong><small>Scout</small>
+        <canvas width="96" height="96" aria-hidden="true"></canvas><strong>Owl King</strong><small>Flies over the woods</small>
       </button>
     </div>
   </dialog>
@@ -189,9 +191,19 @@
     <h3 id="barracks-title">Troop training</h3>
     <p id="barracks-summary"></p>
     <p>Choose an idle fox to train. Warriors remain warriors permanently.</p>
-    <div class="warrior-rows">
+    <div class="warrior-rows warrior-group">
       <div><span><strong>⚔ Swordsmen</strong><small data-training-count="swordsman"></small></span><button class="help-toggle" type="button" data-train="swordsman" aria-label="Queue a swordsman">+</button></div>
+      <div class="upgrade-rows">
+        <div><span><strong></strong><small data-upgrade-effect></small><small data-upgrade-missing></small></span><button class="help-toggle" type="button" data-warrior="swordsman" data-upgrade="weapon"><b></b><small></small></button></div>
+        <div><span><strong></strong><small data-upgrade-effect></small><small data-upgrade-missing></small></span><button class="help-toggle" type="button" data-warrior="swordsman" data-upgrade="armor"><b></b><small></small></button></div>
+      </div>
+    </div>
+    <div class="warrior-rows warrior-group">
       <div><span><strong>🏹 Archers</strong><small data-training-count="archer"></small></span><button class="help-toggle" type="button" data-train="archer" aria-label="Queue an archer">+</button></div>
+      <div class="upgrade-rows">
+        <div><span><strong></strong><small data-upgrade-effect></small><small data-upgrade-missing></small></span><button class="help-toggle" type="button" data-warrior="archer" data-upgrade="weapon"><b></b><small></small></button></div>
+        <div><span><strong></strong><small data-upgrade-effect></small><small data-upgrade-missing></small></span><button class="help-toggle" type="button" data-warrior="archer" data-upgrade="armor"><b></b><small></small></button></div>
+      </div>
     </div>
     <p id="training-status" role="status"></p>
     </section>

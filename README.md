@@ -27,6 +27,7 @@ python3 -m http.server 8000
 | Manage staffing | Open the town hall and use the Wood, Stone, and Food counters |
 | Quick-assign an idle fox | Select Idle in the HUD, then choose Wood, Stone, or Food |
 | Open workforce or troop management | Select Workers or Warriors in the HUD |
+| Fly or land (Owl King) | Press Q or tap Fly / Land |
 | Toggle Help | H or click Help |
 | Close Help | Esc |
 | Open Build | B or click Build |
@@ -74,9 +75,11 @@ Supplies are credited when a fox reaches the appropriate drop-off. After deliver
 
 In `game.js`, change `WALK_SPEED` to tune movement and `landmarks` to place scenery. The terrain and all character art are drawn from shapes in Canvas 2D.
 
-The Stag speeds up gathering and building production by 20%. The Wolf adds 20% to the displayed warband strength. The Owl is playable, with its scouting perk on hold.
+The Stag speeds up gathering and building production by 20%. The Wolf adds 20% to the displayed warband strength. The Owl can fly.
 
-The high overhead view uses broad roof planes and short front walls. The foxes share one silhouette and carry different supplies. Characters are drawn facing right with their feet at the origin.
+The Owl King takes off with **Fly** and glides over trees, rocks, and the river at 1.6 times walking speed, with a soft start and stop. He turns back 850 pixels from the town hall, which reaches the boar and the bear but not the wildcat. In the air he cannot attack, be hurt, place buildings, or give orders to foxes and warriors, and enemies ignore him. His warriors wait where he took off. He lands on clear ground, and cannot take off for 3 seconds after being hit.
+
+The high overhead view uses broad roof planes and short front walls. Every character uses the same style: smooth curves, a dark outline, and flat color, drawn with the `smooth` helpers in `game.js`. The foxes share one silhouette and carry different supplies. Characters are drawn facing right with their feet at the origin.
 
 ## Opening goals
 
@@ -96,4 +99,17 @@ The boar has an elongated, rounded woodland silhouette with a dark mane and pale
 
 The enlarged dirt clearing in front of the Town Hall is the campfire healing area. Enter it with the King to gather warriors around the fire; the King and warriors inside recover 10 HP per second. The clearing shows group healing progress, then briefly turns green when everyone present is fully healed. Leaving interrupts recovery.
 
-The minimap shows the King, settlement buildings, river, bridge, enemies, and the current camera view. The campfire clearing must remain unobstructed when placing buildings. A stone assignment shows a notice if the current gathering area has no stone and no usable quarry.
+### Upgrades and the bear
+
+The Barracks tab also upgrades warriors. Swordsmen and archers each have a weapon ladder and an armor ladder, and an upgrade applies to every warrior of that kind. A ladder has three tools with three small levels each: buy all three levels, then the next tool. Each level adds 10% and each new tool starts 50% above the last one's start. Weapons raise damage; armor divides the damage taken.
+
+| Step | First tool | Second tool | Third tool |
+| --- | --- | --- | --- |
+| Buying the tool | Free | 100 wood, 40 stone | 175 wood, 80 stone |
+| Its three levels | 25, 35, 45 wood | 60, 70, 80 wood | 100, 110, 120 wood |
+
+A bear lives in a den in the northeast. It has 850 health, hits for 55, and its thick hide takes 7 off every blow, so better weapons matter more than numbers. It rests back to full health when left alone, drops 40 food, and returns after 120 seconds. The guided goals continue past the wildcat: upgrade a warrior, make a better weapon, then defeat the bear.
+
+These are balance guesses to tune in play. In `game.js`, change `upgradeLevelCosts`, `upgradeToolCosts`, `UPGRADE_PER_LEVEL`, and `UPGRADE_PER_TOOL` for upgrades, the `BEAR_` constants for the bear, and the `FLY_` constants for flight.
+
+The minimap shows the King, settlement buildings, river, bridge, and the current camera view. Each kind of enemy appears as a red dot once it has been on screen, and is shown again whenever it returns. The campfire clearing must remain unobstructed when placing buildings. A stone assignment shows a notice if the current gathering area has no stone and no usable quarry.

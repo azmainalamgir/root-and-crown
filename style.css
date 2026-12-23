@@ -1056,3 +1056,12 @@ button.hud-role.needs-attention { animation: idle-attention 1s ease-in-out infin
 }
 /* The goal returns once the alert closes, so the two never crowd a sideways phone. */
 #village-alert:not([hidden]) ~ #opening-guide { display: none; }
+
+/* Each kind of warrior is trained and upgraded in one group in the Barracks tab. */
+#village-dialog .warrior-group > .upgrade-rows { display:block; margin:-2px 0 14px; padding:0 0 0 12px; border:0; border-left:3px solid #bea982; border-radius:0; background:none; box-shadow:none; }
+.upgrade-rows > div { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:7px 0; }
+.upgrade-rows > div + div { border-top:1px solid #bea98280; }
+#village-dialog .upgrade-rows button { flex:none; min-width:112px; min-height:46px; padding:5px 9px; font-size:14px; font-weight:800; line-height:1.2; }
+#village-dialog .upgrade-rows button small { margin-top:2px; font-size:12px; font-weight:650; }
+.upgrade-rows small:empty { display:none; }
+.upgrade-rows [data-upgrade-missing] { color:#94472f; font-weight:700; }
