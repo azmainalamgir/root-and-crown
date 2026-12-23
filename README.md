@@ -93,7 +93,7 @@ Build a barracks and approach it, then tap **Train warriors** (or press G anywhe
 
 Follow makes warriors escort the King and fight nearby enemies; Retreat immediately stops squad attacks and keeps them following without re-engaging. Select Follow to fight again. The King attacks nearby enemies automatically. A boar roams a territory southeast of town. Defeating it leaves 10 food for an available idle or food worker to collect; it respawns after 45 seconds. Villager warriors die permanently; the King returns to town with surviving warriors and no resource penalty for this test. Refreshing resets the settlement.
 
-Warriors follow in ranks behind the King and catch up when left behind. Archers briefly move toward the King when hit. The boar wanders near its territory and trees fade when they obscure it. Its visible steak contains 10 food.
+Warriors follow in ranks behind the King and catch up when left behind. In a fight, swordsmen lunge, hop and circle the enemy while archers fan out and shoot from well behind them. Archers step back briefly when hit. The boar wanders near its territory and trees fade when they obscure it. Its visible steak contains 10 food.
 
 Near the boar, tap **Fight boar** or press F to send the squad in, including from Retreat. Follow and Retreat remain available. The King still attacks automatically at close range. Injured swordsmen and archers regain 20 HP per second while near the town hall; defeated warriors remain lost. Hurt units show a plain red health bar. A defeated boar drops a steak worth 10 food, which an available idle or food worker can collect.
 
@@ -114,7 +114,9 @@ A hit takes the attacker's attack minus the target's defense, and never less tha
 | Wildcat | 220 | 20 | 2 |
 | Bear | 550 | 45 | 10 |
 
-Archers stand still to shoot and step back after being hit, so they need swordsmen in front.
+Archers stand still to shoot, step back after being hit, and shoot more slowly when an enemy is close, so they need swordsmen in front.
+
+During a fight, notices appear under the resource bar in place of the goal, so they don't cover the action.
 
 Enemies get stronger with distance from the town hall. Everything within 1,200 pixels (`SAFE_DISTANCE`) is threat 1. Past that, `THREAT_SHARES` sets where threats 2 to 5 begin: 20%, 45%, 70% and 90% of the way from the town hall to the edge of the map. An enemy's level is the threat at its home, and each level above 1 adds 5 attack and 5 defense, which matches one full warrior tool. Enemies above level 1 show their level overhead. Every enemy on the current map lives within threat 1.
 

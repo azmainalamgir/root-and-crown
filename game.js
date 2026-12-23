@@ -153,6 +153,7 @@ function showNotice(message) {
   notice.textContent = message;
   notice.hidden = false;
   notice.classList.remove("event-active");
+  notice.classList.toggle("in-fight", inFight());
   void notice.offsetWidth;
   notice.classList.add("event-active");
   const panelNotice = document.querySelector("#village-notice");
@@ -195,7 +196,8 @@ let areaPreview = null;
 const workAreas = { wood: null, stone: null };
 const recruitment = [];
 // The combat test is session-only, like the village prototype.
-const combat = { order: "follow", enemies: [], discovered: new Set(), fightTarget: null };
+const combat = { order: "follow", enemies: [], discovered: new Set(), fightTarget: null, lastBlowAt: -Infinity };
+const inFight = () => combat.order === "fight" || villageTime - combat.lastBlowAt < FIGHT_NOTICE_SECONDS;
 const activeEnemies = () => combat.enemies;
 // Every fighter has health, attack and defense. A hit takes attack minus defense, never less than MIN_DAMAGE.
 // These numbers are balance guesses, to tune in play.
@@ -231,6 +233,10 @@ const WILDCAT_POUNCE_SECONDS = .36, WILDCAT_SWIPE_SECONDS = .32;
 const FIGHT_COMMAND_RANGE = 320, FIGHT_DISENGAGE_RANGE = 375, TOWN_HEAL_PER_SECOND = 10;
 const AUTO_FIGHT_KING_RANGE = 300, AUTO_FIGHT_WARRIOR_RANGE = 250;
 const ENEMY_NOTICE_RANGE = 188, ENEMY_HOME_RANGE = 325;
+const WARRIOR_SPEED = WALK_SPEED * 1.15;
+// Archers shoot from ARCHER_DISTANCE, on the far side of the swordsmen from the enemy.
+const ARCHER_RANGE = 235, ARCHER_DISTANCE = 190, ARCHER_FORMATION_GAP = 30, ARROW_SPEED = 420, ARCHER_BACK_SECONDS = .45, ARCHER_CROWDED = 100;
+const SWING_SECONDS = .32, KNOCK_SECONDS = .24, FIGHT_NOTICE_SECONDS = 4;
 // The ellipse is both the visible clearing and the exact healing boundary.
 const clearing = { x: townHall.x, y: 719, rx: 126 * Math.SQRT2 * Math.sqrt(1.1 * 1.2), ry: 61 * Math.SQRT2 * Math.sqrt(1.1 * 1.2) };
 const healingDisplay = { active: false, initialRemaining: 0, progress: 0, completedAt: -Infinity };
@@ -1659,7 +1665,7 @@ function drawBoar(paint, boar) {
 // Follow moving goals directly when clear, otherwise reuse the terrain-aware pathfinder.
 function combatMove(unit, target, dt, speed, stop) {
   const distance = Math.hypot(target.x-unit.x,target.y-unit.y);
-  if (distance <= stop) { unit.moveSpeed = 0; return; }
+  if (distance <= stop) { unit.moveSpeed = 0; if (isWarrior(unit)) unit.step = 0; return; }
   const goalChanged = !unit.pathGoal || Math.hypot(target.x-unit.pathGoal.x,target.y-unit.pathGoal.y) > 24;
   if (!unit.combatPath || !unit.combatPath.length || unit.pathVersion !== terrainVersion ||
       (goalChanged && villageTime >= (unit.repathAt || 0))) {
@@ -1734,6 +1740,8 @@ function hitEnemy(boar, attack, from) {
     showNotice("The bear's thick hide dulls your blows. Better weapons will help.");
   }
   boar.hp -= damage; boar.hurtUntil = villageTime + .18;
+  combat.lastBlowAt = villageTime;
+  knockBack(boar, from || king, 5);
   floatEvent(boar.x, boar.y - 55, "−" + Math.round(damage), "#fff2ce");
   const rank = unit => unit?.assignment === "swordsman" ? 2 : unit?.assignment === "archer" ? 1 : 0;
   if (from && rank(from) > rank(boar.target)) boar.target = from;
@@ -1850,6 +1858,38 @@ function drawEnemy(paint, enemy) {
   }
   paint.drawImage(enemyArtCanvas, -x, -y, width, height);
 }
+// Knocks, lunges and hops only change where a character is drawn. Reach and paths use its real position.
+function knockBack(unit, from, distance) {
+  const dx = unit.x - from.x, dy = unit.y - from.y, d = Math.hypot(dx, dy) || 1;
+  unit.knock = { x: dx / d * distance, y: dy / d * distance, at: villageTime };
+}
+function knockOffset({ knock }) {
+  const progress = knock ? (villageTime - knock.at) / KNOCK_SECONDS : 1;
+  const push = progress < 1 ? Math.sin(Math.PI * progress ** .7) : 0;
+  return { x: push ? knock.x * push : 0, y: push ? knock.y * push : 0 };
+}
+// Warriors hop as they run and stay light on their feet in a fight.
+function updateHop(fox, engaged, dt) {
+  const height = fox.step ? 7 : engaged ? 4 : 0;
+  fox.hopHeight = (fox.hopHeight || 0) + (height - (fox.hopHeight || 0)) * Math.min(1, dt * 12);
+  if (!height && fox.hopHeight < .1) { fox.hopHeight = fox.hopPhase = 0; return; }
+  fox.hopPhase = (fox.hopPhase || 0) + dt * (fox.step ? 14 : 9);
+  needsDraw = true;
+}
+function warriorMotion(fox) {
+  const motion = knockOffset(fox), hop = Math.abs(Math.sin(fox.hopPhase || 0)), height = fox.hopHeight || 0;
+  motion.lift = height * hop;
+  motion.squash = .012 * height * (1 - 2 * hop); // wide on landing, tall in the air
+  const swing = 1 - (fox.attackUntil - villageTime) / SWING_SECONDS;
+  if (fox.aim && swing >= 0 && swing < 1) {
+    const reach = Math.sin(Math.PI * swing ** .7), archer = fox.assignment === "archer";
+    motion.x += fox.aim.x * reach * (archer ? -5 : 17);
+    motion.y += fox.aim.y * reach * (archer ? -5 : 17);
+    if (!archer) motion.lift += 6 * reach;
+  }
+  return motion;
+}
+
 function formationSpot(fox, fighters) {
   const leader = squadLeader();
   const swords=fighters.filter(f=>f.assignment==="swordsman");
@@ -1858,7 +1898,7 @@ function formationSpot(fox, fighters) {
   const i=group.indexOf(fox), row=Math.floor(i/width);
   const inRow=Math.min(width,group.length-row*width), col=i%width-(inRow-1)/2;
   const swordRows=fox.assignment==="archer" ? Math.ceil(swords.length/width) : 0;
-  const back=50+(row+swordRows)*32, side=col*32;
+  const back=50+(row+swordRows)*32+(swordRows ? ARCHER_FORMATION_GAP : 0), side=col*32;
   return {x:leader.x-kingHeading.x*back-kingHeading.y*side,
           y:leader.y-kingHeading.y*back+kingHeading.x*side};
 }
@@ -1877,7 +1917,37 @@ function meleePosition(fox, enemy, fighters, radius) {
   return {x: enemy.x + Math.cos(fox.meleeAngle) * radius, y: enemy.y + Math.sin(fox.meleeAngle) * radius};
 }
 
+// After a swing, a swordsman steps around the enemy when the ground beside it is free.
+function circleEnemy(fox, enemy, fighters, radius) {
+  const others = fighters.filter(unit => unit !== fox && unit.assignment === "swordsman" && unit.positionTarget === enemy);
+  fox.circling ||= Math.random() < .5 ? -1 : 1;
+  for (const turn of [fox.circling, -fox.circling]) {
+    const angle = fox.meleeAngle + turn * .5;
+    if (others.some(unit => Math.cos(unit.meleeAngle - angle) > Math.cos(.55)) ||
+        !canStand(enemy.x + Math.cos(angle) * radius, enemy.y + Math.sin(angle) * radius, fox.radius)) continue;
+    fox.meleeAngle = angle; fox.circling = turn;
+    return;
+  }
+}
+// Archers fan out behind the swordsmen fighting the same enemy, or behind the King if there are none.
+function archerPosition(fox, enemy, fighters) {
+  const swords = fighters.filter(unit => unit.assignment === "swordsman" && unit.positionTarget === enemy);
+  const middle = { x: 0, y: 0 };
+  for (const unit of swords) { middle.x += (unit.x - enemy.x) / swords.length; middle.y += (unit.y - enemy.y) / swords.length; }
+  const leader = squadLeader();
+  const bearing = Math.hypot(middle.x, middle.y) > 12 ? Math.atan2(middle.y, middle.x)
+    : Math.atan2(leader.y - enemy.y, leader.x - enemy.x);
+  // The line shifts only when the fight has clearly turned, so archers don't chase every step.
+  if (fox.positionTarget !== enemy || Math.cos(bearing - fox.archerBearing) < Math.cos(1)) fox.archerBearing = bearing;
+  const archers = fighters.filter(unit => unit.assignment === "archer"), index = archers.indexOf(fox);
+  const row = Math.floor(index / 5), inRow = Math.min(5, archers.length - row * 5);
+  const angle = fox.archerBearing + (index % 5 - (inRow - 1) / 2) * .28 + (fox.sidestep || 0);
+  const distance = ARCHER_DISTANCE + Math.min(row, 1) * 28;
+  return { x: enemy.x + Math.cos(angle) * distance, y: enemy.y + Math.sin(angle) * distance };
+}
+
 function updateCombat(dt) {
+  if (!notice.hidden && inFight()) notice.classList.add("in-fight");
   for (const site of enemySites) if (!site.enemy && villageTime >= site.respawnAt) spawnEnemy(site);
   const enemies = [...activeEnemies()], leader = squadLeader();
   const nearestEnemy = (unit, range) => enemies.filter(e => e.hp > 0 && Math.hypot(e.x-unit.x,e.y-unit.y) < range)
@@ -1892,7 +1962,7 @@ function updateCombat(dt) {
     const a = arrows[i]; a.life -= dt;
     const boar = a.target;
     if (!enemies.includes(boar) || boar.hp <= 0 || a.life <= 0) { arrows.splice(i,1); continue; }
-    const dx = boar.x-a.x, dy = boar.y-a.y, d = Math.hypot(dx,dy), step = 310*dt;
+    const dx = boar.x-a.x, dy = boar.y-a.y, d = Math.hypot(dx,dy), step = ARROW_SPEED*dt;
     if (d <= step + 8) { hitEnemy(boar,a.attack,a.from); arrows.splice(i,1); }
     else { a.x += dx/d*step; a.y += dy/d*step; }
     needsDraw = true;
@@ -1903,6 +1973,7 @@ function updateCombat(dt) {
       const angle = Math.PI * 2 * i / count + Math.PI / 2;
       const spot = {x: clearing.x + Math.cos(angle)*72, y: clearing.y + Math.sin(angle)*43};
       combatMove(fox, spot, dt, WALK_SPEED * 1.4, 6);
+      updateHop(fox, false, dt);
       continue;
     }
     const fighting = combat.order === "follow" || combat.order === "fight";
@@ -1911,36 +1982,46 @@ function updateCombat(dt) {
     const orderedTarget = combat.order === "fight" && combat.fightTarget === boar;
     const engage = boar && boar.hp > 0 && fighting && (orderedTarget ||
       (dist(fox,boar) < AUTO_FIGHT_WARRIOR_RANGE && dist(leader,boar) < AUTO_FIGHT_KING_RANGE && dist(boar,boar.home) < ENEMY_HOME_RANGE));
-    if (fox.assignment === "archer" && fox.backUntil > villageTime && fighting) {
-      combatMove(fox,leader,dt,WALK_SPEED,40);
-    } else if (engage) {
-      const archer = fox.assignment === "archer", range = archer ? 145 : boar.radius+fox.radius+8;
+    if (engage) {
+      const archer = fox.assignment === "archer", range = archer ? ARCHER_RANGE : boar.radius+fox.radius+8;
       const blocked = archer && !clearSegment([fox.x,fox.y],[boar.x,boar.y],4);
-      const distance = dist(fox, boar);
+      const swinging = fox.attackUntil > villageTime;
       if (archer) {
-        if (fox.positionTarget !== boar) fox.archerMoving = false;
+        const spot = archerPosition(fox, boar, fighters);
         fox.positionTarget = boar;
-        // Archers stand still to shoot, so they need swordsmen in front. A hit drives them back for a moment.
-        fox.archerMoving = blocked || distance > range || (fox.archerMoving && distance > 128);
-        if (fox.archerMoving) combatMove(fox, boar, dt, WALK_SPEED, blocked ? 25 : 128);
+        // Archers stand still to shoot, and don't outrun an enemy that has reached them, so they need
+        // swordsmen in front. A hit drives them back for a moment.
+        const cornered = boar.target === fox && fox.backUntil <= villageTime && dist(fox, boar) <= range;
+        if (blocked) combatMove(fox, boar, dt, WARRIOR_SPEED, 25);
+        else if (!swinging && !cornered) combatMove(fox, spot, dt, Math.min(WARRIOR_SPEED, Math.max(80, dist(fox, spot) * 8)), 8);
+        else fox.step = 0;
       } else {
         const spot = meleePosition(fox, boar, fighters, range - 5);
-        const speed = Math.min(WALK_SPEED, Math.max(55, dist(fox, spot) * 5));
-        combatMove(fox, spot, dt, speed, 4);
+        combatMove(fox, spot, dt, Math.min(WARRIOR_SPEED, Math.max(80, dist(fox, spot) * 8)), 4);
       }
-      if (dist(fox, boar) <= range && !blocked && villageTime >= fox.attackAt) {
-        fox.facing = boar.x >= fox.x ? 1 : -1;
-        fox.attackUntil = villageTime + .32; fox.attackAt = villageTime + 1;
-        if (archer) arrows.push({x:fox.x,y:fox.y,target:boar,from:fox,attack:attackOf("archer"),life:2});
-        else hitEnemy(boar,attackOf("swordsman"),fox);
+      if (dist(fox, boar) <= range && !blocked && villageTime >= fox.attackAt && !(archer && fox.backUntil > villageTime)) {
+        const distance = dist(fox, boar) || 1;
+        fox.aim = { x: (boar.x - fox.x) / distance, y: (boar.y - fox.y) / distance };
+        fox.attackUntil = villageTime + SWING_SECONDS;
+        // Varied, so that a squad doesn't swing in step. An archer with an enemy at close quarters shoots more slowly.
+        fox.attackAt = villageTime + .92 + Math.random() * .16 + (archer && distance < ARCHER_CROWDED ? .6 : 0);
+        if (archer) {
+          arrows.push({x:fox.x,y:fox.y,target:boar,from:fox,attack:attackOf("archer"),life:2});
+          fox.sidestep = (fox.sidestep > 0 ? -1 : 1) * (.05 + Math.random() * .06);
+        } else {
+          hitEnemy(boar,attackOf("swordsman"),fox);
+          circleEnemy(fox, boar, fighters, range - 5);
+        }
         needsDraw = true;
       }
+      if (dist(fox, boar) <= range + 40) fox.facing = boar.x >= fox.x ? 1 : -1;
     } else {
       const spot = formationSpot(fox,fighters), lag=Math.min(1,dist(fox,spot)/100);
       const far=dist(fox,leader)>350 ? 1.6 : 1;
-      combatMove(fox,spot,dt,WALK_SPEED*far*(1+.7*lag),7);
+      combatMove(fox,spot,dt,WARRIOR_SPEED*far*(1+.7*lag),7);
       if (dist(fox,spot)<=7 && kingHeading.x) fox.facing=Math.sign(kingHeading.x);
     }
+    updateHop(fox, Boolean(engage), dt);
   }
   for (const boar of enemies) {
   if (!flight.airborne && dist(king,boar) < boar.radius + king.radius + 12 && villageTime >= king.attackAt) {
@@ -2026,10 +2107,12 @@ function beginEnemyWindup(enemy, target, kind, duration) {
 }
 
 function applyEnemyStrike(enemy, target, fighters) {
-  if (target.assignment === "archer") target.backUntil = villageTime + .9;
+  if (target.assignment === "archer") target.backUntil = villageTime + ARCHER_BACK_SECONDS;
   const damage = hitDamage(enemy.attack, defenseOf(target === king ? "king" : target.assignment));
   target.hp -= damage;
   target.hurtUntil = villageTime + .18;
+  combat.lastBlowAt = villageTime;
+  knockBack(target, enemy, 11);
   if (target === king) king.struckAt = villageTime;
   floatEvent(target.x, target.y - 70, "−" + Math.round(damage), "#ffe3da");
   if (target.hp > 0) return;
@@ -2917,9 +3000,13 @@ function drawHead(paint, kind) {
 }
 function drawAnimal(paint, animal) {
   const flying = animal === king && flight.height > 0;
-  if (!flying) ellipse(paint, 0, 0, 18, 6, "#4f773d80");
+  const motion = isWarrior(animal) ? warriorMotion(animal) : null;
   paint.save();
+  if (motion) paint.translate(motion.x, motion.y);
+  if (!flying) ellipse(paint, 0, 0, 18, 6, "#4f773d80");
+  if (motion) paint.translate(0, -motion.lift);
   paint.scale(animal.facing, 1);
+  if (motion) paint.scale(1 + motion.squash, 1 - motion.squash);
   if (flying) {
     // Each wing keeps its shape and swings from the shoulder, lifting high and dipping only a little.
     const beat = .2 + Math.sin(villageTime * 9) * .42 * flight.height, spread = .4 + .6 * flight.height;
@@ -3417,11 +3504,12 @@ function draw(now = 0) {
         ctx.fillStyle = "#fffdf555"; ctx.fill();
         ctx.lineWidth = 3; ctx.strokeStyle = hovered.type === "enemy" ? "#c93b2c" : "#fffdf5"; ctx.stroke();
       }
-      if (isWarrior(item) && combat.order !== "retreat" && activeEnemies().some(enemy => Math.hypot(item.x-enemy.x,item.y-enemy.y)<160)) {
-        ctx.translate(Math.sin(villageTime * 12 + item.x * .03) * 2.5, 0);
-      }
       if (item.healing) ctx.filter = `brightness(${1.25 + .55 * (1 + Math.sin(villageTime * 3)) / 2})`;
-      if (["boar", "wildcat", "bear"].includes(item.kind)) drawEnemy(ctx, item);
+      if (["boar", "wildcat", "bear"].includes(item.kind)) {
+        const knock = knockOffset(item);
+        ctx.translate(knock.x, knock.y);
+        drawEnemy(ctx, item);
+      }
       else if (item.kind === "campfire") drawCampfire(ctx);
       else if (item === king && flight.height > 0) {
         ctx.translate(0, -FLY_LIFT * flight.height + Math.sin(villageTime * 3) * 3 * flight.height);
