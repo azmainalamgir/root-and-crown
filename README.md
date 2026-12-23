@@ -177,7 +177,7 @@ Each kind has a fighter of its own, listed in `SETTLER_ROLES`:
 
 While a warrior is within 480 pixels of an enemy (`KING_GUARD_RANGE`), that enemy leaves the King alone, and a slam only throws him back. Alone, he is attacked.
 
-Rats carry forks, raccoons clubs and badgers axes, and each kind has its own build and walk. The swordsmen's helmet and shield and the archers' hood and bow change with every new tool.
+Rats carry forks, raccoons clubs and badgers axes, and each kind has its own build and walk. The swordsmen's helmet and shield and the archers' hood and bow change with every new tool. Head coverings belong to the armor ladder: warriors with starting armor go bareheaded.
 
 Chieftains slam the ground, which hits everyone in a circle and throws them back. A red circle gives warning, and the Fight button becomes Dodge (F on a keyboard): one tap sends every warrior in the circle out of it, and they return to the fight afterward. Nobody dodges without the tap. The badger chieftain's slam reaches 145 pixels, throws warriors 120 pixels and builds up: the first gives 1.7 seconds of warning, does little damage and never kills, later ones give 1.5 seconds and come every 5.5, and from half health they give 1.3 seconds, hit harder and come every 4.5. The raccoon chieftains' reaches 90, throws 60, gives 2 seconds and comes every 9. No chieftain's first slam kills. Their numbers are in `CHIEFTAINS`. At half health the badger chieftain calls eight more badgers out of the keep.
 

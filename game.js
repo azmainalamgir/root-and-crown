@@ -5329,8 +5329,8 @@ function drawTool(icon, job, part, tool) {
     smoothLine(paint, "#43302a99", 2.2, "M-9 6 L9 6");
   }
 }
-// Archers wear a hood and swordsmen a helmet, and both get grander with each armor tool.
-const HOOD_COLORS = ["#6d9a45", "#4f7d3a", "#3f6a45", "#34605a", "#2c5570"];
+// Head coverings come with the armor: none at first, then a hood for archers and a helmet for swordsmen, grander with each tool.
+const HOOD_COLORS = [null, "#4f7d3a", "#3f6a45", "#34605a", "#2c5570"];
 function drawHood(paint, kind, tool) {
   const fox = kind === "fox", color = fox ? HOOD_COLORS[tool] : kind === "badger" ? "#6b4a36" : "#33505c";
   smoothOutlined(paint, color, "M12 -40 C6 -47 -4 -51 -12 -48 C-20 -44 -23 -34 -19 -23 C-16 -20 -11 -20 -8 -22 C-12 -29 -10 -37 -2 -39.6 C3 -41 8 -41 12 -40 Z", 2.1);
@@ -5339,13 +5339,12 @@ function drawHood(paint, kind, tool) {
     smoothLine(paint, ink, 5.4, "M9.6 -41.4 C1 -44 -8 -42.6 -13 -33");
     smoothLine(paint, ["#b98a54", "#a9b7c0", GOLD][tool - 2], 2.6, "M9.6 -41.4 C1 -44 -8 -42.6 -13 -33");
   }
-  if (!tool) { drawLeaf(paint, -9, -45, -1, 1.15); drawLeaf(paint, -13, -42, -1.7, 1); return; }
   const feather = "M-9 -46 C-14 -52 -20 -56 -27 -56 C-25 -50 -19 -45 -11 -43 Z";
   if (tool >= 3) drawAt(paint, -2, 5, .32, 1, () => smoothOutlined(paint, tool === 4 ? "#c8453a" : "#d9a94a", feather, 1.6));
   smoothOutlined(paint, "#f6ead0", feather, 1.6);
 }
 function drawHelmet(paint, tool) {
-  const color = ["#a9703f", "#8a7a5a", "#e0a050", "#7d93a5", "#dcebf2"][tool];
+  const color = [null, "#8a7a5a", "#e0a050", "#7d93a5", "#dcebf2"][tool];
   if (tool >= 2) { // a crest, taller each time
     const high = [0, 0, 0, 3, 7][tool];
     smoothOutlined(paint, "#c8453a", `M4 -51 C2 ${-61 - high} -16 ${-63 - high} -23 ${-54 + high * .6} C-18 -54 -13 -52 -10 -47 Z`, 1.9);
@@ -5522,8 +5521,9 @@ function drawAnimal(paint, animal) {
     paint.restore();
   }
   drawCachedArt(paint, animal.kind + " head", drawHead, animal.kind);
-  if (animal.assignment === "archer" && animal.kind !== "rat" && !royal) drawHood(paint, animal.kind, (animal.gear ?? upgrades.archer).armor.tool);
-  if (animal.assignment === "swordsman" && !settler) drawHelmet(paint, (animal.gear ?? upgrades.swordsman).armor.tool);
+  const armor = isWarrior(animal) ? (animal.gear ?? upgrades[animal.assignment]).armor.tool : 0;
+  if (animal.assignment === "archer" && animal.kind !== "rat" && (settler || armor)) drawHood(paint, animal.kind, armor);
+  if (animal.assignment === "swordsman" && !settler && armor) drawHelmet(paint, armor);
   if (animal.role === "slinger") drawSling(paint, animal);
   else if (settler && animal.assignment === "swordsman" && animal.role !== "shieldbearer") drawCampWeapon(paint, animal);
   else if (animal.assignment === "swordsman") {
