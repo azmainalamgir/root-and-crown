@@ -160,13 +160,13 @@ function refreshOpeningGuide() {
     [done.quarry, "Build a quarry", "Rocks run out, but a quarry gives stone for as long as a villager works there."],
     [done.sevenFoxes, `Grow to 7 villagers (${resources.population} / 7)`, "Recruit more in Villagers. Build a cottage whenever you run out of room."],
     [done.barracks, "Build a barracks", "Open Build and place a barracks."],
-    [done.twoWarriors, `Train 2 warriors (${fighters} / 2)`, "Open Warriors and tap Train. Training needs an idle villager, and warriors can't go back to other jobs."],
+    [done.twoWarriors, `Train 2 warriors (${fighters} / 2)`, "Open Warriors and tap Train. Training costs 15 food and needs an idle villager, and warriors can't go back to other jobs."],
     [done.boar, "Defeat the boar", "It roams the woods southeast of town. Bring your warriors and tap it to attack."],
     [done.wildcat, "Defeat the wildcat", "Heal at the campfire first, then cross the bridge to the west. It hits harder than the boar."],
     [done.upgraded, "Upgrade your warriors", "Open Warriors and improve a weapon or armor with wood."],
     [done.newWeapon, "Make a better weapon", "Buy all three levels of a sword or bow, then spend wood and stone on the next one."],
     [done.bear, "Defeat the bear", "Its den is in the northeast. Bring several upgraded warriors, and heal at the campfire first."],
-    [done.ratCamp, "Clear the rat camp", "It lies south of the town hall. Its rats fight together, so bring your whole squad."],
+    [done.ratCamp, "Clear the rat camp", "It lies south of the town hall. Its rats fight together, so bring your whole squad. Camps give iron, which bronze gear and better need."],
     ...[["rat", "Clear the second rat camp", "It lies", "More rats wait in its tents, so bring about seven warriors with stone swords and hunting bows at level 3."],
       ["raccoon", "Clear the raccoon villages", "They lie", "Most raccoons stay in their tents until you attack. Bring sixteen warriors or more with bronze gear at level 3. When a chieftain's red circle appears, tap Dodge."],
       ["badger", "Clear the badger stronghold", "It lies", "Spend your iron on steel swords and bows, raise them to level 3 and bring about thirty warriors. Tap Dodge when the chieftain's red circle appears, or his slam throws your warriors back."]].map(([kind, title, where, advice]) => {
@@ -265,15 +265,15 @@ const hitDamage = (attack, defense) => Math.max(MIN_DAMAGE, attack - defense);
 // The numbers are for a level 1 enemy. Each further level adds LEVEL_POINTS attack and defense, as a full warrior tool does.
 const LEVEL_POINTS = 5;
 const ENEMY_KINDS = {
-  boar: { health: 180, attack: 17, defense: 0, radius: 22, facing: 1, windup: .42, interval: 1, roamSpeed: 52, chaseSpeed: 90, respawn: 45, food: 10 },
-  wildcat: { health: 220, attack: 20, defense: 2, radius: 25, facing: 1, windup: .35, interval: .85, roamSpeed: 72, chaseSpeed: 135, respawn: 45, food: 10 },
-  bear: { health: 550, attack: 45, defense: 10, radius: 30, facing: -1, windup: .6, interval: 1.4, roamSpeed: 52, chaseSpeed: 105, respawn: 120, food: 40, restPerSecond: 15 },
+  boar: { health: 180, attack: 17, defense: 0, radius: 22, facing: 1, windup: .42, interval: 1, roamSpeed: 52, chaseSpeed: 90, respawn: 45, food: 15 },
+  wildcat: { health: 220, attack: 20, defense: 2, radius: 25, facing: 1, windup: .35, interval: .85, roamSpeed: 72, chaseSpeed: 135, respawn: 45, food: 20 },
+  bear: { health: 550, attack: 45, defense: 10, radius: 30, facing: -1, windup: .6, interval: 1.4, roamSpeed: 52, chaseSpeed: 105, respawn: 120, food: 60, restPerSecond: 15 },
   // A weasel is weak, but the pack goes straight for the archers. A porcupine is slow and throws its quills all around.
   // A hawk stays in the air, where only arrows reach it, and dives at one spot.
-  weasel: { health: 115, attack: 15, defense: 0, radius: 12, facing: 1, windup: .28, interval: .95, roamSpeed: 70, chaseSpeed: 150, respawn: 240, food: 5, restPerSecond: 6 },
-  porcupine: { health: 750, attack: 18, defense: 2, radius: 20, facing: 1, windup: .5, interval: 1.5, roamSpeed: 30, chaseSpeed: 52, respawn: 240, food: 25, restPerSecond: 10,
+  weasel: { health: 115, attack: 15, defense: 0, radius: 12, facing: 1, windup: .28, interval: .95, roamSpeed: 70, chaseSpeed: 150, respawn: 240, food: 10, restPerSecond: 6 },
+  porcupine: { health: 750, attack: 18, defense: 2, radius: 20, facing: 1, windup: .5, interval: 1.5, roamSpeed: 30, chaseSpeed: 52, respawn: 240, food: 40, restPerSecond: 10,
     slam: { radius: 100, push: 45, slam: 26, warning: 1.6, first: .8, every: 5.5, notice: "Flying quills! Tap Dodge." } },
-  hawk: { health: 190, attack: 36, defense: 0, radius: 16, facing: 1, windup: .75, interval: 1.8, roamSpeed: 90, chaseSpeed: 170, respawn: 240, food: 15, restPerSecond: 8 },
+  hawk: { health: 190, attack: 36, defense: 0, radius: 16, facing: 1, windup: .75, interval: 1.8, roamSpeed: 90, chaseSpeed: 170, respawn: 240, food: 25, restPerSecond: 8 },
   rat: { health: 106, attack: 20, defense: 0, radius: 11, facing: 1, windup: .35, interval: 1.1, roamSpeed: 48, chaseSpeed: 95, respawn: Infinity, food: 0, restPerSecond: 8 },
   raccoon: { health: 156, attack: 25, defense: 0, radius: 11, facing: 1, windup: .35, interval: 1.1, roamSpeed: 48, chaseSpeed: 95, respawn: Infinity, food: 0, restPerSecond: 8 },
   badger: { health: 200, attack: 24, defense: 0, radius: 12, facing: 1, windup: .4, interval: 1.2, roamSpeed: 44, chaseSpeed: 88, respawn: Infinity, food: 0, restPerSecond: 8 },
@@ -326,7 +326,7 @@ function threatAt(x, y) {
   return 1 + THREAT_SHARES.filter(start => share >= start).length;
 }
 king.hp = king.maxHp = rulers.stag.health;
-const TRAIN_SECONDS = 10;
+const TRAIN_SECONDS = 10, TRAIN_COST = { food: 15 };
 const WILDCAT_POUNCE_SECONDS = .36, WILDCAT_SWIPE_SECONDS = .32;
 const FIGHT_COMMAND_RANGE = 320, FIGHT_DISENGAGE_RANGE = 375, TOWN_HEAL_PER_SECOND = 10;
 const AUTO_FIGHT_KING_RANGE = 300, AUTO_FIGHT_WARRIOR_RANGE = 250;
@@ -343,7 +343,7 @@ const clearing = { x: townHall.x, y: 719, rx: 126 * Math.SQRT2 * Math.sqrt(1.1 *
 const healingDisplay = { active: false, initialRemaining: 0, progress: 0, completedAt: -Infinity };
 const inClearing = unit => ((unit.x-clearing.x)/clearing.rx)**2 + ((unit.y-clearing.y)/clearing.ry)**2 <= 1;
 // Swordsmen and archers each have a weapon and an armor ladder: buy a tool's three
-// small levels, then the next tool. The last two tools also cost iron, which comes from raids.
+// small levels, then the next tool. The last three tools also cost iron, which comes from raids.
 // Prices and strengths are balance guesses, to tune in play.
 const UPGRADE_LEVELS = 3, UPGRADE_PER_LEVEL = 1, UPGRADE_PER_TOOL = LEVEL_POINTS;
 const upgrades = {
@@ -361,7 +361,7 @@ const upgrades = {
   },
 };
 const upgradeLevelCosts = [[25, 35, 45], [60, 70, 80], [100, 110, 120], [140, 155, 170], [190, 210, 230]]; // wood
-const upgradeToolCosts = [null, { wood: 100, stone: 40 }, { wood: 175, stone: 80 },
+const upgradeToolCosts = [null, { wood: 100, stone: 40 }, { wood: 175, stone: 80, iron: 10 },
   { wood: 250, stone: 120, iron: 20 }, { wood: 350, stone: 175, iron: 40 }];
 const emblemCosts = [null, { wood: 200, stone: 40 }, { wood: 400, stone: 80 }];
 const toolCost = (job, tool) => (job === "king" ? emblemCosts : upgradeToolCosts)[tool];
@@ -718,18 +718,18 @@ const BADGER_WALL = { kind: "rampart", half: 402, top: -246, bottom: 228, back: 
 // Towers stand where the wall meets the front gate, and behind each side gate. The back gate has none.
 const GATE_HALF = 92, BACK_GATE_HALF = 76, sideGateOf = ({ bottom }) => [bottom - 176, bottom - 30];
 const towerSpots = wall => [-1, 1].flatMap(side => [[side * GATE_HALF, wall.bottom], [side * wall.half, sideGateOf(wall)[0]]]);
-const raccoonVillage = (spot, outside, inside, archersInside) => ({ name: "raccoon village", kind: "raccoon", spot, level: 3, radius: 400,
+const raccoonVillage = (spot, outside, inside, archersInside, iron) => ({ name: "raccoon village", kind: "raccoon", spot, level: 3, radius: 400,
   defenders: [[0, 40, "chieftain"], ...patrol(outside, { wall: RACCOON_WALL }), [-110, 100, "archer"], [110, 100, "archer"], [-200, 110, "archer"], [200, 110, "archer"],
     ...inTents(RACCOON_TENTS, inside, archersInside)],
   hall: { kind: "lodge", y: -46, size: 1, footprint: [[-76, -31], [76, -31], [76, 14], [-76, 14]] },
-  wall: RACCOON_WALL, tents: RACCOON_TENTS, loot: { food: 80, wood: 200, stone: 100, iron: 40 } });
+  wall: RACCOON_WALL, tents: RACCOON_TENTS, loot: { food: 120, wood: 200, stone: 100, iron } });
 const settlements = [
   { name: "rat camp", kind: "rat", x: 1120, y: 1345, radius: 150, defenders: [[-62, 12], [58, 22], [0, 62]],
-    tents: RAT_TENTS, loot: { food: 40, wood: 60, stone: 30, iron: 20 } },
+    tents: RAT_TENTS, loot: { food: 60, wood: 60, stone: 30, iron: 25 } },
   { name: "rat camp", kind: "rat", spot: [.28, .3], level: 2, radius: 160, defenders: [...patrol(3, { radius: 160 }), ...inTents(RAT_TENTS, 8, 0)],
-    tents: RAT_TENTS, loot: { food: 60, wood: 120, stone: 60, iron: 20 } },
-  raccoonVillage([.74, .14], 4, 6, 1),
-  raccoonVillage([.3, .8], 6, 15, 5),
+    tents: RAT_TENTS, loot: { food: 80, wood: 120, stone: 60, iron: 25 } },
+  raccoonVillage([.74, .14], 4, 6, 1, 50),
+  raccoonVillage([.3, .8], 6, 15, 5, 90),
   { name: "badger stronghold", kind: "badger", spot: [.87, .81], level: 4, radius: 530,
     defenders: [[0, 44, "chieftain"], ...patrol(6, { wall: BADGER_WALL }), ...inTents(BADGER_TENTS, 13, 4),
       ...[-84, -60, -36, -12, 12, 36, 60, 84].map(x => [x, -22, undefined, "reserve"]),
@@ -2166,8 +2166,9 @@ function refreshBarracks() {
   document.querySelector("#barracks-empty").hidden = Boolean(selectedBarracks);
   document.querySelector("#barracks-ready").hidden = !selectedBarracks;
   const ready = workers.filter(canTrainIdleFox).length;
-  document.querySelector("#barracks-summary").textContent = (ready
-    ? `${ready} idle ${ready === 1 ? "villager" : "villagers"} can train.`
+  document.querySelector("#barracks-summary").textContent = (ready && missingSupplies(TRAIN_COST).length
+    ? `Training a warrior costs ${costLabel(TRAIN_COST)}. Farm or hunt for more.`
+    : ready ? `${ready} idle ${ready === 1 ? "villager" : "villagers"} can train.`
     : count("idle") ? "Your idle villagers are building or gathering for you. They can train when they finish."
       : "Training needs an idle villager.") + " Warriors stay warriors for good.";
   refreshTrainingList();
@@ -2191,8 +2192,9 @@ function refreshBarracks() {
   const train = document.querySelector("#train-warrior"), waiting = queued(shownWarrior);
   train.hidden = royal;
   if (royal) document.querySelector("#barracks-summary").textContent = ruler.effect;
-  train.disabled = !selectedBarracks || !workers.some(canTrainIdleFox);
-  train.setAttribute("aria-label", (shownWarrior === "swordsman" ? "Train a swordsman" : "Train an archer") +
+  showCost(train.querySelector(".cost"), TRAIN_COST);
+  train.disabled = !selectedBarracks || !workers.some(canTrainIdleFox) || missingSupplies(TRAIN_COST).length > 0;
+  train.setAttribute("aria-label", (shownWarrior === "swordsman" ? "Train a swordsman" : "Train an archer") + ` for ${costLabel(TRAIN_COST)}` +
     (waiting ? `. ${waiting} in training` : ""));
   if (!selectedBarracks) document.querySelector("#training-status").textContent = "";
   refreshUpgrades();
@@ -2330,7 +2332,7 @@ function canTrainIdleFox(f) {
     (!f.task || ["pickup", "leave", "deliver"].includes(f.task.type));
 }
 function trainWarrior(job) {
-  if (!selectedBarracks || !["swordsman","archer"].includes(job)) return;
+  if (!selectedBarracks || !["swordsman","archer"].includes(job) || missingSupplies(TRAIN_COST).length) return;
   const fox = workers.find(f => canTrainIdleFox(f) && !f.task) || workers.find(f => canTrainIdleFox(f) && !f.load) ||
     workers.find(canTrainIdleFox);
   if (!fox) return;
@@ -2338,6 +2340,8 @@ function trainWarrior(job) {
   fox.assignment = "training";
   fox.returnHome = false;
   (selectedBarracks.trainingQueue ||= []).push({fox, job});
+  for (const [name, amount] of Object.entries(TRAIN_COST)) resources[name] -= amount;
+  updateResourceHud();
   document.querySelector("#training-status").textContent = "";
   villageStatus.textContent = "Warrior training queued";
   refreshBarracks(); needsDraw = true;
@@ -3343,9 +3347,15 @@ function updateCombat(dt) {
     }
     if (isSettler(boar)) villageStatus.textContent = settlerDefeated(boar);
     else {
-      dropSupplies(boar.x, boar.y, { food: ENEMY_KINDS[boar.kind].food });
+      const { food } = ENEMY_KINDS[boar.kind];
+      villageStatus.textContent = enemyName(boar) + ` defeated. You win ${food} food.`;
+      if (Math.hypot(boar.x - townHall.x, boar.y - townHall.y) < SAFE_DISTANCE) dropSupplies(boar.x, boar.y, { food });
+      else { // too far from home for villagers to fetch, so the squad brings it back, as from a camp
+        resources.food += food;
+        floatEvent(boar.x, boar.y - 30, `+${food} food`, "#fff2ce");
+        updateResourceHud();
+      }
       if (boar.kind in openingProgress) markOpeningProgress(boar.kind);
-      villageStatus.textContent = enemyName(boar) + " defeated. Food dropped!";
     }
     for (const fox of workers) fox.retryAt = 0;
     showNotice(villageStatus.textContent); needsDraw = true; continue;
@@ -5713,7 +5723,7 @@ function draw(now = 0) {
     ctx.save();
     ctx.translate(pile.x, pile.y);
     if (pile.resource === "food") {
-      // Dam Beaver uses a steak emoji; this is a single 10-food drop, with no spoil timer.
+      // Dam Beaver uses a steak emoji; this is one drop per animal, with no spoil timer.
       ellipse(ctx, 0, 7, 17, 6, "#3c382b77");
       ctx.font = "36px Nunito, system-ui, sans-serif";
       ctx.textAlign = "center"; ctx.textBaseline = "middle";
@@ -5893,7 +5903,7 @@ const buildingInfo = {
   quarry: { description: "+Stone", detail: "Assign stone workers to collect stone at the quarry. A manually set stone-gathering area takes priority over the quarry." },
   cottage: { description: "Room for 4 more", detail: "Adds room for four more villagers when construction is complete." },
   dock: { description: "Boat travel", detail: "Build it on the bank of the river to get a boat. The King steers it along the rivers, and his warriors follow on rafts. You can have one Dock." },
-  barracks: { description: "Train Warriors", detail: "Train available idle villagers as swordsmen or archers. Warriors cannot return to civilian jobs, and training is free in the current prototype." },
+  barracks: { description: "Train Warriors", detail: "Train available idle villagers as swordsmen or archers. Warriors cannot return to civilian jobs, and each one costs 15 food to train." },
 };
 function showBuildings() {
   for (const building of buildings) {
@@ -6523,6 +6533,7 @@ function describeVillage() {
     upgrades: Object.fromEntries(Object.entries(upgrades).map(([job, parts]) => [job,
       Object.fromEntries(Object.entries(parts).map(([part, ladder]) => [part, pick(ladder, ["tool", "level"])]))])),
     order: combat.order === "fight" ? "follow" : combat.order,
+    bronzeIron: true, // saved since bronze gear costs iron and camps give more of it
     enemies: Object.fromEntries(enemySites.map(site => [siteName(site), { respawnAt: site.respawnAt, home: site.home,
       discovered: combat.discovered.has(site), alive: site.enemy && site.enemy.hp > 0 ? pick(site.enemy, ["x", "y", "hp"]) : null }])),
     camps: settlements.map(camp => pick(camp, ["x", "y"])),
@@ -6609,6 +6620,8 @@ function restoreVillage(save) {
     const saved = save.settlements[siteName(camp)];
     if (saved) Object.assign(camp, { cleared: saved.cleared, foughtAt: saved.foughtAt ?? -Infinity });
   }
+  // Camps gave less iron before bronze gear needed it. A village that had cleared some by then gets the difference.
+  if (!save.bronzeIron) [5, 5, 10, 50].forEach((iron, index) => { if (settlements[index].cleared) resources.iron += iron; });
   for (const site of enemySites) {
     const saved = save.enemies[siteName(site)];
     if (!saved) {

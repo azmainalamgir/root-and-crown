@@ -315,7 +315,7 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 .gear-card .button small:empty { display: none; }
 .gear-card .new-tool { background: var(--gold); color: var(--ink); }
 @media (hover: hover) { .gear-card .new-tool:hover:enabled { background: #ffdf78; } }
-.gear-card .button:disabled { opacity: 1; border-color: var(--line); background: none; color: var(--ink); }
+.gear-card .button:disabled, .warrior-stats .button:disabled { opacity: 1; border-color: var(--line); background: none; color: var(--ink); }
 .gear-card .button:disabled > span:first-child { opacity: .65; }
 .gear-card .cost { flex: none; }
 .gear-card .cost:empty { display: none; }

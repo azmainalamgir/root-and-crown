@@ -116,13 +116,13 @@ The guide leads through a wood delivery, a recruit, a second farm, a cottage, a 
 
 ## Combat test
 
-Build a barracks and approach it, then tap **Train warriors** (or press G anywhere). Pick Swordsmen or Archers and tap **Train** to queue an available idle villager. Training takes 10 seconds after the villager reaches the barracks; queued villagers train one at a time per barracks. The timer and queue count appear over the barracks. Training is free for this test and becoming a warrior is permanent. The town hall shows the number of workers, idle villagers, warriors, and trainees.
+Build a barracks and approach it, then tap **Train warriors** (or press G anywhere). Pick Swordsmen or Archers and tap **Train** to queue an available idle villager. Training takes 10 seconds after the villager reaches the barracks; queued villagers train one at a time per barracks. The timer and queue count appear over the barracks. Training costs 15 food and becoming a warrior is permanent. The town hall shows the number of workers, idle villagers, warriors, and trainees.
 
 Follow makes warriors escort the King and fight nearby enemies; Retreat immediately stops squad attacks and keeps them following without re-engaging. Select Follow to fight again. Near the town hall, Defend posts the warriors around the campfire clearing: they stay when the King leaves, heal there, and fight only enemies that come within `GUARD_RANGE` of it. Follow, Retreat or an order to fight calls them away. A boar roams a territory southeast of town. Defeating it leaves 10 food for an available idle or food worker to collect; it respawns after 45 seconds. Villager warriors die permanently; the King returns to town with surviving warriors and no resource penalty for this test. Refreshing resets the settlement.
 
 Warriors follow in ranks behind the King and catch up when left behind. In a fight, swordsmen lunge and shift a short step from side to side, while archers fan out well behind them and hold their place. An archer moves only when hit, or when the enemy is out of range or hidden behind a tree or building. The boar wanders near its territory and trees fade when they obscure it. Its visible steak contains 10 food.
 
-Near the boar, tap **Fight boar** or press F to send the squad in, including from Retreat. Follow and Retreat remain available. Injured swordsmen and archers regain 20 HP per second while near the town hall; defeated warriors remain lost. Hurt units show a plain red health bar. A defeated boar drops a steak worth 10 food, which an available idle or food worker can collect.
+Near the boar, tap **Fight boar** or press F to send the squad in, including from Retreat. Follow and Retreat remain available. Injured swordsmen and archers regain 20 HP per second while near the town hall; defeated warriors remain lost. Hurt units show a plain red health bar. A defeated boar drops a steak worth 15 food, which an available idle or food worker can collect. Food from animals beaten more than 1,200 pixels from the town hall goes straight into the village's supplies.
 
 The boar has an elongated, rounded woodland silhouette with a dark mane and pale tusks. It wanders to reachable points 40–115 pixels from its territory center. Steak drops are drawn fully opaque with stronger color contrast.
 
@@ -152,10 +152,10 @@ Five settlements can be raided. They are listed in `settlements` in `game.js`. T
 
 | Settlement | Place | Level | Defenders | Loot: food, wood, stone, iron |
 | --- | --- | --- | --- | --- |
-| Rat camp | South of home | 1 | 3 rats | 40, 60, 30, 20 |
-| Rat camp | On the way out, about 15 seconds from home | 2 | 11 rats, 8 of them in tents | 60, 120, 60, 20 |
-| Raccoon village | Toward one side corner, about 28 seconds | 3 | A chieftain and 14 raccoons, 6 of them in tents | 80, 200, 100, 40 |
-| Larger raccoon village | Toward the other side corner, about 28 seconds | 3 | A chieftain and 25 raccoons, 15 of them in tents | 80, 200, 100, 40 |
+| Rat camp | South of home | 1 | 3 rats | 60, 60, 30, 25 |
+| Rat camp | On the way out, about 15 seconds from home | 2 | 11 rats, 8 of them in tents | 80, 120, 60, 25 |
+| Raccoon village | Toward one side corner, about 28 seconds | 3 | A chieftain and 14 raccoons, 6 of them in tents | 120, 200, 100, 50 |
+| Larger raccoon village | Toward the other side corner, about 28 seconds | 3 | A chieftain and 25 raccoons, 15 of them in tents | 120, 200, 100, 90 |
 | Badger stronghold | Near the opposite corner, about 40 seconds | 4 (chieftain 5) | A chieftain and 23 badgers, 13 of them in tents and 4 on towers, then 8 more from the keep | 120, 350, 180, 60 |
 
 Rats live in tents, raccoons around a timber hall inside a log fence, and badgers around a stone keep inside a rampart. Walled camps have an open gate on each of their four sides; the back one at the stronghold is beside the keep, which would hide it. Four of the stronghold's archers stand on towers, two at the front gate and one at each side gate. They shoot from up to 250 pixels, over walls, and only arrows can reach them. When nobody else is left they climb down to fight. Near one, the view draws back and leans toward its hall. A few defenders patrol outside; the ones in the tents come out when the camp is alarmed and go back in once it has been quiet for 5 seconds. An alarmed camp attacks all at once, chieftain included, however far apart its defenders are, and gives up 450 pixels outside its clearing. Settlers and warriors who haven't met notice each other from 135 pixels.
@@ -176,13 +176,13 @@ The Warriors menu shows swordsmen, archers or the King, with their stats and upg
 | --- | --- | --- |
 | First | Free | 25, 35, 45 wood |
 | Second | 100 wood, 40 stone | 60, 70, 80 wood |
-| Third | 175 wood, 80 stone | 100, 110, 120 wood |
+| Third | 175 wood, 80 stone, 10 iron | 100, 110, 120 wood |
 | Fourth | 250 wood, 120 stone, 20 iron | 140, 155, 170 wood |
 | Fifth | 350 wood, 175 stone, 40 iron | 190, 210, 230 wood |
 
-Iron comes only from raiding enemy settlements. The resource bar shows iron from the first piece on.
+Iron comes only from raiding enemy settlements, so each one pays for the gear the next calls for: the rat camps for bronze, the smaller raccoon village for iron weapons and the larger one for steel weapons, with 30 iron to spare. The resource bar shows iron from the first piece on.
 
-A bear lives in a den in the northeast. It has 550 health, 45 attack and 10 defense, so better weapons matter more than numbers. It rests back to full health when left alone, drops 40 food, and returns after 120 seconds. The guided goals continue past the wildcat: upgrade a warrior, make a better weapon, defeat the bear, then clear the settlements from nearest to farthest. The hint for each of the farther ones gives its direction from the town hall.
+A bear lives in a den in the northeast. It has 550 health, 45 attack and 10 defense, so better weapons matter more than numbers. It rests back to full health when left alone, drops 60 food, and returns after 120 seconds. The guided goals continue past the wildcat: upgrade a warrior, make a better weapon, defeat the bear, then clear the settlements from nearest to farthest. The hint for each of the farther ones gives its direction from the town hall.
 
 ### Wild animals
 
