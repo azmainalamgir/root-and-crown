@@ -184,6 +184,11 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 @keyframes idle-attention { to { background: #fff3d6; } }
 .game[data-placing] :is(.main-nav, .action-stack) { display: none; }
 
+#hover-label { position: fixed; z-index: 4; left: 0; top: 0; padding: 5px 13px 6px; border: var(--outline); border-radius: 12px; background: var(--wood); color: var(--cream); line-height: 1.2; text-align: center; white-space: nowrap; pointer-events: none; }
+#hover-label strong { display: block; font-family: var(--title); }
+#hover-label small { color: #ecd3a4; }
+#hover-label small:empty { display: none; }
+
 .action-stack { position: absolute; z-index: 2; right: var(--right); bottom: var(--bottom); display: flex; flex-direction: column; align-items: stretch; gap: 10px; width: 216px; pointer-events: none; }
 .action-stack button { pointer-events: auto; }
 .context-actions { display: flex; flex-direction: column; gap: 8px; }
@@ -281,13 +286,24 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 .pips { display: inline-flex; gap: 3px; margin-left: 7px; }
 .pips i { width: 9px; height: 9px; border: 2px solid var(--ink); border-radius: 50%; }
 .pips i.on { background: var(--gold); }
+#training-list { display: flex; gap: 8px; margin: 9px 0 0; padding: 0 0 2px; overflow-x: auto; list-style: none; scrollbar-width: thin; }
+#training-list li { display: flex; align-items: center; flex: none; gap: 4px; min-width: 158px; padding: 5px 12px 6px 4px; border: 2px solid var(--line); border-radius: 12px; }
+#training-list li:first-child { flex: 1 0 auto; border-color: var(--ink); background: var(--card); }
+#training-list li:not(:first-child) canvas { opacity: .6; }
+#training-list canvas { width: 42px; height: 42px; }
+#training-list span { flex: 1; line-height: 1.2; }
+#training-list small { display: block; font-variant-numeric: tabular-nums; }
+#training-list span > i { display: block; height: 9px; margin-top: 4px; overflow: hidden; border: 2px solid var(--ink); border-radius: 5px; background: var(--parchment); }
+#training-list i > i { display: block; height: 100%; background: var(--gold); }
+#training-list li:not(:first-child) span > i { display: none; }
 #training-status { margin-top: 8px; font-size: 14px; }
 #training-status:empty { display: none; }
 
-#placement-panel { bottom: var(--bottom); width: 360px; }
-#placement-panel p { font-size: 14px; }
-#placement-status { font-weight: 800; color: var(--green); }
-#placement-status:has(+ .button-row #place-building:disabled) { color: var(--red); }
+#placement-panel, #area-panel { bottom: var(--bottom); width: 360px; }
+:is(#placement-panel, #area-panel) p { font-size: 14px; }
+#area-panel .button { padding: 0 8px; }
+#placement-status, #area-details { font-weight: 800; color: var(--green); }
+#placement-status:has(+ .button-row #place-building:disabled), #area-details:has(+ .button-row #confirm-area:disabled) { color: var(--red); }
 
 #help { inset: var(--top) var(--right) auto auto; width: 380px; }
 .help-section { margin-top: 10px; padding: 11px 14px 13px; border-radius: 12px; background: var(--card); }
@@ -300,8 +316,6 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 .popup::backdrop { background: #2c3d2499; }
 .popup p { margin-top: 6px; }
 .popup form { margin: 0; }
-#area-dialog { position: fixed; top: var(--top); bottom: auto; }
-#area-dialog::backdrop { background: #2c3d2444; }
 #king-picker { width: min(470px, calc(100% - 24px)); text-align: center; }
 #king-picker h2 { font-size: 30px; }
 .king-options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; margin-top: 16px; }
@@ -309,6 +323,8 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 @media (hover: hover) { .king-card:hover { background: var(--gold); } }
 .king-card canvas { width: min(100%, 100px); height: auto; aspect-ratio: 1; margin-bottom: 4px; }
 .king-card strong { font-size: 17px; }
+
+.touch-help { display: none; }
 
 /* Touch movement */
 .thumbstick { display: none; position: fixed; z-index: 5; left: 0; top: 0; place-items: center; width: 92px; height: 92px; border: var(--outline); border-radius: 50%; background: #6b4a3599; transform: translate(-50%, -50%); pointer-events: none; }
@@ -318,6 +334,7 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 }
 @media (hover: none) and (pointer: coarse) {
   .keyboard-help, .context-actions kbd { display: none; }
+  .touch-help { display: block; }
   /* On touch screens, tapping the tree, rock or enemy itself does this. */
   #resource-order, #fight-boar { display: none; }
 }
@@ -338,9 +355,9 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   .main-nav { left: 0; right: 0; bottom: 0; gap: 8px; padding: 9px var(--right) calc(11px + env(safe-area-inset-bottom)) var(--left); border-width: 3px 0 0; border-radius: 0; }
   .main-nav button { flex: 1; width: auto; }
   .action-stack { bottom: calc(var(--above-nav) + 8px); width: 190px; }
-  .sheet, #build-menu, #placement-panel, #help { left: 0; right: 0; width: auto; max-width: none; border-width: 3px 0 0; border-radius: 18px 18px 0 0; }
+  .sheet, #build-menu, #placement-panel, #area-panel, #help { left: 0; right: 0; width: auto; max-width: none; border-width: 3px 0 0; border-radius: 18px 18px 0 0; }
   .sheet { bottom: calc(var(--above-nav) - 1px); max-height: calc(100% - var(--above-nav) - var(--top) - 50px); padding: 12px 14px; }
-  #placement-panel { bottom: 0; padding-bottom: calc(var(--bottom) + 4px); }
+  #placement-panel, #area-panel { bottom: 0; padding-bottom: calc(var(--bottom) + 4px); }
   #help { inset: auto 0 calc(var(--above-nav) - 1px); }
   .building-options { grid-template-columns: repeat(3, 1fr); }
 }
@@ -367,7 +384,7 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   .sheet { top: var(--top); bottom: auto; width: 620px; padding: 6px 14px 12px; }
   .sheet-header { margin-bottom: 4px; }
   #build-menu { width: 620px; }
-  #placement-panel { top: auto; bottom: var(--bottom); }
+  #placement-panel, #area-panel { top: auto; bottom: var(--bottom); }
   /* Little height to spare, so the resource bar moves into the open menu's header. */
   .game:has(#build-menu:not([hidden]), #village-dialog[open]) .hud { z-index: 6; top: calc(var(--top) + 8px); left: calc(var(--left) + 158px); }
   .game:has(#build-menu:not([hidden]), #village-dialog[open]) .roles { display: none; }
@@ -381,7 +398,7 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   .idle-strip { align-items: flex-start; flex-wrap: wrap; }
   #barracks-empty { flex-direction: row; text-align: left; }
   #barracks-ready { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
-  #barracks-summary, #training-status { grid-column: 1 / -1; }
+  #barracks-summary, #training-list, #training-status { grid-column: 1 / -1; }
   .upgrade .button, .warrior-head .button { min-width: 100px; }
   #help { width: 370px; }
 }
