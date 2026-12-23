@@ -554,6 +554,42 @@ let nextStaffRefresh = 0;
 let staffSnapshot = "";
 const constructionSites = [];
 const supplyPiles = [];
+// Meat that a beaten animal drops. It is only for show, as its food counts at once: it falls, lies there for a moment and
+// then flies to the King.
+const meatDrops = [];
+const MEAT_FALL = .4, MEAT_LIES = 2, MEAT_FLIES = .5;
+function dropMeat(animal) {
+  meatDrops.push({ x: animal.x, y: animal.y, from: liftOf(animal), at: villageTime });
+}
+function updateMeatDrops() {
+  if (!meatDrops.length) return;
+  for (let i = meatDrops.length - 1; i >= 0; i--) if (villageTime - meatDrops[i].at >= MEAT_FALL + MEAT_LIES + MEAT_FLIES) meatDrops.splice(i, 1);
+  needsDraw = true;
+}
+function drawMeat() {
+  // Dam Beaver uses a steak emoji too.
+  ctx.font = "36px Nunito, system-ui, sans-serif";
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillStyle = "#ffffff"; // a see-through fill would fade the emoji too
+  ctx.filter = "saturate(1.65) contrast(1.12)";
+  ctx.fillText("🥩", 0, -2);
+  ctx.filter = "none";
+  ctx.textBaseline = "alphabetic";
+}
+function drawMeatDrop({ x, y, from, at }) {
+  const age = villageTime - at, fall = clamp(age / MEAT_FALL, 0, 1), fly = clamp((age - MEAT_FALL - MEAT_LIES) / MEAT_FLIES, 0, 1);
+  // Too far from the King, it fades where it lies.
+  const near = Math.hypot(king.x - x, king.y - y) < 700, pull = near ? fly * fly : 0;
+  const lift = (1 - fall) * from + Math.sin(Math.PI * fall) * 34;
+  ctx.save();
+  ctx.translate(x + (king.x - x) * pull, y + (king.y - 34 - y) * pull);
+  if (!fly) ellipse(ctx, 0, 7, 17, 6, "#3c382b77");
+  ctx.globalAlpha = near ? 1 - Math.max(0, fly - .75) * 4 : 1 - fly;
+  ctx.translate(0, -lift);
+  if (near) ctx.scale(1 - fly * .5, 1 - fly * .5);
+  drawMeat();
+  ctx.restore();
+}
 const harvestOrders = [];
 const clearedLand = []; // where each chopped tree and mined rock stood, for the saved village
 
@@ -4007,7 +4043,8 @@ function updateCombat(dt) {
       villageStatus.textContent = enemyName(boar) + ` defeated. You win ${food} food.`;
       // The squad brings the food back itself, as from a camp, so that no villager has to walk out for it.
       resources.food += food;
-      floatEvent(boar.x, boar.y - 30, `+${food} food`, "#fff2ce");
+      dropMeat(boar);
+      floatEvent(boar.x, boar.y - 80, `+${food} food`, "#fff2ce"); // clear of the meat
       updateResourceHud();
       if (boar.kind in openingProgress) markOpeningProgress(boar.kind);
     }
@@ -4709,6 +4746,7 @@ function update(dt) {
   updateCombat(dt);
   updateEvents(dt);
   updateDanger();
+  updateMeatDrops();
   refreshFightAction();
   refreshFlyAction();
   refreshBoatActions();
@@ -6696,22 +6734,14 @@ function draw(now = 0) {
   }
 
 
+  for (const drop of meatDrops) if (isVisible(drop)) drawMeatDrop(drop);
   for (const pile of supplyPiles) {
     if (!isVisible(pile)) continue;
     ctx.save();
     ctx.translate(pile.x, pile.y);
     if (pile.resource === "food") {
-      // Dam Beaver uses a steak emoji; this is one drop per animal, with no spoil timer.
       ellipse(ctx, 0, 7, 17, 6, "#3c382b77");
-      ctx.font = "36px Nunito, system-ui, sans-serif";
-      ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      // The shadow's translucent fill previously also faded the emoji.
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = "#ffffff";
-      ctx.filter = "saturate(1.65) contrast(1.12)";
-      ctx.fillText("🥩", 0, -2);
-      ctx.filter = "none";
-      ctx.textBaseline = "alphabetic";
+      drawMeat();
     } else if (pile.resource === "stone") {
       drawStonePile(ctx, pile.amount);
     } else {
@@ -6766,6 +6796,7 @@ function draw(now = 0) {
       ctx.globalAlpha = underConstruction ? .4 + item.progress * .55 : 1;
       if ((!flight.airborne && obscuresAnimal(item, king)) || (item.kind === "tree" &&
           ((shownEnemies.some(enemy => obscuresAnimal(item, enemy))) ||
+           meatDrops.some(drop => obscuresAnimal(item, drop)) ||
            supplyPiles.some(pile => pile.resource === "food" && obscuresAnimal(item, pile))))) ctx.globalAlpha *= .30;
       if (highlighted) drawResourceHighlight(ctx, item.kind, item.x + jitter, item.y, size);
       ctx.drawImage(source.skin ? getScenerySprite({ kind: source.skin }).sprite : item.sprite, item.x + jitter - item.originX * size, item.y - item.originY * size,
