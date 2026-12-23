@@ -158,8 +158,8 @@ function refreshOpeningGuide() {
     [done.bear, "Defeat the bear", "Its den is in the northeast. Bring several upgraded warriors, and heal at the campfire first."],
     [done.ratCamp, "Clear the rat camp", "It lies south of the town hall. Its rats fight together, so bring your whole squad."],
     ...[["rat", "Clear the second rat camp", "It lies", "Its rats are tougher than the first camp's, so buy stone swords and hunting bows first."],
-      ["raccoon", "Clear the raccoon villages", "They lie", "Archers guard them. Bring a big squad with bronze swords and longbows, and fill in their three levels first."],
-      ["badger", "Clear the badger stronghold", "It lies", "A chief and twelve badgers hold it. Bring your largest squad, with iron weapons and armor at level 3."]].map(([kind, title, where, advice]) => {
+      ["raccoon", "Clear the raccoon villages", "They lie", "Each has a chieftain. Bring a big squad with bronze swords and longbows, and fill in their three levels first."],
+      ["badger", "Clear the badger stronghold", "It lies", "A chieftain and thirteen badgers hold it. Bring your largest squad, with iron weapons and armor at level 3."]].map(([kind, title, where, advice]) => {
       const camps = settlements.filter(camp => camp.kind === kind && camp !== settlements[0]), cleared = camps.filter(camp => camp.cleared).length;
       const left = [...new Set(camps.filter(camp => !camp.cleared).map(compassFromHall))].join(" and ");
       return [cleared === camps.length, camps.length > 1 ? `${title} (${cleared} / ${camps.length})` : title,
@@ -258,12 +258,12 @@ const ENEMY_KINDS = {
   wildcat: { health: 220, attack: 20, defense: 2, radius: 25, facing: 1, windup: .35, interval: .85, roamSpeed: 72, chaseSpeed: 135, respawn: 45, food: 10 },
   bear: { health: 550, attack: 45, defense: 10, radius: 30, facing: -1, windup: .6, interval: 1.4, roamSpeed: 52, chaseSpeed: 105, respawn: 120, food: 40, restPerSecond: 15 },
   rat: { health: 110, attack: 20, defense: 0, radius: 11, facing: 1, windup: .35, interval: 1.1, roamSpeed: 48, chaseSpeed: 125, respawn: Infinity, food: 0, restPerSecond: 8 },
-  raccoon: { health: 140, attack: 23, defense: 0, radius: 11, facing: 1, windup: .35, interval: 1.1, roamSpeed: 48, chaseSpeed: 125, respawn: Infinity, food: 0, restPerSecond: 8 },
-  badger: { health: 185, attack: 23, defense: 0, radius: 12, facing: 1, windup: .4, interval: 1.2, roamSpeed: 44, chaseSpeed: 115, respawn: Infinity, food: 0, restPerSecond: 8 },
+  raccoon: { health: 125, attack: 21, defense: 0, radius: 11, facing: 1, windup: .35, interval: 1.1, roamSpeed: 48, chaseSpeed: 125, respawn: Infinity, food: 0, restPerSecond: 8 },
+  badger: { health: 170, attack: 21, defense: 0, radius: 12, facing: 1, windup: .4, interval: 1.2, roamSpeed: 44, chaseSpeed: 115, respawn: Infinity, food: 0, restPerSecond: 8 },
 };
-// What a settler's role changes: health is a share of the usual, attack is added.
-const SETTLER_ROLES = { archer: { health: .55, attack: -4 }, chief: { health: 2.5, attack: 5 } };
-const SETTLER_ARCHER_RANGE = 205, CHIEF_SCALE = 1.25;
+// What a settler's role changes: health is a share of the usual, attack and defense are added.
+const SETTLER_ROLES = { archer: { health: .55, attack: -4, defense: 0 }, chieftain: { health: 3, attack: 7, defense: 2 } };
+const SETTLER_ARCHER_RANGE = 205, CHIEFTAIN_SCALE = 1.35, SETTLER_SLACK = 14;
 // Rats and other settlers walk upright, carry weapons and fight as a group.
 const isSettler = enemy => enemy.kind in settlerLooks;
 // Enemies get stronger with distance from the town hall. Threat 1 covers everything within SAFE_DISTANCE pixels.
@@ -630,20 +630,23 @@ growLand();
 // Enemy settlements. Each keeps a round clearing free of trees and rocks. Defenders fight with swords unless given a role.
 // The first camp is always south of home. The others lie at a share of the way from the town hall to the map's edge, so
 // their distance fits a map of any size, and each game puts them in new directions. Loot is a guess, to tune in play.
-const RAT_TENTS = [[-78, -38], [6, -72], [86, -30]], RACCOON_TENTS = [[-142, -48], [142, -48], [-150, 34], [152, 36]];
-const BADGER_TENTS = [[-158, -62], [160, -62], [-184, 22], [186, 24]];
+const RAT_TENTS = [[-78, -38], [6, -72], [86, -30]], RACCOON_TENTS = [[-116, -96], [116, -96], [-134, -4], [134, -4]];
+const BADGER_TENTS = [[-142, -100], [142, -100], [-150, 2], [150, 2]];
 const settlements = [
   { name: "rat camp", kind: "rat", x: 1120, y: 1345, radius: 150, defenders: [[-62, 12], [58, 22], [0, 62]],
     tents: RAT_TENTS, loot: { food: 40, wood: 60, stone: 30, iron: 20 } },
-  { name: "rat camp", kind: "rat", share: .35, radius: 150, defenders: [[-62, 12], [58, 22], [0, 62], [-20, -30]],
+  { name: "rat camp", kind: "rat", share: .35, radius: 150, defenders: [[-50, 10], [50, 14], [0, 46], [-22, -26], [30, -24]],
     tents: RAT_TENTS, loot: { food: 60, wood: 120, stone: 60, iron: 20 } },
-  ...[0, 1].map(() => ({ name: "raccoon village", kind: "raccoon", share: .6, radius: 205,
-    defenders: [[-80, 22], [78, 26], [-40, 78], [42, 80], [0, 100], [-60, -34, "archer"], [60, -34, "archer"], [0, -36, "archer"]],
-    hall: { kind: "lodge", y: -112, size: 1, footprint: [[-76, -31], [76, -31], [76, 14], [-76, 14]] }, tents: RACCOON_TENTS, loot: { food: 80, wood: 200, stone: 100, iron: 40 } })),
-  { name: "badger stronghold", kind: "badger", share: .85, radius: 245,
-    defenders: [[0, 34, "chief"], [-104, 24], [104, 24], [-70, 88], [72, 88], [0, 118], [-124, 84], [126, 84],
-      [-100, -42, "archer"], [100, -42, "archer"], [-50, -42, "archer"], [50, -42, "archer"], [0, -44, "archer"]],
-    hall: { kind: "keep", y: -140, size: 1.15, footprint: [[-88, -34], [88, -34], [88, 10], [-88, 10]] }, tents: BADGER_TENTS, loot: { food: 120, wood: 350, stone: 180, iron: 60 } },
+  ...[0, 1].map(() => ({ name: "raccoon village", kind: "raccoon", share: .6, radius: 190,
+    defenders: [[0, 34, "chieftain"], [-88, 26], [88, 26], [-46, 60], [46, 60], [0, 82],
+      [-42, 0, "archer"], [42, 0, "archer"], [-104, -52, "archer"]],
+    hall: { kind: "lodge", y: -46, size: 1, footprint: [[-76, -31], [76, -31], [76, 14], [-76, 14]] },
+    tents: RACCOON_TENTS, loot: { food: 80, wood: 200, stone: 100, iron: 40 } })),
+  { name: "badger stronghold", kind: "badger", share: .85, radius: 215,
+    defenders: [[0, 38, "chieftain"], [-92, 30], [92, 30], [-46, 62], [46, 62], [-88, 78], [88, 78], [0, 92],
+      [-60, 4, "archer"], [60, 4, "archer"], [-26, 4, "archer"], [26, 4, "archer"], [-122, -58, "archer"], [122, -58, "archer"]],
+    hall: { kind: "keep", y: -52, size: 1.15, footprint: [[-88, -34], [88, -34], [88, 10], [-88, 10]] },
+    tents: BADGER_TENTS, loot: { food: 120, wood: 350, stone: 180, iron: 60 } },
 ].map(camp => ({ ...camp, cleared: false, foughtAt: -Infinity }));
 const CAMP_SPACING = 1100;
 // A saved village keeps its camps where they were. One saved before these camps existed gets them clear of what it has built.
@@ -2221,15 +2224,16 @@ function updateTrainingQueues() {
 }
 
 function drawCombatHealth(paint, unit) {
-  const y = unit.kind === "boar" ? -64 : unit.kind === "wildcat" ? -76 : unit.kind === "bear" ? -117 : unit.role === "chief" ? -88 : -72;
+  const y = unit.kind === "boar" ? -64 : unit.kind === "wildcat" ? -76 : unit.kind === "bear" ? -117 : unit.role === "chieftain" ? -101 : -72;
   paint.fillStyle = "#e65050";
   paint.fillRect(-19, y, 38 * clamp(unit.hp / unit.maxHp, 0, 1), 5);
 }
 function drawEnemyLevel(paint, enemy) {
-  const y = { boar: -71, wildcat: -83, bear: -124 }[enemy.kind] ?? -79;
+  const y = { boar: -71, wildcat: -83, bear: -124 }[enemy.kind] ?? (enemy.role === "chieftain" ? -108 : -79);
+  const label = (enemy.role === "chieftain" ? "Chieftain, level " : "Level ") + enemy.level;
   paint.font = "700 13px sans-serif"; paint.textAlign = "center";
   paint.lineWidth = 3; paint.strokeStyle = "#2d211a"; paint.fillStyle = "#fff6e0";
-  paint.strokeText("Level " + enemy.level, 0, y); paint.fillText("Level " + enemy.level, 0, y);
+  paint.strokeText(label, 0, y); paint.fillText(label, 0, y);
 }
 function windupProgress(enemy) {
   const windup = enemy.windup;
@@ -2407,7 +2411,7 @@ function addEnemy(kind, home, site) {
   const stats = ENEMY_KINDS[kind], level = threatAt(home.x, home.y), extra = (level - 1) * LEVEL_POINTS;
   const role = SETTLER_ROLES[site.role], health = stats.health * (role?.health ?? 1);
   const enemy = { kind, site, home, ...home, level, role: site.role, radius: stats.radius, facing: stats.facing, step: 0,
-    hp: health, maxHp: health, attack: stats.attack + extra + (role?.attack ?? 0), defense: stats.defense + extra, attackAt: 0,
+    hp: health, maxHp: health, attack: stats.attack + extra + (role?.attack ?? 0), defense: stats.defense + extra + (role?.defense ?? 0), attackAt: 0,
     combatPath: null, roamAt: 0, target: null, hurtUntil: 0, biteUntil: 0, pounceUntil: 0 };
   combat.enemies.push(enemy);
   needsDraw = true;
@@ -2417,6 +2421,7 @@ function addEnemy(kind, home, site) {
 const groupOf = enemy => enemy.site.settlement
   ? activeEnemies().filter(other => other.site.settlement === enemy.site.settlement) : [enemy];
 
+const groupLabel = enemy => { const group = groupOf(enemy); return group.find(other => other.role === "chieftain") ?? group[0]; };
 function updateSettlements() {
   for (const camp of settlements) {
     if (camp.cleared || villageTime - camp.foughtAt <= REINFORCE_AFTER) continue;
@@ -2562,7 +2567,7 @@ function drawSettler(paint, enemy) {
     return;
   }
   paint.save();
-  if (enemy.role === "chief") paint.scale(CHIEF_SCALE, CHIEF_SCALE);
+  if (enemy.role === "chieftain") paint.scale(CHIEFTAIN_SCALE, CHIEFTAIN_SCALE);
   const gear = { tool: enemy.level - 1 };
   drawAnimal(paint, { ...enemy, assignment: enemy.role === "archer" ? "archer" : "swordsman", gear: { weapon: gear, armor: gear } });
   paint.restore();
@@ -2627,9 +2632,10 @@ function warriorMotion(fox) {
   const swing = 1 - (fox.attackUntil - villageTime) / SWING_SECONDS;
   if (fox.aim && swing >= 0 && swing < 1) {
     const reach = Math.sin(Math.PI * swing ** .7), archer = fox.assignment === "archer";
-    motion.x += fox.aim.x * reach * (archer ? -3 : 10);
-    motion.y += fox.aim.y * reach * (archer ? -3 : 10);
-    if (!archer) motion.lift += 2 * reach;
+    const lunge = archer ? -3 : isSettler(fox) ? 5 : 10; // settlers stay steadier than the player's warriors
+    motion.x += fox.aim.x * reach * lunge;
+    motion.y += fox.aim.y * reach * lunge;
+    if (!archer && !isSettler(fox)) motion.lift += 2 * reach;
   }
   return motion;
 }
@@ -2847,10 +2853,10 @@ function updateCombat(dt) {
   }
   const cat = boar.kind === "wildcat";
   const archer = boar.role === "archer";
-  const strikeRange = unit => archer ? SETTLER_ARCHER_RANGE : boar.radius + unit.radius + 6;
+  // Settlers come a little closer than they need to, so that small steps by their target don't keep them moving.
+  const strikeRange = unit => archer ? SETTLER_ARCHER_RANGE : boar.radius + unit.radius + (isSettler(boar) ? SETTLER_SLACK : 6);
   const blocked = unit => archer && !clearSegment([boar.x, boar.y], [unit.x, unit.y], 4);
   let target = boar.target;
-  if (isSettler(boar)) updateHop(boar, Boolean(target), dt);
   if (cat) boar.moveSpeed = 0;
   if (boar.windup) {
     const windup = boar.windup;
@@ -2885,7 +2891,7 @@ function updateCombat(dt) {
     if (villageTime >= boar.roamAt) {
       boar.roamAt = villageTime + 2 + Math.random()*2;
       for (let attempt = 0; attempt < 8; attempt++) {
-        const a = Math.random()*Math.PI*2, r = 40 + Math.random()*75;
+        const a = Math.random()*Math.PI*2, r = isSettler(boar) ? 8 + Math.random()*24 : 40 + Math.random()*75;
         const goal = {x:home.x+Math.cos(a)*r,y:home.y+Math.sin(a)*r};
         if (boar.kind === "wildcat" && goal.x + boar.radius >= riverX(goal.y)-RIVER_HALF_WIDTH) continue;
         if (canStand(goal.x, goal.y, boar.radius) && findFoxPath(boar, [goal.x, goal.y])) {
@@ -2893,7 +2899,7 @@ function updateCombat(dt) {
         }
       }
     }
-    combatMove(boar, dist(boar,home)>145 ? home : boar.roamGoal || home, dt, stats.roamSpeed, 8);
+    combatMove(boar, dist(boar,home)>(isSettler(boar) ? 60 : 145) ? home : boar.roamGoal || home, dt, stats.roamSpeed, 8);
   } else if (dist(boar,target) > strikeRange(target) || blocked(target)) {
     if (cat && dist(boar,target) < 95 && villageTime >= boar.biteUntil &&
         villageTime >= (boar.nextPounceAt || 0)) {
@@ -2902,7 +2908,7 @@ function updateCombat(dt) {
       const speed = boar.pounceUntil > villageTime ? 195 : stats.chaseSpeed;
       // Settlers spread out around their target instead of piling onto one spot.
       if (archer) combatMove(boar, target, dt, speed, blocked(target) ? 40 : SETTLER_ARCHER_RANGE - 15);
-      else if (isSettler(boar)) combatMove(boar, meleePosition(boar, target, enemies, strikeRange(target) - 4), dt, speed, 3);
+      else if (isSettler(boar)) combatMove(boar, meleePosition(boar, target, enemies, strikeRange(target) - SETTLER_SLACK), dt, speed, 3);
       else combatMove(boar, target, dt, speed, strikeRange(target) - 2);
     }
   } else if (villageTime >= boar.attackAt && villageTime >= (boar.pounceUntil || 0)) {
@@ -4276,6 +4282,24 @@ function drawBadgerHead(paint) {
   smoothLine(paint, "#f2ecdc", 1.6, "M4.6 -39.6 L12.6 -37.8");
   smoothFill(paint, "#33251d", "M22 -33.4 C24 -34.8 27.4 -33.8 27 -31.4 C25.4 -29.8 22.4 -30.4 22 -33.4 Z");
 }
+// Raccoon chieftains wear feathers in a red band, badger chieftains a horned iron helm.
+function drawChieftainHelm(paint, kind) {
+  if (kind === "raccoon") {
+    for (const [x, y, color] of [[-10, -62, "#e9b949"], [4, -63, "#e9b949"], [-3, -68, "#f2ecdc"]]) {
+      smoothOutlined(paint, color, `M${x - 1} -45 C${x - 7} -52 ${x - 5} ${y - 2} ${x} ${y - 5} C${x + 5} ${y - 2} ${x + 6} -52 ${x + 2} -45 Z`, 1.9);
+      line(paint, "#38393b", 1.3, [[x + .4, -47], [x, y + 1]]);
+    }
+    smoothOutlined(paint, "#b8443a", "M-15.6 -41 C-10 -48 6 -49 13 -40.4 L11.4 -37.4 C4 -43.4 -8 -43 -15.8 -36.6 Z", 1.9);
+    return;
+  }
+  for (const side of [-1, 1]) {
+    const x = side * 13 - 1;
+    smoothOutlined(paint, "#f2ecdc", `M${x} -48 C${x + side * 9} -49 ${x + side * 12} -56 ${x + side * 9} -65 C${x + side * 5} -59 ${x + side * 1} -57 ${x - side * 4} -55 Z`, 2);
+  }
+  smoothOutlined(paint, "#8b949a", "M-15.6 -41 C-15 -56 12 -57 13.6 -40.4 C5 -45 -7 -45 -15.6 -41 Z", 2.2);
+  smoothLine(paint, "#d6a94a", 3, "M-14.4 -42.6 C-7 -46.6 5 -46.6 12.4 -42");
+  smoothLine(paint, "#5f686e", 2, "M-1 -52 L-1 -46.6");
+}
 function drawTail(paint, kind) {
   if (settlerLooks[kind]) { settlerLooks[kind].tail(paint); return; }
   smoothOutlined(paint, kind === "wolf" ? "#7d8995" : "#db793c", "M-9 -15 C-14 -8 -21 -7 -26 -10 C-30 -12 -33 -15 -35 -19.4 C-37 -10 -33.6 -2.6 -26 .2 C-18 2.8 -10 -1 -7 -6 Z", 2.2);
@@ -4478,6 +4502,7 @@ function drawAnimal(paint, animal) {
   const tunic = settler ? settler.tunic : stag ? "#c84f3b" : owl ? "#795895" : wolf ? "#48759c" : animal.assignment === "archer" ? "#638f46" : "#e3b83e";
 
   if (wolf) drawBanner(paint, tier);
+  if (animal.role === "chieftain") smoothOutlined(paint, "#9c3a33", "M-8 -30 C-18 -26 -24 -12 -27 -2 C-20 1 -8 1 0 -3 L6 -28 Z", 2.2);
   if (!stag && !owl) drawCachedArt(paint, animal.kind + " tail", drawTail, animal.kind);
   if (animal.assignment === "archer") {
     // A quiver on the back, with feathered arrow ends showing over the shoulder.
@@ -4544,6 +4569,7 @@ function drawAnimal(paint, animal) {
     }
     paint.restore();
   }
+  if (animal.role === "chieftain") drawChieftainHelm(paint, animal.kind);
   if (royal) {
     smoothOutlined(paint, "#f8cf56", "M-8.6 -48 L-11 -57 C-11 -58.6 -9.6 -58.6 -8.8 -57.6 L-4.4 -54.4 L-1 -61 C-.4 -62.4 1 -62.4 1.6 -61 L5.2 -55.4 L10.6 -58.8 C11.8 -59.4 12.6 -58.6 12.2 -57.4 L10 -48 Z", 1.9);
   } else if (animal.load?.resource === "food" || (!animal.load && animal.assignment === "food")) {
@@ -5059,7 +5085,8 @@ function draw(now = 0) {
         else drawAnimal(ctx, item);
       }
       if (item.hp !== undefined && item.hp < item.maxHp) drawCombatHealth(ctx, item);
-      if (item.level > 1) drawEnemyLevel(ctx, item);
+      // A crowded settlement shares one level, so only one of its defenders shows it: the chieftain while one stands.
+      if (item.level > 1 && item === groupLabel(item)) drawEnemyLevel(ctx, item);
       if (item.kind === "fox" && !isWarrior(item) && item.assignment !== "training") {
         const color = item.load ? "#f6cd64" : item.task ? "#70a55b" : "#eee0bf";
         ellipse(ctx, 0, -64, 5, 5, ink);
