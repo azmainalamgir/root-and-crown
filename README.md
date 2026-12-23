@@ -17,26 +17,27 @@ python3 -m http.server 8000
 | Move the King | WASD, arrow keys, or drag the on-screen stick |
 | Settlement action | Press E near the hall to recruit, or near a barracks to manage training |
 | Field action | Click or tap a visible enemy, tree or rock to order warriors or workers there; or press F for the nearest action (fighting takes priority) |
-| Village management | Press V for Villagers Info or G for Barracks from anywhere |
-| Navigate Village tabs | Use left/right arrows while the Village menu is open (Home/End select the first/last tab) |
+| Main menus | Tap Build, Foxes or Warriors along the bottom, or press B, V or G from anywhere |
 | Set a gathering area | Approach a tree or rock, press R or tap Gather area, then confirm |
 | Recruit an idle fox | Click or tap the town hall, then Recruit fox |
 | Open town hall by keyboard | Approach the town hall and press T |
-| Queue a fox | Press E near the hall, or use the Village menu remotely |
+| Queue a fox | Press E near the hall, or use the Foxes menu from anywhere |
 | Change a fox's job | Click or tap the fox |
-| Manage staffing | Open the town hall and use the Wood, Stone, and Food counters |
-| Quick-assign an idle fox | Select Idle in the HUD, then choose Wood, Stone, or Food |
-| Open workforce or troop management | Select Workers or Warriors in the HUD |
+| Manage staffing | Open Foxes, or tap the town hall, and use the Wood, Stone, and Food counters |
+| Quick-assign an idle fox | Select Idle under the resource bar, then choose Wood, Stone, or Food |
+| Open workforce or troop management | Select Workers or Warriors under the resource bar |
+| Close a menu | Tap its button again, the ×, or the world beside it; or press Esc |
+| Read a goal's hint | Tap the goal under the resource bar |
 | Fly or land (Owl King) | Press Q or tap Fly / Land |
 | Toggle Help | H or click Help |
 | Close Help | Esc |
 | Open Build | B or click Build |
-| Choose a building by keyboard | Press B, use left/right for categories, up/down for buildings, then Enter |
+| Choose a building by keyboard | Press B, use the arrow keys, then Enter |
 | Move the building preview | Click or tap where it should go. Walking with WASD, arrow keys, or the thumbstick carries it along |
 | Place the preview | Press Enter or click Place |
 | Cancel placement | Esc or click Cancel |
 
-On a touchscreen, tap visible resources or enemies for a specific order; drag on the world to move using a floating stick, including while positioning a building. Tap a fox or town hall to interact; during building placement, tap the world to position the preview; the King stays where he is. The Village button toggles its two-tab management panel; V opens or closes Villagers Info and G opens Barracks remotely. Build and Help buttons also toggle their panels. A completed barracks is required for training; if there are multiple, the nearest is used. Menus do not pause the game. The layout supports portrait and landscape.
+On a touchscreen, tap visible resources or enemies for a specific order; drag on the world to move using a floating stick, including while positioning a building. Tap a fox or town hall to interact; during building placement, tap the world to position the preview; the King stays where he is. The Build, Foxes and Warriors buttons toggle their panels. Follow and Retreat appear once the village has a warrior. A completed barracks is required for training; if there are multiple, the nearest is used. Menus do not pause the game. The layout supports portrait and landscape.
 
 To test on an iPhone, connect the phone and computer to the same Wi-Fi network, start the local server, and open `http://YOUR-COMPUTER-IP:8000` in Safari. Use your computer's local network IP address. This prototype runs in the browser.
 
@@ -52,9 +53,9 @@ The settlement starts with **20 Food**, **40 Wood**, **20 Stone**, **3 Populatio
 
 ## Build
 
-Choose a building in either the Production or Village & Military tab. Select the circled i on a card for its description and cost. Its preview starts on the King’s right side and keeps its distance from him as he walks. Tapping moves only the preview. Move the preview to clear land and choose **Place**. The outline and status tell you whether the site is available. Water, the bridge, scenery, buildings, and animalfolk block construction. Wood and stone are deducted when you confirm a valid placement. Buildings cost the amounts shown in the menu and stay in the settlement for the current session.
+Choose a building from the Build menu. Select the circled i on a card for its description and cost. Its preview starts on the King’s right side and keeps its distance from him as he walks. Tapping moves only the preview. Move the preview to clear land and choose **Place**. The outline and status tell you whether the site is available. Water, the bridge, scenery, buildings, and animalfolk block construction. Wood and stone are deducted when you confirm a valid placement. Buildings cost the amounts shown in the menu and stay in the settlement for the current session.
 
-Construction takes **4 seconds after a fox arrives**. An idle fox is preferred, followed by the nearest available fox. If the chosen fox is carrying supplies, they deliver their load before traveling to the worksite. The timer below the site shows progress, and the fox resumes their previous job afterward. Farms and quarries provide recurring work when staffed. Lumber camps are wood drop-off points. Cottages add two population slots, and barracks raise the warband strength displayed in the HUD.
+Construction takes **4 seconds after a fox arrives**. An idle fox is preferred, followed by the nearest available fox. If the chosen fox is carrying supplies, they deliver their load before traveling to the worksite. The timer below the site shows progress, and the fox resumes their previous job afterward. Farms and quarries provide recurring work when staffed. Lumber camps are wood drop-off points. Cottages add two population slots, and barracks train warriors.
 
 | Completed building | Output |
 | --- | --- |
@@ -101,7 +102,7 @@ The enlarged dirt clearing in front of the Town Hall is the campfire healing are
 
 ### Upgrades and the bear
 
-The Barracks tab also upgrades warriors. Swordsmen and archers each have a weapon ladder and an armor ladder, and an upgrade applies to every warrior of that kind. A ladder has three tools with three small levels each: buy all three levels, then the next tool. Each level adds 10% and each new tool starts 50% above the last one's start. Weapons raise damage; armor divides the damage taken.
+The Warriors menu also upgrades warriors. Swordsmen and archers each have a weapon ladder and an armor ladder, and an upgrade applies to every warrior of that kind. A ladder has three tools with three small levels each: buy all three levels, then the next tool. Each level adds 10% and each new tool starts 50% above the last one's start. Weapons raise damage; armor divides the damage taken.
 
 | Step | First tool | Second tool | Third tool |
 | --- | --- | --- | --- |
