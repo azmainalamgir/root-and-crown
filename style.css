@@ -204,9 +204,11 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 .context-actions .button.primary-action { background: var(--green); color: #fffbea; }
 @media (hover: hover) { .context-actions .button.primary-action:hover { background: #48702f; } }
 .context-actions #fight-boar.primary-action { background: var(--red); }
-.squad-actions { display: grid; grid-template-columns: 1fr 1fr; }
+.squad-actions { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
 .squad-actions .button { background: var(--wood); color: var(--cream); padding: 0 8px; border-radius: 12px 0 0 12px; }
-.squad-actions .button + .button { margin-left: -3px; border-radius: 0 12px 12px 0; }
+.squad-actions .button + .button { margin-left: -3px; border-radius: 0; }
+.squad-actions .button:nth-child(2):has(+ [hidden]), .squad-actions .button:last-child { border-radius: 0 12px 12px 0; }
+.squad-actions:has([data-squad="defend"]:not([hidden])) .button { padding: 0 3px; font-size: 14px; }
 @media (hover: hover) { .squad-actions .button:hover:enabled:not([aria-pressed="true"]) { background: var(--wood-light); } }
 .squad-actions .button[aria-pressed="true"] { background: var(--gold); color: var(--ink); }
 .game:has(#help:not([hidden]), #build-menu:not([hidden]), #village-dialog[open]) .action-stack { visibility: hidden; }
