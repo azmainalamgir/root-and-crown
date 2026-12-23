@@ -367,6 +367,55 @@ for (let i = landmarks.length - 1; i >= 0; i--) {
 
 const solidLandmarks = landmarks.filter(item => item.radius > 0 || item.footprint);
 
+// Things are also filed by the map square they stand in, so a question about one spot never has to look through the
+// whole map. Keep each index in step with its list: add and remove through these functions.
+const SQUARE = 256;
+function makeIndex(items) {
+  const squares = new Map();
+  let reach = 0; // how far the largest thing extends from its own position
+  const keyAt = (x, y) => Math.floor(y / SQUARE) * 65536 + Math.floor(x / SQUARE);
+  const index = {
+    add(item) {
+      const key = keyAt(item.x, item.y);
+      if (!squares.has(key)) squares.set(key, []);
+      squares.get(key).push(item);
+      const size = item.size || 1;
+      reach = Math.max(reach, item.radius || 0, ...(item.footprint || []).map(([x, y]) => Math.hypot(x, y) * size));
+    },
+    remove(item) {
+      const square = squares.get(keyAt(item.x, item.y));
+      square.splice(square.indexOf(item), 1);
+    },
+    // Everything positioned inside these bounds, and some things just outside them.
+    within(left, top, right, bottom) {
+      const found = [];
+      for (let row = Math.floor(top / SQUARE); row <= Math.floor(bottom / SQUARE); row++) {
+        for (let column = Math.floor(left / SQUARE); column <= Math.floor(right / SQUARE); column++) {
+          const square = squares.get(row * 65536 + column);
+          if (square) found.push(...square);
+        }
+      }
+      return found;
+    },
+    around: (x, y, distance) => index.within(x - distance, y - distance, x + distance, y + distance),
+    // Whether anything whose body could come within `distance` of this spot passes the test.
+    someTouching(x, y, distance, test) {
+      const range = reach + distance;
+      const right = Math.floor((x + range) / SQUARE), bottom = Math.floor((y + range) / SQUARE);
+      for (let row = Math.floor((y - range) / SQUARE); row <= bottom; row++) {
+        for (let column = Math.floor((x - range) / SQUARE); column <= right; column++) {
+          const square = squares.get(row * 65536 + column);
+          if (square?.some(test)) return true;
+        }
+      }
+      return false;
+    },
+  };
+  items.forEach(index.add);
+  return index;
+}
+const solidIndex = makeIndex(solidLandmarks);
+
 function overlapsFootprint(x, y, radius, corners) {
   let inside = true;
   for (let index = 0; index < corners.length; index++) {
@@ -390,7 +439,7 @@ function canStand(x, y, radius) {
     const angle = index * Math.PI / 4;
     if (inWater(x + Math.cos(angle) * radius, y + Math.sin(angle) * radius)) return false;
   }
-  return !solidLandmarks.some(item => {
+  return !solidIndex.someTouching(x, y, radius, item => {
     if (!item.footprint) return Math.hypot(item.x - x, item.y - y) < radius + item.radius;
     const scale = item.size || 1;
     return overlapsFootprint((x - item.x) / scale, (y - item.y) / scale, radius / scale, item.footprint);
@@ -618,8 +667,10 @@ function confirmPlacement() {
   const landmark = { kind, x, y, footprint, size };
   const site = { ...landmark, ...getScenerySprite(landmark), name, production, progress: 0 };
   solidLandmarks.push(landmark);
+  solidIndex.add(landmark);
   terrainVersion++;
   scenery.push(site);
+  sceneryIndex.add(site);
   constructionSites.push(site);
   for (const [resource, amount] of Object.entries(cost)) resources[resource] -= amount;
   updateResourceHud();
@@ -693,7 +744,7 @@ function refreshResourceAction() {
   let closest = null;
   let range = WORK_RANGE;
   if (ruler && !flight.airborne && !placement && help.hidden && buildMenu.hidden && !villageDialog.open && !areaPreview) {
-    for (const item of solidLandmarks) {
+    for (const item of solidIndex.around(king.x, king.y, WORK_RANGE)) {
       if (!wildResource(item) || item.queued || item.claimed) continue;
       const distance = Math.hypot(item.x - king.x, item.y - king.y);
       if (distance < range) {
@@ -782,7 +833,7 @@ function previewWorkArea(source = null) {
 }
 function refreshAreaPreview() {
   const { resource } = areaPreview;
-  const count = solidLandmarks.filter(item => wildResource(item) === resource && inWorkArea(areaPreview, item)).length;
+  const count = thingsInArea(areaPreview).filter(item => wildResource(item) === resource).length;
   const things = resource === "wood" ? (count === 1 ? "tree" : "trees") : count === 1 ? "rock" : "rocks";
   const message = count ? `${count} ${things} in this circle.` : `No ${things} in this circle.`;
   if (areaDetails.textContent !== message) areaDetails.textContent = message;
@@ -826,6 +877,7 @@ function setWorkArea() {
   closeAreaPreview();
 }
 
+const thingsInArea = area => solidIndex.around(area.x, area.y, area.radius ?? WORK_AREA_RADIUS).filter(item => inWorkArea(area, item));
 function inWorkArea(area, item) {
   return area && Math.hypot(item.x - area.x, item.y - area.y) <= (area.radius ?? WORK_AREA_RADIUS);
 }
@@ -887,8 +939,10 @@ function orderHarvest(target = null) {
 }
 
 function clearWildSource(target) {
-  scenery.splice(scenery.findIndex(item => item.kind === target.kind && item.x === target.x && item.y === target.y), 1);
+  const [drawn] = scenery.splice(scenery.findIndex(item => item.kind === target.kind && item.x === target.x && item.y === target.y), 1);
+  sceneryIndex.remove(drawn);
   solidLandmarks.splice(solidLandmarks.indexOf(target), 1);
+  solidIndex.remove(target);
   const orderIndex = harvestOrders.indexOf(target);
   if (orderIndex !== -1) harvestOrders.splice(orderIndex, 1);
   const resource = wildResource(target);
@@ -922,25 +976,33 @@ function findFoxPath(fox, goal) {
   const radius = fox.radius;
   if (clearSegment(start, goal, radius)) return [goal];
 
-  // Search a small grid using the same terrain and bridge collision as movement.
-  const spacing = 20;
-  const columns = Math.floor(WORLD.width / spacing);
-  const rows = Math.floor(WORLD.height / spacing);
+  // Search a small grid using the same terrain and bridge collision as movement. Cells that look closest to the goal
+  // are tried first (A*), so a normal route touches only the ground between the two ends.
+  const { spacing, columns, rows, parent, cost, seen } = routes;
+  const search = ++routes.search;
   const point = id => [(id % columns + .5) * spacing, (Math.floor(id / columns) + .5) * spacing];
-  const parent = new Int32Array(columns * rows).fill(-2);
-  const queue = [];
+  const estimate = id => {
+    const [x, y] = point(id);
+    return (Math.abs(x - goal[0]) + Math.abs(y - goal[1])) / spacing;
+  };
+  const open = makeQueue();
+  const visit = (id, from, steps) => {
+    seen[id] = search;
+    parent[id] = from;
+    cost[id] = steps;
+    // The tiny extra weight breaks ties toward the goal without lengthening the route.
+    open.add(id, steps + estimate(id) * 1.001);
+  };
   const column = Math.floor(fox.x / spacing);
   const row = Math.floor(fox.y / spacing);
   for (let y = Math.max(0, row - 1); y <= Math.min(rows - 1, row + 1); y++) {
     for (let x = Math.max(0, column - 1); x <= Math.min(columns - 1, column + 1); x++) {
       const id = y * columns + x;
-      if (!clearSegment(start, point(id), radius)) continue;
-      parent[id] = -1;
-      queue.push(id);
+      if (clearSegment(start, point(id), radius)) visit(id, -1, 0);
     }
   }
-  for (let head = 0; head < queue.length; head++) {
-    const id = queue[head];
+  while (open.size) {
+    const id = open.take();
     const from = point(id);
     if (Math.hypot(from[0] - goal[0], from[1] - goal[1]) <= spacing * 1.5 &&
         clearSegment(from, goal, radius)) {
@@ -955,12 +1017,55 @@ function findFoxPath(fox, goal) {
       y > 0 ? id - columns : -1, y + 1 < rows ? id + columns : -1,
     ];
     for (const next of neighbors) {
-      if (next < 0 || parent[next] !== -2 || !clearSegment(from, point(next), radius)) continue;
-      parent[next] = id;
-      queue.push(next);
+      if (next < 0 || (seen[next] === search && cost[next] <= cost[id] + 1)) continue;
+      if (clearSegment(from, point(next), radius)) visit(next, id, cost[id] + 1);
     }
   }
   return null;
+}
+
+// Working space for route searches, kept between them. A cell counts only if `seen` holds the current search's number.
+const routes = (() => {
+  const spacing = 20, columns = Math.floor(WORLD.width / spacing), rows = Math.floor(WORLD.height / spacing);
+  const cells = columns * rows;
+  return { spacing, columns, rows, search: 0,
+    parent: new Int32Array(cells), cost: new Int32Array(cells), seen: new Uint32Array(cells) };
+})();
+
+// A binary heap: take() returns the id that was added with the lowest score.
+function makeQueue() {
+  const ids = [], scores = [];
+  const swap = (a, b) => {
+    [ids[a], ids[b]] = [ids[b], ids[a]];
+    [scores[a], scores[b]] = [scores[b], scores[a]];
+  };
+  return {
+    get size() { return ids.length; },
+    add(id, score) {
+      let at = ids.push(id) - 1;
+      scores.push(score);
+      while (at > 0) {
+        const above = (at - 1) >> 1;
+        if (scores[above] <= scores[at]) break;
+        swap(at, above);
+        at = above;
+      }
+    },
+    take() {
+      swap(0, ids.length - 1);
+      const id = ids.pop();
+      scores.pop();
+      for (let at = 0; ;) {
+        let below = at * 2 + 1;
+        if (below >= ids.length) break;
+        if (below + 1 < ids.length && scores[below + 1] < scores[below]) below++;
+        if (scores[at] <= scores[below]) break;
+        swap(at, below);
+        at = below;
+      }
+      return id;
+    },
+  };
 }
 
 function walkTo(fox, [x, y], dt) {
@@ -1097,7 +1202,7 @@ function assignRecurringTask(fox) {
   const area = workAreas[fox.assignment];
   if (harvestWild && !area) return false;
   const targets = harvestWild
-    ? solidLandmarks.filter(item => wildResource(item) === fox.assignment && inWorkArea(area, item))
+    ? thingsInArea(area).filter(item => wildResource(item) === fox.assignment)
     : fox.assignment === "food" ? [claimFarm(fox)].filter(Boolean) : sites;
   const nearest = targets.filter(item => !item.claimed && !item.queued && !item.cancelled && item.blockedVersion !== terrainVersion)
     .sort((a, b) => Math.hypot(a.x - fox.x, a.y - fox.y) - Math.hypot(b.x - fox.x, b.y - fox.y));
@@ -1329,15 +1434,15 @@ function updateWorkers(dt) {
   for (const resource of ["wood", "stone"]) {
     const area = workAreas[resource];
     if (!area) continue;
-    const sources = solidLandmarks.some(item => wildResource(item) === resource && !item.cancelled &&
-      (item.claimed || item.blockedVersion !== terrainVersion) && inWorkArea(area, item));
+    const sources = thingsInArea(area).some(item => wildResource(item) === resource && !item.cancelled &&
+      (item.claimed || item.blockedVersion !== terrainVersion));
     const piles = supplyPiles.some(pile => pile.resource === resource && inWorkArea(area, pile));
     const loads = workers.some(fox => fox.load?.area === area);
     if (sources || piles || loads) continue;
     const affected = workers.filter(fox => fox.assignment === resource);
     const things = resource === "wood" ? "trees" : "rocks";
     // Trees the player called off, or ones no fox can reach, may still be standing.
-    const left = solidLandmarks.some(item => wildResource(item) === resource && inWorkArea(area, item));
+    const left = thingsInArea(area).some(item => wildResource(item) === resource);
     workAreas[resource] = null;
     for (const fox of affected) {
       assignWorker(fox, "idle");
@@ -2428,7 +2533,7 @@ function wildWorkAvailable(resource) {
   if (resource === "stone" && !area && camps.length) return true;
   const center = camps.length ? camps[camps.length - 1] : townHall;
   const region = area || { x: center.x, y: center.y, radius: automaticRadius(center) };
-  return solidLandmarks.some(item => wildResource(item) === resource && !item.cancelled && inWorkArea(region, item)) ||
+  return thingsInArea(region).some(item => wildResource(item) === resource && !item.cancelled) ||
     supplyPiles.some(pile => pile.resource === resource && inWorkArea(region, pile)) ||
     workers.some(fox => fox.load?.resource === resource && fox.load.area && fox.load.area === area);
 }
@@ -2550,26 +2655,38 @@ function outlined(paint, color, points, weight = 3) {
   line(paint, ink, weight, [...points, points[0]]);
 }
 
-function riverPath(extra) {
+// The stretch of river between two heights, which must be multiples of 4 so that neighboring stretches share their bends.
+function riverPath(extra, top, bottom) {
   const path = new Path2D();
-  path.moveTo(riverX(0) - RIVER_HALF_WIDTH - extra, 0);
-  for (let y = 4; y <= WORLD.height; y += 4) {
+  path.moveTo(riverX(top) - RIVER_HALF_WIDTH - extra, top);
+  for (let y = top + 4; y <= bottom; y += 4) {
     path.lineTo(riverX(y) - RIVER_HALF_WIDTH - extra, y);
   }
-  for (let y = WORLD.height; y >= 0; y -= 4) {
+  for (let y = bottom; y >= top; y -= 4) {
     path.lineTo(riverX(y) + RIVER_HALF_WIDTH + extra, y);
   }
   path.closePath();
   return path;
 }
 
-function makeGround() {
+// The village path and the clearing, with room for the path's width.
+const DIRT = { left: 180, right: 1500, top: 580, bottom: 900 };
+
+// The ground is painted in square pieces as they come near the screen, and only recent pieces are kept. One picture of
+// the whole map would outgrow a phone's memory. Each piece has a rim that its neighbors repeat, to hide the joins.
+const PIECE = 512, PIECE_RIM = 4;
+function paintGroundPiece(column, row) {
+  const left = column * PIECE - PIECE_RIM, top = row * PIECE - PIECE_RIM;
+  const side = PIECE + PIECE_RIM * 2, right = left + side, bottom = top + side;
+  // Marks are laid out on fixed world grids, so a mark that crosses a join is painted the same way on both sides.
+  const from = (edge, step) => Math.max(0, Math.floor(edge / step) - 1) * step;
+  const until = (edge, limit, step) => Math.min(limit, edge + step);
   const ground = document.createElement("canvas");
-  ground.width = WORLD.width;
-  ground.height = WORLD.height;
+  ground.width = ground.height = side;
   const paint = ground.getContext("2d", { alpha: false });
+  paint.translate(-left, -top);
   paint.fillStyle = "#8bc355";
-  paint.fillRect(0, 0, WORLD.width, WORLD.height);
+  paint.fillRect(left, top, side, side);
 
   // Fixed-coordinate texture: does not consume the scenery seed or change between frames.
   const noise = (x, y, n) => {
@@ -2587,8 +2704,8 @@ function makeGround() {
     return top * (1 - fy) + bottom * fy;
   };
   // Short, stepped tufts appear more often in the darker layers, with open gaps.
-  for (let y = 0; y < WORLD.height; y += 28) {
-    for (let x = 0; x < WORLD.width; x += 28) {
+  for (let y = from(top, 28); y < until(bottom, WORLD.height, 28); y += 28) {
+    for (let x = from(left, 28); x < until(right, WORLD.width, 28); x += 28) {
       const px = Math.floor(x + noise(x, y, 1) * 28);
       const py = Math.floor(y + noise(x, y, 2) * 28);
       const growth = valueNoise(px, py, 76, 13);
@@ -2608,46 +2725,50 @@ function makeGround() {
     }
   }
 
-  // Draw both dirt shapes into one layer so the soil treatment is identical across them.
-  const dirt = document.createElement("canvas");
-  dirt.width = WORLD.width; dirt.height = WORLD.height;
-  const soil = dirt.getContext("2d");
-  line(soil, "#e2bd7a", 42, [[230, 850], [bridgeLeft - 30, BRIDGE.y], [bridgeRight + 30, BRIDGE.y],
-    [905, BRIDGE.y], [1035, BRIDGE.y], [1115, 765]]);
-  ellipse(soil, clearing.x, clearing.y, clearing.rx, clearing.ry, "#e2bd7a");
-  // Source-atop clips all soil marks to the path and the clearing, including their joined edge.
-  soil.globalCompositeOperation = "source-atop";
-  for (let y = 0; y < WORLD.height; y += 18) {
-    for (let x = 0; x < WORLD.width; x += 18) {
-      const px = x + noise(x,y,21)*18, py = y + noise(x,y,22)*18;
-      const shade = noise(x,y,23);
-      if (shade < .42) {
-        soil.fillStyle = shade < .18 ? "rgba(139,91,48,.20)" : "rgba(255,239,190,.25)";
-        soil.fillRect(px,py,2 + noise(x,y,24)*3,2);
-      }
-      if (noise(x,y,25) > .97) {
-        soil.fillStyle = "rgba(113,96,75,.30)";
-        soil.fillRect(px+4,py+3,3,2);
-        soil.fillStyle = "rgba(255,239,200,.38)";
-        soil.fillRect(px+4,py+2,2,1);
+  if (right > DIRT.left && left < DIRT.right && bottom > DIRT.top && top < DIRT.bottom) {
+    // Draw both dirt shapes into one layer so the soil treatment is identical across them.
+    const dirt = document.createElement("canvas");
+    dirt.width = dirt.height = side;
+    const soil = dirt.getContext("2d");
+    soil.translate(-left, -top);
+    line(soil, "#e2bd7a", 42, [[230, 850], [bridgeLeft - 30, BRIDGE.y], [bridgeRight + 30, BRIDGE.y],
+      [905, BRIDGE.y], [1035, BRIDGE.y], [1115, 765]]);
+    ellipse(soil, clearing.x, clearing.y, clearing.rx, clearing.ry, "#e2bd7a");
+    // Source-atop clips all soil marks to the path and the clearing, including their joined edge.
+    soil.globalCompositeOperation = "source-atop";
+    for (let y = from(top, 18); y < until(bottom, WORLD.height, 18); y += 18) {
+      for (let x = from(left, 18); x < until(right, WORLD.width, 18); x += 18) {
+        const px = x + noise(x,y,21)*18, py = y + noise(x,y,22)*18;
+        const shade = noise(x,y,23);
+        if (shade < .42) {
+          soil.fillStyle = shade < .18 ? "rgba(139,91,48,.20)" : "rgba(255,239,190,.25)";
+          soil.fillRect(px,py,2 + noise(x,y,24)*3,2);
+        }
+        if (noise(x,y,25) > .97) {
+          soil.fillStyle = "rgba(113,96,75,.30)";
+          soil.fillRect(px+4,py+3,3,2);
+          soil.fillStyle = "rgba(255,239,200,.38)";
+          soil.fillRect(px+4,py+2,2,1);
+        }
       }
     }
+    soil.globalCompositeOperation = "source-over";
+    paint.drawImage(dirt, left, top);
   }
-  soil.globalCompositeOperation = "source-over";
-  paint.drawImage(dirt, 0, 0);
 
+  const bends = [from(top, 4), Math.min(WORLD.height, Math.ceil(bottom / 4) * 4 + 4)];
   paint.fillStyle = "#e5c48d";
-  paint.fill(riverPath(RIVER_BANK_WIDTH));
+  paint.fill(riverPath(RIVER_BANK_WIDTH, ...bends));
   paint.fillStyle = "#69b6bd";
-  paint.fill(riverPath(0));
+  paint.fill(riverPath(0, ...bends));
   paint.fillStyle = "#51a4ba";
-  paint.fill(riverPath(-5));
+  paint.fill(riverPath(-5, ...bends));
   paint.fillStyle = "#4a9db4";
-  paint.fill(riverPath(-16));
+  paint.fill(riverPath(-16, ...bends));
 
   // Small, irregular pebble clusters leave most of the sand clear.
   for (const side of [-1, 1]) {
-    for (let row = 24; row < WORLD.height; row += 48) {
+    for (let row = 24 + from(top, 48); row < until(bottom, WORLD.height, 48); row += 48) {
       const y = row + noise(row, side, 31) * 25;
       if (Math.abs(y - BRIDGE.y) < 49 || noise(row, side, 32) < .32) continue;
       const x = riverX(y) + side * (RIVER_HALF_WIDTH + 12 + noise(row, side, 33) * 14);
@@ -2682,7 +2803,40 @@ function drawTimberBridge(paint) {
   }
 }
 
-const ground = makeGround();
+const groundPieces = new Map(); // in order of use, oldest first
+function groundPiece(column, row) {
+  const key = row * 65536 + column;
+  const piece = groundPieces.get(key) ?? paintGroundPiece(column, row);
+  groundPieces.delete(key);
+  groundPieces.set(key, piece);
+  return piece;
+}
+
+const pieceRange = (low, high, limit) => [Math.max(0, Math.floor(low / PIECE)), Math.min(Math.ceil(limit / PIECE) - 1, Math.floor(high / PIECE))];
+function drawGround() {
+  const [left, right] = pieceRange(camera.x, camera.x + camera.width, WORLD.width);
+  const [top, bottom] = pieceRange(camera.y, camera.y + camera.height, WORLD.height);
+  for (let row = top; row <= bottom; row++) {
+    for (let column = left; column <= right; column++) {
+      ctx.drawImage(groundPiece(column, row), column * PIECE - PIECE_RIM, row * PIECE - PIECE_RIM);
+    }
+  }
+  const spare = 12;
+  const keep = (right - left + 1) * (bottom - top + 1) + spare;
+  while (groundPieces.size > keep) groundPieces.delete(groundPieces.keys().next().value);
+}
+
+// Paint one piece just outside the view, so that walking never has to wait for several at once.
+function prepareGround() {
+  const margin = 160;
+  const [left, right] = pieceRange(camera.x - margin, camera.x + camera.width + margin, WORLD.width);
+  const [top, bottom] = pieceRange(camera.y - margin, camera.y + camera.height + margin, WORLD.height);
+  for (let row = top; row <= bottom; row++) {
+    for (let column = left; column <= right; column++) {
+      if (!groundPieces.has(row * 65536 + column)) { groundPiece(column, row); return; }
+    }
+  }
+}
 
 function drawRiverRipples(now) {
   const count = 32;
@@ -3023,6 +3177,8 @@ function isVisible(item) {
     item.y > camera.y - margin && item.y < camera.y + camera.height + margin;
 }
 
+const inView = index => index.within(camera.x - 145, camera.y - 145, camera.x + camera.width + 145, camera.y + camera.height + 145);
+
 // Share drawings between props of the same kind and palette.
 const scenerySprites = new Map();
 function getScenerySprite(item) {
@@ -3101,6 +3257,7 @@ function drawResourceHighlight(paint, kind, x, y, size = 1) {
   paint.restore();
 }
 const scenery = landmarks.map(item => item.kind === "rock" ? item : ({ ...item, source: item, ...getScenerySprite(item) }));
+const sceneryIndex = makeIndex(scenery);
 const previewSprites = new Map();
 
 function getPreviewSprite(item, valid) {
@@ -3316,8 +3473,8 @@ function draw(now = 0) {
   ctx.setTransform(canvas.width / camera.width, 0, 0, canvas.height / camera.height, 0, 0);
   ctx.fillStyle = "#8bc355";
   ctx.fillRect(0, 0, camera.width, camera.height);
-  ctx.drawImage(ground, camera.x, camera.y, camera.width, camera.height, 0, 0, camera.width, camera.height);
   ctx.translate(-camera.x, -camera.y);
+  drawGround();
   drawRiverRipples(now);
   drawClearingHealing();
 
@@ -3374,7 +3531,7 @@ function draw(now = 0) {
   else ellipse(ctx, king.x, king.y + 2, 23, 9, "#ffe28d");
 
   // Objects lower on the screen appear in front of objects behind them.
-  const visible = [...scenery, ...animals, {kind:"campfire", x:clearing.x, y:clearing.y}, ...activeEnemies()].filter(isVisible)
+  const visible = [...inView(sceneryIndex), ...animals, {kind:"campfire", x:clearing.x, y:clearing.y}, ...activeEnemies()].filter(isVisible)
     .sort((a, b) => (flight.airborne && (a === king) - (b === king)) || a.y - b.y); // an airborne King is above everything
   for (const item of visible) {
     const source = item.source ?? item;
@@ -3453,7 +3610,7 @@ function draw(now = 0) {
     drawOrderStatus(site, bounds.bottom + 8);
     if (isTimedWork(site.claimed?.task)) drawWorkChips(site, "#e6bd82");
   }
-  for (const target of solidLandmarks) {
+  for (const target of inView(solidIndex)) {
     if (!wildResource(target) || !isVisible(target) ||
         (!target.queued && !isTimedWork(target.claimed?.task))) continue;
     drawOrderStatus(target, target.y + 17);
@@ -3600,7 +3757,7 @@ for (const button of villageDialog.querySelectorAll("[data-job]")) {
 placeButton.addEventListener("click", confirmPlacement);
 document.querySelector("#cancel-building").addEventListener("click", () => closeBuild(true));
 function resourceAt(x, y) {
-  return solidLandmarks.filter(item => {
+  return solidIndex.around(x, y, 110).filter(item => {
     if (!wildResource(item)) return false;
     if (item.kind === "tree") return Math.abs(item.x - x) <= 44 && y >= item.y - 90 && y <= item.y + 18;
     const size = item.size || 1;
@@ -3957,6 +4114,7 @@ function frame(now) {
     lastDraw = now;
     needsDraw = false;
   }
+  prepareGround();
   requestAnimationFrame(frame);
 }
 
