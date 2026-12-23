@@ -195,6 +195,7 @@ function squadBlocker(size) {
   return health < .75 ? { text: "Your warriors are hurt. Heal at the campfire first.", urgent: !inFight() } : null;
 }
 let openingAction = null;
+let openingWaypoint = null;
 document.querySelector("#opening-action").addEventListener("click", () => {
   openingAction?.();
   refreshOpeningGuide();
@@ -214,7 +215,7 @@ function refreshOpeningGuide() {
     { done: done.recruited, title: "Recruit a villager", blocker: recruitBlocker,
       hint: "Open Villagers and recruit a villager for 10 food. A new villager arrives after 15 seconds." },
     { done: done.secondFarmer, title: done.farm ? "Staff the second farm" : "Build a second farm", blocker: farmBlocker,
-      hint: "Each farm needs one villager. Build a farm, then assign another villager to Food." },
+      hint: "An idle builder will work the new farm. If your builder already has a job, assign someone else to Food." },
     { done: done.cottage, title: "Make room with a cottage", blocker: () => buildingBlocker("Cottage", "cottage"),
       hint: "A cottage holds four more villagers. If you need stone, tap a rock or assign a villager to Stone." },
     { done: done.mill, title: "Build a lumber camp", blocker: () => buildingBlocker("Lumber Camp", "mill"),
@@ -223,26 +224,27 @@ function refreshOpeningGuide() {
       hint: "It trains warriors, so you can hunt in the woods and raid camps." },
     { done: done.twoWarriors, passes: true, title: `Train 2 warriors (${fighters} / 2)`, blocker: trainingBlocker,
       hint: "Open Warriors and train a swordsman and an archer. Each costs 15 food and takes an idle villager for good." },
-    { done: done.boar, passes: true, title: "Defeat the boar", blocker: () => squadBlocker(2),
+    { done: done.boar, waypoint: () => huntWaypoint("boar"), passes: true, title: "Defeat the boar", blocker: () => squadBlocker(2),
       hint: "It roams the woods southeast of town. Bring your warriors and tap it to attack." },
-    { done: done.healed, title: "Heal at the campfire", blocker: () => fighters ? null : trainingBlocker(),
+    { done: done.healed, waypoint: () => nearestFire(king), title: "Heal at the campfire", blocker: () => fighters ? null : trainingBlocker(),
       hint: "Lead your warriors to the clearing by the town hall and wait until everyone is healthy. The wildcat hits harder than the boar." },
-    { done: done.wildcat, passes: true, title: "Defeat the wildcat", blocker: () => squadBlocker(2),
+    { done: done.wildcat, waypoint: () => huntWaypoint("wildcat"), passes: true, title: "Defeat the wildcat", blocker: () => squadBlocker(2),
       hint: "Cross the bridge to the west. If the fight goes badly, tap Retreat and heal at the campfire." },
     { done: done.newWeapon, title: "Make a better weapon",
       hint: "Open Warriors and tap Upgrades. Buy all three levels of a sword or bow with wood, then spend wood and stone on the next one." },
-    { done: done.ratCamp, passes: true, title: "Clear the rat camp", blocker: () => squadBlocker(4),
+    { done: done.ratCamp, waypoint: () => settlements[0], passes: true, title: "Clear the rat camp", blocker: () => squadBlocker(4),
       hint: "It lies south of the town hall. Its rats fight together, so bring at least four healthy warriors. Camps give iron, which bronze gear and better need." },
     { done: done.quarry, title: "Build a quarry", blocker: () => buildingBlocker("Quarry", "quarry"),
       hint: "Rocks run out, but a quarry gives stone for as long as a villager works there." },
-    { done: done.bear, title: "Defeat the bear", blocker: () => squadBlocker(5),
+    { done: done.bear, waypoint: () => huntWaypoint("bear"), title: "Defeat the bear", blocker: () => squadBlocker(5),
       hint: "Its den is in the northeast. Bring at least five warriors with stone swords and hunting bows, and heal at the campfire first." },
     ...[["rat", "Clear the second rat camp", "It lies", "More rats wait in its tents, so bring about seven warriors with stone swords and hunting bows at level 3."],
       ["raccoon", "Clear the raccoon villages", "They lie", "Most raccoons stay in their tents until you attack. Bring sixteen warriors or more with bronze gear at level 3. When a chieftain's red circle appears, tap Dodge."],
       ["badger", "Clear the badger stronghold", "It lies", "Spend your iron on steel swords and bows, raise them to level 3 and bring about thirty warriors. Tap Dodge when the chieftain's red circle appears, or his slam throws your warriors back."]].map(([kind, title, where, advice]) => {
       const camps = settlements.filter(camp => camp.kind === kind && camp !== settlements[0]), cleared = camps.filter(camp => camp.cleared).length;
       const left = [...new Set(camps.filter(camp => !camp.cleared).map(compassFromHall))].join(" and ");
-      return { done: cleared === camps.length, passes: kind === "rat", title: camps.length > 1 ? `${title} (${cleared} / ${camps.length})` : title,
+      return { done: cleared === camps.length, passes: kind === "rat",
+        waypoint: () => nearestOf(camps.filter(camp => !camp.cleared), king), title: camps.length > 1 ? `${title} (${cleared} / ${camps.length})` : title,
         hint: `${where} far to the ${left} of the town hall. ${advice}` };
     }),
   ];
@@ -250,6 +252,9 @@ function refreshOpeningGuide() {
   const next = steps.find((step, index) => index > passed && !step.done);
   document.querySelector("#show-goals").hidden = !openingDismissed || !next;
   openingGuide.hidden = !ruler || openingDismissed || !next;
+  const waypoint = openingGuide.hidden ? null : next.waypoint ?? null;
+  if (Boolean(waypoint) !== Boolean(openingWaypoint) || (waypoint && openingStep !== String(steps.indexOf(next) + 1))) needsDraw = true;
+  openingWaypoint = waypoint;
   if (openingGuide.hidden) return;
   const { title, hint } = next, blocker = next.blocker?.() ?? null;
   openingAction = blocker?.act ?? null;
@@ -383,17 +388,17 @@ const hitDamage = (attack, defense) => Math.max(MIN_DAMAGE, attack - defense);
 // The numbers are for a level 1 enemy. Each further level adds LEVEL_POINTS attack and defense, as a full warrior tool does.
 const LEVEL_POINTS = 5;
 const ENEMY_KINDS = {
-  boar: { health: 180, attack: 17, defense: 0, radius: 22, facing: 1, windup: .32, interval: .75, roamSpeed: 52, chaseSpeed: 90, respawn: 45, food: 15 },
-  wildcat: { health: 220, attack: 20, defense: 2, radius: 25, facing: 1, windup: .26, interval: .64, roamSpeed: 72, chaseSpeed: 135, respawn: 45, food: 20 },
-  bear: { health: 550, attack: 45, defense: 10, radius: 30, facing: -1, windup: .45, interval: 1.05, roamSpeed: 52, chaseSpeed: 105, respawn: 120, food: 60, restPerSecond: 15 },
+  boar: { health: 180, attack: 17, defense: 0, radius: 22, facing: 1, windup: .32, interval: .75, roamSpeed: 52, chaseSpeed: 90, respawn: [180, 300], food: 15 },
+  wildcat: { health: 220, attack: 20, defense: 2, radius: 25, facing: 1, windup: .26, interval: .64, roamSpeed: 72, chaseSpeed: 135, respawn: [180, 300], food: 20 },
+  bear: { health: 550, attack: 45, defense: 10, radius: 30, facing: -1, windup: .45, interval: 1.05, roamSpeed: 52, chaseSpeed: 105, respawn: Infinity, food: 60, restPerSecond: 15 },
   beast: { health: 900, attack: 36, defense: 4, radius: 38, facing: 1, windup: .41, interval: .98, roamSpeed: 40, chaseSpeed: 92, respawn: Infinity, food: 0,
     slam: { radius: 125, push: 90, slam: 42, warning: 1.7, first: 1.5, every: 4.5, opening: { slam: 8, warning: 2 }, angry: { every: 3.75 } } },
   // A weasel is weak, but the pack goes straight for the archers. A porcupine is slow and throws its quills all around.
   // A hawk stays in the air, where only arrows reach it, and dives at one spot.
-  weasel: { health: 115, attack: 15, defense: 0, radius: 12, facing: 1, windup: .21, interval: .71, roamSpeed: 70, chaseSpeed: 150, respawn: 240, food: 10, restPerSecond: 6 },
-  porcupine: { health: 750, attack: 18, defense: 2, radius: 20, facing: 1, windup: .38, interval: 1.13, roamSpeed: 30, chaseSpeed: 52, respawn: 240, food: 40, restPerSecond: 10,
+  weasel: { health: 115, attack: 15, defense: 0, radius: 12, facing: 1, windup: .21, interval: .71, roamSpeed: 70, chaseSpeed: 150, respawn: [480, 720], food: 10, restPerSecond: 6 },
+  porcupine: { health: 750, attack: 18, defense: 2, radius: 20, facing: 1, windup: .38, interval: 1.13, roamSpeed: 30, chaseSpeed: 52, respawn: [480, 720], food: 40, restPerSecond: 10,
     slam: { radius: 100, push: 45, slam: 26, warning: 1.6, first: .8, every: 4.13, notice: "Flying quills! Tap Dodge." } },
-  hawk: { health: 190, attack: 36, defense: 0, radius: 16, facing: 1, windup: .56, interval: 1.35, roamSpeed: 90, chaseSpeed: 170, respawn: 240, food: 25, restPerSecond: 8 },
+  hawk: { health: 190, attack: 36, defense: 0, radius: 16, facing: 1, windup: .56, interval: 1.35, roamSpeed: 90, chaseSpeed: 170, respawn: [480, 720], food: 25, restPerSecond: 8 },
   rat: { health: 106, attack: 20, defense: 0, radius: 11, facing: 1, windup: .26, interval: .83, roamSpeed: 48, chaseSpeed: 95, respawn: Infinity, food: 0, restPerSecond: 8 },
   raccoon: { health: 156, attack: 25, defense: 0, radius: 11, facing: 1, windup: .26, interval: .83, roamSpeed: 48, chaseSpeed: 95, respawn: Infinity, food: 0, restPerSecond: 8 },
   badger: { health: 200, attack: 24, defense: 0, radius: 12, facing: 1, windup: .3, interval: .9, roamSpeed: 44, chaseSpeed: 88, respawn: Infinity, food: 0, restPerSecond: 8 },
@@ -1418,12 +1423,11 @@ function stepAside() {
   }
 }
 
-function completeConstruction(site) {
+function completeConstruction(site, builder) {
   site.progress = 1;
   const milestone = site.kind === "garden" ? "farm" : site.kind;
   if (milestone in openingProgress) markOpeningProgress(milestone);
-  if (site.kind === "garden") showNotice("Farm constructed. Assign a villager to Food to work it.");
-  else if (site.kind !== "dock") showNews(site.x, site.y - 60, site.name + " built", site.name + " constructed");
+  if (!["garden", "dock"].includes(site.kind)) showNews(site.x, site.y - 60, site.name + " built", site.name + " constructed");
   if (site.kind === "cottage") resources.capacity += COTTAGE_ROOM;
   if (site.kind === "dock") {
     boat.dock = site;
@@ -1440,8 +1444,33 @@ function completeConstruction(site) {
       if (fox.assignment === "stone") fox.retryAt = 0;
     }
   }
+  const assignment = site.production?.resource ?? (site.kind === "mill" ? "wood" : null);
+  if (assignment && builder.assignment === "idle") staffNewBuilding(site, builder, assignment);
+  else if (site.kind === "garden") showNotice("Farm constructed. Assign a villager to Food to work it.");
   updateResourceHud();
   document.querySelector("#build-announcement").textContent = site.name + " construction complete.";
+}
+
+function staffNewBuilding(site, builder, assignment) {
+  const manual = workAreas[assignment]?.mode === "manual";
+  if (manual) {
+    showNotice(`${site.name} built. Your chosen gathering area is still active.`);
+    return;
+  }
+
+  const started = site.kind === "mill"
+    ? assignRecurringTask(builder, assignment, Infinity) : sendWorker(builder, "work", site);
+  if (started) {
+    assignWorker(builder, assignment, true);
+    builder.resumeJob = false;
+    if (assignment === "food") builder.farm = site;
+    const job = { food: "farming", wood: "chopping trees", stone: "mining" }[assignment];
+    showNotice(`${site.name} built. The villager started ${job}.`);
+  } else {
+    const reason = site.kind === "mill" ? "No reachable trees are free nearby." : "The work spot is blocked.";
+    builder.idleReason = reason;
+    showNotice(`${site.name} built. ${reason}`);
+  }
 }
 
 // The view normally centers on the King, and drifts away only while a gathering area is being moved.
@@ -1969,7 +1998,7 @@ function releaseTask(fox) {
   fox.task = null;
 }
 
-function assignWorker(fox, assignment) {
+function assignWorker(fox, assignment, keepTask = false) {
   if (isWarrior(fox) || fox.assignment === "training") return; // military training is permanent
   if (fox.assignment === assignment && assignment !== "idle") return;
   fox.assignment = assignment;
@@ -1991,10 +2020,9 @@ function assignWorker(fox, assignment) {
       setAutomaticArea(assignment, center);
     }
   }
-  if (!fox.load && assignment === "idle" && fox.task) {
-    releaseTask(fox);
-  } else if (fox.task?.type === "leave" || fox.task?.type === "work" ||
-      (fox.task?.type === "extract" && !fox.task.target.queued)) {
+  if (!keepTask && ((!fox.load && assignment === "idle" && fox.task) ||
+      fox.task?.type === "leave" || fox.task?.type === "work" ||
+      (fox.task?.type === "extract" && !fox.task.target.queued))) {
     releaseTask(fox);
   }
   fox.retryAt = 0;
@@ -2035,25 +2063,25 @@ function claimFarm(fox) {
   return fox.farm;
 }
 
-function assignRecurringTask(fox) {
-  if (fox.assignment === "idle") return false;
-  const matches = site => site.production?.resource === fox.assignment;
+function assignRecurringTask(fox, assignment = fox.assignment, limit = 3) {
+  if (assignment === "idle") return false;
+  const matches = site => site.production?.resource === assignment;
   const sites = landmarks.filter(matches).concat(constructionSites.filter(site => site.progress === 1 && matches(site)));
-  const harvestWild = fox.assignment === "wood" ||
-    (fox.assignment === "stone" && (workAreas.stone || !sites.length));
+  const harvestWild = assignment === "wood" ||
+    (assignment === "stone" && (workAreas.stone || !sites.length));
   const type = harvestWild ? "extract" : "work";
-  const area = workAreas[fox.assignment];
+  const area = workAreas[assignment];
   if (harvestWild && !area) return false;
   const targets = harvestWild
-    ? thingsInArea(area).filter(item => wildResource(item) === fox.assignment)
-    : fox.assignment === "food" ? [claimFarm(fox)].filter(Boolean) : sites;
+    ? thingsInArea(area).filter(item => wildResource(item) === assignment)
+    : assignment === "food" ? [claimFarm(fox)].filter(Boolean) : sites;
   const nearest = targets.filter(item => !item.claimed && !item.queued && !item.cancelled && item.blockedVersion !== terrainVersion)
     .sort((a, b) => Math.hypot(a.x - fox.x, a.y - fox.y) - Math.hypot(b.x - fox.x, b.y - fox.y));
-  return startNearestTask(fox, type, nearest);
+  return startNearestTask(fox, type, nearest, limit);
 }
 
-function startNearestTask(fox, type, candidates) {
-  for (const target of candidates.slice(0, 3)) {
+function startNearestTask(fox, type, candidates, limit = 3) {
+  for (const target of candidates.slice(0, limit)) {
     if (sendWorker(fox, type, target)) return true;
     target.blockedVersion = terrainVersion;
   }
@@ -2203,7 +2231,9 @@ function updateWorkerTask(fox, dt) {
     if (villageTime + 1e-8 < task.readyAt) return;
     if (task.type === "build") {
       fox.resumeJob = true;
-      completeConstruction(task.target);
+      releaseTask(fox);
+      completeConstruction(task.target, fox);
+      return;
     } else {
       fox.resumeJob = task.target.queued;
       clearWildSource(task.target);
@@ -2761,10 +2791,10 @@ const WILD_PACKS = [
 const PACK_SPACING = 1200, TRAIL_WIDTH = 450, PACK_SEARCH_STEP = 300;
 const awayFromBounds = (x, y, { left, right, top, bottom }) => Math.hypot(x - clamp(x, left, right), y - clamp(y, top, bottom));
 // Whether a pack fits here: on open ground, clear of the map's edge, of bridges, and of the land a camp chases over.
-const packFits = (x, y) => canStand(x, y, 60) &&
+const packFits = (x, y, occupied = settledSpots) => canStand(x, y, 60) &&
   Math.min(x - WORLD.left, WORLD.right - x, y - WORLD.top, WORLD.bottom - y) >= EDGE_WOODS + 250 &&
   !settlements.some(camp => Math.hypot(camp.x - x, camp.y - y) < camp.radius + 550) &&
-  !settledSpots.some(spot => Math.hypot(spot.x - x, spot.y - y) < 450) &&
+  !occupied.some(spot => Math.hypot(spot.x - x, spot.y - y) < 450) &&
   !oreVeins.some(vein => Math.hypot(vein.x - x, vein.y - y) < VEIN_FROM_PACKS) &&
   !allBridges.some(bridge => awayFromBounds(x, y, bridge) < 260);
 // Whether a spot lies along the straight way from the town hall to a camp, where the player is likely to pass.
@@ -2844,6 +2874,81 @@ function spawnEnemy(site) {
   site.home ||= findEnemyHome(site);
   if (!site.home) return;
   site.enemy = addEnemy(site.kind, site.home, site);
+}
+
+function huntWaypoint(kind) {
+  const site = enemySites.find(site => site.kind === kind && !site.settlement && !site.pack);
+  return site?.enemy ?? site?.home ?? site;
+}
+
+const RESPAWN_RETRY = 10;
+function respawnDelay(site) {
+  const interval = ENEMY_KINDS[site.kind].respawn;
+  if (site.settlement || !Array.isArray(interval)) return Infinity;
+  return interval[0] + (interval[1] - interval[0]) * Math.random();
+}
+
+function awayFromVillageAndView(spot) {
+  const margin = 180;
+  const hidden = spot.x < camera.x - margin || spot.x > camera.x + camera.width + margin ||
+    spot.y < camera.y - margin || spot.y > camera.y + camera.height + margin;
+  return hidden && !finishedBases().some(base => Math.hypot(spot.x - base.x, spot.y - base.y) < 550) &&
+    !constructionSites.some(site => Math.hypot(spot.x - site.x, spot.y - site.y) < 285);
+}
+
+function wildlifeHome(sites) {
+  const first = sites[0], origin = first.pack ?? first;
+  const level = threatAt(origin.x, origin.y), land = landNumber(origin.x, origin.y);
+  const biome = landAt(origin.x, origin.y), turn = Math.random() * Math.PI * 2;
+  const radius = ENEMY_KINDS[first.kind].radius;
+  // Look for another part of the original territory. A pack moves together and keeps its composition.
+  for (let distance = first.pack ? 350 : 190; distance <= (first.pack ? 1250 : first.reach); distance += 65) {
+    for (let i = 0; i < 20; i++) {
+      const angle = turn + i * Math.PI / 10;
+      const x = origin.x + Math.cos(angle) * distance, y = origin.y + Math.sin(angle) * distance;
+      if (landNumber(x, y) !== land || threatAt(x, y) !== level || landAt(x, y) !== biome || !packFits(x, y, constructionSites) ||
+          !awayFromVillageAndView({ x, y })) continue;
+      if (enemySites.some(site => !sites.includes(site) && !site.settlement && site.home &&
+          Math.hypot(site.home.x - x, site.home.y - y) < 300)) continue;
+      const homes = sites.map(site => ({ x: x + site.x - origin.x, y: y + site.y - origin.y }));
+      if (!homes.every((home, index) => {
+        const site = sites[index];
+        return threatAt(home.x, home.y) === threatAt(site.home.x, site.home.y) &&
+          Math.hypot(home.x - site.home.x, home.y - site.home.y) >= (first.pack ? 260 : 150) &&
+          (!site.allows || site.allows(home.x, home.y)) && canStand(home.x, home.y, radius) &&
+          awayFromVillageAndView(home) && (first.pack || findFoxPath({ ...site.home, radius }, [home.x, home.y]));
+      })) continue;
+      return homes;
+    }
+  }
+  return null;
+}
+
+function updateEnemySpawns() {
+  const returningPacks = new Set();
+  for (const site of enemySites) {
+    if (site.enemy || villageTime < site.respawnAt) continue;
+    if (site.settlement || site.respawnAt === 0 || !site.home) {
+      spawnEnemy(site);
+      continue;
+    }
+    if (site.pack) {
+      if (returningPacks.has(site.pack)) continue;
+      returningPacks.add(site.pack);
+    }
+    const group = site.pack ? enemySites.filter(other => other.pack === site.pack) : [site];
+    if (group.some(other => other.enemy || villageTime < other.respawnAt || !other.home)) continue;
+    const homes = wildlifeHome(group);
+    group.forEach((other, index) => {
+      if (homes) {
+        other.home = homes[index];
+        combat.discovered.delete(other); // the old map dot is no longer a sighting
+        spawnEnemy(other);
+      } else {
+        other.respawnAt = villageTime + RESPAWN_RETRY;
+      }
+    });
+  }
 }
 function addEnemy(kind, home, site) {
   const stats = ENEMY_KINDS[kind], level = site.level ?? threatAt(home.x, home.y), extra = (level - 1) * LEVEL_POINTS;
@@ -3758,7 +3863,7 @@ function updateCombat(dt) {
   if (!notice.hidden && inFight()) notice.classList.add("in-fight");
   combat.searches = 1;
   updateSettlements();
-  for (const site of enemySites) if (!site.enemy && villageTime >= site.respawnAt) spawnEnemy(site);
+  updateEnemySpawns();
   const enemies = [...activeEnemies()], leader = squadLeader();
   const nearestEnemy = (unit, range) => enemies.filter(e => e.hp > 0 && !outOfReach(e, unit) && Math.hypot(e.x-unit.x,e.y-unit.y) < range)
     .sort((a,b) => Math.hypot(a.x-unit.x,a.y-unit.y)-Math.hypot(b.x-unit.x,b.y-unit.y))[0] || null;
@@ -3871,7 +3976,8 @@ function updateCombat(dt) {
       if (next) leaveShelter(next);
     }
     combat.enemies.splice(combat.enemies.indexOf(boar), 1);
-    boar.site.enemy = null; boar.site.respawnAt = boar.site.settlement ? Infinity : villageTime + ENEMY_KINDS[boar.kind].respawn;
+    boar.site.enemy = null;
+    boar.site.respawnAt = villageTime + respawnDelay(boar.site);
     if (combat.order === "fight" && combat.fightTarget === boar) {
       combat.fightTarget = next || null;
       if (!next) setSquadOrder("follow");
@@ -6731,7 +6837,10 @@ function draw(now = 0) {
     ctx.drawImage(getPreviewSprite(placement, valid), -art.originX, -art.originY);
     ctx.restore();
   }
-  drawEventArrow();
+  const eventArrow = drawDirectionArrow(events.active, GOLD, "!");
+  if (!placement && !areaPreview && buildMenu.hidden && help.hidden && !villageDialog.open && !inFight()) {
+    drawDirectionArrow(openingWaypoint?.(), "#b9e4d3", "◆", eventArrow);
+  }
   drawDangerSigns();
 
 }
@@ -6955,7 +7064,6 @@ canvas.addEventListener("pointerleave", () => { cursor.inside = false; });
 canvas.addEventListener("pointerdown", event => {
   if (event.pointerType === "mouse") return;
   cursor.inside = false;
-  if (placement) placement.follow = "king";
   if (areaPreview) areaPreview.follow = "keys";
 });
 canvas.addEventListener("contextmenu", event => {
@@ -6975,6 +7083,7 @@ canvas.addEventListener("click", event => {
   const [x, y] = worldPoint(event);
   // A mouse click confirms a preview that follows the cursor. A tap only moves it.
   if (placement) {
+    if (event.pointerType === "touch") return; // the placement gesture already moved the preview
     if (placement.follow !== "cursor" || !cursor.inside) { movePlacement(x, y); return; }
     placeUnderCursor();
     const problem = placementProblem(placement);
@@ -7135,14 +7244,21 @@ function releaseStick() {
 }
 
 let touchOrigin = null;
+let placementTouch = null;
 const resourceTouches = new Map();
 canvas.addEventListener("pointerdown", event => {
   if (event.pointerType !== "touch" || !ruler || villageDialog.open || !help.hidden || !buildMenu.hidden) return;
+  if (placement) {
+    if (placementTouch) return;
+    placementTouch = { pointer: event.pointerId, preview: placement };
+    placement.follow = "king";
+    canvas.setPointerCapture(event.pointerId);
+    movePlacement(...worldPoint(event));
+    return;
+  }
   if (stick.pointer !== null) {
-    if (!placement) {
-      resourceTouches.set(event.pointerId, { x: event.clientX, y: event.clientY, moved: false });
-      canvas.setPointerCapture(event.pointerId);
-    }
+    resourceTouches.set(event.pointerId, { x: event.clientX, y: event.clientY, moved: false });
+    canvas.setPointerCapture(event.pointerId);
     return;
   }
   stick.pointer = event.pointerId;
@@ -7152,6 +7268,10 @@ canvas.addEventListener("pointerdown", event => {
   canvas.setPointerCapture(event.pointerId);
 });
 canvas.addEventListener("pointermove", event => {
+  if (event.pointerId === placementTouch?.pointer) {
+    if (placement === placementTouch.preview) movePlacement(...worldPoint(event));
+    return;
+  }
   const resourceTouch = resourceTouches.get(event.pointerId);
   if (resourceTouch) {
     if (Math.hypot(event.clientX - resourceTouch.x, event.clientY - resourceTouch.y) > 8) resourceTouch.moved = true;
@@ -7163,6 +7283,11 @@ canvas.addEventListener("pointermove", event => {
 });
 for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
   canvas.addEventListener(type, event => {
+    if (event.pointerId === placementTouch?.pointer) {
+      if (type === "pointerup" && placement === placementTouch.preview) movePlacement(...worldPoint(event));
+      placementTouch = null;
+      return;
+    }
     const resourceTouch = resourceTouches.get(event.pointerId);
     if (resourceTouch) {
       resourceTouches.delete(event.pointerId);
@@ -7188,6 +7313,7 @@ for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
 function clearInput() {
   keys.clear();
   resourceTouches.clear();
+  placementTouch = null;
   releaseStick();
 }
 window.addEventListener("blur", clearInput);
@@ -7515,27 +7641,38 @@ function clearOfPanels(x, y, half, up, down) {
   }
   return [camera.x + left * unit, camera.y + top * unit];
 }
-// While an event is out of view, a gold arrow at the edge of the screen points to it, clear of the bars and buttons.
-function drawEventArrow() {
-  const event = events.active;
-  if (!event) return;
+// A screen-edge arrow points to an event or the current goal while its destination is off screen.
+function drawDirectionArrow(target, color, icon, avoid) {
+  if (!target) return;
   const unit = camera.width / canvas.clientWidth, upright = canvas.clientHeight > canvas.clientWidth;
+  const topInset = Math.min(upright ? 215 : 80, canvas.clientHeight * .32) * unit;
+  const bottomInset = Math.min(upright ? 235 : 100, canvas.clientHeight * .33) * unit;
   const left = camera.x + 34 * unit, right = camera.x + camera.width - 34 * unit;
-  const top = camera.y + (upright ? 215 : 80) * unit, bottom = camera.y + camera.height - (upright ? 235 : 100) * unit;
-  if (event.x > camera.x + 20 && event.x < camera.x + camera.width - 20 && event.y > camera.y + 20 && event.y < camera.y + camera.height - 20) return;
+  const top = camera.y + topInset, bottom = camera.y + camera.height - bottomInset;
+  if (target.x >= camera.x && target.x <= camera.x + camera.width &&
+      target.y >= camera.y && target.y <= camera.y + camera.height) return;
   const middleX = clamp(king.x, left + 1, right - 1), middleY = clamp(king.y - 25, top + 1, bottom - 1);
-  const dx = event.x - middleX, dy = event.y - middleY;
+  const dx = target.x - middleX, dy = target.y - middleY;
   const share = Math.min(dx > 0 ? (right - middleX) / dx : dx < 0 ? (left - middleX) / dx : Infinity, dy > 0 ? (bottom - middleY) / dy : dy < 0 ? (top - middleY) / dy : Infinity);
-  const [x, y] = clearOfPanels(middleX + dx * share, middleY + dy * share, 20, 20, 20);
+  let [x, y] = clearOfPanels(middleX + dx * share, middleY + dy * share, 26, 26, 26);
+  if (avoid && Math.hypot(avoid[0] - x, avoid[1] - y) < 56 * unit) {
+    if (Math.abs(dx * share) / (right - left) > Math.abs(dy * share) / (bottom - top)) {
+      y = avoid[1] + (avoid[1] + 56 * unit <= bottom ? 56 : -56) * unit;
+    } else {
+      x = avoid[0] + (avoid[0] + 56 * unit <= right ? 56 : -56) * unit;
+    }
+  }
+  const heading = Math.atan2(target.y - y, target.x - x);
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(unit, unit);
-  ctx.rotate(Math.atan2(event.y - y, event.x - x));
-  smoothOutlined(ctx, GOLD, "M28 0 L13 -13 C5 -20 -8 -19 -14 -11 C-20 -4 -20 4 -14 11 C-8 19 5 20 13 13 Z", 2.4);
-  ctx.rotate(-Math.atan2(event.y - y, event.x - x));
+  ctx.rotate(heading);
+  smoothOutlined(ctx, color, "M28 0 L13 -13 C5 -20 -8 -19 -14 -11 C-20 -4 -20 4 -14 11 C-8 19 5 20 13 13 Z", 2.4);
+  ctx.rotate(-heading);
   ctx.font = "800 22px Nunito, system-ui"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = "#493524";
-  ctx.fillText("!", 0, 1);
+  ctx.fillText(icon, 0, 1);
   ctx.restore();
+  return [x, y];
 }
 
 function describeEvents() {
@@ -7792,6 +7929,7 @@ function describeVillage() {
     upgrades: Object.fromEntries(Object.entries(upgrades).map(([job, parts]) => [job,
       Object.fromEntries(Object.entries(parts).map(([part, ladder]) => [part, pick(ladder, ["tool", "level"])]))])),
     order: combat.order === "fight" ? "follow" : combat.order,
+    longerRespawns: true,
     bronzeIron: true, // saved since bronze gear costs iron and camps give more of it
     enemies: Object.fromEntries(enemySites.map(site => [siteName(site), { respawnAt: site.respawnAt, home: site.home,
       discovered: combat.discovered.has(site), alive: site.enemy && site.enemy.hp > 0 ? pick(site.enemy, ["x", "y", "hp"]) : null }])),
@@ -7891,12 +8029,20 @@ function restoreVillage(save) {
   if (!save.bronzeIron) [5, 5, 10, 50].forEach((iron, index) => { if (settlements[index].cleared) resources.iron += iron; });
   restoreEvents(save.events, wild);
   for (const site of enemySites) {
+    if (site.kind === "bear" && !site.settlement && openingProgress.bear) {
+      site.respawnAt = Infinity;
+      continue;
+    }
     const saved = save.enemies[siteName(site)];
     if (!saved) {
       if (site.settlement?.cleared || site.settlement?.claimed) site.respawnAt = Infinity; // a defender added since the camp was cleared
       continue;
     }
     site.respawnAt = saved.respawnAt ?? Infinity;
+    const interval = ENEMY_KINDS[site.kind].respawn;
+    if (!save.longerRespawns && !site.settlement && !saved.alive && saved.home && Array.isArray(interval)) {
+      site.respawnAt = Math.max(site.respawnAt, villageTime + interval[0]);
+    }
     if (saved.home) site.home = saved.home;
     if (saved.discovered) combat.discovered.add(site);
     if (saved.alive && site.home) {
