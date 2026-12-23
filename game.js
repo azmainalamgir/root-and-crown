@@ -2546,24 +2546,44 @@ const WILD_PACKS = [
   { kind: "porcupine", land: LANDS.meadow, sizes: { 2: [1, 1], 3: [2, 3] } },
   { kind: "hawk", land: LANDS.hills, sizes: { 2: [1, 2], 3: [3, 4], 4: [4, 5] } },
 ];
-const PACK_SPACING = 1250;
+const PACK_SPACING = 1200, TRAIL_WIDTH = 450, PACK_SEARCH_STEP = 300;
+const awayFromBounds = (x, y, { left, right, top, bottom }) => Math.hypot(x - clamp(x, left, right), y - clamp(y, top, bottom));
+// Whether a pack fits here: on open ground, clear of the map's edge, of bridges, and of the land a camp chases over.
+const packFits = (x, y) => canStand(x, y, 60) &&
+  Math.min(x - WORLD.left, WORLD.right - x, y - WORLD.top, WORLD.bottom - y) >= EDGE_WOODS + 250 &&
+  !settlements.some(camp => Math.hypot(camp.x - x, camp.y - y) < camp.radius + 550) &&
+  !settledSpots.some(spot => Math.hypot(spot.x - x, spot.y - y) < 450) &&
+  !allBridges.some(bridge => awayFromBounds(x, y, bridge) < 260);
+// Whether a spot lies along the straight way from the town hall to a camp, where the player is likely to pass.
+const nearTrail = (x, y) => settlements.some(camp => {
+  const dx = camp.x - townHall.x, dy = camp.y - townHall.y;
+  const along = clamp(((x - townHall.x) * dx + (y - townHall.y) * dy) / (dx * dx + dy * dy), 0, 1);
+  return Math.hypot(x - townHall.x - along * dx, y - townHall.y - along * dy) < TRAIL_WIDTH;
+});
+// The packs share the land out, spots along the ways to the camps first: the kind with the fewest packs so far takes the next spot, until no more fit
+// PACK_SPACING apart. A saved village keeps its packs where they were.
 function placeWildPacks() {
-  const packs = [];
-  for (let row = Math.floor(WORLD.top / PACK_SPACING); row * PACK_SPACING < WORLD.bottom; row++) {
-    for (let column = Math.floor(WORLD.left / PACK_SPACING); column * PACK_SPACING < WORLD.right; column++) {
-      for (let attempt = 0; attempt < 8; attempt++) {
-        const x = Math.round((column + .15 + chance(column, row, 60 + attempt * 2) * .7) * PACK_SPACING);
-        const y = Math.round((row + .15 + chance(column, row, 61 + attempt * 2) * .7) * PACK_SPACING);
-        const level = threatAt(x, y), kind = WILD_PACKS.find(({ land, sizes }) => land === landAt(x, y) && sizes[level]);
-        if (!kind || !canStand(x, y, 60) || Math.min(x - WORLD.left, WORLD.right - x, y - WORLD.top, WORLD.bottom - y) < EDGE_WOODS + 250 ||
-            settlements.some(camp => Math.hypot(camp.x - x, camp.y - y) < camp.radius + 550) ||
-            (loadedVillage?.sites ?? []).some(site => Math.hypot(site.x - x, site.y - y) < 450) ||
-            allBridges.some(({ left, right, top, bottom }) => Math.hypot(x - clamp(x, left, right), y - clamp(y, top, bottom)) < 260)) continue;
-        const [least, most] = kind.sizes[level], count = least + Math.floor(chance(column, row, 80) * (most - least + 1));
-        packs.push({ kind: kind.kind, x, y, count });
-        break;
-      }
+  if (loadedVillage?.packs) return loadedVillage.packs.filter(pack => WILD_PACKS.some(({ kind }) => kind === pack.kind));
+  let spots = [];
+  for (let row = Math.floor(WORLD.top / PACK_SEARCH_STEP); row * PACK_SEARCH_STEP < WORLD.bottom; row++) {
+    for (let column = Math.floor(WORLD.left / PACK_SEARCH_STEP); column * PACK_SEARCH_STEP < WORLD.right; column++) {
+      const x = Math.round((column + chance(column, row, 60)) * PACK_SEARCH_STEP), y = Math.round((row + chance(column, row, 61)) * PACK_SEARCH_STEP);
+      const level = threatAt(x, y), hunters = WILD_PACKS.filter(({ sizes }) => sizes[level]);
+      // At level 4 only hawks are left, and they hunt over every kind of land.
+      const wild = level === 4 ? hunters[0] : hunters.find(({ land }) => land === landAt(x, y));
+      if (!wild || !packFits(x, y)) continue;
+      const [least, most] = wild.sizes[level];
+      spots.push({ kind: wild.kind, x, y, count: least + Math.floor(chance(column, row, 62) * (most - least + 1)), turn: chance(column, row, 63) + (nearTrail(x, y) ? 0 : 1) });
     }
+  }
+  spots.sort((a, b) => a.turn - b.turn);
+  const packs = [], packsOf = kind => packs.filter(pack => pack.kind === kind).length;
+  while (spots.length) {
+    const next = spots[0].turn < 1 ? spots.filter(spot => spot.turn < 1) : spots;
+    const fewest = Math.min(...next.map(spot => packsOf(spot.kind)));
+    const { kind, x, y, count } = next.find(spot => packsOf(spot.kind) === fewest);
+    packs.push({ kind, x, y, count });
+    spots = spots.filter(spot => Math.hypot(spot.x - x, spot.y - y) >= PACK_SPACING);
   }
   return packs;
 }
@@ -6506,6 +6526,7 @@ function describeVillage() {
     enemies: Object.fromEntries(enemySites.map(site => [siteName(site), { respawnAt: site.respawnAt, home: site.home,
       discovered: combat.discovered.has(site), alive: site.enemy && site.enemy.hp > 0 ? pick(site.enemy, ["x", "y", "hp"]) : null }])),
     camps: settlements.map(camp => pick(camp, ["x", "y"])),
+    packs: wildPacks,
     settlements: Object.fromEntries(settlements.map(camp => [siteName(camp), { cleared: camp.cleared, foughtAt: camp.foughtAt }])),
     boat: { ...pick(boat, BOAT_FIELDS), dock: boat.dock && spotName(boat.dock),
       rafts: boat.rafts.map(raft => pick(raft, ["x", "y", "angle"])) },

@@ -186,7 +186,7 @@ A bear lives in a den in the northeast. It has 550 health, 45 attack and 10 defe
 
 ### Wild animals
 
-Past threat 1, wild packs live on the land between the camps, in new places each game (`WILD_PACKS` and `placeWildPacks` in `game.js`). Each asks for a different answer. They heal when left alone and return after 240 seconds.
+Past threat 1, wild packs live on the land between the camps, in new places each game (`WILD_PACKS` and `placeWildPacks` in `game.js`). There are about 20, at least 1,200 pixels apart (`PACK_SPACING`), placed along the ways to the camps first and shared out between the kinds as far as the land allows. At level 4, near the stronghold, hawks hunt over every kind of land. A saved village keeps its packs where they were. Each asks for a different answer. They heal when left alone and return after 240 seconds.
 
 | | Land | How many at threat 2, 3, 4 | Health, attack, defense at level 1 | Food | How it fights |
 | --- | --- | --- | --- | --- | --- |
