@@ -278,9 +278,6 @@ const ladderPoints = ({ tool, level }) => tool * UPGRADE_PER_TOOL + level * UPGR
 const upgradePoints = (job, part) => upgrades[job] ? ladderPoints(upgrades[job][part]) : 0;
 const attackOf = job => FIGHTERS[job].attack + upgradePoints(job, "weapon") + (job === "king" ? 0 : ruler?.might || 0);
 const defenseOf = job => FIGHTERS[job].defense + upgradePoints(job, "armor");
-// Away from enemies the King and his warriors settle into a faster travel pace. Guesses, to tune in play.
-const TRAVEL_PACE = 1.5, CALM_RANGE = 450, CALM_SECONDS = 2;
-const travel = { pace: 1, unsafeAt: 0 };
 // The Owl King's flight. Speed, range and the delay after a hit are guesses, to tune in play.
 const FLY_SPEED = WALK_SPEED * 1.6, FLY_RANGE = 850, FLY_EDGE = 110, FLY_LIFT = 58, FLY_HIT_DELAY = 3;
 const flight = { airborne: false, landing: null, height: 0, vx: 0, vy: 0, perch: null, edgeNoticed: false };
@@ -383,7 +380,7 @@ const inWater = (x, y) => inRiver(x, y) && !nearBridge(y);
 
 // Shallow streams run from the river to the side edges. Anyone can wade through them, slowly, so they never cut off land,
 // and a boat can follow them. The course is worked out once: its middle, and how much taller than wide a slanted part is.
-const STREAM_HALF_WIDTH = 58, STREAM_BANK_WIDTH = 22, WADING_PACE = .55;
+const STREAM_HALF_WIDTH = 58, WADING_PACE = .55;
 function makeStream(side, from, to, channel) {
   const start = riverX(from), length = side * ((side > 0 ? WORLD.right : WORLD.left) - start);
   const course = Float64Array.from({ length: Math.ceil(length / DRIFT_STEP) + 4 }, (_, i) => {
@@ -517,7 +514,7 @@ const EDGE_WOODS = 150; // trees too close together to pass, so the map ends in 
 function growLand() {
   const free = (x, y) => Math.abs(x - riverX(y)) > RIVER_HALF_WIDTH + RIVER_BANK_WIDTH + 30 &&
     !bridges.some(bridge => Math.abs(y - bridge.y) < 75 && x > bridge.left - 130 && x < bridge.right + 130) &&
-    !inStream(x, y, STREAM_BANK_WIDTH + 30);
+    !inStream(x, y, RIVER_BANK_WIDTH + 30);
   const distanceToEdge = (x, y) => Math.min(x - WORLD.left, WORLD.right - x, y - WORLD.top, WORLD.bottom - y);
   const spots = (step, channel, visit) => {
     for (let row = Math.floor(WORLD.top / step); row * step < WORLD.bottom; row++) {
@@ -2039,9 +2036,8 @@ function drawBoar(paint, boar) {
   paint.restore();
 }
 // Follow moving goals directly when clear, otherwise reuse the terrain-aware pathfinder.
-function combatMove(unit, target, dt, speed, stop) {
-  const distance = Math.hypot(target.x-unit.x,target.y-unit.y);
-  if (distance <= stop) { unit.moveSpeed = 0; if (isWarrior(unit)) unit.step = 0; return; }
+// Keep a route to a moving target up to date. A blocked target is replaced by the nearest clear spot around it.
+function refreshCombatPath(unit, target) {
   const goalChanged = !unit.pathGoal || Math.hypot(target.x-unit.pathGoal.x,target.y-unit.pathGoal.y) > 24;
   if (!unit.combatPath || !unit.combatPath.length || unit.pathVersion !== terrainVersion ||
       (goalChanged && villageTime >= (unit.repathAt || 0))) {
@@ -2060,6 +2056,37 @@ function combatMove(unit, target, dt, speed, stop) {
     unit.combatPath = goal ? findFoxPath(unit,goal) : null;
     unit.pathGoal = {x:target.x,y:target.y}; unit.repathAt=villageTime+.35; unit.pathVersion=terrainVersion;
   }
+}
+// Go straight to the farthest of the next few points on a route that is in plain view, instead of zigzagging between cells.
+function straightenPath(unit, path) {
+  for (let i = 0; i < 3 && path.length > 1 && clearSegment([unit.x, unit.y], path[1], unit.radius); i++) path.shift();
+}
+// Warriors keeping up with the King glide: their speed changes gradually, and they don't slow down at each point on the route.
+function followMove(unit, target, dt, speed) {
+  if (Math.hypot(target.x - unit.x, target.y - unit.y) <= 3) speed = 0;
+  unit.glide = (unit.glide || 0) + (speed - (unit.glide || 0)) * (1 - Math.exp(-10 * dt));
+  if (unit.glide < 6) { unit.glide = 0; unit.step = 0; return; }
+  // With a clear way, head for where the target is now instead of where it was when the route was made.
+  const near = Math.hypot(target.x - unit.x, target.y - unit.y) < 300;
+  if (near && clearSegment([unit.x, unit.y], [target.x, target.y], unit.radius)) unit.combatPath = [[target.x, target.y]];
+  else refreshCombatPath(unit, target);
+  const path = unit.combatPath, { x: startX, facing } = unit;
+  if (!path?.length) { unit.glide = 0; unit.step = 0; return; }
+  straightenPath(unit, path);
+  let left = unit.glide * wadingPace(unit) * dt;
+  const reach = left;
+  while (left > 0 && path.length) {
+    const [x, y] = path[0], distance = Math.hypot(x - unit.x, y - unit.y), step = Math.min(left, distance);
+    if (step) walk(unit, (x - unit.x) * step / distance, (y - unit.y) * step / distance);
+    if (step === distance) path.shift();
+    left -= step;
+  }
+  if (Math.abs(unit.x - startX) < reach * .3) unit.facing = facing; // small sideways steps don't turn a warrior around
+}
+function combatMove(unit, target, dt, speed, stop) {
+  const distance = Math.hypot(target.x-unit.x,target.y-unit.y);
+  if (distance <= stop) { unit.moveSpeed = 0; if (isWarrior(unit)) unit.step = 0; return; }
+  refreshCombatPath(unit, target);
   const path=unit.combatPath;
   if (!path?.length) { unit.moveSpeed=0; return; }
   const [x,y]=path[0], dx=x-unit.x,dy=y-unit.y,d=Math.hypot(dx,dy);
@@ -2289,8 +2316,8 @@ function knockOffset({ knock }) {
   return { x: push ? knock.x * push : 0, y: push ? knock.y * push : 0 };
 }
 // Small, quick hops: a light bounce when running and barely any in place, so that a crowded fight stays readable on a phone.
-function updateHop(fox, engaged, dt) {
-  const height = fox.step ? 3 : engaged ? 1.2 : 0;
+function updateHop(fox, engaged, dt, hops = true) {
+  const height = !hops ? 0 : fox.step ? 3 : engaged ? 1.2 : 0;
   fox.hopHeight = (fox.hopHeight || 0) + (height - (fox.hopHeight || 0)) * Math.min(1, dt * 16);
   if (!height && fox.hopHeight < .1) { fox.hopHeight = fox.hopPhase = 0; return; }
   fox.hopPhase = (fox.hopPhase || 0) + dt * (fox.step ? 19 : 11);
@@ -2409,7 +2436,7 @@ function updateCombat(dt) {
       const angle = Math.PI * 2 * i / count + Math.PI / 2;
       const spot = {x: clearing.x + Math.cos(angle)*72, y: clearing.y + Math.sin(angle)*43};
       combatMove(fox, spot, dt, WALK_SPEED * 1.4, 6);
-      updateHop(fox, false, dt);
+      updateHop(fox, false, dt, false);
       continue;
     }
     const fighting = combat.order === "follow" || combat.order === "fight";
@@ -2456,10 +2483,10 @@ function updateCombat(dt) {
     } else {
       const spot = formationSpot(fox,fighters), lag=Math.min(1,dist(fox,spot)/100);
       const far=dist(fox,leader)>350 ? 1.6 : 1;
-      combatMove(fox,spot,dt,WARRIOR_SPEED*travel.pace*far*(1+.7*lag),7);
+      followMove(fox, spot, dt, Math.min(WARRIOR_SPEED*far*(1+.7*lag), dist(fox,spot)*7));
       if (dist(fox,spot)<=7 && kingHeading.x) fox.facing=Math.sign(kingHeading.x);
     }
-    updateHop(fox, Boolean(engage), dt);
+    updateHop(fox, Boolean(engage), dt, Boolean(engage));
   }
   for (const boar of enemies) {
   if (!flight.airborne && !boat.aboard && dist(king,boar) < boar.radius + king.radius + 12 && villageTime >= king.attackAt) {
@@ -2779,7 +2806,8 @@ function walkToBoat() {
 function followWalkToBoat(dt) {
   const { walk: trip } = boat;
   if (trip.version !== terrainVersion) { walkToBoat(); if (boat.walk === trip) boat.walk = null; return; }
-  let left = WALK_SPEED * travel.pace * wadingPace(king) * dt;
+  straightenPath(king, trip.path);
+  let left = WALK_SPEED * wadingPace(king) * dt;
   while (left > 0 && trip.path.length) {
     const [x, y] = trip.path[0], distance = Math.hypot(x - king.x, y - king.y), step = Math.min(left, distance);
     if (distance) {
@@ -2985,14 +3013,6 @@ document.addEventListener("pointerdown", event => {
   if (!quickAssign.contains(event.target) && !idleRole.contains(event.target)) closeQuickAssign();
 });
 
-function updateTravelPace(dt) {
-  if (inFight() || activeEnemies().some(enemy => enemy.hp > 0 && Math.hypot(enemy.x - king.x, enemy.y - king.y) < CALM_RANGE)) {
-    travel.unsafeAt = villageTime;
-  }
-  const goal = villageTime - travel.unsafeAt >= CALM_SECONDS ? TRAVEL_PACE : 1;
-  travel.pace += (goal - travel.pace) * Math.min(1, dt * (goal > 1 ? 2.5 : 7));
-}
-
 function update(dt) {
   const { x: kingX, y: kingY } = king;
   let { x, y } = stick;
@@ -3008,8 +3028,7 @@ function update(dt) {
     x = y = 0;
   }
   if (x || y) { const d = Math.hypot(x,y); kingHeading = {x:x/d,y:y/d}; }
-  updateTravelPace(dt);
-  const speed = WALK_SPEED * travel.pace * wadingPace(king) * dt / Math.max(1, Math.hypot(x, y));
+  const speed = WALK_SPEED * wadingPace(king) * dt / Math.max(1, Math.hypot(x, y));
   if (x || y) boat.walk = null;
   if (flight.airborne) updateFlight(dt, x, y);
   else if (boat.aboard) sailBoat(dt, x, y);
@@ -3453,30 +3472,20 @@ function paintGroundPiece(column, row) {
   const shallows = streams.filter(stream => stream.top < bottom && stream.bottom > top &&
     (stream.side > 0 ? stream.start < right : stream.start > left));
   paint.fillStyle = "#e5c48d";
-  for (const stream of shallows) paint.fill(streamPath(stream, STREAM_BANK_WIDTH, ...across));
+  for (const stream of shallows) paint.fill(streamPath(stream, RIVER_BANK_WIDTH, ...across));
   paint.fill(riverPath(RIVER_BANK_WIDTH, ...bends));
-  for (const [color, inset] of [["#83c9c6", 0], ["#74bfc3", -6], ["#69b6bd", -20]]) {
+  // Each layer covers the river and its streams together, so that they run into each other without a seam.
+  for (const [color, inset] of [["#69b6bd", 0], ["#51a4ba", -5], ["#4a9db4", -16]]) {
     paint.fillStyle = color;
     for (const stream of shallows) paint.fill(streamPath(stream, inset, ...across));
+    paint.fill(riverPath(inset, ...bends));
   }
-  // Stones showing through the water tell that it's shallow.
-  if (shallows.length) {
-    for (let y = from(top, 44); y < bottom + 44; y += 44) {
-      for (let x = from(left, 44); x < right + 44; x += 44) {
-        const px = x + noise(x, y, 41) * 44, py = y + noise(x, y, 42) * 44, size = 2.5 + noise(x, y, 43) * 4;
-        if (noise(x, y, 44) < .45 || !inStream(px, py, -10)) continue;
-        ellipse(paint, px, py, size, size * .62, noise(x, y, 45) < .3 ? "#cfdccb" : "#8fb5ab");
-      }
-    }
-  }
-  paint.fillStyle = "#69b6bd";
-  paint.fill(riverPath(0, ...bends));
-  paint.fillStyle = "#51a4ba";
-  paint.fill(riverPath(-5, ...bends));
-  paint.fillStyle = "#4a9db4";
-  paint.fill(riverPath(-16, ...bends));
 
   // Small, irregular pebble clusters leave most of the sand clear.
+  const pebble = (x, y, size) => {
+    ellipse(paint, x, y, size + 1, size * .7 + 1, "#ae956c");
+    ellipse(paint, x - .6, y - .9, size, size * .64, "#d9c5a0");
+  };
   for (const side of [-1, 1]) {
     for (let row = 24 + from(top, 48); row < bottom + 48; row += 48) {
       const y = row + noise(row, side, 31) * 25;
@@ -3484,9 +3493,19 @@ function paintGroundPiece(column, row) {
       const x = riverX(y) + side * (RIVER_HALF_WIDTH + 12 + noise(row, side, 33) * 14);
       if (inStream(x, y, 8)) continue;
       const size = 2 + noise(row, side, 34) * 2.5;
-      ellipse(paint, x, y, size + 1, size * .7 + 1, "#ae956c");
-      ellipse(paint, x - .6, y - .9, size, size * .64, "#d9c5a0");
+      pebble(x, y, size);
       if (noise(row, side, 35) > .55) ellipse(paint, x + side * 3, y + 6, 2.2, 1.5, "#b69e75");
+    }
+    for (const stream of shallows) {
+      for (let column = 24 + from(left, 48); column < right + 48; column += 48) {
+        const seed = side * (2 + stream.start % 7), x = column + noise(column, seed, 31) * 25;
+        if (!stream.has(x) || noise(column, seed, 32) < .32) continue;
+        const y = stream.y(x) + side * stream.reach(x, 12 + noise(column, seed, 33) * 14);
+        if (Math.abs(x - riverX(y)) < RIVER_HALF_WIDTH + 8) continue;
+        const size = 2 + noise(column, seed, 34) * 2.5;
+        pebble(x, y, size);
+        if (noise(column, seed, 35) > .55) ellipse(paint, x + 6, y + side * 3, 2.2, 1.5, "#b69e75");
+      }
     }
   }
 
@@ -3561,21 +3580,24 @@ function drawRiverRipples(now) {
     const x = riverX(y) + [-.35, .08, .36, -.12][index % 4] * RIVER_HALF_WIDTH;
     const length = 12 + (index % 3) * 6;
     const alpha = .24 + .23 * Math.abs(Math.sin(Math.PI * y / fadeLength));
-    line(ctx, `rgba(188,235,231,${alpha})`, 2, [[x, y], [x + length * .36, y + 2],
-      [x + length * .7, y + 2.5], [x + length, y + 1]]);
-    if (index % 3 === 0) ellipse(ctx, x - 5, y - 2, 2, 1.1, "#c1eae8ad");
+    drawRipple(x, y, length, alpha, index);
   }
+}
+function drawRipple(x, y, length, alpha, index) {
+  line(ctx, `rgba(188,235,231,${alpha})`, 2, [[x, y], [x + length * .36, y + 2],
+    [x + length * .7, y + 2.5], [x + length, y + 1]]);
+  if (index % 3 === 0) ellipse(ctx, x - 5, y - 2, 2, 1.1, "#c1eae8ad");
 }
 
 function drawStreamRipples(now) {
   for (const stream of streams) {
     if (stream.top > camera.y + camera.height || stream.bottom < camera.y) continue;
-    const spacing = 64, drift = -stream.side * now * .02; // toward the river
+    const spacing = 47.5, drift = -stream.side * now * .026; // toward the river
     for (let number = Math.ceil((camera.x - 30 - drift) / spacing); number * spacing + drift < camera.x + camera.width; number++) {
       const x = number * spacing + drift, index = ((number % 12) + 12) % 12;
       if (!stream.has(x) || Math.abs(x - riverX(stream.y(x))) < RIVER_HALF_WIDTH + 20) continue;
-      const y = stream.y(x) + [-.5, .25, -.1, .55][index % 4] * STREAM_HALF_WIDTH, length = 10 + index % 3 * 5;
-      line(ctx, "rgba(225,248,242,.45)", 2, [[x, y], [x + length * .5, y + 1.5], [x + length, y]]);
+      const y = stream.y(x) + [-.35, .08, .36, -.12][index % 4] * STREAM_HALF_WIDTH;
+      drawRipple(x, y, 12 + index % 3 * 6, .24 + .23 * Math.abs(Math.sin(Math.PI * x / 1520)), index);
     }
   }
 }
@@ -4495,8 +4517,8 @@ function draw(now = 0) {
       }
       ctx.filter = "none";
       if (item.radius && !(item === king && flight.airborne) && wadingPace(item) < 1) {
-        ellipse(ctx, 0, 2, item.radius + 9, 7, "#e1f8f2aa"); // feet under water
-        ellipse(ctx, 0, 1, item.radius + 6, 5.5, "#74bfc3");
+        ellipse(ctx, 0, 2, item.radius + 9, 7, "#bcebe7aa"); // feet under water
+        ellipse(ctx, 0, 1, item.radius + 6, 5.5, "#4a9db4");
       }
       if (item.hp !== undefined && item.hp < item.maxHp) drawCombatHealth(ctx, item);
       if (item.level > 1) drawEnemyLevel(ctx, item);
@@ -5030,10 +5052,9 @@ function paintMapPicture() {
   const course = [Math.ceil(WORLD.top / 4) * 4 - 4, Math.floor(WORLD.bottom / 4) * 4 + 4];
   const across = [WORLD.left, WORLD.right];
   paint.fillStyle = "#e5c48d"; paint.fill(riverPath(RIVER_BANK_WIDTH, ...course));
-  for (const stream of streams) paint.fill(streamPath(stream, STREAM_BANK_WIDTH, ...across));
-  paint.fillStyle = "#83c9c6";
-  for (const stream of streams) paint.fill(streamPath(stream, 0, ...across));
+  for (const stream of streams) paint.fill(streamPath(stream, RIVER_BANK_WIDTH, ...across));
   paint.fillStyle = "#69b6bd"; paint.fill(riverPath(0, ...course));
+  for (const stream of streams) paint.fill(streamPath(stream, 0, ...across));
   paint.fillStyle = "#95734d";
   for (const { y, left, right } of bridges) paint.fillRect(left, y - 40, right - left, 80);
 }
