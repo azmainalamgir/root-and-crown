@@ -52,7 +52,7 @@ const AREA_MOVE_SPEED = 460;
 const WILD_YIELD = 50;
 const HAUL_LIMIT = 10;
 const RECRUIT_COST = 10;
-const RECRUIT_SECONDS = 25, HALL_ROOM = 5, COTTAGE_ROOM = 3;
+const RECRUIT_SECONDS = 15, HALL_ROOM = 5, COTTAGE_ROOM = 4;
 const FOX_SPEED = 81.07;
 const BRIDGE = { y: 795, halfHeight: 30 };
 const resources = { food: 20, wood: 40, stone: 20, iron: 0, population: 3, capacity: HALL_ROOM };
@@ -156,20 +156,20 @@ function refreshOpeningGuide() {
     [done.deliveredWood, "Watch for a wood delivery", done.woodPile
       ? "Villagers carry wood from the pile in batches. Your total rises when a load reaches a drop-off."
       : "A villager needs to reach a tree and spend 10 seconds chopping it."],
-    [done.recruited, "Recruit a villager", "Open Villagers and recruit a villager for 10 food. A new villager arrives after 25 seconds."],
+    [done.recruited, "Recruit a villager", "Open Villagers and recruit a villager for 10 food. A new villager arrives after 15 seconds."],
     [done.farm, "Build a second farm", "Each farm needs one villager. Build a farm, then assign another villager to Food."],
-    [done.cottage, "Make room with a cottage", "A cottage holds three more villagers. If you need stone, tap a rock or assign a villager to Stone."],
+    [done.cottage, "Make room with a cottage", "A cottage holds four more villagers. If you need stone, tap a rock or assign a villager to Stone."],
     [done.mill, "Build a lumber camp", "Place it beside uncut trees. Villagers assigned to Wood will then gather around it."],
     [done.quarry, "Build a quarry", "Rocks run out, but a quarry gives stone for as long as a villager works there."],
     [done.sevenFoxes, `Grow to 7 villagers (${resources.population} / 7)`, "Recruit more in Villagers. Build a cottage whenever you run out of room."],
     [done.barracks, "Build a barracks", "Open Build and place a barracks."],
-    [done.twoWarriors, `Train 2 warriors (${fighters} / 2)`, "Open Warriors and tap Train. Training needs an idle villager, and warriors can't go back to other jobs."],
+    [done.twoWarriors, `Train 2 warriors (${fighters} / 2)`, "Open Warriors and tap Train. Training costs 15 food and needs an idle villager, and warriors can't go back to other jobs."],
     [done.boar, "Defeat the boar", "It roams the woods southeast of town. Bring your warriors and tap it to attack."],
     [done.wildcat, "Defeat the wildcat", "Heal at the campfire first, then cross the bridge to the west. It hits harder than the boar."],
     [done.upgraded, "Upgrade your warriors", "Open Warriors and improve a weapon or armor with wood."],
     [done.newWeapon, "Make a better weapon", "Buy all three levels of a sword or bow, then spend wood and stone on the next one."],
     [done.bear, "Defeat the bear", "Its den is in the northeast. Bring several upgraded warriors, and heal at the campfire first."],
-    [done.ratCamp, "Clear the rat camp", "It lies south of the town hall. Its rats fight together, so bring your whole squad."],
+    [done.ratCamp, "Clear the rat camp", "It lies south of the town hall. Its rats fight together, so bring your whole squad. Camps give iron, which bronze gear and better need."],
     ...[["rat", "Clear the second rat camp", "It lies", "More rats wait in its tents, so bring about seven warriors with stone swords and hunting bows at level 3."],
       ["raccoon", "Clear the raccoon villages", "They lie", "Most raccoons stay in their tents until you attack. Bring sixteen warriors or more with bronze gear at level 3. When a chieftain's red circle appears, tap Dodge."],
       ["badger", "Clear the badger stronghold", "It lies", "Spend your iron on steel swords and bows, raise them to level 3 and bring about thirty warriors. Tap Dodge when the chieftain's red circle appears, or his slam throws your warriors back."]].map(([kind, title, where, advice]) => {
@@ -213,6 +213,8 @@ function showNotice(message) {
   notice.classList.remove("event-active");
   notice.classList.toggle("in-fight", inFight());
   void notice.offsetWidth;
+  const seconds = clamp(4 + message.length * .04, 5, 8); // time to read it
+  notice.style.animationDuration = `${seconds}s`;
   notice.classList.add("event-active");
   const panelNotice = document.querySelector("#village-notice");
   panelNotice.textContent = message;
@@ -221,7 +223,7 @@ function showNotice(message) {
   noticeTimeout = setTimeout(() => {
     notice.hidden = true;
     panelNotice.hidden = true;
-  }, 5000);
+  }, seconds * 1000);
 }
 // A pop-up for events that leave foxes without work. It outlasts ordinary notices.
 const villageAlert = document.querySelector("#village-alert");
@@ -240,9 +242,36 @@ function showVillageAlert(title, message) {
   villageAlertTimeout = setTimeout(closeVillageAlert, 15000);
 }
 document.querySelector("#close-village-alert").addEventListener("click", closeVillageAlert);
-function floatEvent(x, y, label, color = "#fff5d7") {
-  floatingEvents.push({ x, y, label, color, started: villageTime });
+function floatEvent(x, y, label, color = "#fff5d7", seconds = .8) {
+  floatingEvents.push({ x, y, label, color, seconds, started: villageTime });
   needsDraw = true;
+}
+// Small news floats up from where it happens. Off screen, or behind an open menu, it is a notice instead.
+function showNews(x, y, label, message = label) {
+  const inView = x > camera.x + 40 && x < camera.x + camera.width - 40 && y > camera.y + 60 && y < camera.y + camera.height - 60;
+  if (!inView || villageDialog.open || !buildMenu.hidden) { showNotice(message); return; }
+  villageStatus.textContent = message;
+  floatEvent(x, y, label, "#fff5d7", 2);
+}
+// Why something the player tried didn't work, over the King.
+function refuse(reason) {
+  for (const event of floatingEvents) if (event.refusal) event.seconds = 0;
+  if (villageDialog.open || !buildMenu.hidden) { showNotice(reason); return; }
+  villageStatus.textContent = reason;
+  floatEvent(king.x, king.y - 95 - (flight.airborne ? FLY_LIFT : 0), reason, "#ffc9a8", 2);
+  floatingEvents.at(-1).refusal = true;
+}
+// A band across the screen for the few big moments.
+const banner = document.querySelector("#banner");
+let bannerTimeout;
+function showBanner(title, hint) {
+  banner.querySelector("strong").textContent = title;
+  banner.querySelector("span").textContent = hint;
+  banner.hidden = true;
+  void banner.offsetWidth; // so that the animation starts again
+  banner.hidden = false;
+  clearTimeout(bannerTimeout);
+  bannerTimeout = setTimeout(() => { banner.hidden = true; }, 4000);
 }
 let needsDraw = true;
 let placement = null;
@@ -268,17 +297,17 @@ const hitDamage = (attack, defense) => Math.max(MIN_DAMAGE, attack - defense);
 // The numbers are for a level 1 enemy. Each further level adds LEVEL_POINTS attack and defense, as a full warrior tool does.
 const LEVEL_POINTS = 5;
 const ENEMY_KINDS = {
-  boar: { health: 180, attack: 17, defense: 0, radius: 22, facing: 1, windup: .42, interval: 1, roamSpeed: 52, chaseSpeed: 90, respawn: 45, food: 10 },
-  wildcat: { health: 220, attack: 20, defense: 2, radius: 25, facing: 1, windup: .35, interval: .85, roamSpeed: 72, chaseSpeed: 135, respawn: 45, food: 10 },
-  bear: { health: 550, attack: 45, defense: 10, radius: 30, facing: -1, windup: .6, interval: 1.4, roamSpeed: 52, chaseSpeed: 105, respawn: 120, food: 40, restPerSecond: 15 },
+  boar: { health: 180, attack: 17, defense: 0, radius: 22, facing: 1, windup: .42, interval: 1, roamSpeed: 52, chaseSpeed: 90, respawn: 45, food: 15 },
+  wildcat: { health: 220, attack: 20, defense: 2, radius: 25, facing: 1, windup: .35, interval: .85, roamSpeed: 72, chaseSpeed: 135, respawn: 45, food: 20 },
+  bear: { health: 550, attack: 45, defense: 10, radius: 30, facing: -1, windup: .6, interval: 1.4, roamSpeed: 52, chaseSpeed: 105, respawn: 120, food: 60, restPerSecond: 15 },
   beast: { health: 900, attack: 36, defense: 4, radius: 38, facing: 1, windup: .55, interval: 1.3, roamSpeed: 40, chaseSpeed: 92, respawn: Infinity, food: 0,
     slam: { radius: 125, push: 90, slam: 42, warning: 1.7, first: 1.5, every: 6, opening: { slam: 8, warning: 2 }, angry: { every: 5 } } },
   // A weasel is weak, but the pack goes straight for the archers. A porcupine is slow and throws its quills all around.
   // A hawk stays in the air, where only arrows reach it, and dives at one spot.
-  weasel: { health: 115, attack: 15, defense: 0, radius: 12, facing: 1, windup: .28, interval: .95, roamSpeed: 70, chaseSpeed: 150, respawn: 240, food: 5, restPerSecond: 6 },
-  porcupine: { health: 750, attack: 18, defense: 2, radius: 20, facing: 1, windup: .5, interval: 1.5, roamSpeed: 30, chaseSpeed: 52, respawn: 240, food: 25, restPerSecond: 10,
+  weasel: { health: 115, attack: 15, defense: 0, radius: 12, facing: 1, windup: .28, interval: .95, roamSpeed: 70, chaseSpeed: 150, respawn: 240, food: 10, restPerSecond: 6 },
+  porcupine: { health: 750, attack: 18, defense: 2, radius: 20, facing: 1, windup: .5, interval: 1.5, roamSpeed: 30, chaseSpeed: 52, respawn: 240, food: 40, restPerSecond: 10,
     slam: { radius: 100, push: 45, slam: 26, warning: 1.6, first: .8, every: 5.5, notice: "Flying quills! Tap Dodge." } },
-  hawk: { health: 190, attack: 36, defense: 0, radius: 16, facing: 1, windup: .75, interval: 1.8, roamSpeed: 90, chaseSpeed: 170, respawn: 240, food: 15, restPerSecond: 8 },
+  hawk: { health: 190, attack: 36, defense: 0, radius: 16, facing: 1, windup: .75, interval: 1.8, roamSpeed: 90, chaseSpeed: 170, respawn: 240, food: 25, restPerSecond: 8 },
   rat: { health: 106, attack: 20, defense: 0, radius: 11, facing: 1, windup: .35, interval: 1.1, roamSpeed: 48, chaseSpeed: 95, respawn: Infinity, food: 0, restPerSecond: 8 },
   raccoon: { health: 156, attack: 25, defense: 0, radius: 11, facing: 1, windup: .35, interval: 1.1, roamSpeed: 48, chaseSpeed: 95, respawn: Infinity, food: 0, restPerSecond: 8 },
   badger: { health: 200, attack: 24, defense: 0, radius: 12, facing: 1, windup: .4, interval: 1.2, roamSpeed: 44, chaseSpeed: 88, respawn: Infinity, food: 0, restPerSecond: 8 },
@@ -332,7 +361,7 @@ function threatAt(x, y) {
   return 1 + THREAT_SHARES.filter(start => share >= start).length;
 }
 king.hp = king.maxHp = rulers.stag.health;
-const TRAIN_SECONDS = 10;
+const TRAIN_SECONDS = 10, TRAIN_COST = { food: 15 };
 const WILDCAT_POUNCE_SECONDS = .36, WILDCAT_SWIPE_SECONDS = .32;
 const FIGHT_COMMAND_RANGE = 320, FIGHT_DISENGAGE_RANGE = 375, TOWN_HEAL_PER_SECOND = 10;
 const AUTO_FIGHT_KING_RANGE = 300, AUTO_FIGHT_WARRIOR_RANGE = 250;
@@ -348,10 +377,21 @@ const SWING_SECONDS = .26, KNOCK_SECONDS = .18, FIGHT_NOTICE_SECONDS = 4;
 const REINFORCE_AFTER = 180;
 // The ellipse is both the visible clearing and the exact healing boundary.
 const clearing = { x: townHall.x, y: 719, rx: 126 * Math.SQRT2 * Math.sqrt(1.1 * 1.2), ry: 61 * Math.SQRT2 * Math.sqrt(1.1 * 1.2) };
-const healingDisplay = { active: false, initialRemaining: 0, progress: 0, completedAt: -Infinity };
-const inClearing = unit => ((unit.x-clearing.x)/clearing.rx)**2 + ((unit.y-clearing.y)/clearing.ry)**2 <= 1;
+const healingDisplay = { fires: [], active: false, initialRemaining: 0, progress: 0, completedAt: -Infinity };
+// The home town hall, and what the King has built at cleared camps. Each has a campfire clearing (`fire`), where warriors
+// heal and nothing else is built, and a `door`, where villagers deliver.
+const bases = [{ kind: "hall", x: townHall.x, y: townHall.y, fire: clearing, door: deliveryPoint, progress: 1 }];
+const finishedBases = () => bases.filter(base => base.progress === 1);
+const halls = () => finishedBases().filter(base => base.kind === "hall");
+const nearestOf = (list, { x, y }) => list.reduce((best, base) =>
+  Math.hypot(base.x - x, base.y - y) < Math.hypot(best.x - x, best.y - y) ? base : best);
+const nearestFire = unit => nearestOf(finishedBases(), unit).fire;
+const inClearing = unit => {
+  const fire = nearestFire(unit);
+  return ((unit.x-fire.x)/fire.rx)**2 + ((unit.y-fire.y)/fire.ry)**2 <= 1;
+};
 // Swordsmen and archers each have a weapon and an armor ladder: buy a tool's three
-// small levels, then the next tool. The last two tools also cost iron, which comes from raids.
+// small levels, then the next tool. The last three tools also cost iron, which comes from raids.
 // Prices and strengths are balance guesses, to tune in play.
 const UPGRADE_LEVELS = 3, UPGRADE_PER_LEVEL = 1, UPGRADE_PER_TOOL = LEVEL_POINTS;
 const upgrades = {
@@ -369,7 +409,7 @@ const upgrades = {
   },
 };
 const upgradeLevelCosts = [[25, 35, 45], [60, 70, 80], [100, 110, 120], [140, 155, 170], [190, 210, 230]]; // wood
-const upgradeToolCosts = [null, { wood: 100, stone: 40 }, { wood: 175, stone: 80 },
+const upgradeToolCosts = [null, { wood: 100, stone: 40 }, { wood: 175, stone: 80, iron: 10 },
   { wood: 250, stone: 120, iron: 20 }, { wood: 350, stone: 175, iron: 40 }];
 const emblemCosts = [null, { wood: 200, stone: 40 }, { wood: 400, stone: 80 }];
 const toolCost = (job, tool) => (job === "king" ? emblemCosts : upgradeToolCosts)[tool];
@@ -388,7 +428,7 @@ const defenseOf = (job, extra = 0) => FIGHTERS[job].defense + upgradePoints(job,
 // The Owl King's flight. Speed, range and the delay after a hit are guesses, to tune in play.
 const FLY_SPEED = WALK_SPEED * 1.6, STEP_LENGTH = 10, FLY_EDGE = 110, FLY_LIFT = 58, FLY_HIT_DELAY = 3, FLY_EASE = 7;
 const flyRange = () => ruler.range[upgrades.king.emblem.tool];
-const flight = { airborne: false, landing: null, height: 0, vx: 0, vy: 0, perch: null, edgeNoticed: false };
+const flight = { airborne: false, landing: null, height: 0, vx: 0, vy: 0, perch: null, center: null, edgeNoticed: false };
 // Warriors, enemies and healing treat an airborne King as if he were away.
 // The boat a Dock provides. The King steers it, and his warriors ride behind on rafts of four. It stays where he leaves it.
 // `walk` is his way back to it, and `perch` is where warriors who missed the boat wait. Speeds are guesses, to tune in play.
@@ -400,6 +440,7 @@ const isAboard = unit => boat.aboard && (unit === king || Boolean(unit.raft));
 const squadLeader = () => flight.airborne ? flight.perch : boat.aboard ? boat.perch : king;
 // On the Defend order, warriors ring the campfire clearing and leave it only for enemies this close to it.
 const GUARD_RANGE = 430;
+let guardedFire = clearing;
 const isWarrior = fox => ["swordsman", "archer"].includes(fox.assignment);
 
 let nextStaffRefresh = 0;
@@ -563,7 +604,7 @@ const buildings = [
     production: { resource: "food", interval: 6 } },
   { name: "Lumber Camp", kind: "mill", cost: { wood: 80, stone: 15 }, footprint: [[-59, -41], [53, -41], [53, 16], [-59, 16]] },
   { name: "Quarry", kind: "quarry", cost: { wood: 150, stone: 25 }, footprint: [[-50, -40], [52, -40], [52, 15], [-50, 15]],
-    production: { resource: "stone", interval: 5 } },
+    production: { resource: "stone", interval: 2.5 } },
   { name: "Cottage", kind: "cottage", cost: { wood: 100, stone: 20 }, footprint: cottageFootprint },
   { name: "Barracks", kind: "barracks", cost: { wood: 250, stone: 50 }, footprint: [[-77, -38], [85, -38], [85, 23], [-77, 23]] },
   { name: "Dock", kind: "dock", cost: { wood: 120, stone: 30 }, footprint: dockFootprint },
@@ -726,18 +767,18 @@ const BADGER_WALL = { kind: "rampart", half: 402, top: -246, bottom: 228, back: 
 // Towers stand where the wall meets the front gate, and behind each side gate. The back gate has none.
 const GATE_HALF = 92, BACK_GATE_HALF = 76, sideGateOf = ({ bottom }) => [bottom - 176, bottom - 30];
 const towerSpots = wall => [-1, 1].flatMap(side => [[side * GATE_HALF, wall.bottom], [side * wall.half, sideGateOf(wall)[0]]]);
-const raccoonVillage = (spot, outside, inside, archersInside) => ({ name: "raccoon village", kind: "raccoon", spot, level: 3, radius: 400,
+const raccoonVillage = (spot, outside, inside, archersInside, iron) => ({ name: "raccoon village", kind: "raccoon", spot, level: 3, radius: 400, base: "hall",
   defenders: [[0, 40, "chieftain"], ...patrol(outside, { wall: RACCOON_WALL }), [-110, 100, "archer"], [110, 100, "archer"], [-200, 110, "archer"], [200, 110, "archer"],
     ...inTents(RACCOON_TENTS, inside, archersInside)],
   hall: { kind: "lodge", y: -46, size: 1, footprint: [[-76, -31], [76, -31], [76, 14], [-76, 14]] },
-  wall: RACCOON_WALL, tents: RACCOON_TENTS, loot: { food: 80, wood: 200, stone: 100, iron: 40 } });
+  wall: RACCOON_WALL, tents: RACCOON_TENTS, loot: { food: 120, wood: 200, stone: 100, iron } });
 const settlements = [
   { name: "rat camp", kind: "rat", x: 1120, y: 1345, radius: 150, defenders: [[-62, 12], [58, 22], [0, 62]],
-    tents: RAT_TENTS, loot: { food: 40, wood: 60, stone: 30, iron: 20 } },
-  { name: "rat camp", kind: "rat", spot: [.28, .3], level: 2, radius: 160, defenders: [...patrol(3, { radius: 160 }), ...inTents(RAT_TENTS, 8, 0)],
-    tents: RAT_TENTS, loot: { food: 60, wood: 120, stone: 60, iron: 20 } },
-  raccoonVillage([.74, .14], 4, 6, 1),
-  raccoonVillage([.3, .8], 6, 15, 5),
+    tents: RAT_TENTS, loot: { food: 60, wood: 60, stone: 30, iron: 25 } },
+  { name: "rat camp", kind: "rat", spot: [.28, .3], level: 2, radius: 160, base: "outpost", defenders: [...patrol(3, { radius: 160 }), ...inTents(RAT_TENTS, 8, 0)],
+    tents: RAT_TENTS, loot: { food: 80, wood: 120, stone: 60, iron: 25 } },
+  raccoonVillage([.74, .14], 4, 6, 1, 50),
+  raccoonVillage([.3, .8], 6, 15, 5, 90),
   { name: "badger stronghold", kind: "badger", spot: [.87, .81], level: 4, radius: 530,
     defenders: [[0, 44, "chieftain"], ...patrol(6, { wall: BADGER_WALL }), ...inTents(BADGER_TENTS, 13, 4),
       ...[-84, -60, -36, -12, 12, 36, 60, 84].map(x => [x, -22, undefined, "reserve"]),
@@ -822,7 +863,7 @@ for (const camp of settlements) {
 
 // Ore veins wait out on the map, the same way from the start of a game, until the King finds them. Wild animals guard
 // each one, and beating them all wins its iron. Three veins make up the iron that raids leave short.
-const VEIN_IRON = 20, VEIN_RADIUS = 120, VEIN_SPACING = 1500, VEIN_FROM_PACKS = 700;
+const VEIN_IRON = 10, VEIN_RADIUS = 120, VEIN_SPACING = 1500, VEIN_FROM_PACKS = 700;
 const VEINS = [
   { level: 2, guards: ["weasel", "porcupine", "weasel", "weasel"] },
   { level: 3, guards: ["weasel", "bear", "weasel", "weasel", "bear", "weasel"] },
@@ -1089,12 +1130,12 @@ function artworkPoints(item) {
 }
 // The strip of grass kept free around the campfire clearing and the town hall.
 const CENTER_GAP = 20;
-const crowdsClearing = item => artworkPoints(item).some(([x, y]) =>
-  ((item.x + x - clearing.x) / (clearing.rx + CENTER_GAP)) ** 2 + ((item.y + y - clearing.y) / (clearing.ry + CENTER_GAP)) ** 2 <= 1);
+const crowdsClearing = (item, fire) => artworkPoints(item).some(([x, y]) =>
+  ((item.x + x - fire.x) / (fire.rx + CENTER_GAP)) ** 2 + ((item.y + y - fire.y) / (fire.ry + CENTER_GAP)) ** 2 <= 1);
 // Squares of 4 pixels within the gap of the town hall's artwork, worked out once.
 let hallSurroundings = null;
 const gridKey = (x, y) => Math.round(x / 4) * 10000 + Math.round(y / 4);
-function crowdsTownHall(item) {
+function crowdsTownHall(item, hall) {
   if (!hallSurroundings) {
     hallSurroundings = new Set();
     for (const [x, y] of artworkPoints({ kind: "hall", size: HALL_SCALE })) {
@@ -1103,14 +1144,22 @@ function crowdsTownHall(item) {
       }
     }
   }
-  return artworkPoints(item).some(([x, y]) => hallSurroundings.has(gridKey(item.x + x - townHall.x, item.y + y - townHall.y)));
+  return artworkPoints(item).some(([x, y]) => hallSurroundings.has(gridKey(item.x + x - hall.x, item.y + y - hall.y)));
 }
 
 function placementProblem(item) {
   const bounds = footprintBounds(item, item.footprint);
-  if (crowdsClearing(item)) return "Leave space around the campfire clearing.";
-  if (crowdsTownHall(item)) return "Leave space around the town hall.";
-  if (circleOverlaps(bounds, { x: deliveryPoint[0], y: deliveryPoint[1] + 12 }, 30)) return "Keep the town hall entrance clear.";
+  for (const { kind, x, y, fire, door } of bases) {
+    if (Math.hypot(item.x - x, item.y - y) > 700) continue;
+    if (crowdsClearing(item, fire)) return "Leave space around the campfire clearing.";
+    if (kind === "hall" && crowdsTownHall(item, { x, y })) return "Leave space around the town hall.";
+    if (circleOverlaps(bounds, { x: door[0], y: door[1] + 12 }, 30)) return `Keep the ${BASES[kind].label} entrance clear.`;
+  }
+  for (const camp of settlements) {
+    if (!camp.base || !camp.cleared || baseAt(camp) || Math.hypot(item.x - camp.x, item.y - camp.y) > 700) continue;
+    const plan = planBase(camp);
+    if (crowdsClearing(item, plan.fire) || crowdsTownHall(item, plan)) return `This spot is kept for ${BASES[camp.base].article} ${BASES[camp.base].label}.`;
+  }
   if (workers.some(fox => ["idle", "wood", "stone", "food"].includes(fox.assignment) &&
       circleOverlaps(bounds, { x: fox.parking[0], y: fox.parking[1] }, fox.radius))) {
     return "Leave room for villagers at the town hall.";
@@ -1163,8 +1212,8 @@ function refreshPlacement() {
 }
 
 function startPlacement(building) {
-  if (flight.airborne) { closeBuild(); showNotice("Land before placing a building."); return; }
-  if (boat.aboard) { closeBuild(); showNotice("Step off the boat before placing a building."); return; }
+  if (flight.airborne) { closeBuild(); refuse("Land first"); return; }
+  if (boat.aboard) { closeBuild(); refuse("Step off the boat first"); return; }
   if (building.kind === "dock" && constructionSites.some(site => site.kind === "dock")) {
     closeBuild(); showNotice("You already have a Dock."); return;
   }
@@ -1270,7 +1319,8 @@ function completeConstruction(site) {
   site.progress = 1;
   const milestone = site.kind === "garden" ? "farm" : site.kind;
   if (milestone in openingProgress) markOpeningProgress(milestone);
-  showNotice(site.name + " constructed" + (site.kind === "garden" ? ". Assign a villager to Food to work it." : ""));
+  if (site.kind === "garden") showNotice("Farm constructed. Assign a villager to Food to work it.");
+  else if (site.kind !== "dock") showNews(site.x, site.y - 60, site.name + " built", site.name + " constructed");
   if (site.kind === "cottage") resources.capacity += COTTAGE_ROOM;
   if (site.kind === "dock") {
     boat.dock = site;
@@ -1439,7 +1489,7 @@ function endWorkArea() {
 
 // Choosing an area works like placing a building: the circle moves, the King stays put, and nothing changes until it is set.
 function previewWorkArea(source = null) {
-  if (flight.airborne) { showNotice("Land to give orders."); return; }
+  if (flight.airborne) { refuse("Land to give orders"); return; }
   refreshResourceAction();
   const existing = source ? null : activeManualArea();
   const start = source ?? existing ?? nearbyResource;
@@ -1520,7 +1570,7 @@ function wildResource(item) {
 }
 
 function orderHarvest(target = null) {
-  if (flight.airborne) { showNotice("Land to give orders."); return; }
+  if (flight.airborne) { refuse("Land to give orders"); return; }
   refreshResourceAction();
   const resource = target && wildResource(target) ? target : nearbyResource;
   if (!resource) return;
@@ -1850,17 +1900,18 @@ function assignWorker(fox, assignment) {
 
 // Idle foxes wait in rings around the campfire, leaving the town hall door clear.
 function campfireSpot(fox) {
+  const fire = nearestFire(fox);
   const taken = workers.filter(other => other !== fox && other.assignment === "idle").map(other => other.parking);
   const spots = [];
   for (const [rx, ry, count] of [[100, 50, 8], [148, 74, 11]]) {
     for (let index = 0; index < count; index++) {
       const angle = Math.PI * (-.08 + 1.16 * index / (count - 1));
-      spots.push([clearing.x + Math.cos(angle) * rx, clearing.y + Math.sin(angle) * ry]);
+      spots.push([fire.x + Math.cos(angle) * rx, fire.y + Math.sin(angle) * ry]);
     }
   }
   const open = spots.filter(spot => canStand(...spot, fox.radius) &&
     !taken.some(([x, y]) => Math.hypot(x - spot[0], y - spot[1]) < 24));
-  const inner = open.filter(([x, y]) => Math.hypot(x - clearing.x, (y - clearing.y) * 2) < 110);
+  const inner = open.filter(([x, y]) => Math.hypot(x - fire.x, (y - fire.y) * 2) < 110);
   const choices = inner.length ? inner : open;
   return choices.sort((a, b) => Math.hypot(a[0] - fox.x, a[1] - fox.y) - Math.hypot(b[0] - fox.x, b[1] - fox.y))[0] ?? fox.parking;
 }
@@ -1953,7 +2004,7 @@ function startDelivery(fox, resource, amount, area = null) {
   const farmHarvest = resource === "food" && fox.task?.type === "work" && fox.task.target?.kind === "garden";
   releaseTask(fox);
   fox.load = { resource, amount, area };
-  const destinations = [{ name: "Town Hall", goal: deliveryPoint }];
+  const destinations = finishedBases().map(({ kind, door }) => ({ name: BASES[kind].name, goal: door }));
   const accepted = { wood: "mill", stone: "quarry", food: "garden" };
   const kind = accepted[resource];
   if (kind && !farmHarvest) {
@@ -1971,6 +2022,8 @@ function startDelivery(fox, resource, amount, area = null) {
     Math.hypot(b.goal[0] - fox.x, b.goal[1] - fox.y));
   let chosen = null;
   for (const destination of destinations) {
+    // Nearest first, so once a route is shorter than the straight line to the next one, no other can beat it.
+    if (chosen && Math.hypot(destination.goal[0] - fox.x, destination.goal[1] - fox.y) >= chosen.length) break;
     if (!canStand(...destination.goal, fox.radius)) continue;
     const path = findFoxPath(fox, destination.goal);
     if (!path) continue;
@@ -2024,11 +2077,14 @@ function updateWorkerTask(fox, dt) {
         showNotice(villageStatus.textContent);
       }
     }
-    if (amount === HAUL_LIMIT) villageStatus.textContent = amount + " " + resource + " delivered";
+    if (amount === HAUL_LIMIT) {
+      villageStatus.textContent = amount + " " + resource + " delivered";
+      if (isVisible(fox)) floatEvent(fox.x, fox.y - 70, `+${amount} ${resource}`, "#fff2ce", 1.4);
+    }
     updateResourceHud();
     needsDraw = true;
   } else if (task.type === "leave") {
-    fox.facing = fox.x <= clearing.x ? 1 : -1;
+    fox.facing = fox.x <= nearestFire(fox).x ? 1 : -1;
     fox.returnHome = false;
     releaseTask(fox);
   } else if (task.type === "pickup") {
@@ -2063,22 +2119,24 @@ function updateWorkers(dt) {
   villageTime += dt;
   if (Object.values(workAreas).some(area => area?.mode === "manual" &&
       previousTime <= area.showUntil && villageTime > area.showUntil)) needsDraw = true;
-  if (recruitment.length && villageTime >= recruitment[0].readyAt) {
+  startRecruits();
+  const arriving = recruitment.findIndex(({ readyAt }) => readyAt !== null && villageTime >= readyAt);
+  if (arriving !== -1) {
     const spot = recruitmentSpot();
     if (spot) {
       const recruit = createWorker(...spot);
       recruit.parking = campfireSpot(recruit);
       resources.population++;
       markOpeningProgress("recruited");
-      recruitment.shift();
-      if (recruitment.length) recruitment[0].readyAt = villageTime + RECRUIT_SECONDS;
+      recruitment.splice(arriving, 1);
+      startRecruits();
       updateResourceHud();
-      villageStatus.textContent = "New villager arrived";
-      showNotice(villageStatus.textContent);
+      showNews(recruit.x, recruit.y - 70, "New villager", "New villager arrived");
       needsDraw = true;
     }
   }
-  if (recruitment.length && isVisible(townHall)) needsDraw = true;
+  if (recruitment.length && halls().some(isVisible)) needsDraw = true;
+  updateBases();
   if (constructionSites.some(s => s.trainingQueue?.length && isVisible(s))) needsDraw = true;
   dispatchWorkOrders(constructionSites.filter(site => site.progress < 1), "build");
   dispatchWorkOrders(harvestOrders, "extract");
@@ -2209,8 +2267,9 @@ function refreshBarracks() {
   document.querySelector("#barracks-empty").hidden = Boolean(selectedBarracks);
   document.querySelector("#barracks-ready").hidden = !selectedBarracks;
   const ready = workers.filter(canTrainIdleFox).length;
-  document.querySelector("#barracks-summary").textContent = (ready
-    ? `${ready} idle ${ready === 1 ? "villager" : "villagers"} can train.`
+  document.querySelector("#barracks-summary").textContent = (ready && missingSupplies(TRAIN_COST).length
+    ? `Training a warrior costs ${costLabel(TRAIN_COST)}. Farm or hunt for more.`
+    : ready ? `${ready} idle ${ready === 1 ? "villager" : "villagers"} can train.`
     : count("idle") ? "Your idle villagers are building or gathering for you. They can train when they finish."
       : "Training needs an idle villager.") + " Warriors stay warriors for good.";
   refreshTrainingList();
@@ -2234,8 +2293,9 @@ function refreshBarracks() {
   const train = document.querySelector("#train-warrior"), waiting = queued(shownWarrior);
   train.hidden = royal;
   if (royal) document.querySelector("#barracks-summary").textContent = ruler.effect;
-  train.disabled = !selectedBarracks || !workers.some(canTrainIdleFox);
-  train.setAttribute("aria-label", (shownWarrior === "swordsman" ? "Train a swordsman" : "Train an archer") +
+  showCost(train.querySelector(".cost"), TRAIN_COST);
+  train.disabled = !selectedBarracks || !workers.some(canTrainIdleFox) || missingSupplies(TRAIN_COST).length > 0;
+  train.setAttribute("aria-label", (shownWarrior === "swordsman" ? "Train a swordsman" : "Train an archer") + ` for ${costLabel(TRAIN_COST)}` +
     (waiting ? `. ${waiting} in training` : ""));
   if (!selectedBarracks) document.querySelector("#training-status").textContent = "";
   refreshUpgrades();
@@ -2373,7 +2433,7 @@ function canTrainIdleFox(f) {
     (!f.task || ["pickup", "leave", "deliver"].includes(f.task.type));
 }
 function trainWarrior(job) {
-  if (!selectedBarracks || !["swordsman","archer"].includes(job)) return;
+  if (!selectedBarracks || !["swordsman","archer"].includes(job) || missingSupplies(TRAIN_COST).length) return;
   const fox = workers.find(f => canTrainIdleFox(f) && !f.task) || workers.find(f => canTrainIdleFox(f) && !f.load) ||
     workers.find(canTrainIdleFox);
   if (!fox) return;
@@ -2381,6 +2441,8 @@ function trainWarrior(job) {
   fox.assignment = "training";
   fox.returnHome = false;
   (selectedBarracks.trainingQueue ||= []).push({fox, job});
+  for (const [name, amount] of Object.entries(TRAIN_COST)) resources[name] -= amount;
+  updateResourceHud();
   document.querySelector("#training-status").textContent = "";
   villageStatus.textContent = "Warrior training queued";
   refreshBarracks(); needsDraw = true;
@@ -2400,7 +2462,7 @@ function updateTrainingQueues() {
       fox.maxHp = FIGHTERS[entry.job].health; fox.hp = fox.maxHp;
       fox.attackAt = 0; fox.combatPath = null;
       villageStatus.textContent = (entry.job === "swordsman" ? "Swordsman" : "Archer") + " trained";
-      showNotice(villageStatus.textContent);
+      showNews(fox.x, fox.y - 70, villageStatus.textContent);
       needsDraw = true; continue;
     }
     if (fox.load) continue;
@@ -2780,15 +2842,98 @@ function settlerDefeated(enemy) {
   if (enemySites.some(site => site.settlement === camp && site.enemy)) return enemyName(enemy) + " defeated.";
   camp.cleared = true;
   // Camps are too far from home for villagers to fetch the loot, so the squad brings it back.
-  Object.entries(camp.loot).forEach(([resource, amount], index) => {
-    resources[resource] += amount;
-    floatEvent(camp.x, camp.y - 30 - index * 26, `+${amount} ${resource}`, "#fff2ce");
-  });
+  for (const [resource, amount] of Object.entries(camp.loot)) resources[resource] += amount;
   updateResourceHud();
   if (camp === settlements[0]) markOpeningProgress("ratCamp");
   refreshOpeningGuide();
-  const { food, wood, stone, iron } = camp.loot;
-  return `The ${camp.name} is cleared! You win ${food} food, ${wood} wood, ${stone} stone and ${iron} iron.`;
+  const loot = Object.entries(camp.loot).map(([resource, amount]) => `+${amount} ${resource}`).join("  ");
+  showBanner(`${camp.name[0].toUpperCase()}${camp.name.slice(1)} cleared!`, loot);
+  if (camp.base && !baseBlocked(planBase(camp))) showNotice(`You can build ${BASES[camp.base].article} ${BASES[camp.base].label} here.`);
+  return `The ${camp.name} is cleared! You win ${loot}.`;
+}
+
+// What the King can build at a cleared camp, named by the camp's `base`. His squad builds it, so no villager has to walk
+// there. Prices and time are guesses, to tune in play.
+const BASES = {
+  outpost: { name: "Outpost", label: "outpost", article: "an", cost: { wood: 100, stone: 30 }, size: 1.1, footprint: [[-30, -16], [30, -16], [30, 8], [-30, 8]], fire: { down: 84, rx: 120, ry: 58 }, sight: 1700 },
+  hall: { name: "Town Hall", label: "town hall", article: "a", cost: { wood: 400, stone: 100 }, size: HALL_SCALE, footprint: cottageFootprint, fire: { down: clearing.y - townHall.y, rx: clearing.rx, ry: clearing.ry }, sight: 1300 },
+};
+const BASE_SECONDS = 8;
+const baseAt = camp => bases.find(base => base.camp === camp);
+function planBase(camp) {
+  const { fire: { down, rx, ry } } = BASES[camp.base], x = camp.x, y = camp.y - 60;
+  return { camp, kind: camp.base, x, y, fire: { x, y: y + down, rx, ry }, door: [x, y + 35], progress: 0 };
+}
+// Whether the player had built something in the way, before the spot was kept free.
+const baseBlocked = ({ x, y, fire }) => constructionSites.some(site =>
+  Math.abs(site.x - x) < fire.rx + 100 && site.y > y - 150 && site.y < fire.y + fire.ry + 110);
+function addBase(camp, progress = 0) {
+  const base = { ...planBase(camp), progress }, { size, footprint } = BASES[base.kind];
+  const near = item => Math.hypot(item.x - camp.x, item.y - camp.y) < camp.radius + 120 && /^(tent|lodge|fence .*)$/.test(item.kind);
+  for (const item of solidLandmarks.filter(near)) { solidLandmarks.splice(solidLandmarks.indexOf(item), 1); solidIndex.remove(item); }
+  for (const item of scenery.filter(near)) { scenery.splice(scenery.indexOf(item), 1); sceneryIndex.remove(item); }
+  const landmark = { kind: base.kind, x: base.x, y: base.y, footprint, size };
+  base.site = { ...landmark, source: landmark, ...getScenerySprite(landmark), progress };
+  solidLandmarks.push(landmark); solidIndex.add(landmark);
+  scenery.push(base.site); sceneryIndex.add(base.site);
+  bases.push(base);
+  groundPieces.clear();
+  terrainVersion++;
+  needsDraw = true;
+  return base;
+}
+function claimableCamp() {
+  if (flight.airborne || boat.aboard) return null;
+  const camp = settlements.find(camp => camp.base && camp.cleared && Math.hypot(king.x - camp.x, king.y - camp.y) < camp.radius + 60);
+  return camp && !baseAt(camp) && !baseBlocked(planBase(camp)) ? camp : null;
+}
+function claimCamp() {
+  const camp = claimableCamp();
+  if (!camp) return;
+  const { cost } = BASES[camp.base], missing = missingSupplies(cost);
+  if (missing.length) { refuse(`Need ${missing.join(" and ")}`); return; }
+  for (const [name, amount] of Object.entries(cost)) resources[name] -= amount;
+  notice.hidden = true; // it may still be saying that this can be built
+  addBase(camp);
+  if (!canStand(king.x, king.y, king.radius)) stepOut(king, camp);
+  stepAside();
+  updateResourceHud();
+  saveVillage();
+}
+function stepOut(unit, { x, y }) {
+  for (let distance = 10; distance <= 240; distance += 10) {
+    for (let turn = 0; turn < 16; turn++) {
+      const spot = [unit.x + Math.cos(turn * Math.PI / 8) * distance, unit.y + Math.sin(turn * Math.PI / 8) * distance];
+      if (canStand(...spot, unit.radius) && findFoxPath({ x: spot[0], y: spot[1], radius: unit.radius }, [x, y + 100])) { [unit.x, unit.y] = spot; return; }
+    }
+  }
+}
+function updateBases() {
+  for (const base of bases) {
+    if (base.progress === 1) continue;
+    base.progress = base.site.progress = Math.min(1, base.progress + (villageTime - (base.workedAt ?? villageTime)) / BASE_SECONDS);
+    base.workedAt = villageTime;
+    needsDraw = true;
+    if (base.progress < 1) continue;
+    if (base.kind === "hall") resources.capacity += HALL_ROOM;
+    explored.reveal(base.x, base.y, BASES[base.kind].sight);
+    updateResourceHud();
+    if (base.kind === "hall") showBanner("Town hall built!", `Room for ${HALL_ROOM} more and faster recruiting`);
+    else showBanner("Outpost built!", "Warriors heal and villagers deliver here");
+  }
+}
+const claimButton = document.querySelector("#claim-camp");
+claimButton.addEventListener("click", claimCamp);
+function refreshClaimAction() {
+  const camp = !ruler || inFight() || placement || areaPreview || !help.hidden || !buildMenu.hidden || villageDialog.open ? null : claimableCamp();
+  claimButton.hidden = !camp;
+  if (!camp) return;
+  const { label, cost } = BASES[camp.base];
+  if (claimButton.dataset.label !== label) {
+    claimButton.dataset.label = label;
+    claimButton.innerHTML = `Build ${label} <kbd>N</kbd><span class="cost"></span>`;
+  }
+  showCost(claimButton.querySelector(".cost"), cost);
 }
 function hitEnemy(boar, attack, from) {
   if (!activeEnemies().includes(boar)) return;
@@ -3116,7 +3261,7 @@ function guardSpot(fox, fighters) {
   const group = fighters.filter(unit => unit.assignment === fox.assignment), archer = fox.assignment === "archer";
   const angle = Math.PI * 2 * (group.indexOf(fox) + (archer ? .5 : 0)) / group.length + Math.PI / 2;
   const reach = archer ? .55 : .9;
-  return { x: clearing.x + Math.cos(angle) * clearing.rx * reach, y: clearing.y + Math.sin(angle) * clearing.ry * reach };
+  return { x: guardedFire.x + Math.cos(angle) * guardedFire.rx * reach, y: guardedFire.y + Math.sin(angle) * guardedFire.ry * reach };
 }
 
 // In a raid, each warrior stays with one opponent until it falls, and then takes the nearest that isn't crowded. The enemy
@@ -3221,7 +3366,7 @@ function archerPosition(fox, enemy, fighters) {
   if (away(fox) > ARCHER_RANGE) {
     const swords = fighters.filter(unit => unit.assignment === "swordsman" && unit.positionTarget === enemy);
     const front = swords.length ? { x: swords.reduce((sum, unit) => sum + unit.x, 0) / swords.length,
-      y: swords.reduce((sum, unit) => sum + unit.y, 0) / swords.length } : combat.order === "defend" ? clearing : squadLeader();
+      y: swords.reduce((sum, unit) => sum + unit.y, 0) / swords.length } : combat.order === "defend" ? guardedFire : squadLeader();
     if (away(front) > 12) angle = Math.atan2(front.y - enemy.y, front.x - enemy.x);
     angle += (index % 5 - (inRow - 1) / 2) * .28;
   }
@@ -3323,7 +3468,7 @@ function updateCombat(dt) {
     needsDraw = true;
   }
   const defending = combat.order === "defend";
-  const intruders = defending ? enemies.filter(e => e.hp > 0 && dist(e, clearing) < GUARD_RANGE) : [];
+  const intruders = defending ? enemies.filter(e => e.hp > 0 && dist(e, guardedFire) < GUARD_RANGE) : [];
   // A slam throws its targets back, stopping at walls and trees.
   for (const unit of [king, ...fighters]) {
     if (!unit.push) continue;
@@ -3337,7 +3482,7 @@ function updateCombat(dt) {
     if (inClearing(leader) && combat.order !== "fight" && !defending) {
       const i = fighters.indexOf(fox), count = Math.max(1, fighters.length);
       const angle = Math.PI * 2 * i / count + Math.PI / 2;
-      const spot = {x: clearing.x + Math.cos(angle)*72, y: clearing.y + Math.sin(angle)*43};
+      const fire = nearestFire(leader), spot = {x: fire.x + Math.cos(angle)*72, y: fire.y + Math.sin(angle)*43};
       combatMove(fox, spot, dt, WALK_SPEED * 1.4, 6);
       updateHop(fox, false, dt, false);
       continue;
@@ -3387,7 +3532,7 @@ function updateCombat(dt) {
     } else if (defending) {
       const spot = guardSpot(fox, fighters);
       followMove(fox, spot, dt, Math.min(WARRIOR_SPEED, dist(fox, spot) * FOLLOW_SETTLE));
-      if (dist(fox, spot) <= 6) fox.facing = Math.sign(spot.x - clearing.x) || 1; // look outward
+      if (dist(fox, spot) <= 6) fox.facing = Math.sign(spot.x - guardedFire.x) || 1; // look outward
     } else {
       const spot = formationSpot(fox,fighters), lag=Math.min(1,dist(fox,spot)/100);
       const far=dist(fox,leader)>350 ? 1.6 : 1;
@@ -3414,12 +3559,19 @@ function updateCombat(dt) {
     if (isSettler(boar)) villageStatus.textContent = settlerDefeated(boar);
     else if (boar.site.settlement) villageStatus.textContent = guardDefeated(boar);
     else {
-      dropSupplies(boar.x, boar.y, { food: ENEMY_KINDS[boar.kind].food });
+      const { food } = ENEMY_KINDS[boar.kind];
+      villageStatus.textContent = enemyName(boar) + ` defeated. You win ${food} food.`;
+      if (Math.hypot(boar.x - townHall.x, boar.y - townHall.y) < SAFE_DISTANCE) dropSupplies(boar.x, boar.y, { food });
+      else { // too far from home for villagers to fetch, so the squad brings it back, as from a camp
+        resources.food += food;
+        floatEvent(boar.x, boar.y - 30, `+${food} food`, "#fff2ce");
+        updateResourceHud();
+      }
       if (boar.kind in openingProgress) markOpeningProgress(boar.kind);
-      villageStatus.textContent = enemyName(boar) + " defeated. Food dropped!";
     }
     for (const fox of workers) fox.retryAt = 0;
-    showNotice(villageStatus.textContent); needsDraw = true; continue;
+    if (!boar.site.settlement?.cleared) showNotice(villageStatus.textContent);
+    needsDraw = true; continue;
   }
   const home = boar.home, guarded = guardedSpot(boar), stats = ENEMY_KINDS[boar.kind];
   const targets = flight.airborne || boat.aboard ? fighters : [king,...fighters];
@@ -3606,13 +3758,14 @@ function applyEnemyStrike(enemy, target, fighters, attack = enemy.attack) {
 function setSquadOrder(order) {
   if (order !== "fight") combat.fightTarget = null;
   needsDraw = true;
+  if (order === "defend" && combat.order !== "defend") guardedFire = nearestFire(king);
   combat.order = order;
   for (const button of document.querySelectorAll("[data-squad]")) {
     button.setAttribute("aria-pressed", button.dataset.squad === order);
   }
   fightButton.setAttribute("aria-pressed", order === "fight");
   if (order === "fight") villageStatus.textContent = "Squad attacking " + (combat.fightTarget?.kind || "enemy");
-  else villageStatus.textContent = order === "retreat" ? "Squad retreating" : order === "defend" ? "Squad defending the town hall" : "Squad following";
+  else villageStatus.textContent = order === "retreat" ? "Squad retreating" : order === "defend" ? "Squad defending the campfire" : "Squad following";
 }
 function refreshFightAction() {
   const b = activeEnemies().filter(enemy => enemy.hp > 0)
@@ -3625,8 +3778,8 @@ function refreshFightAction() {
     !slam && Math.hypot(king.x-b.x, king.y-b.y) > FIGHT_COMMAND_RANGE;
 }
 function fightBoar(target = null) {
-  if (flight.airborne) { showNotice("Land to give orders."); return; }
-  if (boat.aboard) { showNotice("Step off the boat to fight."); return; }
+  if (flight.airborne) { refuse("Land to give orders"); return; }
+  if (boat.aboard) { refuse("Step off the boat first"); return; }
   refreshFightAction();
   const enemy = target && activeEnemies().includes(target) && target.hp > 0
     ? target : activeEnemies().filter(item => item.hp > 0)
@@ -3634,7 +3787,7 @@ function fightBoar(target = null) {
   if (!enemy) return;
   if (!target && (Math.hypot(enemy.x - king.x, enemy.y - king.y) > FIGHT_COMMAND_RANGE || fightButton.hidden)) return;
   if (!workers.some(isWarrior)) {
-    showNotice("Train a warrior first.");
+    refuse("Train a warrior first");
     return;
   }
   if (enemy.kind === "hawk" && !workers.some(fox => fox.assignment === "archer")) {
@@ -3654,6 +3807,7 @@ function healWarriorsAtTownHall(dt) {
   const wasActive = healingDisplay.active;
   for (const unit of [king, ...workers.filter(isWarrior)]) unit.healing = false;
   if (wounded.length) {
+    healingDisplay.fires = [...new Set(wounded.map(nearestFire))];
     const remaining = Math.max(...wounded.map(unit => (unit.maxHp-unit.hp)/TOWN_HEAL_PER_SECOND));
     if (!wasActive) healingDisplay.initialRemaining = remaining;
     healingDisplay.initialRemaining = Math.max(healingDisplay.initialRemaining, remaining);
@@ -3692,21 +3846,27 @@ function landingSpot() {
   }
   return null;
 }
+// Where a flight's range is measured from. It is set at takeoff and stays put, so he can always get back to where he left: the
+// nearest town hall or, when he takes off beyond its range, the spot itself.
+function flightCenter({ x, y }) {
+  const hall = nearestOf(halls(), { x, y });
+  return Math.hypot(hall.x - x, hall.y - y) <= flyRange() ? { x: hall.x, y: hall.y, atHall: true } : { x, y, atHall: false };
+}
 function toggleFlight() {
   if (king.kind !== "owl" || placement || boat.aboard) return;
   if (flight.airborne) {
     if (flight.landing) return;
     flight.landing = landingSpot();
-    if (!flight.landing) showNotice("Find clear ground to land on.");
+    if (!flight.landing) refuse("No clear ground here");
     return;
   }
   if (villageTime < (king.struckAt ?? -Infinity) + FLY_HIT_DELAY) {
-    showNotice("Too shaken to fly. Try again in a moment.");
+    refuse("Too shaken to fly yet");
     return;
   }
   if (combat.order === "fight") setSquadOrder("follow");
   boat.walk = null;
-  Object.assign(flight, { airborne: true, landing: null, vx: 0, vy: 0, perch: { x: king.x, y: king.y }, edgeNoticed: false });
+  Object.assign(flight, { airborne: true, landing: null, vx: 0, vy: 0, perch: { x: king.x, y: king.y }, center: flightCenter(king), edgeNoticed: false });
   king.step = 0;
   needsDraw = true;
 }
@@ -3719,7 +3879,7 @@ function updateFlight(dt, inputX, inputY) {
     flight.height = Math.max(0, flight.height - dt / .4);
     if (!flight.height) {
       Object.assign(king, flight.landing);
-      Object.assign(flight, { airborne: false, landing: null, perch: null });
+      Object.assign(flight, { airborne: false, landing: null, perch: null, center: null });
     }
     return;
   }
@@ -3728,8 +3888,9 @@ function updateFlight(dt, inputX, inputY) {
   const ease = 1 - Math.exp(-FLY_EASE * dt), reach = Math.max(1, Math.hypot(inputX, inputY));
   flight.vx += (inputX / reach * FLY_SPEED - flight.vx) * ease;
   flight.vy += (inputY / reach * FLY_SPEED - flight.vy) * ease;
-  // Near the edge of his range, outward speed fades to nothing and then turns into a drift home.
-  const dx = king.x - townHall.x, dy = king.y - townHall.y, distance = Math.hypot(dx, dy) || 1;
+  // Near the edge of his range, outward speed fades to nothing and then turns into a drift back.
+  const { center } = flight;
+  const dx = king.x - center.x, dy = king.y - center.y, distance = Math.hypot(dx, dy) || 1;
   const outward = (flight.vx * dx + flight.vy * dy) / distance;
   const allowed = FLY_SPEED * clamp((flyRange() - distance) / FLY_EDGE, -.35, 1);
   if (outward > allowed) {
@@ -3737,7 +3898,7 @@ function updateFlight(dt, inputX, inputY) {
     flight.vy -= (outward - allowed) * dy / distance;
     if (distance > flyRange() - 25 && !flight.edgeNoticed) {
       flight.edgeNoticed = true;
-      showNotice(`The Owl King can fly ${boostText(upgrades.king.emblem.tool)} from the town hall.`);
+      showNotice(`The Owl King can fly ${boostText(upgrades.king.emblem.tool)} from ${center.atHall ? "the town hall" : "where he took off"}.`);
     }
   }
   king.x = clamp(king.x + flight.vx * dt, WORLD.left + king.radius, WORLD.right - king.radius);
@@ -3862,7 +4023,7 @@ function landingBeside(direction) {
 function stepOffBoat(direction = kingHeading) {
   const spot = landingBeside(direction);
   boat.sailingHome = false;
-  if (!spot) { showNotice("Steer closer to a bank to step off."); return; }
+  if (!spot) { refuse("Steer closer to a bank"); return; }
   boat.aboard = false;
   boat.vx = boat.vy = 0;
   const taken = [spot];
@@ -4040,7 +4201,7 @@ function update(dt) {
   refreshRoles(counts);
   document.querySelector(".squad-actions").hidden = !counts.warriors;
   // Defend can be given near the town hall, and stays in view while it is the current order.
-  defendButton.hidden = combat.order !== "defend" && Math.hypot(king.x - clearing.x, king.y - clearing.y) > GUARD_RANGE;
+  defendButton.hidden = combat.order !== "defend" && Math.hypot(king.x - nearestFire(king).x, king.y - nearestFire(king).y) > GUARD_RANGE;
 
   updateWorkers(dt);
   updateTrainingQueues();
@@ -4050,6 +4211,7 @@ function update(dt) {
   refreshFightAction();
   refreshFlyAction();
   refreshBoatActions();
+  refreshClaimAction();
   refreshActionPresentation();
   easeView(dt);
   updateRaidView(dt);
@@ -4075,10 +4237,9 @@ function noticeEnemies() {
 }
 
 function nearTownHall() {
-  const hall = landmarks.find(item => item.kind === "hall");
-  const bounds = footprintBounds(hall, hall.footprint);
-  return circleOverlaps(bounds, king, 62);
+  return circleOverlaps(footprintBounds(hallNearKing(), cottageFootprint), king, 62);
 }
+const hallNearKing = () => ({ ...nearestOf(halls(), king), size: HALL_SCALE, footprint: cottageFootprint });
 
 function refreshHallAction() {
   hallButton.hidden = !ruler || !help.hidden || !buildMenu.hidden || Boolean(placement) ||
@@ -4095,7 +4256,7 @@ function distanceToFootprint(site) {
 function primarySettlementAction() {
   if (hallButton.hidden) return barracksButton.hidden ? null : barracksButton;
   if (barracksButton.hidden) return hallButton;
-  return distanceToFootprint(landmarks.find(item => item.kind === "hall")) <= distanceToFootprint(nearBarracks()) ? hallButton : barracksButton;
+  return distanceToFootprint(hallNearKing()) <= distanceToFootprint(nearBarracks()) ? hallButton : barracksButton;
 }
 function refreshActionPresentation() {
   const primary = primarySettlementAction();
@@ -4115,9 +4276,16 @@ function refreshActionPresentation() {
   else orderButton.removeAttribute("aria-keyshortcuts");
 }
 
+// Every town hall recruits one villager at a time from the shared queue. They arrive at the hall nearest the King, so he can
+// bring people to a new one.
+function startRecruits() {
+  for (const recruit of recruitment.slice(0, halls().length)) recruit.readyAt ??= villageTime + RECRUIT_SECONDS;
+}
+const nextRecruitAt = () => Math.min(...recruitment.filter(({ readyAt }) => readyAt !== null).map(({ readyAt }) => readyAt));
 function recruitmentSpot() {
-  for (const y of [704, 727, 750]) {
-    for (const x of [1248, 1273, 1190, 1218]) {
+  const hall = nearestOf(halls(), king);
+  for (const y of [93, 116, 139].map(down => hall.y + down)) {
+    for (const x of [37, 62, -21, 7].map(across => hall.x + across)) {
       if (!canStand(x, y, 11)) continue;
       if (workers.some(fox => Math.hypot(x - fox.x, y - fox.y) < 24)) continue;
       if (Math.hypot(x - king.x, y - king.y) >= 24) return [x, y];
@@ -4134,7 +4302,7 @@ function refreshRecruitment() {
   const full = resources.population + recruitment.length >= resources.capacity;
   const notes = [];
   if (recruitment.length) {
-    const remaining = Math.max(0, Math.ceil(recruitment[0].readyAt - villageTime));
+    const remaining = Math.max(0, Math.ceil(nextRecruitAt() - villageTime));
     notes.push(`${recruitment.length} on the way, ` + (remaining ? `next in ${remaining}s.` : "waiting for space."));
   }
   if (full) notes.push("Build a cottage for more room.");
@@ -4285,7 +4453,8 @@ function recruitFox() {
     showNotice(villageStatus.textContent);
     return false;
   }
-  recruitment.push({ readyAt: recruitment.length ? null : villageTime + RECRUIT_SECONDS });
+  recruitment.push({ readyAt: null });
+  startRecruits();
   resources.food -= RECRUIT_COST;
   updateResourceHud();
   villageStatus.textContent = "Villager queued · " + recruitment.length;
@@ -4438,7 +4607,8 @@ function paintGroundPiece(column, row) {
     }
   }
 
-  if (right > DIRT.left && left < DIRT.right && bottom > DIRT.top && top < DIRT.bottom) {
+  const fires = bases.map(base => base.fire).filter(({ x, y, rx, ry }) => x + rx > left && x - rx < right && y + ry > top && y - ry < bottom);
+  if (fires.length || right > DIRT.left && left < DIRT.right && bottom > DIRT.top && top < DIRT.bottom) {
     // Draw both dirt shapes into one layer so the soil treatment is identical across them.
     const dirt = document.createElement("canvas");
     dirt.width = dirt.height = side;
@@ -4446,7 +4616,7 @@ function paintGroundPiece(column, row) {
     soil.translate(-left, -top);
     line(soil, "#e2bd7a", 42, [[230, 850], [bridges[0].left - 30, BRIDGE.y], [bridges[0].right + 30, BRIDGE.y],
       [905, BRIDGE.y], [1035, BRIDGE.y], [1115, 765]]);
-    ellipse(soil, clearing.x, clearing.y, clearing.rx, clearing.ry, "#e2bd7a");
+    for (const { x, y, rx, ry } of fires) ellipse(soil, x, y, rx, ry, "#e2bd7a");
     // Source-atop clips all soil marks to the path and the clearing, including their joined edge.
     soil.globalCompositeOperation = "source-atop";
     for (let y = from(top, 18); y < bottom + 18; y += 18) {
@@ -5486,6 +5656,7 @@ function getScenerySprite(item) {
     case "golden tree": drawTree(paint, true); break;
     case "ore vein": case "mined vein": drawOreVein(paint, item.kind === "mined vein"); break;
     case "hall": drawBuilding(paint, "hall"); break;
+    case "outpost": drawOutpost(paint); break;
     case "cottage": drawBuilding(paint, "cottage"); break;
     case "garden": drawGarden(paint); break;
     case "mill": drawLumberCamp(paint); break;
@@ -5505,6 +5676,26 @@ function getScenerySprite(item) {
   const artwork = { sprite, originX, originY, opacity };
   scenerySprites.set(key, artwork);
   return artwork;
+}
+// A timber lookout tower with a red roof and the village's flag.
+function drawOutpost(paint) {
+  ellipse(paint, 0, 8, 38, 8, "#28222c44");
+  for (const side of [-1, 1]) {
+    line(paint, ink, 11, [[side * 27, 6], [side * 19, -66]]);
+    line(paint, "#a86a3f", 5.5, [[side * 27, 6], [side * 19, -66]]);
+  }
+  for (const [from, to] of [[[-24, -14], [21, -44]], [[24, -14], [-21, -44]]]) {
+    line(paint, ink, 8, [from, to]);
+    line(paint, "#c67e49", 3.5, [from, to]);
+  }
+  block(paint, -9, -26, 18, 34, 3, "#885034", ink, 3);
+  block(paint, -31, -86, 62, 26, 4, "#edb96d", ink, 4);
+  for (const x of [-14, 0, 14]) line(paint, "#a86a3f", 2, [[x, -83], [x, -63]]);
+  for (const side of [-1, 1]) { line(paint, ink, 8, [[side * 24, -86], [side * 24, -104]]); line(paint, "#a86a3f", 3.5, [[side * 24, -86], [side * 24, -104]]); }
+  outlined(paint, "#ec8053", [[-38, -102], [0, -130], [38, -102]], 4);
+  polygon(paint, "#c8523e", [[3, -126], [34, -104], [3, -104]]);
+  line(paint, ink, 3, [[0, -130], [0, -148]]);
+  outlined(paint, "#f7cf57", [[1, -148], [18, -142], [1, -136]], 2);
 }
 // Cached white silhouettes follow the actual artwork, without a ground circle.
 const resourceHighlights = new Map();
@@ -5631,10 +5822,10 @@ function drawStuckFoxes() {
   }
 }
 
-function drawRecruitmentIndicator() {
-  const x = townHall.x;
-  const y = townHall.y - 157 * HALL_SCALE;
-  const progress = clamp(1 - (recruitment[0].readyAt - villageTime) / RECRUIT_SECONDS, 0, 1);
+function drawRecruitmentIndicator(hall) {
+  const x = hall.x;
+  const y = hall.y - 157 * HALL_SCALE;
+  const progress = clamp(1 - (nextRecruitAt() - villageTime) / RECRUIT_SECONDS, 0, 1);
   block(ctx, x - 48, y, 96, 17, 8, "#493524", null);
   block(ctx, x - 45, y + 3, 90, 11, 5, "#8c6a46", null);
   if (progress > 0) block(ctx, x - 45, y + 3, 90 * progress, 11, 5, "#f7c962", null);
@@ -5734,18 +5925,20 @@ function drawClearingHealing() {
   const active = healingDisplay.active;
   const completeAge = villageTime - healingDisplay.completedAt;
   if (!active && completeAge >= 3) return;
-  ctx.save(); ctx.beginPath(); ctx.ellipse(clearing.x,clearing.y,clearing.rx,clearing.ry,0,0,Math.PI*2); ctx.clip();
-  if (active) {
-    ctx.fillStyle = `rgba(218,65,55,${.38 + .08*Math.sin(villageTime*4)})`;
-    const height = clearing.ry*2*healingDisplay.progress;
-    ctx.fillRect(clearing.x-clearing.rx, clearing.y+clearing.ry-height, clearing.rx*2,height);
-    ctx.fillStyle = "rgba(160,45,35,.12)";
-    ctx.fillRect(clearing.x-clearing.rx,clearing.y-clearing.ry,clearing.rx*2,clearing.ry*2);
-  } else {
-    ctx.fillStyle = `rgba(76,180,83,${.45*(1-completeAge/3)})`;
-    ctx.fillRect(clearing.x-clearing.rx,clearing.y-clearing.ry,clearing.rx*2,clearing.ry*2);
+  for (const clearing of healingDisplay.fires) {
+    ctx.save(); ctx.beginPath(); ctx.ellipse(clearing.x,clearing.y,clearing.rx,clearing.ry,0,0,Math.PI*2); ctx.clip();
+    if (active) {
+      ctx.fillStyle = `rgba(218,65,55,${.38 + .08*Math.sin(villageTime*4)})`;
+      const height = clearing.ry*2*healingDisplay.progress;
+      ctx.fillRect(clearing.x-clearing.rx, clearing.y+clearing.ry-height, clearing.rx*2,height);
+      ctx.fillStyle = "rgba(160,45,35,.12)";
+      ctx.fillRect(clearing.x-clearing.rx,clearing.y-clearing.ry,clearing.rx*2,clearing.ry*2);
+    } else {
+      ctx.fillStyle = `rgba(76,180,83,${.45*(1-completeAge/3)})`;
+      ctx.fillRect(clearing.x-clearing.rx,clearing.y-clearing.ry,clearing.rx*2,clearing.ry*2);
+    }
+    ctx.restore();
   }
-  ctx.restore();
 }
 function drawClearingLabel() {
   const active = healingDisplay.active, age = villageTime-healingDisplay.completedAt;
@@ -5753,7 +5946,7 @@ function drawClearingLabel() {
   ctx.save(); ctx.textAlign="center"; ctx.font="bold 15px Nunito, system-ui";
   ctx.lineWidth=4; ctx.strokeStyle="#493524"; ctx.fillStyle=active ? "#fff0de" : "#d8ffc9";
   const label=active ? "♥ Healing…" : "✓ Full health!";
-  ctx.strokeText(label,clearing.x,clearing.y-clearing.ry+20); ctx.fillText(label,clearing.x,clearing.y-clearing.ry+20);
+  for (const { x, y, ry } of healingDisplay.fires) { ctx.strokeText(label,x,y-ry+20); ctx.fillText(label,x,y-ry+20); }
   ctx.restore();
 }
 function drawCampfire(paint, scale = 1.875) {
@@ -5838,7 +6031,7 @@ function draw(now = 0) {
     ctx.save();
     ctx.translate(pile.x, pile.y);
     if (pile.resource === "food") {
-      // Dam Beaver uses a steak emoji; this is a single 10-food drop, with no spoil timer.
+      // Dam Beaver uses a steak emoji; this is one drop per animal, with no spoil timer.
       ellipse(ctx, 0, 7, 17, 6, "#3c382b77");
       ctx.font = "36px Nunito, system-ui, sans-serif";
       ctx.textAlign = "center"; ctx.textBaseline = "middle";
@@ -5876,7 +6069,7 @@ function draw(now = 0) {
   // Objects lower on the screen appear in front of objects behind them, and whoever flies is above everything.
   const inTheAir = item => item === king ? 2 * flight.airborne : Number(item.kind === "hawk");
   const visible = [...inView(sceneryIndex), ...animals.filter(unit => !isAboard(unit)),
-    ...vessels.filter(vessel => !passing.includes(vessel)), {kind:"campfire", x:clearing.x, y:clearing.y}, ...campFires(), ...activeEnemies(), ...eventFolk()].filter(isVisible)
+    ...vessels.filter(vessel => !passing.includes(vessel)), ...finishedBases().map(({ kind, fire }) => ({ kind: "campfire", small: kind === "outpost", x: fire.x, y: fire.y })), ...campFires(), ...activeEnemies(), ...eventFolk()].filter(isVisible)
     .sort((a, b) => inTheAir(a) - inTheAir(b) || a.y - b.y);
   for (const item of visible) {
     const source = item.source ?? item;
@@ -5966,6 +6159,13 @@ function draw(now = 0) {
     drawOrderStatus(site, bounds.bottom + 8);
     if (isTimedWork(site.claimed?.task)) drawWorkChips(site, "#e6bd82");
   }
+  for (const { site } of bases.slice(1)) {
+    if (site.progress === 1 || !isVisible(site)) continue;
+    // On the building's front and larger than usual, because the squad crowds around its foot.
+    block(ctx, site.x - 42, site.y - 78, 84, 14, 6, "#6c4b34", ink, 3);
+    if (site.progress > .06) block(ctx, site.x - 39, site.y - 75, 78 * site.progress, 8, 4, "#f7c962", null);
+    drawWorkChips(site, "#e6bd82");
+  }
   for (const target of inView(solidIndex)) {
     if (!wildResource(target) || !isVisible(target) ||
         (!target.queued && !isTimedWork(target.claimed?.task))) continue;
@@ -5976,16 +6176,18 @@ function draw(now = 0) {
   drawStuckFoxes();
   drawEventSigns();
   if (recruitment.length) {
-    drawRecruitmentIndicator();
+    for (const hall of halls()) if (isVisible(hall)) drawRecruitmentIndicator(hall);
   }
 
   for (const effect of floatingEvents) {
-    const progress = clamp((villageTime - effect.started) / .8, 0, 1);
+    const progress = clamp((villageTime - effect.started) / (effect.seconds || .001), 0, 1);
     ctx.save();
-    ctx.globalAlpha = 1 - progress;
-    ctx.font = "bold 18px Nunito, system-ui, sans-serif";
+    // News stays solid long enough to read. Damage numbers fade from the start.
+    ctx.globalAlpha = effect.seconds > 1 ? Math.min(1, (1 - progress) * 3) : 1 - progress;
+    ctx.font = effect.seconds > 1 ? "800 21px Nunito, system-ui, sans-serif" : "bold 18px Nunito, system-ui, sans-serif";
     ctx.textAlign = "center";
-    ctx.lineWidth = 3;
+    ctx.lineWidth = effect.seconds > 1 ? 6 : 3;
+    ctx.lineJoin = "round";
     ctx.strokeStyle = "#493524";
     ctx.strokeText(effect.label, effect.x, effect.y - 20 * progress);
     ctx.fillStyle = effect.color;
@@ -6019,9 +6221,9 @@ const buildingInfo = {
   garden: { description: "+Food", detail: "Assign food workers to grow food here. Villagers deliver food to a suitable drop-off; the farm also accepts food deliveries." },
   mill: { description: "Wood Drop-off", detail: "Villagers can deliver wood here. Once complete, the latest lumber camp also becomes the automatic wood-gathering area unless you have set a manual area." },
   quarry: { description: "+Stone", detail: "Assign stone workers to collect stone at the quarry. A manually set stone-gathering area takes priority over the quarry." },
-  cottage: { description: "Room for 3 more", detail: "Adds room for three more villagers when construction is complete." },
+  cottage: { description: "Room for 4 more", detail: "Adds room for four more villagers when construction is complete." },
   dock: { description: "Boat travel", detail: "Build it on the bank of the river to get a boat. The King steers it along the rivers, and his warriors follow on rafts. You can have one Dock." },
-  barracks: { description: "Train Warriors", detail: "Train available idle villagers as swordsmen or archers. Warriors cannot return to civilian jobs, and training is free in the current prototype." },
+  barracks: { description: "Train Warriors", detail: "Train available idle villagers as swordsmen or archers. Warriors cannot return to civilian jobs, and each one costs 15 food to train." },
 };
 function showBuildings() {
   for (const building of buildings) {
@@ -6150,8 +6352,8 @@ function thingAt(x, y) {
   if (trader && Math.abs(trader.x - x) < 36 && y >= trader.y - 66 && y <= trader.y + 12) return { type: "trader", target: trader };
   const source = resourceAt(x, y);
   if (source) return { type: "resource", target: source };
-  if (Math.abs(x - townHall.x) <= 82 * HALL_SCALE && y >= townHall.y - 90 * HALL_SCALE &&
-      y <= townHall.y + 23 * HALL_SCALE) return { type: "hall", target: scenery.find(item => item.kind === "hall") };
+  const hall = halls().find(hall => Math.abs(x - hall.x) <= 82 * HALL_SCALE && y >= hall.y - 90 * HALL_SCALE && y <= hall.y + 23 * HALL_SCALE);
+  if (hall) return { type: "hall", target: scenery.find(item => item.kind === "hall" && item.x === hall.x && item.y === hall.y) };
   const barracks = constructionSites.find(site => {
     if (site.kind !== "barracks" || site.progress !== 1) return false;
     const bounds = footprintBounds(site, site.footprint);
@@ -6340,6 +6542,7 @@ window.addEventListener("keydown", event => {
   if (key === "q" && !flyButton.hidden) toggleFlight();
   if (key === "c" && !boatButton.hidden) useBoat();
   if (key === "x" && !sailHomeButton.hidden) sailHomeButton.click();
+  if (key === "n" && !claimButton.hidden) claimCamp();
   if (key === "g") openBarracks();
   if (key === "v") openVillageDialog();
   if (key === "b") toggleBuild();
@@ -6915,11 +7118,13 @@ function drawMap(target, left, top, scale, mark) {
     paint.beginPath(); paint.arc(x, y, radius * mark, 0, Math.PI * 2); paint.fillStyle = color; paint.fill();
   };
   if (ruler && flight.airborne) {
-    paint.beginPath(); paint.arc(sx(townHall.x), sy(townHall.y), flyRange() * scale, 0, Math.PI * 2);
-    paint.strokeStyle = "#fff9ddaa"; paint.lineWidth = mark; paint.setLineDash([3 * mark, 3 * mark]); paint.stroke(); paint.setLineDash([]);
+    paint.strokeStyle = "#fff9ddaa"; paint.lineWidth = mark; paint.setLineDash([3 * mark, 3 * mark]);
+    paint.beginPath(); paint.arc(sx(flight.center.x), sy(flight.center.y), flyRange() * scale, 0, Math.PI * 2); paint.stroke();
+    paint.setLineDash([]);
   }
   for (const site of constructionSites) dot(sx(site.x), sy(site.y), "#806043", 2.5);
   if (boat.dock && !boat.aboard) { dot(sx(boat.x), sy(boat.y), "#493524", 4); dot(sx(boat.x), sy(boat.y), "#f0a848", 2.8); }
+  for (const { x, y } of finishedBases().slice(1)) { dot(sx(x), sy(y), "#493524", 4.5); dot(sx(x), sy(y), "#f5e3a4", 3.5); }
   // The town hall waits at the rim when it is out of view, to point the way home.
   const rim = 6 * mark, hallX = clamp(sx(townHall.x), rim, target.width - rim), hallY = clamp(sy(townHall.y), rim, target.height - rim);
   dot(hallX, hallY, "#493524", 4.5); dot(hallX, hallY, "#f5e3a4", 3.5);
@@ -6989,12 +7194,12 @@ function frame(now) {
   }
   if (floatingEvents.length) {
     for (let i = floatingEvents.length - 1; i >= 0; i--) {
-      if (villageTime - floatingEvents[i].started >= .8) floatingEvents.splice(i, 1);
+      if (villageTime - floatingEvents[i].started >= floatingEvents[i].seconds) floatingEvents.splice(i, 1);
     }
     needsDraw = true;
   }
   if (now - lastMapDraw >= 250) { drawMinimap(); lastMapDraw = now; }
-  if (isVisible(clearing)) needsDraw = true;
+  if (bases.some(base => isVisible(base.fire))) needsDraw = true;
   const riverVisible = [0, .25, .5, .75, 1].some(part =>
     Math.abs(riverX(camera.y + camera.height * part) - camera.x - camera.width / 2) < camera.width / 2 + 220);
   const streamVisible = streams.some(stream => [0, .5, 1].some(part =>
@@ -7038,16 +7243,19 @@ function describeVillage() {
     upgrades: Object.fromEntries(Object.entries(upgrades).map(([job, parts]) => [job,
       Object.fromEntries(Object.entries(parts).map(([part, ladder]) => [part, pick(ladder, ["tool", "level"])]))])),
     order: combat.order === "fight" ? "follow" : combat.order,
+    bronzeIron: true, // saved since bronze gear costs iron and camps give more of it
     enemies: Object.fromEntries(enemySites.map(site => [siteName(site), { respawnAt: site.respawnAt, home: site.home,
       discovered: combat.discovered.has(site), alive: site.enemy && site.enemy.hp > 0 ? pick(site.enemy, ["x", "y", "hp"]) : null }])),
     camps: settlements.map(camp => pick(camp, ["x", "y"])),
+    bases: bases.slice(1).map(({ camp, progress }) => ({ camp: settlements.indexOf(camp), progress })),
+    guard: bases.findIndex(base => base.fire === guardedFire),
     packs: wildPacks,
     settlements: Object.fromEntries(settlements.map(camp => [siteName(camp), { cleared: camp.cleared, foughtAt: camp.foughtAt }])),
     veins: oreVeins.map(vein => pick(vein, ["x", "y", "level", "claimed", "found"])),
     events: describeEvents(),
     boat: { ...pick(boat, BOAT_FIELDS), dock: boat.dock && spotName(boat.dock),
       rafts: boat.rafts.map(raft => pick(raft, ["x", "y", "angle"])) },
-    flight: flight.airborne ? { perch: flight.perch } : null,
+    flight: flight.airborne ? { perch: flight.perch, center: flight.center } : null,
     explored: explored.save(),
   };
 }
@@ -7070,6 +7278,10 @@ function restoreVillage(save) {
   villageTime = savedAt = save.villageTime;
   known(resources, save.resources);
   resources.capacity = HALL_ROOM + save.sites.filter(site => site.built && site.kind === "cottage").length * COTTAGE_ROOM;
+  for (const { camp, progress } of save.bases ?? []) {
+    addBase(settlements[camp], progress);
+    if (progress === 1 && settlements[camp].base === "hall") resources.capacity += HALL_ROOM;
+  }
   known(workAreas, save.workAreas);
   known(openingProgress, save.openingProgress);
   openingDismissed = save.openingDismissed;
@@ -7126,6 +7338,8 @@ function restoreVillage(save) {
     const saved = save.settlements[siteName(camp)];
     if (saved) Object.assign(camp, { cleared: saved.cleared, foughtAt: saved.foughtAt ?? -Infinity });
   }
+  // Camps gave less iron before bronze gear needed it. A village that had cleared some by then gets the difference.
+  if (!save.bronzeIron) [5, 5, 10, 50].forEach((iron, index) => { if (settlements[index].cleared) resources.iron += iron; });
   restoreEvents(save.events, wild);
   for (const site of enemySites) {
     const saved = save.enemies[siteName(site)];
@@ -7141,8 +7355,9 @@ function restoreVillage(save) {
       Object.assign(site.enemy, saved.alive);
     }
   }
-  if (save.flight) Object.assign(flight, { airborne: true, height: 1, perch: save.flight.perch });
+  if (save.flight) Object.assign(flight, { airborne: true, height: 1, perch: save.flight.perch, center: save.flight.center ?? flightCenter(save.flight.perch) });
   setSquadOrder(save.order);
+  guardedFire = bases[save.guard]?.fire ?? clearing;
   explored.restore(save.explored);
   terrainVersion++;
   for (const fox of workers) if (fox.load) startDelivery(fox, fox.load.resource, fox.load.amount, fox.load.area);

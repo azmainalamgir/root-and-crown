@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#6b4a35">
   <link rel="icon" href="data:,">
   <title>Root and Crown</title>
-  <link rel="stylesheet" href="style.css?v=3018e86f">
-  <script src="game.js?v=b9fc91bf" defer></script>
+  <link rel="stylesheet" href="style.css?v=4ad470e0">
+  <script src="game.js?v=6a0ce294" defer></script>
 </head>
 <body>
   <main class="game" aria-label="Root and Crown">
@@ -61,6 +61,7 @@
       <p id="game-notice" class="game-notice" role="status" hidden></p>
     </header>
 
+    <p id="banner" class="banner" role="status" hidden><strong></strong><span></span></p>
     <button id="open-map" class="minimap-frame" type="button" aria-label="Open the full map" aria-keyshortcuts="M"><canvas id="minimap" width="300" height="204" aria-hidden="true"></canvas></button>
     <div class="help-shell">
     <button id="help-toggle" class="round-button" type="button" aria-label="Help" aria-controls="help" aria-expanded="false">?</button>
@@ -96,7 +97,7 @@
         </section>
         <section class="help-section"><h3>Lead your warriors</h3>
           <p>Open <strong>Warriors</strong> to train idle villagers and upgrade their weapons and armor.</p>
-          <p>Tap or click an enemy to send warriors to fight. <strong>Follow</strong> escorts the King; <strong>Retreat</strong> calls the squad back without fighting. Near the town hall, <strong>Defend</strong> leaves warriors there on guard while you move around.</p>
+          <p>Tap or click an enemy to send warriors to fight. <strong>Follow</strong> escorts the King; <strong>Retreat</strong> calls the squad back without fighting. Near a town hall or outpost, <strong>Defend</strong> leaves warriors there on guard while you move around.</p>
           <p>The Owl King can <strong>Fly</strong> over trees and water near the village. Enemies ignore him in the air, and his warriors wait where he took off.</p>
           <p>Bring injured warriors and the King to the campfire clearing to heal.</p>
         </section>
@@ -142,6 +143,7 @@
         <button id="trade-action" class="button" type="button" aria-keyshortcuts="P" hidden>Trade <kbd>P</kbd></button>
         <button id="resource-order" class="button" type="button" aria-keyshortcuts="F" hidden>Chop tree</button>
         <button id="area-order" class="button" type="button" aria-keyshortcuts="R" hidden>Gather area <kbd>R</kbd></button>
+        <button id="claim-camp" class="button" type="button" aria-keyshortcuts="N" hidden></button>
         <button id="barracks-action" class="button" type="button" aria-keyshortcuts="E" hidden>Train warriors <kbd>E</kbd></button>
         <button id="town-hall-action" class="button" type="button" aria-keyshortcuts="E" hidden>Recruit villager <kbd>E</kbd></button>
       </div>
@@ -206,19 +208,19 @@
               <div><dt>Defense</dt><dd id="warrior-defense"></dd></div>
               <div hidden><dt id="king-boost-name"></dt><dd id="king-boost"></dd></div>
             </dl>
-            <button id="train-warrior" class="button go" type="button">Train</button>
+            <button id="train-warrior" class="button go" type="button">Train <span class="cost"></span></button>
           </div>
           <div class="gear-card" data-ladder="weapon">
             <div class="gear-name"><strong></strong></div>
             <ol class="tool-path" aria-hidden="true"></ol>
             <button class="button go" type="button" data-upgrade="weapon"><span><b></b><small></small></span><span class="cost"></span></button>
-            <p class="iron-note" hidden>Iron comes from raiding enemy settlements and from ore veins.</p>
+            <p class="iron-note" hidden>Clear enemy camps and ore veins to win iron.</p>
           </div>
           <div class="gear-card" data-ladder="armor">
             <div class="gear-name"><strong></strong></div>
             <ol class="tool-path" aria-hidden="true"></ol>
             <button class="button go" type="button" data-upgrade="armor"><span><b></b><small></small></span><span class="cost"></span></button>
-            <p class="iron-note" hidden>Iron comes from raiding enemy settlements and from ore veins.</p>
+            <p class="iron-note" hidden>Clear enemy camps and ore veins to win iron.</p>
           </div>
           <div class="gear-card" hidden data-ladder="emblem">
             <div class="gear-name"><strong></strong></div>
