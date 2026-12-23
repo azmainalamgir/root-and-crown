@@ -276,6 +276,9 @@ const ladderPoints = ({ tool, level }) => tool * UPGRADE_PER_TOOL + level * UPGR
 const upgradePoints = (job, part) => upgrades[job] ? ladderPoints(upgrades[job][part]) : 0;
 const attackOf = job => FIGHTERS[job].attack + upgradePoints(job, "weapon") + (job === "king" ? 0 : ruler?.might || 0);
 const defenseOf = job => FIGHTERS[job].defense + upgradePoints(job, "armor");
+// Away from enemies the King and his warriors settle into a faster travel pace. Guesses, to tune in play.
+const TRAVEL_PACE = 1.5, CALM_RANGE = 450, CALM_SECONDS = 2;
+const travel = { pace: 1, unsafeAt: 0 };
 // The Owl King's flight. Speed, range and the delay after a hit are guesses, to tune in play.
 const FLY_SPEED = WALK_SPEED * 1.6, FLY_RANGE = 850, FLY_EDGE = 110, FLY_LIFT = 58, FLY_HIT_DELAY = 3;
 const flight = { airborne: false, landing: null, height: 0, vx: 0, vy: 0, perch: null, edgeNoticed: false };
@@ -2366,7 +2369,7 @@ function updateCombat(dt) {
     } else {
       const spot = formationSpot(fox,fighters), lag=Math.min(1,dist(fox,spot)/100);
       const far=dist(fox,leader)>350 ? 1.6 : 1;
-      combatMove(fox,spot,dt,WARRIOR_SPEED*far*(1+.7*lag),7);
+      combatMove(fox,spot,dt,WARRIOR_SPEED*travel.pace*far*(1+.7*lag),7);
       if (dist(fox,spot)<=7 && kingHeading.x) fox.facing=Math.sign(kingHeading.x);
     }
     updateHop(fox, Boolean(engage), dt);
@@ -2681,6 +2684,14 @@ document.addEventListener("pointerdown", event => {
   if (!quickAssign.contains(event.target) && !idleRole.contains(event.target)) closeQuickAssign();
 });
 
+function updateTravelPace(dt) {
+  if (inFight() || activeEnemies().some(enemy => enemy.hp > 0 && Math.hypot(enemy.x - king.x, enemy.y - king.y) < CALM_RANGE)) {
+    travel.unsafeAt = villageTime;
+  }
+  const goal = villageTime - travel.unsafeAt >= CALM_SECONDS ? TRAVEL_PACE : 1;
+  travel.pace += (goal - travel.pace) * Math.min(1, dt * (goal > 1 ? 2.5 : 7));
+}
+
 function update(dt) {
   const { x: kingX, y: kingY } = king;
   let { x, y } = stick;
@@ -2696,7 +2707,8 @@ function update(dt) {
     x = y = 0;
   }
   if (x || y) { const d = Math.hypot(x,y); kingHeading = {x:x/d,y:y/d}; }
-  const speed = WALK_SPEED * dt / Math.max(1, Math.hypot(x, y));
+  updateTravelPace(dt);
+  const speed = WALK_SPEED * travel.pace * dt / Math.max(1, Math.hypot(x, y));
   if (flight.airborne) updateFlight(dt, x, y);
   else walk(king, x * speed, y * speed);
   refreshResourceAction();

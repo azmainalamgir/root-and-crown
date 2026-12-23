@@ -86,7 +86,7 @@ The high overhead view uses broad roof planes and short front walls. Every chara
 
 ## The land
 
-The map is 12,600 by 8,600 pixels, about 30 seconds' walk from the town hall to the east and west edges, and ends in woods too thick to pass. The area around the town hall (`HOME` in `game.js`) is the same in every game. Everything beyond it is grown from `GAME_NUMBER`, which is random for each game: open meadow, woods rich in trees, and hills rich in rocks. Add `?map=123` to the address to grow the same land every time.
+The map is 12,600 by 8,600 pixels, about 20 seconds from the town hall to the east and west edges at travel pace, and ends in woods too thick to pass. The King and his warriors reach that pace, 1.5 times walking speed, after 2 seconds with no enemy within 450 pixels. The area around the town hall (`HOME` in `game.js`) is the same in every game. Everything beyond it is grown from `GAME_NUMBER`, which is random for each game: open meadow, woods rich in trees, and hills rich in rocks. Add `?map=123` to the address to grow the same land every time.
 
 `LANDS` sets each kind of land's color and how much grows there, and `WORLD` sets the size. Positions north or west of the home area are negative, so compare against `WORLD.left` and `WORLD.top`, not 0.
 
