@@ -208,7 +208,7 @@ Rewards and strengths are guesses to tune in play: `EVENT_EVERY`, `EVENT_SECONDS
 
 ### Upgrades and the bear
 
-The Warriors menu shows swordsmen, archers or the King, with their stats and upgrades. Swordsmen and archers each have a weapon ladder and an armor ladder, and an upgrade applies to every warrior of that kind. A ladder has five tools with three small levels each: buy all three levels, then the next tool. Each level adds 1 point and each new tool starts 5 points above the last one's start. Weapons add attack; armor adds defense. Each King instead has three levels of his own gear: antlers for the Stag, a war banner for the Wolf, flight feathers for the Owl. The second costs 200 wood and 40 stone, the third 400 wood and 80 stone, and each raises his boost.
+The Warriors menu opens on a Train tab with swordsmen and archers and their stats. Its Upgrades tab shows the gear of swordsmen, archers or the King. Swordsmen and archers each have a weapon ladder and an armor ladder, and an upgrade applies to every warrior of that kind. A ladder has five tools with three small levels each: buy all three levels, then the next tool. Each level adds 1 point and each new tool starts 5 points above the last one's start. Weapons add attack; armor adds defense. Each King instead has three levels of his own gear: antlers for the Stag, a war banner for the Wolf, flight feathers for the Owl. The second costs 200 wood and 40 stone, the third 400 wood and 80 stone, and each raises his boost.
 
 | Tool | Buying the tool | Its three levels |
 | --- | --- | --- |

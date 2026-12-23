@@ -124,7 +124,7 @@ const barracksPanel = document.querySelector("#barracks-panel");
 const villagersPanel = document.querySelector("#villagers-panel");
 let selectedBarracks = null;
 // The Warriors menu shows one kind of warrior at a time.
-let shownWarrior = "swordsman";
+let shownWarrior = "swordsman", barracksTab = "train";
 const arrows = [];
 const snares = [];
 let kingHeading = {x: 0, y: 1};
@@ -154,7 +154,7 @@ openingGoal.addEventListener("click", () => setOpeningDetails(openingGoal.getAtt
 const idleVillagers = () => workers.filter(fox => fox.assignment === "idle").length;
 const jobAction = (job, label) => ({ label, act: () => changeStaffing(job, 1) });
 const openRecruiting = { label: "Open Villagers", act: () => openVillageDialog() };
-const openTrainingMenu = { label: "Open Warriors", act: openBarracks };
+const openTrainingMenu = { label: "Open Warriors", act: () => openTraining() };
 function supplyBlocker(cost) {
   const missing = missingSupplies(cost);
   if (!missing.length) return null;
@@ -230,7 +230,7 @@ function refreshOpeningGuide() {
     { done: done.wildcat, passes: true, title: "Defeat the wildcat", blocker: () => squadBlocker(2),
       hint: "Cross the bridge to the west. If the fight goes badly, tap Retreat and heal at the campfire." },
     { done: done.newWeapon, title: "Make a better weapon",
-      hint: "Open Warriors. Buy all three levels of a sword or bow with wood, then spend wood and stone on the next one." },
+      hint: "Open Warriors and tap Upgrades. Buy all three levels of a sword or bow with wood, then spend wood and stone on the next one." },
     { done: done.ratCamp, passes: true, title: "Clear the rat camp", blocker: () => squadBlocker(4),
       hint: "It lies south of the town hall. Its rats fight together, so bring at least four healthy warriors. Camps give iron, which bronze gear and better need." },
     { done: done.quarry, title: "Build a quarry", blocker: () => buildingBlocker("Quarry", "quarry"),
@@ -2292,8 +2292,6 @@ function updateWorkers(dt) {
     if (sources || piles || loads) continue;
     const affected = workers.filter(fox => fox.assignment === resource);
     const things = resource === "wood" ? "trees" : "rocks";
-    // Trees the player called off, or ones no fox can reach, may still be standing.
-    const left = thingsInArea(area).some(item => wildResource(item) === resource);
     workAreas[resource] = null;
     for (const fox of affected) {
       assignWorker(fox, "idle");
@@ -2301,10 +2299,8 @@ function updateWorkers(dt) {
     }
     villageStatus.textContent = (resource === "wood" ? "Wood" : "Stone") + " area depleted";
     if (affected.length) {
-      const count = affected.length === 1 ? "1 villager is" : affected.length + " villagers are";
-      const outcome = left ? `No more ${things} can be gathered in this area.`
-        : `All ${things} in this area have been ${resource === "wood" ? "chopped" : "mined"}.`;
-      showVillageAlert(resource === "wood" ? "Out of trees" : "Out of rocks", `${outcome} ${count} now idle at the town hall.`);
+      showVillageAlert(resource === "wood" ? "Out of trees" : "Out of rocks",
+        affected.length === 1 ? "1 villager is now idle." : `${affected.length} villagers are now idle.`);
     }
     needsDraw = true;
   }
@@ -2377,30 +2373,28 @@ function refreshBarracks() {
     : count("idle") ? "Your idle villagers are building or gathering for you. They can train when they finish."
       : "Training needs an idle villager.") + " Warriors stay warriors for good.";
   refreshTrainingList();
-  for (const tab of barracksPanel.querySelectorAll("[data-warrior-tab]")) {
-    const job = tab.dataset.warriorTab;
-    tab.setAttribute("aria-pressed", String(job === shownWarrior));
-    if (job !== "king") tab.querySelector("b").textContent = count(job);
+  for (const tab of barracksPanel.querySelectorAll("[data-barracks-tab]"))
+    tab.setAttribute("aria-pressed", String(tab.dataset.barracksTab === barracksTab));
+  document.querySelector("#train-view").hidden = barracksTab !== "train";
+  document.querySelector("#upgrade-view").hidden = barracksTab !== "upgrades";
+  for (const card of barracksPanel.querySelectorAll("[data-train]")) {
+    const job = card.dataset.train, train = card.querySelector("button"), waiting = queued(job);
+    card.querySelector("h3 b").textContent = count(job);
+    const stats = { health: FIGHTERS[job].health, attack: Math.round(attackOf(job)), defense: defenseOf(job) };
+    for (const [name, amount] of Object.entries(stats)) card.querySelector(`[data-stat="${name}"]`).textContent = amount;
+    showCost(train.querySelector(".cost"), TRAIN_COST);
+    train.disabled = !selectedBarracks || !workers.some(canTrainIdleFox) || missingSupplies(TRAIN_COST).length > 0;
+    train.setAttribute("aria-label", (job === "swordsman" ? "Train a swordsman" : "Train an archer") + ` for ${costLabel(TRAIN_COST)}` +
+      (waiting ? `. ${waiting} in training` : ""));
   }
-  // The King has health and a boost. Warriors have health, attack and defense.
-  const royal = shownWarrior === "king";
-  document.querySelector("#warrior-health").textContent = royal ? ruler.health : FIGHTERS[shownWarrior].health;
-  for (const id of ["#warrior-attack", "#warrior-defense"]) document.querySelector(id).parentElement.hidden = royal;
-  document.querySelector("#king-boost").parentElement.hidden = !royal;
-  if (royal) {
-    document.querySelector("#king-boost").textContent = boostText(upgrades.king.emblem.tool);
-    document.querySelector("#king-boost-name").textContent = ruler.boost;
-  } else {
-    document.querySelector("#warrior-attack").textContent = Math.round(attackOf(shownWarrior));
-    document.querySelector("#warrior-defense").textContent = defenseOf(shownWarrior);
-  }
-  const train = document.querySelector("#train-warrior"), waiting = queued(shownWarrior);
-  train.hidden = royal;
-  if (royal) document.querySelector("#barracks-summary").textContent = ruler.effect;
-  showCost(train.querySelector(".cost"), TRAIN_COST);
-  train.disabled = !selectedBarracks || !workers.some(canTrainIdleFox) || missingSupplies(TRAIN_COST).length > 0;
-  train.setAttribute("aria-label", (shownWarrior === "swordsman" ? "Train a swordsman" : "Train an archer") + ` for ${costLabel(TRAIN_COST)}` +
-    (waiting ? `. ${waiting} in training` : ""));
+  for (const tab of barracksPanel.querySelectorAll("[data-warrior-tab]"))
+    tab.setAttribute("aria-pressed", String(tab.dataset.warriorTab === shownWarrior));
+  // The King has health and a boost, and only ever gets upgrades.
+  document.querySelector("#king-stats").hidden = shownWarrior !== "king";
+  document.querySelector("#king-effect").textContent = ruler.effect;
+  document.querySelector("#king-health").textContent = ruler.health;
+  document.querySelector("#king-boost").textContent = boostText(upgrades.king.emblem.tool);
+  document.querySelector("#king-boost-name").textContent = ruler.boost;
   if (!selectedBarracks) document.querySelector("#training-status").textContent = "";
   refreshUpgrades();
 }
@@ -2458,7 +2452,7 @@ function refreshUpgrades() {
   if (barracksPanel.dataset.gear !== gear) {
     barracksPanel.dataset.gear = gear;
     for (const face of barracksPanel.querySelectorAll("[data-warrior-face]")) {
-      const shown = face.dataset.warriorFace || job;
+      const shown = face.dataset.warriorFace;
       drawPortrait(face, shown === "king" ? king.kind : "fox", shown);
     }
     for (const card of barracksPanel.querySelectorAll("[data-ladder]")) {
@@ -6726,12 +6720,26 @@ confirmArea.addEventListener("click", setWorkArea);
 document.querySelector("#cancel-area").addEventListener("click", closeAreaPreview);
 document.querySelector("#end-area").addEventListener("click", endWorkArea);
 recruitButton.addEventListener("click", recruitFox);
-barracksButton.addEventListener("click", openBarracks);
+// The action beside a barracks promises training, whichever tab was open last.
+function openTraining() {
+  barracksTab = "train";
+  openBarracks();
+}
+barracksButton.addEventListener("click", openTraining);
 
 for (const button of document.querySelectorAll("[data-upgrade]")) {
   button.addEventListener("click", () => buyUpgrade(shownWarrior, button.dataset.upgrade));
 }
-document.querySelector("#train-warrior").addEventListener("click", () => trainWarrior(shownWarrior));
+for (const card of document.querySelectorAll("[data-train]")) {
+  card.querySelector("button").addEventListener("click", () => trainWarrior(card.dataset.train));
+}
+for (const tab of document.querySelectorAll("[data-barracks-tab]")) {
+  tab.addEventListener("click", () => {
+    barracksTab = tab.dataset.barracksTab;
+    refreshBarracks();
+    villageDialog.scrollTop = 0;
+  });
+}
 for (const tab of document.querySelectorAll("[data-warrior-tab]")) {
   tab.addEventListener("click", () => {
     shownWarrior = tab.dataset.warriorTab;
@@ -6910,8 +6918,8 @@ window.addEventListener("keydown", event => {
         : barracksPanel.hidden ? villagersPanel : barracksPanel;
       if (panel.hidden) return;
       const selector = selectedFox ? "[data-job]"
-        : barracksPanel.hidden ? "[data-staff] [data-change]" : "[data-warrior-tab], #train-warrior, [data-upgrade]";
-      const buttons = [...panel.querySelectorAll(selector)].filter(button => !button.disabled);
+        : barracksPanel.hidden ? "[data-staff] [data-change]" : "[data-barracks-tab], [data-train] button, [data-warrior-tab], [data-upgrade]";
+      const buttons = [...panel.querySelectorAll(selector)].filter(button => !button.disabled && button.offsetParent);
       if (buttons.length) {
         event.preventDefault();
         const index = buttons.indexOf(document.activeElement);
@@ -6970,7 +6978,7 @@ window.addEventListener("keydown", event => {
   if (key === "e") {
     const action = primarySettlementAction();
     if (action === hallButton) recruitFox();
-    else if (action === barracksButton) openBarracks();
+    else if (action === barracksButton) openTraining();
   }
   if (key === "f") {
     if (!fightButton.hidden) useFightButton();
