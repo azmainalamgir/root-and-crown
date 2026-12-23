@@ -2865,6 +2865,8 @@ function kingToCamp(camp) {
 const SIGN_RANGE = 360, WALLED_SIGN_RANGE = 480, SIGN_KEPT = 60;
 // Once the King walks away, a sign goes when the last enemy in view is this close to the edge, and comes back only for one well inside it.
 const LEAVING_GONE = 130, LEAVING_BACK = 190;
+// An enemy this close that has noticed the squad keeps its sign even as the King walks away.
+const CHASED_RANGE = 230;
 function noticeHeading(groups) {
   const { x, y } = danger.from ?? king, dx = king.x - x, dy = king.y - y, moved = Math.hypot(dx, dy);
   danger.from = { x: king.x, y: king.y };
@@ -2889,23 +2891,36 @@ function signPlace(enemy, room, tent = danger.tents.get(enemy)) {
   const clear = room === SIGN_ROOM ? Math.min(40, canvas.clientHeight * .055) : room;
   const open = (left, top, right, bottom, edge, gap) => left >= edge && top >= edge && right <= canvas.clientWidth - edge && bottom <= canvas.clientHeight - gap &&
     !danger.boxes.some(box => left < box.right + gap && right > box.left - gap && top < box.bottom + gap && bottom > box.top - gap);
-  if (!open(x - half, y - head * .6 / unit, x + half, y, room, clear)) return null;
+  // An enemy that has noticed the squad gets its sign at once. If it stands too near the edge or behind a button, the sign
+  // moves from it toward the King, to the first open spot, or else to whichever side of him is open and closest to it.
+  const pulledIn = () => {
+    if (tent || !enemy.target) return null;
+    const kingX = (king.x - camera.x) / unit, kingY = (king.y - camera.y) / unit, headY = y - (head + 12) / unit, spots = [];
+    for (let share = 0; share < .85; share += .05) spots.push([x + (kingX - x) * share, headY + (kingY - 90 / unit - headY) * share]);
+    const far = ([signX, signY]) => Math.hypot(signX - x, signY - y);
+    spots.push(...[[kingX - 85, kingY - 15], [kingX + 85, kingY - 15], [kingX, kingY + 40]].sort((a, b) => far(a) - far(b)));
+    return spots.find(([signX, signY]) => open(signX - SIGN_HALF, signY - 24, signX + SIGN_HALF, signY + 2, 10, room === SIGN_ROOM ? 14 : 6)) ?? null;
+  };
+  if (!open(x - half, y - head * .6 / unit, x + half, y, room, clear)) return pulledIn();
   const over = clamp(x, SIGN_HALF + 6, canvas.clientWidth - SIGN_HALF - 6), beside = half + SIGN_HALF + 6, middle = y - head * .5 / unit + 11;
   const inward = x > canvas.clientWidth / 2 ? -1 : 1;
   for (const [signX, signY] of [[over, y - (head + (!tent && enemy.level > 1 ? 26 : 12)) / unit], [over, y + 36], [x + beside * inward, middle], [x - beside * inward, middle]]) {
     if (open(signX - SIGN_HALF, signY - 24, signX + SIGN_HALF, signY + 2, Math.min(room, 6), Math.min(clear, 16))) return [signX, signY];
   }
-  return null;
+  return pulledIn();
 }
 function signDue(group, members, shown) {
   const camp = settlements.includes(group) ? group : null, kept = shown ? SIGN_KEPT : 0;
-  if (danger.leaving.has(group) && Math.max(...members.map(depthInView)) < (shown ? LEAVING_GONE : LEAVING_BACK)) return false;
-  if (shown && members.some(enemy => enemy.target)) return true; // the King may stand back from a fight
+  const chased = members.some(enemy => enemy.target && Math.hypot(enemy.x - king.x, enemy.y - king.y) < CHASED_RANGE + (shown ? 30 : 0));
+  if (!chased && danger.leaving.has(group) && Math.max(...members.map(depthInView)) < (shown ? LEAVING_GONE : LEAVING_BACK)) return false;
+  // The King may stand back from a fight, but a new sign is only for one he is near.
+  if (members.some(enemy => enemy.target && (shown || Math.hypot(enemy.x - king.x, enemy.y - king.y) < SQUAD_RANGE))) return true;
   if (camp && kingToCamp(camp) < (camp.wall ? WALLED_SIGN_RANGE : SIGN_RANGE) + kept) return true;
   return members.some(enemy => Math.hypot(enemy.x - king.x, enemy.y - king.y) < SIGN_RANGE + kept);
 }
 function updateDanger() {
-  if (villageTime < danger.checkAt) return;
+  // A sign that has lost its spot looks for another at once.
+  if (villageTime < danger.checkAt && danger.signs.every(enemy => signPlace(enemy, 4))) return;
   danger.checkAt = villageTime + DANGER_CHECK_SECONDS;
   measureGround();
   const away = enemy => Math.hypot(enemy.x - king.x, enemy.y - king.y);
@@ -3794,7 +3809,10 @@ function updateCombat(dt) {
     // The King doesn't fight, so enemies go for him only when no warrior is close.
     boar.target = targets.filter(t => dist(t,boar)<(alarmed(boar.site.settlement) ? Infinity : isSettler(boar) ? SETTLER_NOTICE_RANGE : ENEMY_NOTICE_RANGE) && inReach(t)).sort((a,b)=>(a===king)-(b===king)||dist(a,boar)-dist(b,boar))[0] || null;
     if (boar.target === king && defender) boar.target = defender;
-    if (boar.target) for (const ally of groupOf(boar)) ally.target ||= boar.target;
+    if (boar.target) {
+      danger.checkAt = 0; // so that a warning comes the moment it notices
+      for (const ally of groupOf(boar)) ally.target ||= boar.target;
+    }
   }
   if (boar.kind === "weasel") {
     if (!boar.target) boar.prey = null;
