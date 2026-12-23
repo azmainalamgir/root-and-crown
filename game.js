@@ -2851,15 +2851,23 @@ function measureGround() {
 const inPlainView = ({ x, y }, below = 40) => x > camera.x && x < camera.x + camera.width && y > camera.y + 20 && y < camera.y + camera.height * danger.bottom + below;
 // How far inside the visible ground an enemy stands, measured from the nearest edge.
 const depthInView = ({ x, y }) => Math.min(x - camera.x, camera.x + camera.width - x, y - camera.y - camera.height * danger.top, camera.y + camera.height * danger.bottom - y);
-// Whether a camp's wall or tents reach at least `inset` into view. A negative inset counts a camp that is still that far out of it.
+const campEdges = ({ wall }) => wall ?? { half: 116, top: -130, bottom: 60 };
+// Whether a camp's wall or tents reach at least `inset` into view.
 function campInView(camp, inset) {
-  const { half, top, bottom } = camp.wall ?? { half: 116, top: -130, bottom: 60 };
+  const { half, top, bottom } = campEdges(camp);
   return camp.x + half - inset > camera.x && camp.x - half + inset < camera.x + camera.width &&
     camp.y + bottom - inset > camera.y && camp.y + top + inset < camera.y + camera.height * danger.bottom;
 }
-// A camp's sign shows once its tents or walls are in view, or about a second earlier while the King walks toward it. It
-// goes when the King turns back or stops short, and never comes early beside a campfire, as the first rat camp is close to home.
-const CAMP_SIGN_MARGIN = 260, CAMP_SIGN_INSET = 60, HEADED_SECONDS = 2, FIRESIDE = 200;
+function kingToCamp(camp) {
+  const { half, top, bottom } = campEdges(camp);
+  return Math.hypot(Math.max(0, Math.abs(king.x - camp.x) - half), Math.max(0, camp.y + top - king.y, king.y - camp.y - bottom));
+}
+// A sign waits until the King is this close to the nearest enemy in view, or to the edge of the camp, however much a wide
+// window shows. Walled camps are larger and shoot from their towers, so theirs starts farther out.
+const SIGN_RANGE = 360, WALLED_SIGN_RANGE = 480, SIGN_KEPT = 60;
+// A camp's sign can also show just before its tents or walls come into view, while the King walks toward it. It goes when
+// the King stops short, and never comes early beside a campfire, as the first rat camp is close to home.
+const CAMP_SIGN_INSET = 60, HEADED_SECONDS = 2, FIRESIDE = 200;
 // Once the King walks away, a sign goes when the last enemy in view is this close to the edge, and comes back only for one well inside it.
 const LEAVING_GONE = 130, LEAVING_BACK = 190;
 function noticeHeading(groups) {
@@ -2878,10 +2886,18 @@ function noticeHeading(groups) {
   }
   for (const group of danger.leaving) if (!groups.has(group)) danger.leaving.delete(group);
 }
-function campSignDue(camp, shown) {
-  if (campInView(camp, shown ? 0 : CAMP_SIGN_INSET)) return true;
+function signDue(group, members, shown) {
+  const camp = settlements.includes(group) ? group : null, kept = shown ? SIGN_KEPT : 0;
+  // One fighter in view is enough for a camp's sign, wherever the rest are. A new sign waits until it can be seen down to
+  // its feet, so that a patrol at the edge of the screen doesn't make the sign blink.
+  const seen = members.filter(enemy => inPlainView(enemy, camp && !shown ? 0 : 40));
+  if (danger.leaving.has(group) && Math.max(...members.map(depthInView)) < (shown ? LEAVING_GONE : LEAVING_BACK)) return false;
+  if (shown && seen.some(enemy => enemy.target)) return true; // the King may stand back from a fight
+  if (seen.some(({ x, y }) => Math.hypot(x - king.x, y - king.y) < SIGN_RANGE + kept)) return true;
+  if (!camp || kingToCamp(camp) > (camp.wall ? WALLED_SIGN_RANGE : SIGN_RANGE) + kept) return false;
+  if (seen.length || campInView(camp, shown ? 0 : CAMP_SIGN_INSET)) return true;
   const fire = nearestFire(king);
-  return danger.headedFor.get(camp) > villageTime && campInView(camp, -CAMP_SIGN_MARGIN) && Math.hypot(king.x - fire.x, king.y - fire.y) > FIRESIDE;
+  return danger.headedFor.get(camp) > villageTime && Math.hypot(king.x - fire.x, king.y - fire.y) > FIRESIDE;
 }
 function updateDanger() {
   if (villageTime < danger.checkAt) return;
@@ -2891,14 +2907,9 @@ function updateDanger() {
   const groupIn = enemy => bandOf(enemy) ?? enemy, warned = new Set(danger.signs.map(groupIn));
   const enemies = activeEnemies().filter(enemy => enemy.hp > 0);
   noticeHeading(new Map(enemies.map(enemy => [groupIn(enemy), enemy])));
-  // One fighter in view is enough for a camp's sign, wherever the rest are. A new sign waits until it can be seen down to
-  // its feet, so that a patrol at the edge of the screen doesn't make the sign blink.
-  const due = new Set(settlements.filter(camp => campSignDue(camp, warned.has(camp))));
-  for (const enemy of enemies) if (inPlainView(enemy, enemy.site.settlement && !warned.has(groupIn(enemy)) ? 0 : 40)) due.add(groupIn(enemy));
-  for (const group of danger.leaving) {
-    const depth = Math.max(...enemies.filter(enemy => groupIn(enemy) === group).map(depthInView));
-    if (depth < (warned.has(group) ? LEAVING_GONE : LEAVING_BACK)) due.delete(group);
-  }
+  const members = new Map();
+  for (const enemy of enemies) members.set(groupIn(enemy), [...members.get(groupIn(enemy)) ?? [], enemy]);
+  const due = new Set([...members].filter(([group, all]) => signDue(group, all, warned.has(group))).map(([group]) => group));
   for (const enemy of enemies) {
     const group = groupIn(enemy);
     if (!due.has(group) || !enemy.site.settlement && !inPlainView(enemy)) continue;
