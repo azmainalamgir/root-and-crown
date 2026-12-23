@@ -120,6 +120,12 @@ During a fight, notices appear under the resource bar in place of the goal, so t
 
 Enemies get stronger with distance from the town hall. Everything within 1,200 pixels (`SAFE_DISTANCE`) is threat 1. Past that, `THREAT_SHARES` sets where threats 2 to 5 begin: 20%, 45%, 70% and 90% of the way from the town hall to the edge of the map. An enemy's level is the threat at its home, and each level above 1 adds 5 attack and 5 defense, which matches one full warrior tool. Enemies above level 1 show their level overhead. Every enemy on the current map lives within threat 1.
 
+### The rat camp
+
+A rat camp lies south of the town hall, listed in `settlements` in `game.js`. Its three rats (110 health, 20 attack, no defense) fight as a group: hurting or alarming one brings the others. An order to fight one rat carries on to the rest. Beating all three clears the camp for good and leaves 40 food, 60 wood and 30 stone. If the camp is left alone for 180 seconds before that, its lost defenders return. The rats never leave to attack the village.
+
+These numbers are guesses to tune in play. Raccoon and badger art is ready in `settlerLooks` for settlements farther out on a larger map.
+
 ### Upgrades and the bear
 
 The Warriors menu also upgrades warriors. Swordsmen and archers each have a weapon ladder and an armor ladder, and an upgrade applies to every warrior of that kind. A ladder has three tools with three small levels each: buy all three levels, then the next tool. Each level adds 1 point and each new tool starts 5 points above the last one's start. Weapons add attack; armor adds defense. These upgrades don't change the King.
@@ -129,8 +135,8 @@ The Warriors menu also upgrades warriors. Swordsmen and archers each have a weap
 | Buying the tool | Free | 100 wood, 40 stone | 175 wood, 80 stone |
 | Its three levels | 25, 35, 45 wood | 60, 70, 80 wood | 100, 110, 120 wood |
 
-A bear lives in a den in the northeast. It has 550 health, 45 attack and 10 defense, so better weapons matter more than numbers. It rests back to full health when left alone, drops 40 food, and returns after 120 seconds. The guided goals continue past the wildcat: upgrade a warrior, make a better weapon, then defeat the bear.
+A bear lives in a den in the northeast. It has 550 health, 45 attack and 10 defense, so better weapons matter more than numbers. It rests back to full health when left alone, drops 40 food, and returns after 120 seconds. The guided goals continue past the wildcat: upgrade a warrior, make a better weapon, defeat the bear, then clear the rat camp.
 
 These are balance guesses to tune in play. In `game.js`, change `upgradeLevelCosts`, `upgradeToolCosts`, `UPGRADE_PER_LEVEL`, and `UPGRADE_PER_TOOL` for upgrades, `ENEMY_KINDS` for enemies, and the `FLY_` constants for flight.
 
-The minimap shows the King, settlement buildings, river, bridge, and the current camera view. Each kind of enemy appears as a red dot once it has been on screen, and is shown again whenever it returns. The campfire clearing must remain unobstructed when placing buildings. A stone assignment shows a notice if the current gathering area has no stone and no usable quarry.
+The minimap shows the King, settlement buildings, river, bridge, and the current camera view. Each enemy appears as a red dot once it has been on screen, and is shown again whenever it returns. The campfire clearing must remain unobstructed when placing buildings. A stone assignment shows a notice if the current gathering area has no stone and no usable quarry.
