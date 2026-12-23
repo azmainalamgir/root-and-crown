@@ -3260,6 +3260,7 @@ function settlerDefeated(enemy) {
   for (const [resource, amount] of Object.entries(camp.loot)) resources[resource] += amount;
   updateResourceHud();
   if (camp === settlements[0]) markOpeningProgress("ratCamp");
+  if (camp === stronghold) flyOwnColors();
   refreshOpeningGuide();
   const loot = Object.entries(camp.loot).map(([resource, amount]) => `+${amount} ${resource}`).join("  ");
   showBanner(`${camp.name[0].toUpperCase()}${camp.name.slice(1)} cleared!`, loot);
@@ -6213,7 +6214,7 @@ function drawRampart(paint, part) {
 }
 // The badgers' keep, the hardest place on the map: black towers with spiked roofs around a great hall, whose gate is
 // the open mouth of a badger's skull.
-function drawKeep(paint) {
+function drawKeep(paint, taken = false) {
   const stone = "#6b676d", shade = "#4d4a52", deep = "#38353d", roof = "#7a2f2c", roofShade = "#561f20", glow = "#ffb13d", bone = "#efe6d2";
   const wall = (left, top, width, bottom, color, teeth) => {
     const step = width / (teeth * 2 - 1), points = [[left, bottom], [left, top]];
@@ -6247,8 +6248,9 @@ function drawKeep(paint) {
   };
   const banner = (x, y, height) => {
     line(paint, ink, 5, [[x - 14, y], [x + 14, y]]);
-    outlined(paint, "#9c2f2b", [[x - 11, y + 1], [x + 11, y + 1], [x + 11, y + height], [x + 5, y + height - 9], [x, y + height + 3], [x - 5, y + height - 9], [x - 11, y + height]], 3);
-    line(paint, bone, 5, [[x, y + 5], [x, y + height - 12]]);
+    outlined(paint, taken ? "#527a3a" : "#9c2f2b", [[x - 11, y + 1], [x + 11, y + 1], [x + 11, y + height], [x + 5, y + height - 9], [x, y + height + 3], [x - 5, y + height - 9], [x - 11, y + height]], 3);
+    if (taken) smoothFill(paint, GOLD, `M${x - 7} ${y + 27} L${x - 8} ${y + 14} L${x - 3.5} ${y + 19} L${x} ${y + 11} L${x + 3.5} ${y + 19} L${x + 8} ${y + 14} L${x + 7} ${y + 27} Z`);
+    else line(paint, bone, 5, [[x, y + 5], [x, y + height - 12]]);
   };
   ellipse(paint, 0, 12, 192, 17, "#28222c66");
   // The great hall behind, and the four towers.
@@ -6265,11 +6267,12 @@ function drawKeep(paint) {
   tower(148, 32, -132, 74);
   window(-150, -98, 1.2); window(146, -98, 1.2);
   banner(-150, -72, 50); banner(146, -72, 50);
-  // The gate: a badger's skull with burning eyes.
+  // The gate: a badger's skull, whose eyes burn until the stronghold falls.
   smoothOutlined(paint, bone, "M-58 -76 C-62 -116 -34 -138 0 -138 C34 -138 62 -116 58 -76 C57 -62 50 -54 48 -44 L46 12 L-46 12 L-48 -44 C-50 -54 -57 -62 -58 -76 Z", 4.5);
   smoothFill(paint, deep, "M-46 -112 C-38 -128 -24 -132 -17 -131 C-14 -112 -15 -92 -20 -78 L-52 -70 C-57 -84 -54 -100 -46 -112 Z M46 -112 C38 -128 24 -132 17 -131 C14 -112 15 -92 20 -78 L52 -70 C57 -84 54 -100 46 -112 Z");
   for (const side of [-1, 1]) {
     smoothOutlined(paint, "#1f1a20", `M${side * 13} -78 C${side * 18} -92 ${side * 36} -100 ${side * 46} -96 C${side * 48} -82 ${side * 34} -70 ${side * 13} -78 Z`, 3);
+    if (taken) continue;
     ellipse(paint, side * 30, -85, 7.5, 6.5, "#e8542a");
     ellipse(paint, side * 30, -85, 4, 3.6, "#ffd257");
   }
@@ -6292,8 +6295,8 @@ function getScenerySprite(item) {
   const key = artKey(item);
   if (scenerySprites.has(key)) return scenerySprites.get(key);
   const sprite = document.createElement("canvas");
-  const originX = item.kind === "keep" ? 200 : 104;
-  const originY = item.kind === "keep" ? 318 : 152;
+  const originX = item.kind.endsWith("keep") ? 200 : 104;
+  const originY = item.kind.endsWith("keep") ? 318 : 152;
   sprite.width = originX * 2;
   sprite.height = originY + 32;
   const paint = sprite.getContext("2d");
@@ -6315,7 +6318,7 @@ function getScenerySprite(item) {
     case "den": drawDen(paint); break;
     case "tent": drawTent(paint); break;
     case "lodge": drawLodge(paint); break;
-    case "keep": drawKeep(paint); break;
+    case "keep": case "taken keep": drawKeep(paint, item.kind === "taken keep"); break;
     case "fence across": case "fence down": case "fence post": drawFence(paint, item.kind.slice(6)); break;
     case "rampart across": case "rampart down": case "rampart post": case "rampart tower": drawRampart(paint, item.kind.slice(8)); break;
   }
@@ -7133,7 +7136,7 @@ document.querySelector("#help-close").addEventListener("click", () => setHelp(fa
 
 window.addEventListener("keydown", event => {
   if (!ruler || kingPicker.open || event.metaKey || event.ctrlKey || event.altKey) return;
-  if (document.querySelector("#building-info-dialog").open || tradeDialog.open) return;
+  if (document.querySelector("#building-info-dialog").open || tradeDialog.open || victory.dialog.open) return;
   const key = event.key.toLowerCase();
   if (mapDialog.open) { if (key === "m" && !event.repeat) mapDialog.close(); return; }
   if (villageDialog.open) {
@@ -7903,9 +7906,10 @@ function frame(now) {
   // Limit a long frame so returning to the tab cannot jump through an obstacle.
   const seconds = clamp((now - lastFrame) / 1000, 0, .05);
   lastFrame = now;
-  if (ruler && !mapDialog.open && !tradeDialog.open) {
+  if (ruler && !mapDialog.open && !tradeDialog.open && !victory.dialog.open) {
     update(seconds);
     if (villageTime - savedAt >= SAVE_SECONDS) saveVillage();
+    if (victoryDue()) openVictory();
   }
   if (floatingEvents.length) {
     for (let i = floatingEvents.length - 1; i >= 0; i--) {
@@ -7927,6 +7931,119 @@ function frame(now) {
   prepareGround();
   requestAnimationFrame(frame);
 }
+
+// Victory. The game is won when the badger stronghold falls. Once the fight has settled, a full screen shows the King and
+// his squad before the taken keep, and the village waits until the player goes on. It is shown once in each village.
+const victory = { dialog: document.querySelector("#victory"), scene: document.querySelector("#victory-scene"), seen: false };
+const VICTORY_DELAY = 4; // seconds after the last blow, while the banner names the loot
+// Where the squad stands around the King, nearest first.
+const VICTORY_RANKS = [[-46, 26], [46, 26], [-22, 62], [24, 62], [-88, 48], [88, 48], [-66, 76], [68, 76], [-128, 60], [130, 60], [-108, 84], [112, 84]];
+const WINS_KEY = "root-and-crown-wins"; // wins and best time for each King, kept apart from the village so they outlast it
+const VICTORY_VIEW = { half: 212, top: -330, bottom: 140 }; // the land around the camp's middle that must fit
+
+// The keep changes its banners for the King's, here and on the map from then on.
+function flyOwnColors() {
+  solidLandmarks.find(item => item.kind === "keep").skin = "taken keep";
+  needsDraw = true;
+}
+const victoryDue = () => stronghold.cleared && !victory.seen && villageTime - stronghold.foughtAt >= VICTORY_DELAY &&
+  !inFight() && !villageDialog.open && buildMenu.hidden && help.hidden && !placement && !areaPreview;
+
+function paintVictoryScene() {
+  const { dialog, scene } = victory, density = Math.min(window.devicePixelRatio || 1, 2);
+  const view = dialog.querySelector(".victory-view").getBoundingClientRect();
+  scene.width = Math.round(scene.clientWidth * density);
+  scene.height = Math.round(scene.clientHeight * density);
+  const paint = scene.getContext("2d"), { half, top, bottom } = VICTORY_VIEW;
+  const scale = Math.min(1.4, view.width / (half * 2), view.height / (bottom - top));
+  const left = stronghold.x - (view.left + view.width / 2) / scale;
+  const above = stronghold.y + (top + bottom) / 2 - (view.top + view.height / 2) / scale;
+  const right = left + scene.clientWidth / scale, below = above + scene.clientHeight / scale;
+  paint.fillStyle = "#8bc355";
+  paint.fillRect(0, 0, scene.width, scene.height);
+  paint.setTransform(density * scale, 0, 0, density * scale, -left * density * scale, -above * density * scale);
+  const [firstColumn, lastColumn] = pieceRange(left, right), [firstRow, lastRow] = pieceRange(above, below);
+  for (let row = firstRow; row <= lastRow; row++) {
+    for (let column = firstColumn; column <= lastColumn; column++) {
+      paint.drawImage(groundPiece(column, row), column * PIECE - PIECE_RIM, row * PIECE - PIECE_RIM);
+    }
+  }
+  const x = stronghold.x, y = stronghold.y + 32;
+  // Swordsmen and archers take turns, so that both are seen.
+  const [swordsmen, archers] = ["swordsman", "archer"].map(job => workers.filter(fox => fox.assignment === job));
+  const inTurn = Array.from({ length: Math.max(swordsmen.length, archers.length) }, (_, index) => [swordsmen[index], archers[index]]).flat().filter(Boolean);
+  const squad = inTurn.slice(0, VICTORY_RANKS.length).map(({ kind, assignment }, index) => {
+    const [across, down] = VICTORY_RANKS[index];
+    return { kind, assignment, x: x + across, y: y + down, facing: across < 0 ? 1 : -1, step: 0 };
+  });
+  const cast = [{ kind: king.kind, x, y, facing: 1, step: 0 }, ...squad];
+  const props = sceneryIndex.within(left - KEEP_REACH, above - KEEP_REACH, right + KEEP_REACH, below + KEEP_REACH);
+  for (const item of [...props, ...cast].sort((a, b) => a.y - b.y)) {
+    const source = item.source ?? item, size = item.size || 1;
+    paint.save();
+    paint.translate(item.x, item.y);
+    if (cast.includes(item)) drawAnimal(paint, item);
+    else if (item.kind === "rock") drawRock(paint, item.size);
+    else if (item.sprite) {
+      const { sprite, originX, originY } = source.skin ? getScenerySprite({ kind: source.skin }) : item;
+      paint.drawImage(sprite, -originX * size, -originY * size, sprite.width * size, sprite.height * size);
+    }
+    paint.restore();
+  }
+}
+
+function readWins() {
+  try { return JSON.parse(localStorage.getItem(WINS_KEY)) ?? {}; } catch { return {}; }
+}
+// Add this village's win to its King's record. Returns whether it beat an earlier best time.
+function recordWin(seconds) {
+  if (TEST_MAP) return false;
+  const wins = readWins(), { count = 0, best = Infinity } = wins[king.kind] ?? {};
+  wins[king.kind] = { count: count + 1, best: Math.min(best, seconds) };
+  try { localStorage.setItem(WINS_KEY, JSON.stringify(wins)); } catch { /* storage is full or blocked: only the record is lost */ }
+  return count > 0 && seconds < best;
+}
+const wholeMinutes = seconds => Math.max(1, Math.round(seconds / 60));
+// Once any King has won, the cards that offer the Kings show each one's record.
+function showWins() {
+  const wins = readWins();
+  if (!Object.keys(wins).length) return;
+  for (const card of document.querySelectorAll(".king-card")) {
+    const record = wins[card.dataset.king], label = card.querySelector(".king-wins");
+    label.hidden = false;
+    label.classList.toggle("won", Boolean(record));
+    label.querySelector("b").textContent = record ? `${record.count} ${record.count === 1 ? "win" : "wins"}` : "No wins";
+    label.querySelector("span").textContent = record ? `Best ${wholeMinutes(record.best)} min` : "";
+  }
+}
+
+function openVictory() {
+  const { dialog } = victory, won = Number.isFinite(stronghold.foughtAt) ? stronghold.foughtAt : villageTime;
+  const totals = { minutes: wholeMinutes(won), villagers: resources.population,
+    warriors: workers.filter(isWarrior).length, camps: `${campsCleared()} / ${settlements.length}` };
+  for (const [name, total] of Object.entries(totals)) dialog.querySelector(`[data-total="${name}"]`).textContent = total;
+  dialog.querySelector("#victory-line").textContent = recordWin(won) ? `Your fastest win as ${rulers[king.kind].name}!` : `The woods are yours, ${rulers[king.kind].name}.`;
+  victory.seen = true;
+  saveVillage(); // at once, so that a win is never counted twice
+  const leaves = dialog.querySelector(".victory-leaves");
+  leaves.replaceChildren(...Array.from({ length: 26 }, (_, index) => {
+    const leaf = document.createElement("i"), pick = channel => chance(index, channel, 90);
+    leaf.style.cssText = `left: ${pick(0) * 100}%; top: ${pick(1) * 100}%; background: ${["#f7cf57", "#d9553f", "#7bab4a", "#fff3d6"][index % 4]}; ` +
+      `rotate: ${pick(2) * 360}deg; animation-duration: ${7 + pick(3) * 6}s; animation-delay: ${-pick(4) * 13}s`;
+    return leaf;
+  }));
+  clearInput();
+  banner.hidden = true;
+  dialog.showModal();
+  paintVictoryScene();
+}
+victory.dialog.addEventListener("close", () => { needsDraw = true; });
+document.querySelector("#victory-continue").addEventListener("click", () => victory.dialog.close());
+document.querySelector("#victory-new").addEventListener("click", () => {
+  saveVillage(); // the next page offers the way back to this village
+  reloadFor("new");
+});
+window.addEventListener("resize", () => { if (victory.dialog.open) paintVictoryScene(); });
 
 // Saving. The village is written to this browser every few seconds of play and whenever the game goes out of view, and
 // time stands still while the player is away. Everything is stored by what it is and where it stands, never by its place
@@ -7965,6 +8082,7 @@ function describeVillage() {
     camps: settlements.map(camp => pick(camp, ["x", "y"])),
     bases: bases.slice(1).map(({ camp, progress }) => ({ camp: settlements.indexOf(camp), progress })),
     guard: bases.findIndex(base => base.fire === guardedFire),
+    victorySeen: victory.seen,
     packs: wildPacks,
     settlements: Object.fromEntries(settlements.map(camp => [siteName(camp), { cleared: camp.cleared, foughtAt: camp.foughtAt }])),
     veins: oreVeins.map(vein => pick(vein, ["x", "y", "level", "claimed", "found"])),
@@ -8054,6 +8172,9 @@ function restoreVillage(save) {
     const saved = save.settlements[siteName(camp)];
     if (saved) Object.assign(camp, { cleared: saved.cleared, foughtAt: saved.foughtAt ?? -Infinity });
   }
+  // A village that won before there was a victory screen sees it now.
+  victory.seen = save.victorySeen ?? false;
+  if (stronghold.cleared) flyOwnColors();
   // Camps gave less iron before bronze gear needed it. A village that had cleared some by then gets the difference.
   if (!save.bronzeIron) [5, 5, 10, 50].forEach((iron, index) => { if (settlements[index].cleared) resources.iron += iron; });
   restoreEvents(save.events, wild);
@@ -8139,6 +8260,7 @@ function welcomePlayer() {
       : "Choosing a King replaces your saved village.";
     document.querySelector("#keep-village").hidden = reloadReason === "unreadable";
   }
+  showWins();
   kingPicker.showModal();
   if (reloadReason === "continue" && returning) continueVillage();
 }
