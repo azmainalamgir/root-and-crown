@@ -412,11 +412,11 @@ const UPGRADE_LEVELS = 3, UPGRADE_PER_LEVEL = 1, UPGRADE_PER_TOOL = LEVEL_POINTS
 const upgrades = {
   swordsman: {
     weapon: { tool: 0, level: 0, names: ["Wooden sword", "Stone sword", "Bronze sword", "Iron sword", "Steel sword"] },
-    armor: { tool: 0, level: 0, names: ["Hide shield", "Bark shield", "Bronze shield", "Iron shield", "Steel shield"] },
+    armor: { tool: 0, level: 0, names: ["Hide shield", "Bark shield and cap", "Bronze shield and helmet", "Iron shield and helmet", "Steel shield and helmet"] },
   },
   archer: {
     weapon: { tool: 0, level: 0, names: ["Short bow", "Hunting bow", "Longbow", "Iron-tipped bow", "Steel-tipped bow"] },
-    armor: { tool: 0, level: 0, names: ["Leaf cloak", "Padded jerkin", "Studded leather", "Iron mail", "Steel mail"] },
+    armor: { tool: 0, level: 0, names: ["Leaf cloak", "Padded jerkin and hood", "Studded leather and hood", "Iron mail and hood", "Steel mail and hood"] },
   },
   // Each King improves something of his own: antlers, a war banner or flight feathers. There are no small levels.
   king: {
@@ -2360,7 +2360,7 @@ function refreshUpgrades() {
       [...pips.children].forEach((pip, index) => pip.classList.toggle("on", index < bought));
     });
     button.classList.toggle("new-tool", newTool);
-    setText(button.querySelector("b"), newTool ? next.label : next ? effect : "Complete");
+    setText(button.querySelector("b"), newTool ? next.label.split(" and ")[0] : next ? effect : "Complete");
     setText(button.querySelector("small"), newTool || !next ? effect : "");
     showCost(button.querySelector(".cost"), next ? next.cost : {});
     button.disabled = !selectedBarracks || !next || missing.length > 0;
@@ -5188,13 +5188,13 @@ function drawHead(paint, kind) {
   }
 }
 // Gear colors by tool, shared by the warriors on the map and the pictures in the Warriors menu.
-const SWORD_COLORS = ["#c9b594", "#a9b1ae", "#e0a050", "#7d93a5", "#dcebf2"];
-const SWORD_SHADES = ["#a58d69", "#7f8886", "#b0742f", "#5c7182", "#9fb9c6"];
+const SWORD_COLORS = ["#c9b594", "#a9b1ae", "#e0a050", "#7d93a5", "#5d6b7c"];
+const SWORD_SHADES = ["#a58d69", "#7f8886", "#b0742f", "#5c7182", "#8fa1b3"];
 const HILT_COLORS = ["#8a6240", "#6e7674", "#8a5a2c", "#4f5f6c", "#e9b949"];
-const SHIELD_COLORS = ["#795038", "#5f7a45", "#cf8f40", "#7d93a5", "#dcebf2"];
-const BOW_COLORS = ["#8a5a3a", "#b8702f", "#5a3a28", "#7d93a5", "#dcebf2"];
+const SHIELD_COLORS = ["#795038", "#5f7a45", "#cf8f40", "#7d93a5", "#3a4452"];
+const BOW_COLORS = ["#8a5a3a", "#b8702f", "#5a3a28", "#7d93a5", "#3a4452"];
 const ARROW_COLORS = ["#dcebf2", "#dcebf2", "#dcebf2", "#7d93a5", "#f7fbfd"];
-const ARMOR_COLORS = ["#58853b", "#c2a06a", "#7a4f36", "#7d93a5", "#dcebf2"];
+const ARMOR_COLORS = ["#58853b", "#c2a06a", "#7a4f36", "#7d93a5", "#5d6b7c"];
 const GOLD = "#f7cf57", LEAF = "#5f9a43", MOSS = "#7fae4a";
 function drawAt(paint, x, y, turn, scale, draw) {
   paint.save();
@@ -5313,8 +5313,12 @@ function drawTool(icon, job, part, tool) {
     smoothLine(paint, ink, 6.4, "M-7 7.5 L7 7.5");
     smoothLine(paint, HILT_COLORS[tool], 3, "M-7 7.5 L7 7.5");
   } else if (job === "swordsman") {
+    if (tool) { // the helmet stands behind the shield
+      drawAt(paint, -5, 27, 0, .78, () => drawHelmet(paint, tool));
+      paint.translate(5, 5); paint.scale(.74, .74);
+    }
     smoothOutlined(paint, SHIELD_COLORS[tool], "M-12 -13 C-7 -15 -4 -15.5 0 -16 C4 -15.5 7 -15 12 -13 C13 -1 10 9 0 15 C-10 9 -13 -1 -12 -13 Z", 1.9);
-    smoothLine(paint, tool === 4 ? "#7d93a5" : "#f1d9a8", 2.6, tool ? "M0 -11 L0 9 M-7.5 -4 L7.5 -4" : "M0 -11 L0 9");
+    smoothLine(paint, tool === 4 ? GOLD : "#f1d9a8", 2.6, tool ? "M0 -11 L0 9 M-7.5 -4 L7.5 -4" : "M0 -11 L0 9");
   } else if (part === "weapon") {
     paint.rotate(-.5);
     smoothLine(paint, "#b89a68", 1.6, "M-3 -16 L-3 16");
@@ -5324,43 +5328,51 @@ function drawTool(icon, job, part, tool) {
     smoothLine(paint, "#efe0ba", 1.4, "M-12 0 L11 0");
     smoothOutlined(paint, ARROW_COLORS[tool], "M10 -4 L17 0 L10 4 Z", 1.4);
   } else {
+    if (tool) {
+      drawAt(paint, -1, 25, 0, .74, () => drawHood(paint, "fox", tool));
+      paint.translate(4, 6); paint.scale(.72, .72);
+    }
     smoothOutlined(paint, ARMOR_COLORS[tool], "M-6 -14 L-14 -9 L-11 -1 L-9 -2 L-10 14 L10 14 L9 -2 L11 -1 L14 -9 L6 -14 C3 -10 -3 -10 -6 -14 Z", 1.9);
     smoothLine(paint, "#43302a66", 1.6, tool > 1 ? "M-5 -2 L-5 9 M0 -4 L0 9 M5 -2 L5 9" : "M0 -8 L0 11");
     smoothLine(paint, "#43302a99", 2.2, "M-9 6 L9 6");
   }
 }
 // Head coverings come with the armor: none at first, then a hood for archers and a helmet for swordsmen, grander with each tool.
-const HOOD_COLORS = [null, "#4f7d3a", "#3f6a45", "#34605a", "#2c5570"];
+const HOOD_COLORS = [null, "#4f7d3a", "#3f6a45", "#34605a", "#24564a"];
 function drawHood(paint, kind, tool) {
   const fox = kind === "fox", color = fox ? HOOD_COLORS[tool] : kind === "badger" ? "#6b4a36" : "#33505c";
   smoothOutlined(paint, color, "M12 -40 C6 -47 -4 -51 -12 -48 C-20 -44 -23 -34 -19 -23 C-16 -20 -11 -20 -8 -22 C-12 -29 -10 -37 -2 -39.6 C3 -41 8 -41 12 -40 Z", 2.1);
   if (!fox) return;
-  if (tool >= 2) { // a band around the hood
+  if (tool === 4) smoothLine(paint, GOLD, 2, "M9 -41.8 C2 -43.2 -5 -42.6 -9.4 -38 C-13 -33 -12.4 -27 -10 -23"); // a gold hem
+  else if (tool >= 2) { // a band around the hood
     smoothLine(paint, ink, 5.4, "M9.6 -41.4 C1 -44 -8 -42.6 -13 -33");
-    smoothLine(paint, ["#b98a54", "#a9b7c0", GOLD][tool - 2], 2.6, "M9.6 -41.4 C1 -44 -8 -42.6 -13 -33");
+    smoothLine(paint, ["#b98a54", "#a9b7c0"][tool - 2], 2.6, "M9.6 -41.4 C1 -44 -8 -42.6 -13 -33");
   }
   const feather = "M-9 -46 C-14 -52 -20 -56 -27 -56 C-25 -50 -19 -45 -11 -43 Z";
-  if (tool >= 3) drawAt(paint, -2, 5, .32, 1, () => smoothOutlined(paint, tool === 4 ? "#c8453a" : "#d9a94a", feather, 1.6));
-  smoothOutlined(paint, "#f6ead0", feather, 1.6);
+  if (tool >= 3) drawAt(paint, -2, 5, .32, 1, () => smoothOutlined(paint, tool === 4 ? GOLD : "#d9a94a", feather, 1.6));
+  smoothOutlined(paint, tool === 4 ? "#2f7a63" : "#f6ead0", feather, 1.6);
 }
 function drawHelmet(paint, tool) {
-  const color = [null, "#8a7a5a", "#e0a050", "#7d93a5", "#dcebf2"][tool];
-  if (tool >= 2) { // a crest, taller each time
-    const high = [0, 0, 0, 3, 7][tool];
+  const color = [null, "#8a7a5a", "#e0a050", "#7d93a5", "#4c5868"][tool];
+  if (tool === 2 || tool === 3) { // a red crest, taller on iron
+    const high = tool === 3 ? 3 : 0;
     smoothOutlined(paint, "#c8453a", `M4 -51 C2 ${-61 - high} -16 ${-63 - high} -23 ${-54 + high * .6} C-18 -54 -13 -52 -10 -47 Z`, 1.9);
   }
   smoothOutlined(paint, color, "M-16 -37 C-16 -49 -7 -54 0 -53 C8 -52 13 -46 13 -38.6 C4 -42 -7 -41.6 -16 -37 Z", 2.1);
-  smoothLine(paint, tool === 4 ? GOLD : ink, tool === 4 ? 2.4 : 1.6, "M-15 -39.8 C-7 -44.4 4 -45 12.4 -41.4");
   if (tool === 1) for (const [x, y] of [[-8, -47.4], [0, -48.6], [7.4, -46.6]]) ellipse(paint, x, y, 1.5, 1.5, "#e3d2a4");
   if (tool >= 3) smoothOutlined(paint, color, "M-15.6 -38 C-9 -41 -5 -41 -3 -40 C-3 -33 -5 -28 -10 -25.6 C-14.6 -29 -16.4 -33 -15.6 -38 Z", 1.9);
-  if (tool === 4) smoothOutlined(paint, GOLD, "M-7 -45.6 C-12 -50 -18 -51 -22 -49.6 C-20 -44.6 -14 -42 -7 -42.6 Z", 1.6);
+  if (tool < 4) { smoothLine(paint, ink, 1.6, "M-15 -39.8 C-7 -44.4 4 -45 12.4 -41.4"); return; }
+  // Steel is dark, with a gold ridge and gold edges.
+  smoothOutlined(paint, GOLD, "M9 -48.6 C6 -58 -8 -61 -17 -51 C-18 -48 -18 -44 -17.4 -41 C-14 -50 -4 -54 9 -48.6 Z", 1.9);
+  smoothLine(paint, GOLD, 2.6, "M-15 -39.6 C-7 -44.2 4 -44.8 12.4 -41.2");
+  smoothLine(paint, GOLD, 1.8, "M-5 -38 C-5.4 -33 -7 -29.6 -10 -27.4");
 }
 // What each new shield carries: nothing, a stripe, a boss, an iron cross and at last a golden crown.
 function drawShieldMark(paint, tool) {
   if (tool === 1) line(paint, "#e3d2a4", 2.2, [[-7, -24], [-7, -13]]);
   if (tool === 2) { ellipse(paint, -7, -19, 4, 4.2, ink); ellipse(paint, -7, -19, 2.6, 2.8, "#f7dfa0"); }
   if (tool === 3) smoothLine(paint, "#dfe6e8", 2.4, "M-7 -24.6 L-7 -12 M-12 -20 L-2 -20");
-  if (tool === 4) smoothFill(paint, "#d99b2b", "M-11.6 -15.4 L-12 -22 L-9.2 -19.6 L-7 -23.6 L-4.8 -19.6 L-2 -22 L-2.4 -15.4 Z");
+  if (tool === 4) smoothFill(paint, GOLD, "M-11.6 -15.4 L-12 -22 L-9.2 -19.6 L-7 -23.6 L-4.8 -19.6 L-2 -22 L-2.4 -15.4 Z");
 }
 // Rats jab with a fork, raccoons swing a club from the side, and badgers bring a great axe down from overhead.
 function drawCampWeapon(paint, animal) {
@@ -5483,7 +5495,7 @@ function drawAnimal(paint, animal) {
   if (animal.role === "chieftain") smoothOutlined(paint, "#9c3a33", "M-8 -30 C-18 -26 -24 -12 -27 -2 C-20 1 -8 1 0 -3 L6 -28 Z", 2.2);
   // The best armor comes with a cape.
   if (!settler && isWarrior(animal) && (animal.gear ?? upgrades[animal.assignment]).armor.tool === 4)
-    smoothOutlined(paint, animal.assignment === "archer" ? "#2c5570" : "#b23c36", "M-6 -30 C-16 -27 -22 -14 -25 -2 C-18 0 -10 0 -4 -3 L5 -28 Z", 2.1);
+    smoothOutlined(paint, animal.assignment === "archer" ? HOOD_COLORS[4] : "#7a2f38", "M-6 -30 C-16 -27 -22 -14 -25 -2 C-18 0 -10 0 -4 -3 L5 -28 Z", 2.1);
   if (!stag && !owl) drawCachedArt(paint, animal.kind + " tail", drawTail, animal.kind);
   if (animal.role === "trapper") drawRopeCoil(paint);
   if (animal.assignment === "archer" && animal.role !== "slinger") {
