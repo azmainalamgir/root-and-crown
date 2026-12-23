@@ -137,61 +137,139 @@ const openingGuide = document.querySelector("#opening-guide");
 const openingGoal = document.querySelector("#opening-goal");
 const openingProgress = {
   assignedWood: false, woodPile: false, deliveredWood: false, recruited: false, farm: false, cottage: false,
-  mill: false, quarry: false, sevenFoxes: false, barracks: false, twoWarriors: false, boar: false, wildcat: false,
-  upgraded: false, newWeapon: false, bear: false, ratCamp: false,
+  secondFarmer: false, mill: false, quarry: false, barracks: false, twoWarriors: false, boar: false, healed: false,
+  wildcat: false, newWeapon: false, bear: false, ratCamp: false,
 };
 let openingDismissed = false;
 let openingShown = "";
 
-let openingTitle = "";
+let openingStep = "";
 function setOpeningDetails(open) {
   openingGoal.setAttribute("aria-expanded", String(open));
   document.querySelector("#opening-details").hidden = !open;
 }
 openingGoal.addEventListener("click", () => setOpeningDetails(openingGoal.getAttribute("aria-expanded") !== "true"));
+// What holds a goal back, in a few words, and a button for it where one tap helps. An urgent one shows even while the goal
+// is folded to its title, because the village is standing still.
+const idleVillagers = () => workers.filter(fox => fox.assignment === "idle").length;
+const jobAction = (job, label) => ({ label, act: () => changeStaffing(job, 1) });
+const openRecruiting = { label: "Open Villagers", act: () => openVillageDialog() };
+const openTrainingMenu = { label: "Open Warriors", act: () => openTraining() };
+function supplyBlocker(cost) {
+  const missing = missingSupplies(cost);
+  if (!missing.length) return null;
+  const text = `You need ${missing.join(" and ")}.`;
+  const resource = Object.keys(cost).find(name => resources[name] < cost[name]);
+  if (!idleVillagers() || !["wood", "stone"].includes(resource)) return { text };
+  if (wildWorkAvailable(resource)) {
+    return { text, urgent: true, ...jobAction(resource, `Assign to ${resource}`) };
+  }
+  return { text: `${text} No ${resource === "wood" ? "trees" : "rocks"} are left here, so tap some farther away.`, urgent: true };
+}
+function buildingBlocker(name, kind, count = 1) {
+  const sites = constructionSites.filter(site => site.kind === kind);
+  if (sites.length >= count) return { text: "Your villagers are building it." };
+  return supplyBlocker(buildings.find(building => building.name === name).cost) ??
+    { text: "You have enough to build it.", label: "Open Build", act: () => { if (buildMenu.hidden) toggleBuild(); } };
+}
+function farmBlocker() {
+  if (!openingProgress.farm) return buildingBlocker("Farm", "garden");
+  return idleVillagers() ? { text: "It needs a farmer.", urgent: true, ...jobAction("food", "Assign a farmer") }
+    : { text: "No one is free to farm.", ...openRecruiting };
+}
+function recruitBlocker() {
+  if (recruitment.length) return { text: "A new villager is on the way." };
+  return supplyBlocker({ food: RECRUIT_COST }) ?? { text: "You have enough food.", label: "Recruit", act: recruitFox };
+}
+function trainingBlocker() {
+  if (workers.some(fox => fox.assignment === "training")) return { text: "A warrior is in training." };
+  if (!workers.some(canTrainIdleFox)) return { text: "Training needs an idle villager.", ...openRecruiting };
+  return supplyBlocker(TRAIN_COST) ?? { text: "An idle villager is ready to train.", ...openTrainingMenu };
+}
+const isHurt = unit => unit.hp < unit.maxHp;
+// Fights ask for a big enough squad in good health.
+function squadBlocker(size) {
+  const squad = workers.filter(isWarrior);
+  if (squad.length < size) return { text: `You have ${squad.length} of ${size} warriors.`, ...openTrainingMenu };
+  const health = squad.reduce((sum, fox) => sum + fox.hp, 0) / squad.reduce((sum, fox) => sum + fox.maxHp, 0);
+  return health < .75 ? { text: "Your warriors are hurt. Heal at the campfire first.", urgent: !inFight() } : null;
+}
+let openingAction = null;
+document.querySelector("#opening-action").addEventListener("click", () => {
+  openingAction?.();
+  refreshOpeningGuide();
+});
 function refreshOpeningGuide() {
   const done = openingProgress;
+  if (done.farm && workers.filter(fox => fox.assignment === "food").length >= 2) done.secondFarmer = true;
   const fighters = workers.filter(isWarrior).length;
+  // `passes` marks goals that show the player has moved on: reaching one drops every goal before it.
   const steps = [
-    [done.assignedWood, "Bring in some wood", "Tap a nearby tree, or tap Idle and choose Wood. A villager will chop it and carry the wood home."],
-    [done.deliveredWood, "Watch for a wood delivery", done.woodPile
+    { done: done.assignedWood, title: "Bring in some wood",
+      blocker: () => idleVillagers() ? { text: "Your villagers are idle.", ...jobAction("wood", "Assign to wood") } : null,
+      hint: "Tap a nearby tree, or tap Idle and choose Wood. A villager will chop it and carry the wood home." },
+    { done: done.deliveredWood, title: "Watch for a wood delivery", hint: done.woodPile
       ? "Villagers carry wood from the pile in batches. Your total rises when a load reaches a drop-off."
-      : "A villager needs to reach a tree and spend 10 seconds chopping it."],
-    [done.recruited, "Recruit a villager", "Open Villagers and recruit a villager for 10 food. A new villager arrives after 15 seconds."],
-    [done.farm, "Build a second farm", "Each farm needs one villager. Build a farm, then assign another villager to Food."],
-    [done.cottage, "Make room with a cottage", "A cottage holds four more villagers. If you need stone, tap a rock or assign a villager to Stone."],
-    [done.mill, "Build a lumber camp", "Place it beside uncut trees. Villagers assigned to Wood will then gather around it."],
-    [done.quarry, "Build a quarry", "Rocks run out, but a quarry gives stone for as long as a villager works there."],
-    [done.sevenFoxes, `Grow to 7 villagers (${resources.population} / 7)`, "Recruit more in Villagers. Build a cottage whenever you run out of room."],
-    [done.barracks, "Build a barracks", "Open Build and place a barracks."],
-    [done.twoWarriors, `Train 2 warriors (${fighters} / 2)`, "Open Warriors and tap Train. Training costs 15 food and needs an idle villager, and warriors can't go back to other jobs."],
-    [done.boar, "Defeat the boar", "It roams the woods southeast of town. Bring your warriors and tap it to attack."],
-    [done.wildcat, "Defeat the wildcat", "Heal at the campfire first, then cross the bridge to the west. It hits harder than the boar."],
-    [done.upgraded, "Upgrade your warriors", "Open Warriors, tap Upgrades and improve a weapon or armor with wood."],
-    [done.newWeapon, "Make a better weapon", "Buy all three levels of a sword or bow, then spend wood and stone on the next one."],
-    [done.bear, "Defeat the bear", "Its den is in the northeast. Bring several upgraded warriors, and heal at the campfire first."],
-    [done.ratCamp, "Clear the rat camp", "It lies south of the town hall. Its rats fight together, so bring your whole squad. Camps give iron, which bronze gear and better need."],
+      : "A villager needs to reach a tree and spend 10 seconds chopping it." },
+    { done: done.recruited, title: "Recruit a villager", blocker: recruitBlocker,
+      hint: "Open Villagers and recruit a villager for 10 food. A new villager arrives after 15 seconds." },
+    { done: done.secondFarmer, title: done.farm ? "Staff the second farm" : "Build a second farm", blocker: farmBlocker,
+      hint: "Each farm needs one villager. Build a farm, then assign another villager to Food." },
+    { done: done.cottage, title: "Make room with a cottage", blocker: () => buildingBlocker("Cottage", "cottage"),
+      hint: "A cottage holds four more villagers. If you need stone, tap a rock or assign a villager to Stone." },
+    { done: done.mill, title: "Build a lumber camp", blocker: () => buildingBlocker("Lumber Camp", "mill"),
+      hint: "Place it beside uncut trees. Villagers assigned to Wood will then gather around it." },
+    { done: done.barracks, passes: true, title: "Build a barracks", blocker: () => buildingBlocker("Barracks", "barracks"),
+      hint: "It trains warriors, so you can hunt in the woods and raid camps." },
+    { done: done.twoWarriors, passes: true, title: `Train 2 warriors (${fighters} / 2)`, blocker: trainingBlocker,
+      hint: "Open Warriors and train a swordsman and an archer. Each costs 15 food and takes an idle villager for good." },
+    { done: done.boar, passes: true, title: "Defeat the boar", blocker: () => squadBlocker(2),
+      hint: "It roams the woods southeast of town. Bring your warriors and tap it to attack." },
+    { done: done.healed, title: "Heal at the campfire", blocker: () => fighters ? null : trainingBlocker(),
+      hint: "Lead your warriors to the clearing by the town hall and wait until everyone is healthy. The wildcat hits harder than the boar." },
+    { done: done.wildcat, passes: true, title: "Defeat the wildcat", blocker: () => squadBlocker(2),
+      hint: "Cross the bridge to the west. If the fight goes badly, tap Retreat and heal at the campfire." },
+    { done: done.newWeapon, title: "Make a better weapon",
+      hint: "Open Warriors and tap Upgrades. Buy all three levels of a sword or bow with wood, then spend wood and stone on the next one." },
+    { done: done.ratCamp, passes: true, title: "Clear the rat camp", blocker: () => squadBlocker(4),
+      hint: "It lies south of the town hall. Its rats fight together, so bring at least four healthy warriors. Camps give iron, which bronze gear and better need." },
+    { done: done.quarry, title: "Build a quarry", blocker: () => buildingBlocker("Quarry", "quarry"),
+      hint: "Rocks run out, but a quarry gives stone for as long as a villager works there." },
+    { done: done.bear, title: "Defeat the bear", blocker: () => squadBlocker(5),
+      hint: "Its den is in the northeast. Bring at least five warriors with stone swords and hunting bows, and heal at the campfire first." },
     ...[["rat", "Clear the second rat camp", "It lies", "More rats wait in its tents, so bring about seven warriors with stone swords and hunting bows at level 3."],
       ["raccoon", "Clear the raccoon villages", "They lie", "Most raccoons stay in their tents until you attack. Bring sixteen warriors or more with bronze gear at level 3. When a chieftain's red circle appears, tap Dodge."],
       ["badger", "Clear the badger stronghold", "It lies", "Spend your iron on steel swords and bows, raise them to level 3 and bring about thirty warriors. Tap Dodge when the chieftain's red circle appears, or his slam throws your warriors back."]].map(([kind, title, where, advice]) => {
       const camps = settlements.filter(camp => camp.kind === kind && camp !== settlements[0]), cleared = camps.filter(camp => camp.cleared).length;
       const left = [...new Set(camps.filter(camp => !camp.cleared).map(compassFromHall))].join(" and ");
-      return [cleared === camps.length, camps.length > 1 ? `${title} (${cleared} / ${camps.length})` : title,
-        `${where} far to the ${left} of the town hall. ${advice}`];
+      return { done: cleared === camps.length, passes: kind === "rat", title: camps.length > 1 ? `${title} (${cleared} / ${camps.length})` : title,
+        hint: `${where} far to the ${left} of the town hall. ${advice}` };
     }),
   ];
-  const next = steps.find(([complete]) => !complete);
+  const passed = steps.findLastIndex(step => step.done && step.passes);
+  const next = steps.find((step, index) => index > passed && !step.done);
+  document.querySelector("#show-goals").hidden = !openingDismissed || !next;
   openingGuide.hidden = !ruler || openingDismissed || !next;
   if (openingGuide.hidden) return;
-  const [, title, hint] = next;
-  if (openingShown === title + hint) return;
-  openingShown = title + hint;
+  const { title, hint } = next, blocker = next.blocker?.() ?? null;
+  openingAction = blocker?.act ?? null;
+  const shown = [title, hint, blocker?.text, blocker?.label, blocker?.urgent].join("|");
+  if (openingShown === shown) return;
+  openingShown = shown;
   // The first goal opens with its hint. Later ones arrive as one line that opens on tap.
-  if (openingTitle !== title) setOpeningDetails(!openingTitle);
-  openingTitle = title;
-  document.querySelector("#opening-step").textContent = steps.indexOf(next) + 1;
-  document.querySelector("#opening-title").textContent = title;
+  const step = String(steps.indexOf(next) + 1);
+  if (openingStep !== step) setOpeningDetails(!openingStep);
+  openingStep = step;
+  document.querySelector("#opening-step").textContent = step;
+  const titleText = document.querySelector("#opening-title");
+  if (titleText.textContent !== title) titleText.textContent = title; // announced to screen readers when it changes
   document.querySelector("#opening-hint").textContent = hint;
+  const row = document.querySelector("#opening-blocker"), button = document.querySelector("#opening-action");
+  row.hidden = !blocker;
+  row.classList.toggle("urgent", Boolean(blocker?.urgent));
+  document.querySelector("#opening-reason").textContent = blocker?.text ?? "";
+  button.hidden = !blocker?.act;
+  button.textContent = blocker?.label ?? "";
 }
 
 function markOpeningProgress(milestone) {
@@ -206,6 +284,13 @@ function markOpeningProgress(milestone) {
 document.querySelector("#dismiss-opening-guide").addEventListener("click", () => {
   openingDismissed = true;
   refreshOpeningGuide();
+  showNotice("Goals are hidden. Help (?) can bring them back.");
+});
+document.querySelector("#show-goals").addEventListener("click", () => {
+  openingDismissed = false;
+  setHelp(false);
+  refreshOpeningGuide();
+  setOpeningDetails(true);
 });
 const floatingEvents = [];
 function showNotice(message) {
@@ -1060,7 +1145,6 @@ function updateResourceHud() {
     element.textContent = name === "capacity" ? "/" + amount : amount < 1000 ? amount : (Math.floor(amount / 100) / 10) + "k";
   }
   if (villageDialog.open && !selectedFox) refreshRecruitment();
-  if (resources.population >= 7) markOpeningProgress("sevenFoxes");
   refreshOpeningGuide();
   refreshBuildCosts();
 }
@@ -2434,7 +2518,6 @@ function buyUpgrade(job, part) {
   for (const [name, amount] of Object.entries(next.cost)) resources[name] -= amount;
   if (ladder.level < (ladder.levels ?? UPGRADE_LEVELS)) ladder.level++;
   else { ladder.tool++; ladder.level = 0; }
-  if (job !== "king") markOpeningProgress("upgraded");
   if (job !== "king" && part === "weapon" && ladder.tool > 0) markOpeningProgress("newWeapon");
   updateResourceHud(); refreshBarracks();
   document.querySelector("#training-status").textContent =
@@ -4086,6 +4169,7 @@ function healWarriorsAtTownHall(dt) {
     for (const fox of eligible) if (isWarrior(fox)) fox.healing = true;
   }
   if (villageTime - healingDisplay.completedAt < 3) needsDraw = true;
+  if (openingProgress.boar && workers.some(isWarrior) && !inFight() && ![king, ...workers.filter(isWarrior)].some(isHurt)) markOpeningProgress("healed");
 }
 
 function landingSpot() {
@@ -4418,6 +4502,7 @@ document.addEventListener("pointerdown", event => {
   if (!quickAssign.contains(event.target) && !idleRole.contains(event.target)) closeQuickAssign();
 });
 
+let guideCheckAt = 0;
 function update(dt) {
   const { x: kingX, y: kingY } = king;
   let { x, y } = stick;
@@ -4439,6 +4524,7 @@ function update(dt) {
   else if (boat.aboard) sailBoat(dt, x, y);
   else if (boat.walk) followWalkToBoat(dt);
   else walk(king, x * speed, y * speed);
+  if (Math.hypot(king.x - kingX, king.y - kingY) > .1) king.steppedAt = villageTime;
   refreshResourceAction();
   refreshHallAction();
   refreshBarracksAction();
@@ -4450,6 +4536,10 @@ function update(dt) {
     else counts.workers++;
   }
   refreshRoles(counts);
+  if (villageTime >= guideCheckAt) {
+    guideCheckAt = villageTime + .25;
+    refreshOpeningGuide();
+  }
   document.querySelector(".squad-actions").hidden = !counts.warriors;
   // Defend can be given near the town hall, and stays in view while it is the current order.
   defendButton.hidden = combat.order !== "defend" && Math.hypot(king.x - nearestFire(king).x, king.y - nearestFire(king).y) > GUARD_RANGE;
@@ -6495,7 +6585,7 @@ function draw(now = 0) {
     const source = item.source ?? item;
     const active = isTimedWork(source.claimed?.task);
     const resource = wildResource(item);
-    const highlighted = resource && (source === hovered?.target || source === nearbyResource || source.queued ||
+    const highlighted = resource && (source === hovered?.target || source === nearbyResource && !strolling() || source.queued ||
       visibleAreas.some(area => area.resource === resource && inWorkArea(area, source)));
     const jitter = active && resource ? Math.sin(villageTime * 22) * 2 : 0;
     if (item.kind === "rock") {
@@ -6816,13 +6906,19 @@ function hoverText({ type, target }) {
   }
   return type === "hall" ? ["Town hall", "Manage villagers"] : ["Barracks", "Train warriors"];
 }
+// Labels and tree or rock buttons wait until the King stops, so that they don't flash past on a walk. Their keys always work.
+const QUIET_SECONDS = .4, LABEL_SECONDS = .3;
+const strolling = () => villageTime - (king.steppedAt ?? -Infinity) < QUIET_SECONDS;
+let hoveredAt = 0;
+const nearbyActions = document.querySelector(".context-actions");
 function refreshHover() {
+  nearbyActions.classList.toggle("strolling", strolling());
   const busy = !ruler || !cursor.inside || placement || areaPreview || flight.airborne || villageDialog.open ||
-    !help.hidden || !buildMenu.hidden;
+    !help.hidden || !buildMenu.hidden || king.steppedAt > cursor.movedAt; // the land moved under a resting mouse
   const next = busy ? null : thingAt(...worldPoint(cursor));
-  if (next?.target !== hovered?.target) needsDraw = true;
+  if (next?.target !== hovered?.target) { needsDraw = true; hoveredAt = villageTime; }
   hovered = next;
-  hoverLabel.hidden = !hovered;
+  hoverLabel.hidden = !hovered || strolling() || villageTime - hoveredAt < LABEL_SECONDS;
   canvas.style.cursor = hovered ? "pointer" : "";
   if (!hovered) return;
   const [title, detail] = hoverText(hovered);
@@ -6837,6 +6933,7 @@ canvas.addEventListener("pointermove", event => {
   if (event.pointerType !== "mouse") { cursor.inside = false; return; }
   const moved = !cursor.inside || Math.hypot(event.clientX - cursor.clientX, event.clientY - cursor.clientY) > 0;
   cursor.clientX = event.clientX; cursor.clientY = event.clientY; cursor.inside = true;
+  if (moved) cursor.movedAt = villageTime;
   // The mouse takes over a preview as soon as it moves, unless a walking key is held.
   if (moved && !keys.size) {
     if (placement) placement.follow = "cursor";
