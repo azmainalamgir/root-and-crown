@@ -295,6 +295,7 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 .tool-path .ahead canvas { opacity: .45; }
 .tool-path .lock { position: absolute; right: -7px; bottom: -6px; width: 20px; height: 20px; }
 .gear-card .button { justify-content: space-between; gap: 8px; width: 100%; min-height: 50px; padding: 0 13px; line-height: 1.2; text-align: left; }
+.gear-card .button > span:first-child { min-width: 0; white-space: normal; }
 .gear-card .button b, .gear-card .button small { display: block; font-family: inherit; }
 .gear-card .button small { color: inherit; font-weight: 700; }
 .gear-card .button small:empty { display: none; }

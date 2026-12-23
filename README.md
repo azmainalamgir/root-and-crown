@@ -77,9 +77,17 @@ Supplies are credited when a villager reaches the appropriate drop-off. After de
 
 In `game.js`, change `WALK_SPEED` to tune movement and `landmarks` to place scenery. The terrain and all character art are drawn from shapes in Canvas 2D.
 
-The Stag speeds up gathering and building production by 20%. The Wolf adds 3 attack to every warrior. The Owl can fly.
+Each King has a boost that grows with his scepters, and his own starting stats. Both are in `rulers` in `game.js`.
 
-The Owl King takes off with **Fly** and glides over trees, rocks, and the river at 1.6 times walking speed, with a soft start and stop. He turns back 850 pixels from the town hall, which reaches the boar and the bear but not the wildcat. In the air he cannot attack, be hurt, place buildings, or give orders to villagers and warriors, and enemies ignore him. His warriors wait where he took off. He lands on clear ground, and cannot take off for 3 seconds after being hit.
+| King | Boost | First scepter | Second | Third | Health | Attack | Defense |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Stag | Gathering and building production speed | +5% | +8% | +10% | 200 | 16 | 5 |
+| Wolf | Warrior attack | +5% | +8% | +10% | 220 | 19 | 5 |
+| Owl | Flight range | +10% | +15% | +20% | 160 | 16 | 5 |
+
+Attack keeps its fractions in a fight, but the menu shows whole numbers.
+
+The Owl King takes off with **Fly** and glides over trees, rocks, and the river at 1.6 times walking speed, with a soft start and stop. He turns back 935 pixels from the town hall, and farther with better scepters. In the air he cannot attack, be hurt, place buildings, or give orders to villagers and warriors, and enemies ignore him. His warriors wait where he took off. He lands on clear ground, and cannot take off for 3 seconds after being hit.
 
 The high overhead view uses broad roof planes and short front walls. Every character uses the same style: smooth curves, a dark outline, and flat color, drawn with the `smooth` helpers in `game.js`. The villagers share one silhouette and carry different supplies. Characters are drawn facing right with their feet at the origin.
 
@@ -109,7 +117,7 @@ A hit takes the attacker's attack minus the target's defense, and never less tha
 | --- | --- | --- | --- |
 | Swordsman | 150 | 16 | 5 |
 | Archer | 75 | 13 | 1 |
-| King | 200 | 16 | 5 |
+| King | See above | | |
 | Boar | 180 | 17 | 0 |
 | Wildcat | 220 | 20 | 2 |
 | Bear | 550 | 45 | 10 |
@@ -120,7 +128,7 @@ Enemies get stronger with distance from the town hall. Everything within 1,200 p
 
 ### Upgrades and the bear
 
-The Warriors menu shows one kind of warrior at a time, with its health, attack and defense, and also upgrades it. Swordsmen and archers each have a weapon ladder and an armor ladder, and an upgrade applies to every warrior of that kind. A ladder has five tools with three small levels each: buy all three levels, then the next tool. Each level adds 1 point and each new tool starts 5 points above the last one's start. Weapons add attack; armor adds defense. The King has a weapon ladder and an armor ladder of his own on the same terms, except that his last two tools cost 60 and 120 food in place of iron.
+The Warriors menu shows one kind of warrior at a time, with its health, attack and defense, and also upgrades it. Swordsmen and archers each have a weapon ladder and an armor ladder, and an upgrade applies to every warrior of that kind. A ladder has five tools with three small levels each: buy all three levels, then the next tool. Each level adds 1 point and each new tool starts 5 points above the last one's start. Weapons add attack; armor adds defense. The King has a ladder of three scepters and a ladder of five mantles on the same terms, except that his last two mantles cost 60 and 120 food in place of iron.
 
 | Tool | Buying the tool | Its three levels |
 | --- | --- | --- |

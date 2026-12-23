@@ -22,10 +22,12 @@ const king = { kind: "stag", x: 1110, y: 760, radius: 12, facing: 1, step: 0 };
 const townHall = { x: 1211, y: 611 };
 const HALL_SCALE = 1.1;
 const BUILDING_SCALE = 1.2;
+// Each King's boost starts at the first number and moves to the next with each new scepter.
+// Gathering speed, warrior attack and flight range are multiplied by it. Stats are balance guesses, to tune in play.
 const rulers = {
-  stag: { name: "Stag King", trait: "+20% gathering speed", gathering: 1.2, might: 0 },
-  wolf: { name: "Wolf King", trait: "+3 warrior attack", gathering: 1, might: 3 },
-  owl: { name: "Owl King", trait: "Flies over the woods", gathering: 1, might: 0 },
+  stag: { name: "Stag King", boost: "gathering speed", gathering: [1.05, 1.08, 1.1], stats: { health: 200, attack: 16, defense: 5 } },
+  wolf: { name: "Wolf King", boost: "warrior attack", might: [1.05, 1.08, 1.1], stats: { health: 220, attack: 19, defense: 5 } },
+  owl: { name: "Owl King", boost: "flight range", range: [1.1, 1.15, 1.2], stats: { health: 160, attack: 16, defense: 5 } },
 };
 const deliveryPoint = [townHall.x, townHall.y + 35];
 const workers = [];
@@ -250,26 +252,32 @@ const upgrades = {
     weapon: { tool: 0, level: 0, names: ["Short bow", "Hunting bow", "Longbow", "Iron-tipped bow", "Steel-tipped bow"] },
     armor: { tool: 0, level: 0, names: ["Leaf cloak", "Padded jerkin", "Studded leather", "Iron mail", "Steel mail"] },
   },
-  // The King's own gear works the same for the Stag, the Wolf and the Owl.
+  // Every King has three scepters, one for each step of his boost, and five mantles.
   king: {
-    weapon: { tool: 0, level: 0, names: ["Twig scepter", "Oak scepter", "Bronze scepter", "Iron scepter", "Golden scepter"] },
+    weapon: { tool: 0, level: 0, names: ["Twig scepter", "Bronze scepter", "Golden scepter"] },
     armor: { tool: 0, level: 0, names: ["Plain tunic", "Wool mantle", "Leather mantle", "Iron mantle", "Golden mantle"] },
   },
 };
 const upgradeLevelCosts = [[25, 35, 45], [60, 70, 80], [100, 110, 120], [140, 155, 170], [190, 210, 230]]; // wood
 const upgradeToolCosts = [null, { wood: 100, stone: 40 }, { wood: 175, stone: 80 },
   { wood: 250, stone: 120, iron: 20 }, { wood: 350, stone: 175, iron: 40 }];
-// The King's last two tools cost food in place of iron, so they never compete with the warriors for it.
+// The King's last two mantles cost food in place of iron, so they never compete with the warriors for it.
 const kingToolCosts = [...upgradeToolCosts.slice(0, 3), { wood: 250, stone: 120, food: 60 }, { wood: 350, stone: 175, food: 120 }];
 const toolCost = (job, tool) => (job === "king" ? kingToolCosts : upgradeToolCosts)[tool];
 const ladderPoints = ({ tool, level }) => tool * UPGRADE_PER_TOOL + level * UPGRADE_PER_LEVEL;
 // The King has upgrades of his own, so he stays at his starting numbers until `upgrades` has a king entry.
-// The ruler's might helps warriors only.
+// What the King multiplies: "gathering", "might" (warriors only, not himself) or "range". 1 when he has no such boost.
+const rulerBoost = (kind, scepter = upgrades.king.weapon.tool) => ruler?.[kind]?.[scepter] ?? 1;
+const boostText = scepter => {
+  const steps = ruler.gathering || ruler.might || ruler.range;
+  return `+${Math.round((steps[scepter] - 1) * 100)}%`;
+};
 const upgradePoints = (job, part) => upgrades[job] ? ladderPoints(upgrades[job][part]) : 0;
-const attackOf = job => FIGHTERS[job].attack + upgradePoints(job, "weapon") + (job === "king" ? 0 : ruler?.might || 0);
-const defenseOf = job => FIGHTERS[job].defense + upgradePoints(job, "armor");
+const attackOf = (job, extra = 0) => (FIGHTERS[job].attack + upgradePoints(job, "weapon") + extra) * (job === "king" ? 1 : rulerBoost("might"));
+const defenseOf = (job, extra = 0) => FIGHTERS[job].defense + upgradePoints(job, "armor") + extra;
 // The Owl King's flight. Speed, range and the delay after a hit are guesses, to tune in play.
-const FLY_SPEED = WALK_SPEED * 1.6, FLY_RANGE = 850, FLY_EDGE = 110, FLY_LIFT = 58, FLY_HIT_DELAY = 3;
+const FLY_SPEED = WALK_SPEED * 1.6, FLY_BASE_RANGE = 850, FLY_EDGE = 110, FLY_LIFT = 58, FLY_HIT_DELAY = 3;
+const flyRange = () => FLY_BASE_RANGE * rulerBoost("range");
 const flight = { airborne: false, landing: null, height: 0, vx: 0, vy: 0, perch: null, edgeNoticed: false };
 // Warriors, enemies and healing treat an airborne King as if he were away.
 const squadLeader = () => flight.airborne ? flight.perch : king;
@@ -444,6 +452,8 @@ function moveAnimal(animal, dx, dy) {
 function chooseKing(kind) {
   king.kind = kind;
   ruler = rulers[kind];
+  Object.assign(FIGHTERS.king, ruler.stats);
+  king.hp = king.maxHp = FIGHTERS.king.health;
   kingPicker.close();
   for (const fox of workers) if (fox.assignment === "idle") fox.parking = campfireSpot(fox);
   refreshOpeningGuide();
@@ -1007,7 +1017,7 @@ function walkTo(fox, [x, y], dt) {
   const dx = x - fox.x;
   const dy = y - fox.y;
   const distance = Math.hypot(dx, dy);
-  const fraction = distance ? Math.min(1, FOX_SPEED * ruler.gathering * dt / distance) : 0;
+  const fraction = distance ? Math.min(1, FOX_SPEED * rulerBoost("gathering") * dt / distance) : 0;
   walk(fox, dx * fraction, dy * fraction);
   return Math.hypot(x - fox.x, y - fox.y) <= .01;
 }
@@ -1299,7 +1309,7 @@ function updateWorkerTask(fox, dt) {
     releaseTask(fox);
   } else if (villageTime >= (task.target.nextHarvestAt ?? 0)) {
     const { resource, interval } = task.target.production;
-    task.target.nextHarvestAt = villageTime + interval / ruler.gathering;
+    task.target.nextHarvestAt = villageTime + interval / rulerBoost("gathering");
     startDelivery(fox, resource, 1);
   }
 }
@@ -1466,10 +1476,14 @@ function refreshBarracks() {
     if (job !== "king") tab.querySelector("b").textContent = count(job);
   }
   document.querySelector("#warrior-health").textContent = FIGHTERS[shownWarrior].health;
-  document.querySelector("#warrior-attack").textContent = attackOf(shownWarrior);
+  document.querySelector("#warrior-attack").textContent = Math.round(attackOf(shownWarrior));
   document.querySelector("#warrior-defense").textContent = defenseOf(shownWarrior);
   const train = document.querySelector("#train-warrior"), waiting = queued(shownWarrior);
-  train.hidden = document.querySelector("#barracks-summary").hidden = shownWarrior === "king";
+  train.hidden = shownWarrior === "king";
+  if (shownWarrior === "king") {
+    document.querySelector("#barracks-summary").textContent = `${ruler.name}: ${boostText(upgrades.king.weapon.tool)} ${ruler.boost}. ` +
+      (upgrades.king.weapon.tool + 1 < upgrades.king.weapon.names.length ? "New scepters raise it." : "Fully raised.");
+  }
   train.disabled = !selectedBarracks || !workers.some(canTrainIdleFox);
   train.setAttribute("aria-label", (shownWarrior === "swordsman" ? "Train a swordsman" : "Train an archer") +
     (waiting ? `. ${waiting} in training` : ""));
@@ -1512,7 +1526,7 @@ function nextUpgrade(job, part) {
   return tool + 1 < names.length ? { cost: toolCost(job, tool + 1), label: names[tool + 1] } : null;
 }
 function upgradeEffect(job, part) {
-  return part === "weapon" ? `Attack ${attackOf(job)}` : `Defense ${defenseOf(job)}`;
+  return part === "weapon" ? `Attack ${Math.round(attackOf(job))}` : `Defense ${defenseOf(job)}`;
 }
 // What the next purchase adds, in points.
 function upgradeGain({ level }) {
@@ -1537,8 +1551,10 @@ function refreshUpgrades() {
   for (const card of barracksPanel.querySelectorAll("[data-ladder]")) {
     const part = card.dataset.ladder, ladder = upgrades[job][part], button = card.querySelector("[data-upgrade]");
     const next = nextUpgrade(job, part), missing = next ? missingSupplies(next.cost) : [];
-    const newTool = Boolean(next) && ladder.level === UPGRADE_LEVELS, points = part === "weapon" ? attackOf(job) : defenseOf(job);
-    const effect = next ? `${upgradeEffect(job, part)} → ${points + upgradeGain(ladder)}` : upgradeEffect(job, part);
+    const newTool = Boolean(next) && ladder.level === UPGRADE_LEVELS, after = Math.round((part === "weapon" ? attackOf : defenseOf)(job, upgradeGain(ladder)));
+    // A new scepter also moves the King's boost to its next step.
+    const boost = job === "king" && part === "weapon" && newTool ? `, boost ${boostText(ladder.tool + 1)}` : "";
+    const effect = next ? `${upgradeEffect(job, part)} → ${after}${boost}` : upgradeEffect(job, part);
     setText(card.querySelector("strong"), ladder.names[ladder.tool]);
     card.querySelectorAll(".pips i").forEach((pip, index) => pip.classList.toggle("on", index < ladder.level));
     button.classList.toggle("new-tool", newTool);
@@ -2225,11 +2241,11 @@ function updateFlight(dt, inputX, inputY) {
   // Near the edge of his range, outward speed fades to nothing and then turns into a drift home.
   const dx = king.x - townHall.x, dy = king.y - townHall.y, distance = Math.hypot(dx, dy) || 1;
   const outward = (flight.vx * dx + flight.vy * dy) / distance;
-  const allowed = FLY_SPEED * clamp((FLY_RANGE - distance) / FLY_EDGE, -.35, 1);
+  const allowed = FLY_SPEED * clamp((flyRange() - distance) / FLY_EDGE, -.35, 1);
   if (outward > allowed) {
     flight.vx -= (outward - allowed) * dx / distance;
     flight.vy -= (outward - allowed) * dy / distance;
-    if (distance > FLY_RANGE - 25 && !flight.edgeNoticed) {
+    if (distance > flyRange() - 25 && !flight.edgeNoticed) {
       flight.edgeNoticed = true;
       showNotice("The Owl King won't fly farther from the town hall.");
     }
@@ -2979,14 +2995,14 @@ const SHIELD_COLORS = ["#795038", "#5f7a45", "#cf8f40", "#7d93a5", "#dcebf2"];
 const BOW_COLORS = ["#8a5a3a", "#b8702f", "#5a3a28", "#7d93a5", "#dcebf2"];
 const ARROW_COLORS = ["#dcebf2", "#dcebf2", "#dcebf2", "#7d93a5", "#f7fbfd"];
 const ARMOR_COLORS = ["#58853b", "#c2a06a", "#7a4f36", "#7d93a5", "#dcebf2"];
-const SCEPTER_COLORS = ["#a5703f", "#8a5a3a", "#e0a050", "#7d93a5", "#f7cf57"];
+const SCEPTER_COLORS = ["#a5703f", "#e0a050", "#f7cf57"];
 const MANTLE_COLORS = ["#b58ac0", "#4f7a8a", "#8a5a3c", "#7d93a5", "#f7cf57"];
 function drawScepter(paint, tool, bottom, top) {
   smoothLine(paint, ink, 5.6, `M0 ${bottom} L0 ${top}`);
   smoothLine(paint, SCEPTER_COLORS[tool], 2.6, `M0 ${bottom} L0 ${top}`);
   if (!tool) return smoothOutlined(paint, "#6d9a45", `M0 ${top + 3} C5 ${top + 2} 7 ${top - 2} 6 ${top - 5} C2 ${top - 4} 0 ${top - 1} 0 ${top + 3} Z`, 1.5);
-  const size = 3.6 + tool * .4;
-  smoothOutlined(paint, ["", "#6d9a45", "#5aa7c0", "#c94f3b", "#c94f3b"][tool], `M0 ${top - size * 1.7} L${size} ${top - 2} L0 ${top + size} L${-size} ${top - 2} Z`, 1.8);
+  const size = 3.8 + tool * .6;
+  smoothOutlined(paint, ["", "#5aa7c0", "#c94f3b"][tool], `M0 ${top - size * 1.7} L${size} ${top - 2} L0 ${top + size} L${-size} ${top - 2} Z`, 1.8);
 }
 // One piece of gear on its own, for the Warriors menu.
 function drawTool(icon, job, part, tool) {
@@ -4058,7 +4074,7 @@ function drawMinimap() {
   mapCtx.fillStyle = "#95734d"; mapCtx.fillRect(bridgeLeft * sx, (BRIDGE.y - 15) * sy, (bridgeRight - bridgeLeft) * sx, 30 * sy);
   function dot(item, color, radius) { mapCtx.beginPath(); mapCtx.fillStyle = color; mapCtx.arc(item.x * sx, item.y * sy, radius, 0, Math.PI * 2); mapCtx.fill(); }
   if (flight.airborne) {
-    mapCtx.beginPath(); mapCtx.ellipse(townHall.x * sx, townHall.y * sy, FLY_RANGE * sx, FLY_RANGE * sy, 0, 0, Math.PI * 2);
+    mapCtx.beginPath(); mapCtx.ellipse(townHall.x * sx, townHall.y * sy, flyRange() * sx, flyRange() * sy, 0, 0, Math.PI * 2);
     mapCtx.strokeStyle = "#fff9ddaa"; mapCtx.lineWidth = 1; mapCtx.setLineDash([3, 3]); mapCtx.stroke(); mapCtx.setLineDash([]);
   }
   for (const site of constructionSites) dot(site, "#806043", 2.5);
