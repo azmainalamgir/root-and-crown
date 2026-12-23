@@ -184,8 +184,8 @@ function riverX(y) {
   return 538 + Math.sin((y - 520) / 215) * 102 + Math.sin(y / 87) * 19;
 }
 
-const RIVER_HALF_WIDTH = 76;
-const RIVER_BANK_WIDTH = 18;
+const RIVER_HALF_WIDTH = 95;
+const RIVER_BANK_WIDTH = 36;
 
 // The same river outline is used for painting and collision.
 function inWater(x, y) {
@@ -272,6 +272,10 @@ const hallVisualClearance = {
 for (let i = landmarks.length - 1; i >= 0; i--) {
   const item = landmarks[i];
   if (!["tree", "rock"].includes(item.kind)) continue;
+  if (Math.abs(item.x - riverX(item.y)) < RIVER_HALF_WIDTH + RIVER_BANK_WIDTH + item.radius) {
+    landmarks.splice(i, 1);
+    continue;
+  }
   const dx = (item.x - clearing.x) / (clearing.rx * 1.25);
   const dy = (item.y - clearing.y) / (clearing.ry * 1.25);
   // Tree canopies extend much farther than their collision circles.
@@ -2133,8 +2137,6 @@ function makeGround() {
   soil.globalCompositeOperation = "source-over";
   paint.drawImage(dirt, 0, 0);
 
-  paint.fillStyle = "#748e46";
-  paint.fill(riverPath(RIVER_BANK_WIDTH + 2));
   paint.fillStyle = "#e5c48d";
   paint.fill(riverPath(RIVER_BANK_WIDTH));
   paint.fillStyle = "#69b6bd";
@@ -2149,7 +2151,7 @@ function makeGround() {
     for (let row = 24; row < WORLD.height; row += 48) {
       const y = row + noise(row, side, 31) * 25;
       if (Math.abs(y - BRIDGE.y) < 49 || noise(row, side, 32) < .32) continue;
-      const x = riverX(y) + side * (RIVER_HALF_WIDTH + 7 + noise(row, side, 33) * 4);
+      const x = riverX(y) + side * (RIVER_HALF_WIDTH + 12 + noise(row, side, 33) * 14);
       const size = 2 + noise(row, side, 34) * 2.5;
       ellipse(paint, x, y, size + 1, size * .7 + 1, "#ae956c");
       ellipse(paint, x - .6, y - .9, size, size * .64, "#d9c5a0");
@@ -2165,32 +2167,18 @@ function drawTimberBridge(paint) {
   const width = bridgeRight - bridgeLeft;
   const top = BRIDGE.y - BRIDGE.halfHeight;
   const bottom = BRIDGE.y + BRIDGE.halfHeight;
-  block(paint, bridgeLeft + 3, top + 6, width - 2, 65, 7, "#284b4850");
-  block(paint, bridgeLeft, top, width, 64, 5, "#805034", ink, 3);
-  block(paint, bridgeLeft + 2, top + 3, width - 4, 54, 3, "#ce9859");
+  block(paint, bridgeLeft + 2, top + 4, width, 61, 5, "#284b4840");
+  block(paint, bridgeLeft, top, width, 60, 4, "#c4915a", "#69482f", 2.5);
 
-  const plankCount = Math.round(width / 16);
-  const plankWidth = (width - 8) / plankCount;
-  const tones = ["#ca9052", "#d5a261", "#dba66a", "#cf985a"];
-  for (let i = 0; i < plankCount; i++) {
-    const x = bridgeLeft + 4 + i * plankWidth;
-    const grainX = x + 3 + (i % 3) * 2;
-    paint.fillStyle = tones[i % tones.length];
-    paint.fillRect(x, top + 5, plankWidth - 1, 48);
-    line(paint, "#8b5b3d", 1.4, [[x + plankWidth - 1, top + 6], [x + plankWidth - 1, bottom - 7]]);
-    line(paint, "#f2c38470", 1.2, [[grainX, top + 13 + i % 5], [grainX + .8, top + 33 + i % 7]]);
+  const plankCount = Math.round(width / 23);
+  for (let i = 1; i < plankCount; i++) {
+    const x = bridgeLeft + width * i / plankCount;
+    line(paint, "#a37348", 1.4, [[x, top + 5], [x, bottom - 5]]);
   }
-
   for (const y of [top + 2, bottom - 2]) {
-    for (const x of [bridgeLeft + width / 3, bridgeLeft + width * 2 / 3]) {
-      block(paint, x - 3, y - 3, 6, 12, 2, "#815034", ink, 1.5);
-    }
-    line(paint, ink, 8, [[bridgeLeft + 3, y], [bridgeRight - 3, y]]);
-    line(paint, "#a77145", 5, [[bridgeLeft + 3, y], [bridgeRight - 3, y]]);
-    line(paint, "#e0aa6b", 2, [[bridgeLeft + 3, y - 1.5], [bridgeRight - 3, y - 1.5]]);
+    line(paint, "#805535", 4, [[bridgeLeft + 3, y], [bridgeRight - 3, y]]);
     for (const x of [bridgeLeft + 3, bridgeRight - 3]) {
-      block(paint, x - 6, y - 7, 12, 16, 4, "#a77145", ink, 2.5);
-      ellipse(paint, x, y - 4, 4.2, 2.6, "#e4b377");
+      block(paint, x - 4, y - 4, 8, 9, 2, "#ac794b", "#69482f", 1.5);
     }
   }
 }
