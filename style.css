@@ -329,6 +329,9 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 .popup form { margin: 0; }
 #king-picker { width: min(470px, calc(100% - 24px)); text-align: center; }
 #king-picker h2 { font-size: 30px; }
+#welcome-back canvas { width: 120px; height: 120px; }
+#replace-note { margin-top: 14px; }
+#replace-note .button { margin-top: 10px; padding: 0 16px; }
 .king-options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; margin-top: 16px; }
 .king-card { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 6px 12px; border: var(--outline); border-radius: 12px; background: var(--card); line-height: 1.2; }
 @media (hover: hover) { .king-card:hover { background: var(--gold); } }
