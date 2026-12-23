@@ -1,7 +1,14 @@
 "use strict";
 
 // World positions use CSS pixels. The camera converts them to screen positions.
-const WORLD = { width: 2240, height: 1520 };
+// HOME is the hand-tuned area around the town hall and is the same in every game. The land around it is grown from the
+// game's number, so each game gets new woods. Positions outside HOME can be negative.
+const HOME = { left: 0, top: 0, right: 2240, bottom: 1520 };
+const WORLD = { left: -5090, top: -3690, right: 7510, bottom: 4910 };
+WORLD.width = WORLD.right - WORLD.left;
+WORLD.height = WORLD.bottom - WORLD.top;
+// Adding ?map=123 to the address grows the same land every time, for testing.
+const GAME_NUMBER = Number(new URLSearchParams(location.search).get("map")) || 1 + Math.floor(Math.random() * 999999);
 const WALK_SPEED = 208.12;
 const BUILD_SECONDS = 4;
 const CLEAR_SECONDS = 10;
@@ -74,6 +81,8 @@ const areaDetails = document.querySelector("#area-details");
 const confirmArea = document.querySelector("#confirm-area");
 const hallButton = document.querySelector("#town-hall-action");
 const flyButton = document.querySelector("#fly-action");
+const boatButton = document.querySelector("#boat-action");
+const sailHomeButton = document.querySelector("#sail-home");
 const fightButton = document.querySelector("#fight-boar");
 const defendButton = document.querySelector('[data-squad="defend"]');
 const barracksButton = document.querySelector("#barracks-action");
@@ -231,8 +240,8 @@ const SAFE_DISTANCE = 1200, THREAT_SHARES = [.2, .45, .7, .9];
 function threatAt(x, y) {
   const dx = x - townHall.x, dy = y - townHall.y;
   if (Math.hypot(dx, dy) < SAFE_DISTANCE) return 1;
-  const share = Math.max(Math.abs(dx) / (dx < 0 ? townHall.x : WORLD.width - townHall.x),
-    Math.abs(dy) / (dy < 0 ? townHall.y : WORLD.height - townHall.y));
+  const share = Math.max(Math.abs(dx) / (dx < 0 ? townHall.x - WORLD.left : WORLD.right - townHall.x),
+    Math.abs(dy) / (dy < 0 ? townHall.y - WORLD.top : WORLD.bottom - townHall.y));
   return 1 + THREAT_SHARES.filter(start => share >= start).length;
 }
 king.hp = king.maxHp = rulers.stag.health;
@@ -292,7 +301,14 @@ const FLY_SPEED = WALK_SPEED * 1.6, STEP_LENGTH = 10, FLY_EDGE = 110, FLY_LIFT =
 const flyRange = () => ruler.range[upgrades.king.emblem.tool];
 const flight = { airborne: false, landing: null, height: 0, vx: 0, vy: 0, perch: null, edgeNoticed: false };
 // Warriors, enemies and healing treat an airborne King as if he were away.
-const squadLeader = () => flight.airborne ? flight.perch : king;
+// The boat a Dock provides. The King steers it, and his warriors ride behind on rafts of four. It stays where he leaves it.
+// `walk` is his way back to it, and `perch` is where warriors who missed the boat wait. Speeds are guesses, to tune in play.
+const BOAT_SPEED = WALK_SPEED * 2.5, BOAT_MARGIN = 22, RAFT_ROOM = 4, RAFT_GAP = 62, LANDING_REACH = 190;
+const LEAP_SECONDS = .38, BOARDING_WAIT = 3, BOARDING_REACH = 260;
+const boat = { kind: "boat", x: 0, y: 0, vx: 0, vy: 0, angle: Math.PI / 2, dock: null, aboard: false, sailingHome: false,
+  walk: null, perch: null, rafts: [] };
+const isAboard = unit => boat.aboard && (unit === king || Boolean(unit.raft));
+const squadLeader = () => flight.airborne ? flight.perch : boat.aboard ? boat.perch : king;
 // On the Defend order, warriors ring the campfire clearing and leave it only for enemies this close to it.
 const GUARD_RANGE = 430;
 const isWarrior = fox => ["swordsman", "archer"].includes(fox.assignment);
@@ -307,23 +323,140 @@ function clamp(value, low, high) {
   return Math.max(low, Math.min(high, value));
 }
 
+// Repeatable values from 0 to 1 for this game's land. The same position and channel always give the same answer.
+function chance(x, y, channel) {
+  let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(channel, 2246822519) + Math.imul(GAME_NUMBER, 3266489917)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+const smoothStep = t => t * t * (3 - 2 * t);
+function chanceField(x, y, channel) {
+  const ix = Math.floor(x), iy = Math.floor(y), fx = smoothStep(x - ix), fy = smoothStep(y - iy);
+  const top = chance(ix, iy, channel) * (1 - fx) + chance(ix + 1, iy, channel) * fx;
+  const bottom = chance(ix, iy + 1, channel) * (1 - fx) + chance(ix + 1, iy + 1, channel) * fx;
+  return top * (1 - fy) + bottom * fy;
+}
+
+// The kinds of land outside HOME. `trees` is how often a spot holds something, `rocks` how much of that is rock.
+const LANDS = {
+  meadow: { ground: [167, 207, 98], filled: .12, rocks: .06 },
+  woods: { ground: [139, 195, 85], filled: .56, rocks: .06 },
+  hills: { ground: [163, 181, 122], filled: .4, rocks: .55 },
+};
+const LAND_SIZE = 1500, MEADOW_BELOW = .42, HILLS_ABOVE = .58;
+// Low values are meadow, high ones hills and the middle woods, which also surround HOME.
+function landValue(x, y) {
+  const beyond = Math.hypot(Math.max(HOME.left - x, 0, x - HOME.right), Math.max(HOME.top - y, 0, y - HOME.bottom));
+  if (!beyond) return .5;
+  const value = chanceField(x / LAND_SIZE, y / LAND_SIZE, 1) * .75 + chanceField(x / 500, y / 500, 2) * .25;
+  return .5 + (value - .5) * Math.min(1, beyond / 350);
+}
+const landAt = (x, y) => {
+  const value = landValue(x, y);
+  return value < MEADOW_BELOW ? LANDS.meadow : value > HILLS_ABOVE ? LANDS.hills : LANDS.woods;
+};
+// Ground colors blend over a short distance where two kinds of land meet.
+function landColor(x, y) {
+  const value = landValue(x, y);
+  const other = value < .5 ? LANDS.meadow : LANDS.hills;
+  const edge = value < .5 ? MEADOW_BELOW - value : value - HILLS_ABOVE;
+  const amount = smoothStep(clamp(edge / .04 + .5, 0, 1));
+  return LANDS.woods.ground.map((base, i) => base + (other.ground[i] - base) * amount);
+}
+
+// Past HOME the river wanders away from its home course. The drift is worked out once, every few pixels.
+const DRIFT_STEP = 8;
+const riverDrift = Float64Array.from({ length: Math.ceil(WORLD.height / DRIFT_STEP) + 3 }, (_, i) => {
+  const y = WORLD.top + (i - 1) * DRIFT_STEP;
+  const beyond = Math.max(HOME.top - y, y - HOME.bottom) - 100;
+  return beyond > 0 ? smoothStep(Math.min(1, beyond / 1300)) * (chanceField(y / 1700, 0, 3) - .5) * 1700 : 0;
+});
 function riverX(y) {
-  return 538 + Math.sin((y - 520) / 215) * 102 + Math.sin(y / 87) * 19;
+  const at = clamp((y - WORLD.top) / DRIFT_STEP + 1, 0, riverDrift.length - 2), i = Math.floor(at);
+  const drift = riverDrift[i] + (riverDrift[i + 1] - riverDrift[i]) * (at - i);
+  return 538 + Math.sin((y - 520) / 215) * 102 + Math.sin(y / 87) * 19 + drift;
 }
 
 const RIVER_HALF_WIDTH = 95;
 const RIVER_BANK_WIDTH = 36;
+const RIVER_MAX_SLOPE = 2; // the river never moves sideways faster than this
 
-// The same river outline is used for painting and collision.
-function inWater(x, y) {
-  return Math.abs(y - BRIDGE.y) > BRIDGE.halfHeight &&
-    Math.abs(x - riverX(y)) < RIVER_HALF_WIDTH;
+// The home bridge, then two on the way to the north edge and two to the south, each where the river runs straightest.
+function makeBridge(y) {
+  const rows = Array.from({ length: BRIDGE.halfHeight * 2 + 1 }, (_, i) => riverX(y - BRIDGE.halfHeight + i));
+  const reach = RIVER_HALF_WIDTH + RIVER_BANK_WIDTH + 8;
+  return { y, left: Math.floor(Math.min(...rows) - reach), right: Math.ceil(Math.max(...rows) + reach),
+    top: y - BRIDGE.halfHeight, bottom: y + BRIDGE.halfHeight };
+}
+function straightestBridge(middle) {
+  const choices = Array.from({ length: 41 }, (_, i) => makeBridge(Math.round(middle + (i - 20) * 15)));
+  return choices.sort((a, b) => (a.right - a.left) - (b.right - b.left))[0];
+}
+const bridges = [makeBridge(BRIDGE.y), ...[WORLD.top, WORLD.bottom].flatMap(edge =>
+  [.55, .85].map(share => straightestBridge(townHall.y + (edge - townHall.y) * share)))];
+const nearBridge = (y, margin = 0) => bridges.some(bridge => Math.abs(y - bridge.y) <= BRIDGE.halfHeight + margin);
+
+// Three narrower rivers, called streams here, run from the river to the side edges. The course is worked out once: its middle, and how much taller than wide a slanted part is.
+const STREAM_HALF_WIDTH = 58;
+function makeStream(side, from, to, channel) {
+  const start = riverX(from), length = side * ((side > 0 ? WORLD.right : WORLD.left) - start);
+  const course = Float64Array.from({ length: Math.ceil(length / DRIFT_STEP) + 4 }, (_, i) => {
+    const along = clamp((i - 1) * DRIFT_STEP / length, 0, 1), x = start + side * (i - 1) * DRIFT_STEP;
+    return from + (to - from) * smoothStep(along) + (chanceField(x / 900, 0, channel) - .5) * 700 * Math.min(1, along * 4);
+  });
+  const read = (values, x) => {
+    const at = clamp(side * (x - start) / DRIFT_STEP + 1, 0, values.length - 2), i = Math.floor(at);
+    return values[i] + (values[i + 1] - values[i]) * (at - i);
+  };
+  const stretch = course.map((y, i) => {
+    const slope = (course[Math.min(i + 1, course.length - 1)] - course[Math.max(i - 1, 0)]) / (DRIFT_STEP * 2);
+    return Math.hypot(1, slope);
+  });
+  return { side, start, y: x => read(course, x),
+    reach: (x, margin = 0) => (STREAM_HALF_WIDTH + margin) * read(stretch, x), // from the middle, straight up or down
+    has: x => side * (x - start) >= 0,
+    top: Math.min(...course) - 200, bottom: Math.max(...course) + 200 };
+}
+const streams = [makeStream(1, -900, -2100, 41), makeStream(1, 2050, 2500, 42), makeStream(-1, 1900, 500, 43)];
+const inStream = (x, y, margin = 0) => streams.some(stream => y > stream.top && y < stream.bottom && stream.has(x) &&
+  Math.abs(y - stream.y(x)) < stream.reach(x, margin));
+
+// Bridges are scattered along each stream, one in every stretch of this length, where the stream runs straightest nearby.
+const STREAM_BRIDGE_GAP = 1300;
+const streamBridges = streams.flatMap((stream, number) => {
+  const found = [], length = Math.abs((stream.side > 0 ? WORLD.right : WORLD.left) - stream.start);
+  for (let from = 450; from + STREAM_BRIDGE_GAP * .6 < length; from += STREAM_BRIDGE_GAP) {
+    const middle = from + STREAM_BRIDGE_GAP * (.15 + .4 * chance(number, found.length, 44));
+    const choices = Array.from({ length: 21 }, (_, i) => {
+      const x = Math.round(stream.start + stream.side * (middle + (i - 10) * 15));
+      const columns = Array.from({ length: BRIDGE.halfHeight * 2 + 1 }, (_, j) => x - BRIDGE.halfHeight + j);
+      const reach = RIVER_BANK_WIDTH + 8;
+      return { stream, x, left: x - BRIDGE.halfHeight, right: x + BRIDGE.halfHeight,
+        top: Math.floor(Math.min(...columns.map(column => stream.y(column) - stream.reach(column))) - reach),
+        bottom: Math.ceil(Math.max(...columns.map(column => stream.y(column) + stream.reach(column))) + reach) };
+    });
+    found.push(choices.sort((a, b) => (a.bottom - a.top) - (b.bottom - b.top))[0]);
+  }
+  return found;
+});
+const allBridges = [...bridges, ...streamBridges];
+const onStreamBridge = (x, y, margin = 0) => streamBridges.some(bridge => x >= bridge.left - margin && x <= bridge.right + margin &&
+  y >= bridge.top - margin && y <= bridge.bottom + margin);
+
+// The same outlines are used for painting and collision.
+const inRiver = (x, y) => Math.abs(x - riverX(y)) < RIVER_HALF_WIDTH;
+const inWater = (x, y) => (inRiver(x, y) && !nearBridge(y)) || (inStream(x, y) && !onStreamBridge(x, y));
+
+// The rivers divide the map into five lands, joined only by bridges. Each bridge knows the two it joins.
+const landNumber = (x, y) => x < riverX(y) ? (y < streams[2].y(x) ? 0 : 1) : y < streams[0].y(x) ? 2 : y < streams[1].y(x) ? 3 : 4;
+for (const bridge of allBridges) {
+  const { left, right, top, bottom } = bridge, x = (left + right) / 2, y = (top + bottom) / 2;
+  bridge.middle = [x, y];
+  bridge.joins = bridge.stream ? [landNumber(x, top), landNumber(x, bottom)] : [landNumber(left, y), landNumber(right, y)];
 }
 
-const bridgeRows = Array.from({length: BRIDGE.halfHeight * 2 + 1}, (_, i) => BRIDGE.y - BRIDGE.halfHeight + i);
-const bridgeLeft = Math.floor(Math.min(...bridgeRows.map(riverX)) - RIVER_HALF_WIDTH - RIVER_BANK_WIDTH - 8);
-const bridgeRight = Math.ceil(Math.max(...bridgeRows.map(riverX)) + RIVER_HALF_WIDTH + RIVER_BANK_WIDTH + 8);
 const gardenFootprint = [[-59, -50], [69, -50], [69, 13], [-59, 13]];
+const dockFootprint = [[-20, -24], [30, -24], [30, 14], [-20, 14]]; // the hut on the bank; the deck reaches over the water
 const cottageFootprint = [[-71, -31], [81, -31], [81, 21], [-71, 21]];
 const buildings = [
   { name: "Farm", kind: "garden", cost: { wood: 50 }, footprint: gardenFootprint,
@@ -333,6 +466,7 @@ const buildings = [
     production: { resource: "stone", interval: 5 } },
   { name: "Cottage", kind: "cottage", cost: { wood: 100, stone: 20 }, footprint: cottageFootprint },
   { name: "Barracks", kind: "barracks", cost: { wood: 250, stone: 50 }, footprint: [[-77, -38], [85, -38], [85, 23], [-77, 23]] },
+  { name: "Dock", kind: "dock", cost: { wood: 120, stone: 30 }, footprint: dockFootprint },
 ].map(building => ({ ...building, size: BUILDING_SCALE }));
 
 const landmarks = [
@@ -358,8 +492,8 @@ function random() {
   return seed / 2147483647;
 }
 
-for (let row = 55; row < WORLD.height; row += 83) {
-  for (let column = 32; column < WORLD.width; column += 85) {
+for (let row = 55; row < HOME.bottom; row += 83) {
+  for (let column = 32; column < HOME.right; column += 85) {
     const x = column + random() * 68;
     const y = row + random() * 65;
     // Keep the original scenery setback so river art changes don't reshuffle the map.
@@ -384,18 +518,6 @@ for (let i = landmarks.length - 1; i >= 0; i--) {
   if (Math.abs(landmarks[i].x - bearDen.x) < 115 && landmarks[i].y > bearDen.y - 70 && landmarks[i].y < bearDen.y + 150) landmarks.splice(i, 1);
 }
 landmarks.push(bearDen);
-
-// Enemy settlements. Each keeps a round clearing free of trees and rocks.
-const settlements = [
-  { name: "rat camp", kind: "rat", x: 1120, y: 1345, radius: 150, defenders: [[-62, 12], [58, 22], [0, 62]],
-    tents: [[-78, -38], [6, -72], [86, -30]], loot: { food: 40, wood: 60, stone: 30 }, cleared: false, foughtAt: -Infinity },
-];
-for (const camp of settlements) {
-  for (let i = landmarks.length - 1; i >= 0; i--) {
-    if (["tree", "rock"].includes(landmarks[i].kind) && Math.hypot(landmarks[i].x - camp.x, landmarks[i].y - camp.y) < camp.radius) landmarks.splice(i, 1);
-  }
-  for (const [x, y] of camp.tents) landmarks.push({ kind: "tent", x: camp.x + x, y: camp.y + y, size: 1, footprint: [[-30, -22], [30, -22], [30, 4], [-30, 4]] });
-}
 
 // Clear wild resources from the dirt clearing and a perimeter around the hall.
 const hallBounds = footprintBounds({ ...townHall, size: HALL_SCALE }, cottageFootprint);
@@ -435,6 +557,52 @@ for (let i = landmarks.length - 1; i >= 0; i--) {
       boundsOverlap(hallVisualClearance, visualBounds)) {
     landmarks.splice(i, 1);
   }
+}
+
+// Grow this game's land around HOME.
+const EDGE_WOODS = 150; // trees too close together to pass, so the map ends in forest
+function growLand() {
+  const free = (x, y) => Math.abs(x - riverX(y)) > RIVER_HALF_WIDTH + RIVER_BANK_WIDTH + 30 &&
+    !bridges.some(bridge => Math.abs(y - bridge.y) < 75 && x > bridge.left - 130 && x < bridge.right + 130) &&
+    !streamBridges.some(bridge => Math.abs(x - bridge.x) < 75 && y > bridge.top - 130 && y < bridge.bottom + 130) &&
+    !inStream(x, y, RIVER_BANK_WIDTH + 30);
+  const distanceToEdge = (x, y) => Math.min(x - WORLD.left, WORLD.right - x, y - WORLD.top, WORLD.bottom - y);
+  const spots = (step, channel, visit) => {
+    for (let row = Math.floor(WORLD.top / step); row * step < WORLD.bottom; row++) {
+      for (let column = Math.floor(WORLD.left / step); column * step < WORLD.right; column++) {
+        visit(column, row, (column + .15 + chance(column, row, channel) * .7) * step,
+          (row + .15 + chance(column, row, channel + 1) * .7) * step);
+      }
+    }
+  };
+  spots(85, 10, (column, row, x, y) => {
+    if (x > HOME.left - 25 && x < HOME.right + 25 && y > HOME.top - 25 && y < HOME.bottom + 25) return;
+    if (distanceToEdge(x, y) < EDGE_WOODS + 20 || !free(x, y)) return;
+    const land = landAt(x, y);
+    if (chance(column, row, 12) > land.filled) return;
+    const size = .75 + chance(column, row, 14) * .57;
+    landmarks.push(chance(column, row, 13) < land.rocks ? { kind: "rock", x, y, size, radius: 18 * size }
+      : { kind: "tree", x, y, radius: 19 });
+  });
+  spots(46, 20, (column, row) => {
+    const x = (column + .4 + chance(column, row, 20) * .2) * 46, y = (row + .4 + chance(column, row, 21) * .2) * 46;
+    const distance = distanceToEdge(x, y);
+    if (distance > 5 && distance < EDGE_WOODS && Math.abs(x - riverX(y)) > RIVER_HALF_WIDTH + 20 &&
+        !inStream(x, y, 20)) landmarks.push({ kind: "tree", x, y, radius: 19 });
+  });
+}
+growLand();
+
+// Enemy settlements. Each keeps a round clearing free of trees and rocks.
+const settlements = [
+  { name: "rat camp", kind: "rat", x: 1120, y: 1345, radius: 150, defenders: [[-62, 12], [58, 22], [0, 62]],
+    tents: [[-78, -38], [6, -72], [86, -30]], loot: { food: 40, wood: 60, stone: 30 }, cleared: false, foughtAt: -Infinity },
+];
+for (const camp of settlements) {
+  for (let i = landmarks.length - 1; i >= 0; i--) {
+    if (["tree", "rock"].includes(landmarks[i].kind) && Math.hypot(landmarks[i].x - camp.x, landmarks[i].y - camp.y) < camp.radius) landmarks.splice(i, 1);
+  }
+  for (const [x, y] of camp.tents) landmarks.push({ kind: "tent", x: camp.x + x, y: camp.y + y, size: 1, footprint: [[-30, -22], [30, -22], [30, 4], [-30, 4]] });
 }
 
 const solidLandmarks = landmarks.filter(item => item.radius > 0 || item.footprint);
@@ -503,13 +671,15 @@ function overlapsFootprint(x, y, radius, corners) {
 }
 
 function canStand(x, y, radius) {
-  if (x < radius || y < radius || x > WORLD.width - radius || y > WORLD.height - radius) return false;
+  if (x < WORLD.left + radius || y < WORLD.top + radius || x > WORLD.right - radius || y > WORLD.bottom - radius) return false;
 
   // Sample around the character's feet so it stops just short of the bank.
-  if (inWater(x, y)) return false;
-  for (let index = 0; index < 8; index++) {
-    const angle = index * Math.PI / 4;
-    if (inWater(x + Math.cos(angle) * radius, y + Math.sin(angle) * radius)) return false;
+  if (Math.abs(x - riverX(y)) < RIVER_HALF_WIDTH + radius * (1 + RIVER_MAX_SLOPE) || inStream(x, y, radius * 1.5)) {
+    if (inWater(x, y)) return false;
+    for (let index = 0; index < 8; index++) {
+      const angle = index * Math.PI / 4;
+      if (inWater(x + Math.cos(angle) * radius, y + Math.sin(angle) * radius)) return false;
+    }
   }
   return !solidIndex.someTouching(x, y, radius, item => {
     if (!item.footprint) return Math.hypot(item.x - x, item.y - y) < radius + item.radius;
@@ -519,7 +689,11 @@ function canStand(x, y, radius) {
 }
 
 function moveAnimal(animal, dx, dy) {
-  // Handle each axis separately so diagonal movement can slide along an obstacle.
+  if (canStand(animal.x + dx, animal.y + dy, animal.radius)) {
+    animal.x += dx; animal.y += dy;
+    return;
+  }
+  // Otherwise handle each axis separately, to slide along the obstacle.
   if (canStand(animal.x + dx, animal.y, animal.radius)) animal.x += dx;
   if (canStand(animal.x, animal.y + dy, animal.radius)) animal.y += dy;
 }
@@ -687,20 +861,30 @@ function placementProblem(item) {
       circleOverlaps(bounds, { x: fox.parking[0], y: fox.parking[1] }, fox.radius))) {
     return "Leave room for villagers at the town hall.";
   }
+  if (item.kind === "dock") {
+    if (constructionSites.some(site => site.kind === "dock")) return "You already have a Dock.";
+    if (!item.side) return "Place it on the bank of the river.";
+    if (nearBridge(item.y, 70)) return "Leave the bridge clear.";
+  }
   if (circleOverlaps(bounds, king, king.radius)) return "Move the King out of the way.";
   if (supplyPiles.some(pile => circleOverlaps(bounds, pile, 13))) return "Wait for a villager to collect the supplies.";
-  if (bounds.left < 0 || bounds.top < 0 || bounds.right > WORLD.width || bounds.bottom > WORLD.height) {
+  if (bounds.left < WORLD.left || bounds.top < WORLD.top || bounds.right > WORLD.right || bounds.bottom > WORLD.bottom) {
     return "Keep the whole building inside the map.";
   }
-  const bridge = { left: bridgeLeft, right: bridgeRight, top: BRIDGE.y - 33, bottom: BRIDGE.y + 41 };
-  if (boundsOverlap(bounds, bridge)) return "Leave the bridge clear.";
+  if (allBridges.some(({ left, right, top, bottom }) => boundsOverlap(bounds, { left, right, top: top - 3, bottom: bottom + 11 }))) return "Leave the bridge clear.";
   // Sample the full depth of the footprint. A two-pixel margin covers bends between rows.
   for (let row = bounds.top; ; row = Math.min(row + 4, bounds.bottom)) {
     const reach = RIVER_HALF_WIDTH + 2;
     if (bounds.left <= riverX(row) + reach && bounds.right >= riverX(row) - reach) return "Build on dry land.";
     if (row === bounds.bottom) break;
   }
-  for (const obstacle of solidLandmarks) {
+  for (let column = bounds.left; ; column = Math.min(column + 8, bounds.right)) {
+    if (streams.some(stream => stream.has(column) && bounds.top <= stream.y(column) + stream.reach(column, 4) &&
+        bounds.bottom >= stream.y(column) - stream.reach(column, 4))) return "Build on dry land.";
+    if (column === bounds.right) break;
+  }
+  const besides = 160; // farther than any building reaches from its own position
+  for (const obstacle of solidIndex.within(bounds.left - besides, bounds.top - besides, bounds.right + besides, bounds.bottom + besides)) {
     const footprint = obstacle.footprint || (obstacle.kind === "cottage" ? cottageFootprint : null);
     const overlaps = footprint
       ? boundsOverlap(bounds, footprintBounds(obstacle, footprint))
@@ -726,6 +910,11 @@ function refreshPlacement() {
 
 function startPlacement(building) {
   if (flight.airborne) { closeBuild(); showNotice("Land before placing a building."); return; }
+  if (boat.aboard) { closeBuild(); showNotice("Step off the boat before placing a building."); return; }
+  if (building.kind === "dock" && constructionSites.some(site => site.kind === "dock")) {
+    closeBuild(); showNotice("You already have a Dock."); return;
+  }
+  boat.walk = null;
   placement = { ...building, x: king.x, y: king.y };
   placeBesideKing();
   buildMenu.hidden = true;
@@ -743,8 +932,24 @@ function startPlacement(building) {
 
 function placeBesideKing() {
   const left = Math.min(...placement.footprint.map(([x]) => x)) * placement.size;
-  placement.x = king.x + king.radius + 10 - left;
-  placement.y = king.y;
+  setPlacement(king.x + king.radius + 10 - left, king.y);
+}
+
+// `spot` is where the preview was moved to. A Dock near the river then slides to the closer bank and faces the water.
+function setPlacement(x, y) {
+  placement.spot = { x, y };
+  placement.x = x;
+  placement.y = y;
+  if (placement.kind !== "dock") return;
+  const side = x < riverX(y) ? -1 : 1;
+  const footprint = dockFootprint.map(([cornerX, cornerY]) => [cornerX * side, cornerY]);
+  const { top, bottom } = footprintBounds({ x, y, size: placement.size }, footprint);
+  let bank = -Infinity;
+  for (let row = top; row <= bottom; row += 4) bank = Math.max(bank, side * riverX(row));
+  bank = side * (bank + RIVER_HALF_WIDTH + 6 - dockFootprint[0][0] * placement.size);
+  const near = Math.abs(bank - x) < 240;
+  placement.side = near ? side : 0;
+  if (near) { placement.x = bank; placement.footprint = footprint; }
 }
 
 // Center the footprint, not the roof, on the cursor.
@@ -757,8 +962,7 @@ function placeUnderCursor() {
 
 function movePlacement(x, y) {
   // Walking or rotating a phone could otherwise leave the preview off screen.
-  placement.x = clamp(x, camera.x, camera.x + camera.width);
-  placement.y = clamp(y, camera.y, camera.y + camera.height);
+  setPlacement(clamp(x, camera.x, camera.x + camera.width), clamp(y, camera.y, camera.y + camera.height));
   refreshPlacement();
   needsDraw = true;
 }
@@ -769,13 +973,14 @@ function confirmPlacement() {
     refreshPlacement();
     return;
   }
-  const { name, kind, x, y, footprint, cost, size } = placement;
+  const { name, kind, x, y, footprint, cost, size, side } = placement;
   const production = placement.production;
-  const landmark = { kind, x, y, footprint, size };
+  const landmark = { kind, x, y, footprint, size, side };
   const site = { ...landmark, ...getScenerySprite(landmark), name, production, progress: 0 };
   solidLandmarks.push(landmark);
   solidIndex.add(landmark);
   terrainVersion++;
+  stepAside();
   scenery.push(site);
   sceneryIndex.add(site);
   constructionSites.push(site);
@@ -785,12 +990,36 @@ function confirmPlacement() {
   closeBuild(true);
 }
 
+// Warriors follow the King too closely to be asked to move, so any inside a new building step out to the nearest clear
+// ground that leads back to him.
+function stepAside() {
+  for (const fox of workers) {
+    if (canStand(fox.x, fox.y, fox.radius)) continue;
+    const spots = [];
+    for (let distance = 10; distance <= 240; distance += 10) {
+      for (let turn = 0; turn < 16; turn++) {
+        const x = fox.x + Math.cos(turn * Math.PI / 8) * distance, y = fox.y + Math.sin(turn * Math.PI / 8) * distance;
+        if (canStand(x, y, fox.radius)) spots.push([x, y]);
+      }
+    }
+    const spot = spots.find(([x, y]) => findFoxPath({ x, y, radius: fox.radius }, [king.x, king.y]));
+    if (!spot) continue;
+    [fox.x, fox.y] = spot;
+    fox.combatPath = null;
+  }
+}
+
 function completeConstruction(site) {
   site.progress = 1;
   const milestone = site.kind === "garden" ? "farm" : site.kind;
   if (milestone in openingProgress) markOpeningProgress(milestone);
   showNotice(site.name + " constructed" + (site.kind === "garden" ? ". Assign a villager to Food to work it." : ""));
   if (site.kind === "cottage") resources.capacity += 2;
+  if (site.kind === "dock") {
+    boat.dock = site;
+    Object.assign(boat, mooring());
+    showNotice("Dock constructed. A boat is waiting there for the King.");
+  }
   if (site.kind === "mill" && workAreas.wood?.mode !== "manual") {
     setAutomaticArea("wood", site);
   }
@@ -808,8 +1037,8 @@ function completeConstruction(site) {
 // The view normally centers on the King, and drifts away only while a gathering area is being moved.
 const viewOffset = { x: 0, y: 0 };
 function updateCamera() {
-  camera.x = clamp(king.x + viewOffset.x - camera.width / 2, 0, WORLD.width - camera.width);
-  camera.y = clamp(king.y + viewOffset.y - camera.height / 2, 0, WORLD.height - camera.height);
+  camera.x = clamp(king.x + viewOffset.x - camera.width / 2, WORLD.left, WORLD.right - camera.width);
+  camera.y = clamp(king.y + viewOffset.y - camera.height / 2, WORLD.top, WORLD.bottom - camera.height);
 }
 function easeView(dt) {
   if (areaPreview?.follow === "cursor") return; // a view that chased the cursor would never settle
@@ -850,7 +1079,7 @@ function walk(animal, dx, dy) {
 function refreshResourceAction() {
   let closest = null;
   let range = WORK_RANGE;
-  if (ruler && !flight.airborne && !placement && help.hidden && buildMenu.hidden && !villageDialog.open && !areaPreview) {
+  if (ruler && !flight.airborne && !boat.aboard && !placement && help.hidden && buildMenu.hidden && !villageDialog.open && !areaPreview) {
     for (const item of solidIndex.around(king.x, king.y, WORK_RANGE)) {
       if (!wildResource(item) || item.queued || item.claimed) continue;
       const distance = Math.hypot(item.x - king.x, item.y - king.y);
@@ -948,8 +1177,8 @@ function refreshAreaPreview() {
   needsDraw = true;
 }
 function moveAreaPreview(x, y) {
-  areaPreview.x = clamp(x, 0, WORLD.width);
-  areaPreview.y = clamp(y, 0, WORLD.height);
+  areaPreview.x = clamp(x, WORLD.left, WORLD.right);
+  areaPreview.y = clamp(y, WORLD.top, WORLD.bottom);
   refreshAreaPreview();
 }
 function closeAreaPreview() {
@@ -1087,10 +1316,31 @@ function findFoxPath(fox, goal) {
   // are tried first (A*), so a normal route touches only the ground between the two ends.
   const { spacing, columns, rows, parent, cost, seen } = routes;
   const search = ++routes.search;
-  const point = id => [(id % columns + .5) * spacing, (Math.floor(id / columns) + .5) * spacing];
+  const point = routePoint;
+  // The length of a route over open ground, in straight and diagonal steps.
+  const between = (x, y, [toX, toY]) => {
+    const across = Math.abs(x - toX), down = Math.abs(y - toY);
+    return Math.max(across, down) + (Math.SQRT2 - 1) * Math.min(across, down);
+  };
+  // Only bridges lead from one land to another. Work out how far the goal is from each bridge, crossing others if needed,
+  // so that a search heads for the best bridge.
+  const goalLand = landNumber(...goal);
+  const onward = allBridges.map(({ middle, joins }) => joins.includes(goalLand) ? between(...middle, goal) : Infinity);
+  for (let round = 0; round < 4; round++) {
+    allBridges.forEach((bridge, i) => allBridges.forEach((other, j) => {
+      if (i !== j && bridge.joins.some(land => other.joins.includes(land))) {
+        onward[i] = Math.min(onward[i], between(...bridge.middle, other.middle) + onward[j]);
+      }
+    }));
+  }
   const estimate = id => {
-    const [x, y] = point(id);
-    return (Math.abs(x - goal[0]) + Math.abs(y - goal[1])) / spacing;
+    const [x, y] = point(id), land = landNumber(x, y);
+    if (land === goalLand) return between(x, y, goal) / spacing;
+    let shortest = Infinity;
+    allBridges.forEach(({ middle, joins }, i) => {
+      if (joins.includes(land)) shortest = Math.min(shortest, between(x, y, middle) + onward[i]);
+    });
+    return shortest / spacing;
   };
   const open = makeQueue();
   const visit = (id, from, steps) => {
@@ -1100,15 +1350,20 @@ function findFoxPath(fox, goal) {
     // The tiny extra weight breaks ties toward the goal without lengthening the route.
     open.add(id, steps + estimate(id) * 1.001);
   };
-  const column = Math.floor(fox.x / spacing);
-  const row = Math.floor(fox.y / spacing);
-  for (let y = Math.max(0, row - 1); y <= Math.min(rows - 1, row + 1); y++) {
-    for (let x = Math.max(0, column - 1); x <= Math.min(columns - 1, column + 1); x++) {
-      const id = y * columns + x;
-      if (clearSegment(start, point(id), radius)) visit(id, -1, 0);
+  const column = Math.floor((fox.x - WORLD.left) / spacing);
+  const row = Math.floor((fox.y - WORLD.top) / spacing);
+  // Between close trees and rocks the nearest cells may all be blocked, so look a little farther out for a way to start.
+  for (let reach = 1; !open.size && reach <= 4; reach++) {
+    for (let y = Math.max(0, row - reach); y <= Math.min(rows - 1, row + reach); y++) {
+      for (let x = Math.max(0, column - reach); x <= Math.min(columns - 1, column + reach); x++) {
+        const id = y * columns + x;
+        if (clearSegment(start, point(id), radius)) visit(id, -1, 0);
+      }
     }
   }
-  while (open.size) {
+  for (let tried = 1; open.size && tried <= ROUTE_LIMIT; tried++) {
+    // A long search may mean the goal is walled in, which is quicker to see from its own side.
+    if (tried === 800 && walledIn(goal, radius)) return null;
     const id = open.take();
     const from = point(id);
     if (Math.hypot(from[0] - goal[0], from[1] - goal[1]) <= spacing * 1.5 &&
@@ -1117,18 +1372,51 @@ function findFoxPath(fox, goal) {
       for (let cell = id; cell !== -1; cell = parent[cell]) path.push(point(cell));
       return path.reverse();
     }
-    const x = id % columns;
-    const y = Math.floor(id / columns);
-    const neighbors = [
-      x > 0 ? id - 1 : -1, x + 1 < columns ? id + 1 : -1,
-      y > 0 ? id - columns : -1, y + 1 < rows ? id + columns : -1,
-    ];
-    for (const next of neighbors) {
-      if (next < 0 || (seen[next] === search && cost[next] <= cost[id] + 1)) continue;
-      if (clearSegment(from, point(next), radius)) visit(next, id, cost[id] + 1);
+    for (const [next, length] of neighborCells(id)) {
+      const steps = cost[id] + length;
+      if (seen[next] === search && cost[next] <= steps + .001) continue;
+      if (clearSegment(from, point(next), radius)) visit(next, id, steps);
     }
   }
   return null;
+}
+
+const ROUTE_LIMIT = 40000; // cells tried before giving up
+
+// The eight cells around a cell, each with the length of the step there.
+function neighborCells(id) {
+  const { columns, rows } = routes, x = id % columns, y = Math.floor(id / columns), found = [];
+  for (let down = -1; down <= 1; down++) {
+    for (let across = -1; across <= 1; across++) {
+      if (!across && !down || x + across < 0 || x + across >= columns || y + down < 0 || y + down >= rows) continue;
+      found.push([id + down * columns + across, across && down ? Math.SQRT2 : 1]);
+    }
+  }
+  return found;
+}
+
+// The middle of a cell.
+function routePoint(id) {
+  const { spacing, columns } = routes;
+  return [WORLD.left + (id % columns + .5) * spacing, WORLD.top + (Math.floor(id / columns) + .5) * spacing];
+}
+
+// Whether the ground around a spot is a small pocket with no way out.
+function walledIn([x, y], radius) {
+  const { spacing, columns, rows } = routes;
+  const column = Math.floor((x - WORLD.left) / spacing), row = Math.floor((y - WORLD.top) / spacing);
+  const pocket = new Set();
+  for (let cellY = Math.max(0, row - 2); cellY <= Math.min(rows - 1, row + 2); cellY++) {
+    for (let cellX = Math.max(0, column - 2); cellX <= Math.min(columns - 1, column + 2); cellX++) {
+      const id = cellY * columns + cellX;
+      if (clearSegment(routePoint(id), [x, y], radius)) pocket.add(id);
+    }
+  }
+  for (const id of pocket) { // cells added on the way are visited too
+    if (pocket.size > 400) return false;
+    for (const [next] of neighborCells(id)) if (!pocket.has(next) && clearSegment(routePoint(id), routePoint(next), radius)) pocket.add(next);
+  }
+  return true;
 }
 
 // Working space for route searches, kept between them. A cell counts only if `seen` holds the current search's number.
@@ -1136,7 +1424,7 @@ const routes = (() => {
   const spacing = 20, columns = Math.floor(WORLD.width / spacing), rows = Math.floor(WORLD.height / spacing);
   const cells = columns * rows;
   return { spacing, columns, rows, search: 0,
-    parent: new Int32Array(cells), cost: new Int32Array(cells), seen: new Uint32Array(cells) };
+    parent: new Int32Array(cells), cost: new Float32Array(cells), seen: new Uint32Array(cells) };
 })();
 
 // A binary heap: take() returns the id that was added with the lowest score.
@@ -1915,9 +2203,8 @@ function drawBoar(paint, boar) {
   paint.restore();
 }
 // Follow moving goals directly when clear, otherwise reuse the terrain-aware pathfinder.
-function combatMove(unit, target, dt, speed, stop) {
-  const distance = Math.hypot(target.x-unit.x,target.y-unit.y);
-  if (distance <= stop) { unit.moveSpeed = 0; if (isWarrior(unit)) unit.step = 0; return; }
+// Keep a route to a moving target up to date. A blocked target is replaced by the nearest clear spot around it.
+function refreshCombatPath(unit, target) {
   const goalChanged = !unit.pathGoal || Math.hypot(target.x-unit.pathGoal.x,target.y-unit.pathGoal.y) > 24;
   if (!unit.combatPath || !unit.combatPath.length || unit.pathVersion !== terrainVersion ||
       (goalChanged && villageTime >= (unit.repathAt || 0))) {
@@ -1936,6 +2223,37 @@ function combatMove(unit, target, dt, speed, stop) {
     unit.combatPath = goal ? findFoxPath(unit,goal) : null;
     unit.pathGoal = {x:target.x,y:target.y}; unit.repathAt=villageTime+.35; unit.pathVersion=terrainVersion;
   }
+}
+// Go straight to the farthest of the next few points on a route that is in plain view, instead of zigzagging between cells.
+function straightenPath(unit, path) {
+  for (let i = 0; i < 3 && path.length > 1 && clearSegment([unit.x, unit.y], path[1], unit.radius); i++) path.shift();
+}
+// Warriors keeping up with the King glide: their speed changes gradually, and they don't slow down at each point on the route.
+function followMove(unit, target, dt, speed) {
+  if (Math.hypot(target.x - unit.x, target.y - unit.y) <= 3) speed = 0;
+  unit.glide = (unit.glide || 0) + (speed - (unit.glide || 0)) * (1 - Math.exp(-10 * dt));
+  if (unit.glide < 6) { unit.glide = 0; unit.step = 0; return; }
+  // With a clear way, head for where the target is now instead of where it was when the route was made.
+  const near = Math.hypot(target.x - unit.x, target.y - unit.y) < 300;
+  if (near && clearSegment([unit.x, unit.y], [target.x, target.y], unit.radius)) unit.combatPath = [[target.x, target.y]];
+  else refreshCombatPath(unit, target);
+  const path = unit.combatPath, { x: startX, facing } = unit;
+  if (!path?.length) { unit.glide = 0; unit.step = 0; return; }
+  straightenPath(unit, path);
+  let left = unit.glide * dt;
+  const reach = left;
+  while (left > 0 && path.length) {
+    const [x, y] = path[0], distance = Math.hypot(x - unit.x, y - unit.y), step = Math.min(left, distance);
+    if (step) walk(unit, (x - unit.x) * step / distance, (y - unit.y) * step / distance);
+    if (step === distance) path.shift();
+    left -= step;
+  }
+  if (Math.abs(unit.x - startX) < reach * .3) unit.facing = facing; // small sideways steps don't turn a warrior around
+}
+function combatMove(unit, target, dt, speed, stop) {
+  const distance = Math.hypot(target.x-unit.x,target.y-unit.y);
+  if (distance <= stop) { unit.moveSpeed = 0; if (isWarrior(unit)) unit.step = 0; return; }
+  refreshCombatPath(unit, target);
   const path=unit.combatPath;
   if (!path?.length) { unit.moveSpeed=0; return; }
   const [x,y]=path[0], dx=x-unit.x,dy=y-unit.y,d=Math.hypot(dx,dy);
@@ -1971,7 +2289,7 @@ function findEnemyHome({ kind, x, y, reach, step, allows }) {
     for (let a = 0; a < Math.PI * 2; a += Math.PI / 8) {
       const spot = { x: x + Math.cos(a) * r, y: y + Math.sin(a) * r };
       if (allows && !allows(spot.x, spot.y)) continue;
-      if (canStand(spot.x, spot.y, radius) && findFoxPath({ ...king, radius }, [spot.x, spot.y])) return spot;
+      if (canStand(spot.x, spot.y, radius) && findFoxPath({ x: clearing.x, y: clearing.y + 30, radius }, [spot.x, spot.y])) return spot;
     }
   }
   return null;
@@ -2165,8 +2483,8 @@ function knockOffset({ knock }) {
   return { x: push ? knock.x * push : 0, y: push ? knock.y * push : 0 };
 }
 // Small, quick hops: a light bounce when running and barely any in place, so that a crowded fight stays readable on a phone.
-function updateHop(fox, engaged, dt) {
-  const height = fox.step ? 3 : engaged ? 1.2 : 0;
+function updateHop(fox, engaged, dt, hops = true) {
+  const height = !hops ? 0 : fox.step ? 3 : engaged ? 1.2 : 0;
   fox.hopHeight = (fox.hopHeight || 0) + (height - (fox.hopHeight || 0)) * Math.min(1, dt * 16);
   if (!height && fox.hopHeight < .1) { fox.hopHeight = fox.hopPhase = 0; return; }
   fox.hopPhase = (fox.hopPhase || 0) + dt * (fox.step ? 19 : 11);
@@ -2195,8 +2513,18 @@ function formationSpot(fox, fighters) {
   const inRow=Math.min(width,group.length-row*width), col=i%width-(inRow-1)/2;
   const swordRows=fox.assignment==="archer" ? Math.ceil(swords.length/width) : 0;
   const back=50+(row+swordRows)*32+(swordRows ? ARCHER_FORMATION_GAP : 0), side=col*32;
-  return {x:leader.x-kingHeading.x*back-kingHeading.y*side,
-          y:leader.y-kingHeading.y*back+kingHeading.x*side};
+  const spot = {x:leader.x-kingHeading.x*back-kingHeading.y*side,
+                y:leader.y-kingHeading.y*back+kingHeading.x*side};
+  // With his back to a river, places in the water or on the far bank are pulled in to his side. Near a bridge the squad
+  // may be spread over both banks.
+  const crossing = allBridges.some(({ left, right, top, bottom }) => leader.x > left - 150 && leader.x < right + 150 &&
+    leader.y > top - 150 && leader.y < bottom + 150);
+  const land = landNumber(leader.x, leader.y);
+  for (let share = 1; share > .1; share -= .2) {
+    const x = leader.x + (spot.x - leader.x) * share, y = leader.y + (spot.y - leader.y) * share;
+    if (!inWater(x, y) && (crossing || landNumber(x, y) === land)) return { x, y };
+  }
+  return { x: leader.x, y: leader.y };
 }
 
 // Swordsmen stand along the clearing's edge and archers inside it. All of it heals and stays free of buildings.
@@ -2272,7 +2600,7 @@ function updateCombat(dt) {
   const enemies = [...activeEnemies()], leader = squadLeader();
   const nearestEnemy = (unit, range) => enemies.filter(e => e.hp > 0 && Math.hypot(e.x-unit.x,e.y-unit.y) < range)
     .sort((a,b) => Math.hypot(a.x-unit.x,a.y-unit.y)-Math.hypot(b.x-unit.x,b.y-unit.y))[0] || null;
-  const fighters = workers.filter(isWarrior);
+  const fighters = workers.filter(fox => isWarrior(fox) && !isAboard(fox));
   const dist = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
   if (combat.order === "fight" && (!fighters.length || !enemies.includes(combat.fightTarget) ||
       combat.fightTarget.hp <= 0 || dist(leader, combat.fightTarget) > FIGHT_DISENGAGE_RANGE)) {
@@ -2295,7 +2623,7 @@ function updateCombat(dt) {
       const angle = Math.PI * 2 * i / count + Math.PI / 2;
       const spot = {x: clearing.x + Math.cos(angle)*72, y: clearing.y + Math.sin(angle)*43};
       combatMove(fox, spot, dt, WALK_SPEED * 1.4, 6);
-      updateHop(fox, false, dt);
+      updateHop(fox, false, dt, false);
       continue;
     }
     const fighting = combat.order === "follow" || combat.order === "fight";
@@ -2341,15 +2669,15 @@ function updateCombat(dt) {
       if (dist(fox, boar) <= range + 40) fox.facing = boar.x >= fox.x ? 1 : -1;
     } else if (defending) {
       const spot = guardSpot(fox, fighters);
-      combatMove(fox, spot, dt, WARRIOR_SPEED, 6);
+      followMove(fox, spot, dt, Math.min(WARRIOR_SPEED, dist(fox, spot) * 7));
       if (dist(fox, spot) <= 6) fox.facing = Math.sign(spot.x - clearing.x) || 1; // look outward
     } else {
       const spot = formationSpot(fox,fighters), lag=Math.min(1,dist(fox,spot)/100);
       const far=dist(fox,leader)>350 ? 1.6 : 1;
-      combatMove(fox,spot,dt,WARRIOR_SPEED*far*(1+.7*lag),7);
+      followMove(fox, spot, dt, Math.min(WARRIOR_SPEED*far*(1+.7*lag), dist(fox,spot)*7));
       if (dist(fox,spot)<=7 && kingHeading.x) fox.facing=Math.sign(kingHeading.x);
     }
-    updateHop(fox, Boolean(engage), dt);
+    updateHop(fox, Boolean(engage), dt, Boolean(engage));
   }
   for (const boar of enemies) {
   if (boar.hp <= 0) {
@@ -2371,7 +2699,7 @@ function updateCombat(dt) {
     showNotice(villageStatus.textContent); needsDraw = true; continue;
   }
   const home = boar.home, stats = ENEMY_KINDS[boar.kind];
-  const targets = flight.airborne ? fighters : [king,...fighters];
+  const targets = flight.airborne || boat.aboard ? fighters : [king,...fighters];
   const inReach = unit => dist(unit, home) <= ENEMY_HOME_RANGE;
   if (boar.target && (!targets.includes(boar.target) || !inReach(boar.target))) boar.target = null;
   if (!boar.target) {
@@ -2464,7 +2792,7 @@ function applyEnemyStrike(enemy, target, fighters) {
   if (target.hp > 0) return;
   enemy.target = null;
   if (target === king) {
-    king.x = 1210; king.y = 750; king.hp = king.maxHp;
+    king.x = 1210; king.y = 750; king.hp = king.maxHp; boat.walk = null;
     if (combat.order !== "defend") {
       for (const fox of fighters) { fox.x = 1190; fox.y = 750; fox.combatPath = null; }
       setSquadOrder("retreat");
@@ -2495,12 +2823,13 @@ function refreshFightAction() {
   const b = activeEnemies().filter(enemy => enemy.hp > 0)
     .sort((a,b) => Math.hypot(a.x-king.x,a.y-king.y)-Math.hypot(b.x-king.x,b.y-king.y))[0];
   fightButton.innerHTML = `Fight ${b?.kind ?? "boar"} <kbd>F</kbd>`;
-  fightButton.hidden = !ruler || flight.airborne || !b || b.hp <= 0 || !!placement || !help.hidden ||
+  fightButton.hidden = !ruler || flight.airborne || boat.aboard || !b || b.hp <= 0 || !!placement || !help.hidden ||
     !buildMenu.hidden || villageDialog.open || (villageDialog.open && !barracksPanel.hidden) || areaPreview ||
     Math.hypot(king.x-b.x, king.y-b.y) > FIGHT_COMMAND_RANGE;
 }
 function fightBoar(target = null) {
   if (flight.airborne) { showNotice("Land to give orders."); return; }
+  if (boat.aboard) { showNotice("Step off the boat to fight."); return; }
   refreshFightAction();
   const enemy = target && activeEnemies().includes(target) && target.hp > 0
     ? target : activeEnemies().filter(item => item.hp > 0)
@@ -2563,7 +2892,7 @@ function landingSpot() {
   return null;
 }
 function toggleFlight() {
-  if (king.kind !== "owl" || placement) return;
+  if (king.kind !== "owl" || placement || boat.aboard) return;
   if (flight.airborne) {
     if (flight.landing) return;
     flight.landing = landingSpot();
@@ -2575,6 +2904,7 @@ function toggleFlight() {
     return;
   }
   if (combat.order === "fight") setSquadOrder("follow");
+  boat.walk = null;
   Object.assign(flight, { airborne: true, landing: null, vx: 0, vy: 0, perch: { x: king.x, y: king.y }, edgeNoticed: false });
   king.step = 0;
   needsDraw = true;
@@ -2609,12 +2939,12 @@ function updateFlight(dt, inputX, inputY) {
       showNotice(`The Owl King can fly ${boostText(upgrades.king.emblem.tool)} from the town hall.`);
     }
   }
-  king.x = clamp(king.x + flight.vx * dt, king.radius, WORLD.width - king.radius);
-  king.y = clamp(king.y + flight.vy * dt, king.radius, WORLD.height - king.radius);
+  king.x = clamp(king.x + flight.vx * dt, WORLD.left + king.radius, WORLD.right - king.radius);
+  king.y = clamp(king.y + flight.vy * dt, WORLD.top + king.radius, WORLD.bottom - king.radius);
   if (Math.abs(flight.vx) > 8) king.facing = Math.sign(flight.vx);
 }
 function refreshFlyAction() {
-  flyButton.hidden = king.kind !== "owl" || !ruler || !!placement || !help.hidden || !buildMenu.hidden ||
+  flyButton.hidden = king.kind !== "owl" || !ruler || boat.aboard || !!placement || !help.hidden || !buildMenu.hidden ||
     villageDialog.open || areaPreview;
   const label = flight.airborne ? "Land" : "Fly";
   if (flyButton.dataset.label !== label) {
@@ -2624,6 +2954,220 @@ function refreshFlyAction() {
   }
 }
 flyButton.addEventListener("click", toggleFlight);
+
+// Where the boat waits at its Dock: just past the end of the deck.
+const mooring = () => ({ x: riverX(boat.dock.y) + boat.dock.side * 12, y: boat.dock.y });
+// The closest place to a spot where a boat floats, clear of the banks.
+function nearestWater(x, y) {
+  x = clamp(x, WORLD.left + 60, WORLD.right - 60);
+  y = clamp(y, WORLD.top + 60, WORLD.bottom - 60);
+  const room = RIVER_HALF_WIDTH - BOAT_MARGIN;
+  let best = { x: clamp(x, riverX(y) - room, riverX(y) + room), y }, shortest = Math.abs(best.x - x);
+  for (const stream of streams) {
+    const inside = stream.side > 0 ? Math.max(x, stream.start) : Math.min(x, stream.start);
+    const reach = stream.reach(inside, -BOAT_MARGIN), middle = stream.y(inside);
+    const spot = { x: inside, y: clamp(y, middle - reach, middle + reach) };
+    const distance = Math.hypot(spot.x - x, spot.y - y);
+    if (distance < shortest) { best = spot; shortest = distance; }
+  }
+  return best;
+}
+const onRiver = ({ x, y }) => Math.abs(x - riverX(y)) <= RIVER_HALF_WIDTH - BOAT_MARGIN + 1;
+
+// The King's way back to the boat: to the closest bank he can reach, where he waits a moment for his warriors.
+function walkToBoat() {
+  const spots = [];
+  for (let distance = 0; distance <= LANDING_REACH; distance += 14) {
+    for (let turn = 0; turn < 16; turn++) {
+      const x = boat.x + Math.cos(turn * Math.PI / 8) * distance, y = boat.y + Math.sin(turn * Math.PI / 8) * distance;
+      if (!canStand(x, y, king.radius) || spots.some(([otherX, otherY]) => Math.hypot(otherX - x, otherY - y) < 60)) continue;
+      spots.push([x, y]);
+    }
+  }
+  for (const spot of spots) {
+    if (Math.hypot(spot[0] - king.x, spot[1] - king.y) > 400 && walledIn(spot, king.radius)) continue;
+    const path = findFoxPath(king, spot);
+    if (!path) continue;
+    boat.walk = { path, spot, version: terrainVersion, arrivedAt: null };
+    if (combat.order === "fight") setSquadOrder("follow");
+    return;
+  }
+  showNotice("The King can't reach the boat from here.");
+}
+function followWalkToBoat(dt) {
+  const { walk: trip } = boat;
+  if (trip.version !== terrainVersion) { walkToBoat(); if (boat.walk === trip) boat.walk = null; return; }
+  straightenPath(king, trip.path);
+  let left = WALK_SPEED * dt;
+  while (left > 0 && trip.path.length) {
+    const [x, y] = trip.path[0], distance = Math.hypot(x - king.x, y - king.y), step = Math.min(left, distance);
+    if (distance) {
+      kingHeading = { x: (x - king.x) / distance, y: (y - king.y) / distance };
+      walk(king, kingHeading.x * step, kingHeading.y * step);
+    }
+    if (step === distance) trip.path.shift();
+    left -= step || .01;
+  }
+  if (trip.path.length) return;
+  king.step = 0;
+  trip.arrivedAt ??= villageTime;
+  const late = combat.order !== "defend" && workers.some(fox => isWarrior(fox) && Math.hypot(fox.x - king.x, fox.y - king.y) > BOARDING_REACH / 2);
+  if (!late || villageTime - trip.arrivedAt >= BOARDING_WAIT) boardBoat();
+}
+
+const leapFrom = (unit, x, y) => { unit.leap = { x, y, at: villageTime }; };
+function boardBoat() {
+  boat.walk = null;
+  if (combat.order === "fight") setSquadOrder("follow");
+  const crew = combat.order === "defend" ? [] // they stay to guard the town hall
+    : workers.filter(fox => isWarrior(fox) && Math.hypot(fox.x - king.x, fox.y - king.y) <= BOARDING_REACH);
+  boat.perch = { x: king.x, y: king.y };
+  boat.aboard = true;
+  boat.vx = boat.vy = 0;
+  boat.rafts.length = Math.min(boat.rafts.length, Math.ceil(crew.length / RAFT_ROOM));
+  while (boat.rafts.length * RAFT_ROOM < crew.length) {
+    const last = boat.rafts.at(-1) ?? boat;
+    const spot = nearestWater(last.x - Math.cos(boat.angle) * RAFT_GAP, last.y - Math.sin(boat.angle) * RAFT_GAP);
+    boat.rafts.push({ kind: "raft", ...spot, angle: boat.angle });
+  }
+  for (const [index, fox] of crew.entries()) {
+    fox.raft = boat.rafts[Math.floor(index / RAFT_ROOM)];
+    fox.combatPath = null; fox.step = fox.hopHeight = fox.hopPhase = fox.backUntil = 0;
+    leapFrom(fox, fox.x, fox.y);
+  }
+  leapFrom(king, king.x, king.y);
+  king.step = 0;
+  carryPassengers();
+  villageStatus.textContent = "Aboard the boat";
+}
+function carryPassengers() {
+  king.x = boat.x; king.y = boat.y;
+  for (const fox of workers) if (fox.raft) { fox.x = fox.raft.x; fox.y = fox.raft.y; }
+}
+
+// Dry ground beside the boat, preferably in the direction the King is heading.
+function landingBeside(direction) {
+  const spots = [];
+  for (let distance = 20; distance <= LANDING_REACH; distance += 10) {
+    for (let turn = 0; turn < 24; turn++) {
+      const across = Math.cos(turn * Math.PI / 12), down = Math.sin(turn * Math.PI / 12);
+      const x = boat.x + across * distance, y = boat.y + down * distance;
+      if (!canStand(x, y, king.radius + 4) || inStream(x, y, 6) || inRiver(x, y)) continue;
+      spots.push({ x, y, score: distance - 60 * (across * direction.x + down * direction.y) });
+    }
+  }
+  return spots.sort((a, b) => a.score - b.score).slice(0, 12).find(({ x, y }) => !walledIn([x, y], king.radius));
+}
+function stepOffBoat(direction = kingHeading) {
+  const spot = landingBeside(direction);
+  boat.sailingHome = false;
+  if (!spot) { showNotice("Steer closer to a bank to step off."); return; }
+  boat.aboard = false;
+  boat.vx = boat.vy = 0;
+  const taken = [spot];
+  const land = (unit, x, y) => { leapFrom(unit, unit.x, unit.y); unit.x = x; unit.y = y; };
+  land(king, spot.x, spot.y);
+  for (const fox of workers) {
+    if (!fox.raft) continue;
+    fox.raft = null;
+    let place = spot;
+    search: for (let distance = 26; distance <= 130; distance += 13) {
+      for (let turn = 0; turn < 12; turn++) {
+        const x = spot.x + Math.cos(turn * Math.PI / 6) * distance, y = spot.y + Math.sin(turn * Math.PI / 6) * distance;
+        if (taken.some(other => Math.hypot(other.x - x, other.y - y) < 24) || inStream(x, y) ||
+            !canStand(x, y, fox.radius) || !clearSegment([spot.x, spot.y], [x, y], fox.radius)) continue;
+        place = { x, y };
+        break search;
+      }
+    }
+    taken.push(place);
+    land(fox, place.x, place.y);
+    fox.combatPath = null;
+  }
+  villageStatus.textContent = "Ashore";
+  needsDraw = true;
+}
+
+// Along a stream to the river, then along the river to the Dock.
+function headingHome() {
+  const berth = mooring();
+  if (!onRiver(boat)) {
+    const stream = streams.filter(item => item.has(boat.x))
+      .sort((a, b) => Math.abs(a.y(boat.x) - boat.y) - Math.abs(b.y(boat.x) - boat.y))[0];
+    const x = boat.x - stream.side * 70;
+    return { x: x - boat.x, y: stream.y(x) - boat.y, left: Infinity };
+  }
+  const away = berth.y - boat.y;
+  if (Math.abs(away) > 90) {
+    const y = boat.y + Math.sign(away) * 70;
+    return { x: riverX(y) - boat.x, y: y - boat.y, left: Infinity };
+  }
+  return { x: berth.x - boat.x, y: away, left: Math.hypot(berth.x - boat.x, away) };
+}
+function sailBoat(dt, x, y) {
+  needsDraw = true;
+  let pace = Math.min(1, Math.hypot(x, y));
+  if (pace) boat.sailingHome = false;
+  if (boat.sailingHome) {
+    const home = headingHome();
+    if (home.left < 16) {
+      Object.assign(boat, mooring());
+      carryPassengers();
+      stepOffBoat({ x: boat.dock.side * 2, y: 0 });
+      return;
+    }
+    ({ x, y } = home);
+    pace = clamp(home.left / 120, .2, 1);
+  }
+  const length = Math.hypot(x, y) || 1, ease = 1 - Math.exp(-(pace ? 4 : 2.2) * dt);
+  boat.vx += (x / length * BOAT_SPEED * pace - boat.vx) * ease;
+  boat.vy += (y / length * BOAT_SPEED * pace - boat.vy) * ease;
+  const from = { x: boat.x, y: boat.y };
+  Object.assign(boat, nearestWater(boat.x + boat.vx * dt, boat.y + boat.vy * dt));
+  const dx = boat.x - from.x, dy = boat.y - from.y;
+  if (Math.hypot(dx, dy) > .4) {
+    const turn = Math.atan2(dy, dx) - boat.angle;
+    boat.angle += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-7 * dt));
+    if (Math.abs(dx) > .4) king.facing = Math.sign(dx);
+  }
+  // Each raft is pulled along by the one in front.
+  let front = boat;
+  for (const raft of boat.rafts) {
+    const distance = Math.hypot(front.x - raft.x, front.y - raft.y);
+    if (distance > RAFT_GAP) {
+      const pull = (distance - RAFT_GAP) / distance;
+      raft.angle = Math.atan2(front.y - raft.y, front.x - raft.x);
+      Object.assign(raft, nearestWater(raft.x + (front.x - raft.x) * pull, raft.y + (front.y - raft.y) * pull));
+    }
+    front = raft;
+  }
+  carryPassengers();
+  for (const fox of workers) if (fox.raft) fox.facing = king.facing;
+}
+
+const nearBoat = () => Math.hypot(boat.x - king.x, boat.y - king.y) < LANDING_REACH + 60;
+const setLabel = (button, label, key) => {
+  if (button.dataset.label === label) return;
+  button.dataset.label = label;
+  button.innerHTML = `${label} <kbd>${key}</kbd>`;
+};
+function refreshBoatActions() {
+  const busy = !ruler || !boat.dock || flight.airborne || placement || areaPreview || !help.hidden || !buildMenu.hidden || villageDialog.open;
+  // In the village, a boat resting at its Dock needs no button until the King walks up to it.
+  const resting = Boolean(boat.dock) && Math.hypot(boat.x - mooring().x, boat.y - mooring().y) < 5 &&
+    Math.hypot(king.x - townHall.x, king.y - townHall.y) < SAFE_DISTANCE;
+  boatButton.hidden = Boolean(busy) || (!boat.aboard && !boat.walk && resting && !nearBoat());
+  setLabel(boatButton, boat.aboard ? "Step off" : boat.walk ? "Stop walking" : nearBoat() ? "Board boat" : "Back to boat", "C");
+  sailHomeButton.hidden = Boolean(busy) || !boat.aboard;
+  setLabel(sailHomeButton, boat.sailingHome ? "Stop sailing" : "Dock at village", "X");
+}
+function useBoat() {
+  if (boat.aboard) stepOffBoat();
+  else if (boat.walk) boat.walk = null;
+  else walkToBoat();
+}
+boatButton.addEventListener("click", useBoat);
+sailHomeButton.addEventListener("click", () => { boat.sailingHome = !boat.sailingHome; });
 
 // The row under the supplies counts foxes by role. Each count opens the menu that manages it.
 const idleRole = document.querySelector("#idle-role");
@@ -2677,7 +3221,10 @@ function update(dt) {
   }
   if (x || y) { const d = Math.hypot(x,y); kingHeading = {x:x/d,y:y/d}; }
   const speed = WALK_SPEED * dt / Math.max(1, Math.hypot(x, y));
+  if (x || y) boat.walk = null;
   if (flight.airborne) updateFlight(dt, x, y);
+  else if (boat.aboard) sailBoat(dt, x, y);
+  else if (boat.walk) followWalkToBoat(dt);
   else walk(king, x * speed, y * speed);
   refreshResourceAction();
   refreshHallAction();
@@ -2700,12 +3247,13 @@ function update(dt) {
   updateCombat(dt);
   refreshFightAction();
   refreshFlyAction();
+  refreshBoatActions();
   refreshActionPresentation();
   easeView(dt);
   updateCamera();
   noticeEnemies();
   if (placement?.follow === "cursor") placeUnderCursor();
-  else if (placement) movePlacement(placement.x + king.x - kingX, placement.y + king.y - kingY);
+  else if (placement) movePlacement(placement.spot.x + king.x - kingX, placement.spot.y + king.y - kingY);
   else if (areaPreview?.follow === "cursor" && cursor.inside) moveAreaPreview(...worldPoint(cursor));
   refreshHover();
 }
@@ -3000,6 +3548,32 @@ function riverPath(extra, top, bottom) {
   return path;
 }
 
+function streamPath(stream, extra, left, right) {
+  const path = new Path2D(), from = Math.max(left, stream.side > 0 ? stream.start : left);
+  const to = Math.min(right, stream.side > 0 ? right : stream.start);
+  for (let x = from; x < to + 4; x += 4) path.lineTo(x, stream.y(x) - stream.reach(x, extra));
+  for (let x = to; x > from - 4; x -= 4) path.lineTo(x, stream.y(x) + stream.reach(x, extra));
+  path.closePath();
+  return path;
+}
+
+// Tint the ground by its kind of land: one color per square of `step` pixels, blended smoothly when enlarged.
+function paintLand(paint, left, top, right, bottom, step) {
+  const column = Math.floor(left / step) - 1, row = Math.floor(top / step) - 1;
+  const across = Math.ceil(right / step) + 1 - column, down = Math.ceil(bottom / step) + 1 - row;
+  const colors = new ImageData(across, down);
+  for (let y = 0, at = 0; y < down; y++) {
+    for (let x = 0; x < across; x++) {
+      for (const part of landColor((column + x + .5) * step, (row + y + .5) * step)) colors.data[at++] = part;
+      colors.data[at++] = 255;
+    }
+  }
+  const small = document.createElement("canvas");
+  small.width = across; small.height = down;
+  small.getContext("2d").putImageData(colors, 0, 0);
+  paint.drawImage(small, column * step, row * step, across * step, down * step);
+}
+
 // The village path and the clearing, with room for the path's width.
 const DIRT = { left: 180, right: 1500, top: 580, bottom: 900 };
 
@@ -3010,14 +3584,14 @@ function paintGroundPiece(column, row) {
   const left = column * PIECE - PIECE_RIM, top = row * PIECE - PIECE_RIM;
   const side = PIECE + PIECE_RIM * 2, right = left + side, bottom = top + side;
   // Marks are laid out on fixed world grids, so a mark that crosses a join is painted the same way on both sides.
-  const from = (edge, step) => Math.max(0, Math.floor(edge / step) - 1) * step;
-  const until = (edge, limit, step) => Math.min(limit, edge + step);
+  const from = (edge, step) => (Math.floor(edge / step) - 1) * step;
   const ground = document.createElement("canvas");
   ground.width = ground.height = side;
   const paint = ground.getContext("2d", { alpha: false });
   paint.translate(-left, -top);
   paint.fillStyle = "#8bc355";
   paint.fillRect(left, top, side, side);
+  paintLand(paint, left, top, right, bottom, 32);
 
   // Fixed-coordinate texture: does not consume the scenery seed or change between frames.
   const noise = (x, y, n) => {
@@ -3035,8 +3609,8 @@ function paintGroundPiece(column, row) {
     return top * (1 - fy) + bottom * fy;
   };
   // Short, stepped tufts appear more often in the darker layers, with open gaps.
-  for (let y = from(top, 28); y < until(bottom, WORLD.height, 28); y += 28) {
-    for (let x = from(left, 28); x < until(right, WORLD.width, 28); x += 28) {
+  for (let y = from(top, 28); y < bottom + 28; y += 28) {
+    for (let x = from(left, 28); x < right + 28; x += 28) {
       const px = Math.floor(x + noise(x, y, 1) * 28);
       const py = Math.floor(y + noise(x, y, 2) * 28);
       const growth = valueNoise(px, py, 76, 13);
@@ -3062,13 +3636,13 @@ function paintGroundPiece(column, row) {
     dirt.width = dirt.height = side;
     const soil = dirt.getContext("2d");
     soil.translate(-left, -top);
-    line(soil, "#e2bd7a", 42, [[230, 850], [bridgeLeft - 30, BRIDGE.y], [bridgeRight + 30, BRIDGE.y],
+    line(soil, "#e2bd7a", 42, [[230, 850], [bridges[0].left - 30, BRIDGE.y], [bridges[0].right + 30, BRIDGE.y],
       [905, BRIDGE.y], [1035, BRIDGE.y], [1115, 765]]);
     ellipse(soil, clearing.x, clearing.y, clearing.rx, clearing.ry, "#e2bd7a");
     // Source-atop clips all soil marks to the path and the clearing, including their joined edge.
     soil.globalCompositeOperation = "source-atop";
-    for (let y = from(top, 18); y < until(bottom, WORLD.height, 18); y += 18) {
-      for (let x = from(left, 18); x < until(right, WORLD.width, 18); x += 18) {
+    for (let y = from(top, 18); y < bottom + 18; y += 18) {
+      for (let x = from(left, 18); x < right + 18; x += 18) {
         const px = x + noise(x,y,21)*18, py = y + noise(x,y,22)*18;
         const shade = noise(x,y,23);
         if (shade < .42) {
@@ -3087,51 +3661,70 @@ function paintGroundPiece(column, row) {
     paint.drawImage(dirt, left, top);
   }
 
-  const bends = [from(top, 4), Math.min(WORLD.height, Math.ceil(bottom / 4) * 4 + 4)];
+  const bends = [from(top, 4), Math.ceil(bottom / 4) * 4 + 4];
+  const across = [from(left, 4) - 4, Math.ceil(right / 4) * 4 + 4];
+  const nearStreams = streams.filter(stream => stream.top < bottom && stream.bottom > top &&
+    (stream.side > 0 ? stream.start < right : stream.start > left));
   paint.fillStyle = "#e5c48d";
+  for (const stream of nearStreams) paint.fill(streamPath(stream, RIVER_BANK_WIDTH, ...across));
   paint.fill(riverPath(RIVER_BANK_WIDTH, ...bends));
-  paint.fillStyle = "#69b6bd";
-  paint.fill(riverPath(0, ...bends));
-  paint.fillStyle = "#51a4ba";
-  paint.fill(riverPath(-5, ...bends));
-  paint.fillStyle = "#4a9db4";
-  paint.fill(riverPath(-16, ...bends));
+  // Each layer covers the river and its streams together, so that they run into each other without a seam.
+  for (const [color, inset] of [["#69b6bd", 0], ["#51a4ba", -5], ["#4a9db4", -16]]) {
+    paint.fillStyle = color;
+    for (const stream of nearStreams) paint.fill(streamPath(stream, inset, ...across));
+    paint.fill(riverPath(inset, ...bends));
+  }
 
   // Small, irregular pebble clusters leave most of the sand clear.
+  const pebble = (x, y, size) => {
+    ellipse(paint, x, y, size + 1, size * .7 + 1, "#ae956c");
+    ellipse(paint, x - .6, y - .9, size, size * .64, "#d9c5a0");
+  };
   for (const side of [-1, 1]) {
-    for (let row = 24 + from(top, 48); row < until(bottom, WORLD.height, 48); row += 48) {
+    for (let row = 24 + from(top, 48); row < bottom + 48; row += 48) {
       const y = row + noise(row, side, 31) * 25;
-      if (Math.abs(y - BRIDGE.y) < 49 || noise(row, side, 32) < .32) continue;
+      if (nearBridge(y, 19) || noise(row, side, 32) < .32) continue;
       const x = riverX(y) + side * (RIVER_HALF_WIDTH + 12 + noise(row, side, 33) * 14);
+      if (inStream(x, y, 8)) continue;
       const size = 2 + noise(row, side, 34) * 2.5;
-      ellipse(paint, x, y, size + 1, size * .7 + 1, "#ae956c");
-      ellipse(paint, x - .6, y - .9, size, size * .64, "#d9c5a0");
+      pebble(x, y, size);
       if (noise(row, side, 35) > .55) ellipse(paint, x + side * 3, y + 6, 2.2, 1.5, "#b69e75");
+    }
+    for (const stream of nearStreams) {
+      for (let column = 24 + from(left, 48); column < right + 48; column += 48) {
+        const seed = side * (2 + stream.start % 7), x = column + noise(column, seed, 31) * 25;
+        if (!stream.has(x) || noise(column, seed, 32) < .32) continue;
+        const y = stream.y(x) + side * stream.reach(x, 12 + noise(column, seed, 33) * 14);
+        if (Math.abs(x - riverX(y)) < RIVER_HALF_WIDTH + 8 || onStreamBridge(x, y, 8)) continue;
+        const size = 2 + noise(column, seed, 34) * 2.5;
+        pebble(x, y, size);
+        if (noise(column, seed, 35) > .55) ellipse(paint, x + 6, y + side * 3, 2.2, 1.5, "#b69e75");
+      }
     }
   }
 
-  drawTimberBridge(paint);
+  for (const bridge of allBridges) {
+    if (bridge.top < bottom + 20 && bridge.bottom > top - 20 && bridge.left < right + 20 && bridge.right > left - 20) drawTimberBridge(paint, bridge);
+  }
   return ground;
 }
 
-function drawTimberBridge(paint) {
-  const width = bridgeRight - bridgeLeft;
-  const top = BRIDGE.y - BRIDGE.halfHeight;
-  const bottom = BRIDGE.y + BRIDGE.halfHeight;
-  block(paint, bridgeLeft + 2, top + 4, width, 61, 5, "#284b4840");
-  block(paint, bridgeLeft, top, width, 60, 4, "#c4915a", "#69482f", 2.5);
+// The deck runs along whichever side is longer, with planks across it and a rail on both long sides.
+function drawTimberBridge(paint, { left, right, top, bottom }) {
+  const width = right - left, height = bottom - top, wide = width > height;
+  block(paint, left + 2, top + 4, width, height + 1, 5, "#284b4840");
+  block(paint, left, top, width, height, 4, "#c4915a", "#69482f", 2.5);
 
-  const plankCount = Math.round(width / 23);
+  const plankCount = Math.round(Math.max(width, height) / 23);
   for (let i = 1; i < plankCount; i++) {
-    const x = bridgeLeft + width * i / plankCount;
-    line(paint, "#a37348", 1.4, [[x, top + 5], [x, bottom - 5]]);
+    const x = left + width * i / plankCount, y = top + height * i / plankCount;
+    line(paint, "#a37348", 1.4, wide ? [[x, top + 5], [x, bottom - 5]] : [[left + 5, y], [right - 5, y]]);
   }
-  for (const y of [top + 2, bottom - 2]) {
-    line(paint, "#805535", 4, [[bridgeLeft + 3, y], [bridgeRight - 3, y]]);
-    for (const x of [bridgeLeft + 3, bridgeRight - 3]) {
-      block(paint, x - 4, y - 4, 8, 9, 2, "#ac794b", "#69482f", 1.5);
-    }
-  }
+  const posts = wide ? [[left + 3, top + 2], [right - 3, top + 2], [left + 3, bottom - 2], [right - 3, bottom - 2]]
+    : [[left + 2, top + 3], [left + 2, bottom - 3], [right - 2, top + 3], [right - 2, bottom - 3]];
+  line(paint, "#805535", 4, posts.slice(0, 2));
+  line(paint, "#805535", 4, posts.slice(2));
+  for (const [x, y] of posts) block(paint, x - 4, y - 4, 8, 9, 2, "#ac794b", "#69482f", 1.5);
 }
 
 const groundPieces = new Map(); // in order of use, oldest first
@@ -3143,10 +3736,10 @@ function groundPiece(column, row) {
   return piece;
 }
 
-const pieceRange = (low, high, limit) => [Math.max(0, Math.floor(low / PIECE)), Math.min(Math.ceil(limit / PIECE) - 1, Math.floor(high / PIECE))];
+const pieceRange = (low, high) => [Math.floor(low / PIECE), Math.floor(high / PIECE)];
 function drawGround() {
-  const [left, right] = pieceRange(camera.x, camera.x + camera.width, WORLD.width);
-  const [top, bottom] = pieceRange(camera.y, camera.y + camera.height, WORLD.height);
+  const [left, right] = pieceRange(camera.x, camera.x + camera.width);
+  const [top, bottom] = pieceRange(camera.y, camera.y + camera.height);
   for (let row = top; row <= bottom; row++) {
     for (let column = left; column <= right; column++) {
       ctx.drawImage(groundPiece(column, row), column * PIECE - PIECE_RIM, row * PIECE - PIECE_RIM);
@@ -3160,8 +3753,8 @@ function drawGround() {
 // Paint one piece just outside the view, so that walking never has to wait for several at once.
 function prepareGround() {
   const margin = 160;
-  const [left, right] = pieceRange(camera.x - margin, camera.x + camera.width + margin, WORLD.width);
-  const [top, bottom] = pieceRange(camera.y - margin, camera.y + camera.height + margin, WORLD.height);
+  const [left, right] = pieceRange(camera.x - margin, camera.x + camera.width + margin);
+  const [top, bottom] = pieceRange(camera.y - margin, camera.y + camera.height + margin);
   for (let row = top; row <= bottom; row++) {
     for (let column = left; column <= right; column++) {
       if (!groundPieces.has(row * 65536 + column)) { groundPiece(column, row); return; }
@@ -3170,17 +3763,35 @@ function prepareGround() {
 }
 
 function drawRiverRipples(now) {
-  const count = 32;
-  const drift = (now * .026) % WORLD.height;
-  for (let index = 0; index < count; index++) {
-    const y = (index * WORLD.height / count + drift) % WORLD.height;
-    if (y < camera.y || y > camera.y + camera.height || Math.abs(y - BRIDGE.y) < BRIDGE.halfHeight + 11) continue;
+  const spacing = 47.5, fadeLength = 1520;
+  const drift = now * .026;
+  const first = Math.ceil((camera.y - drift) / spacing), last = Math.floor((camera.y + camera.height - drift) / spacing);
+  for (let number = first; number <= last; number++) {
+    const y = number * spacing + drift, index = ((number % 12) + 12) % 12;
+    if (nearBridge(y, 11)) continue;
     const x = riverX(y) + [-.35, .08, .36, -.12][index % 4] * RIVER_HALF_WIDTH;
     const length = 12 + (index % 3) * 6;
-    const alpha = .24 + .23 * Math.sin(Math.PI * y / WORLD.height);
-    line(ctx, `rgba(188,235,231,${alpha})`, 2, [[x, y], [x + length * .36, y + 2],
-      [x + length * .7, y + 2.5], [x + length, y + 1]]);
-    if (index % 3 === 0) ellipse(ctx, x - 5, y - 2, 2, 1.1, "#c1eae8ad");
+    const alpha = .24 + .23 * Math.abs(Math.sin(Math.PI * y / fadeLength));
+    drawRipple(x, y, length, alpha, index);
+  }
+}
+function drawRipple(x, y, length, alpha, index) {
+  line(ctx, `rgba(188,235,231,${alpha})`, 2, [[x, y], [x + length * .36, y + 2],
+    [x + length * .7, y + 2.5], [x + length, y + 1]]);
+  if (index % 3 === 0) ellipse(ctx, x - 5, y - 2, 2, 1.1, "#c1eae8ad");
+}
+
+function drawStreamRipples(now) {
+  for (const stream of streams) {
+    if (stream.top > camera.y + camera.height || stream.bottom < camera.y) continue;
+    const spacing = 47.5, drift = -stream.side * now * .026; // toward the river
+    for (let number = Math.ceil((camera.x - 30 - drift) / spacing); number * spacing + drift < camera.x + camera.width; number++) {
+      const x = number * spacing + drift, index = ((number % 12) + 12) % 12;
+      if (!stream.has(x) || Math.abs(x - riverX(stream.y(x))) < RIVER_HALF_WIDTH + 20) continue;
+      const y = stream.y(x) + [-.35, .08, .36, -.12][index % 4] * STREAM_HALF_WIDTH;
+      if (onStreamBridge(x, y, 11) || onStreamBridge(x + 24, y, 11)) continue;
+      drawRipple(x, y, 12 + index % 3 * 6, .24 + .23 * Math.abs(Math.sin(Math.PI * x / 1520)), index);
+    }
   }
 }
 
@@ -3359,6 +3970,79 @@ function drawQuarry(paint) {
     drawRock(paint, scale, 3 / BUILDING_SCALE);
     paint.restore();
   }
+}
+
+function drawDock(paint) {
+  // The deck, on posts that stand in the water.
+  for (const x of [-76, -50, -28]) block(paint, x - 3, 0, 7, 17, 3, "#7d5534", ink, 2);
+  block(paint, -84, -15, 82, 22, 4, "#c4915a", ink, 3);
+  for (let x = -74; x < -8; x += 11) line(paint, "#a37348", 1.4, [[x, -12], [x, 4]]);
+  for (const x of [-81, -52]) block(paint, x - 3.5, -25, 8, 15, 3, "#8a5f3c", ink, 2);
+  smoothLine(paint, "#e8d6a8", 2.4, "M-77 -20 C-70 -13 -62 -13 -56 -20");
+  // The hut on the bank.
+  block(paint, -20, -26, 50, 40, 5, "#edb96d", ink, 3.5);
+  drawRoof(paint, 32, -66, -24, "#6fb0b8", "#4a8b9c");
+  block(paint, -3, -15, 18, 29, 5, "#885034", ink, 3);
+  ellipse(paint, 11, 1, 1.7, 1.7, "#edbd71");
+  // A lantern to find it by, and an oar against the wall.
+  line(paint, ink, 3.5, [[-16, 12], [-16, -34]]);
+  block(paint, -21, -44, 10, 12, 3, "#ffd879", ink, 2);
+  line(paint, "#a4703f", 3, [[24, 12], [27, -16]]);
+  ellipse(paint, 27.4, -18, 3.4, 6, "#a4703f");
+}
+
+// Boats lie flat on the water, so they are drawn from above, turned to their heading and then squashed to the camera's tilt.
+const WATER_TILT = .74;
+function drawVessel(paint, vessel) {
+  const hull = "M31 0 C24 -13 6 -16 -20 -13 C-26 -12 -27 -7 -27 0 C-27 7 -26 12 -20 13 C6 16 24 13 31 0 Z";
+  const lie = (lift, shapes) => {
+    paint.save();
+    paint.translate(0, -lift);
+    paint.scale(1, WATER_TILT);
+    paint.rotate(vessel.angle);
+    shapes();
+    paint.restore();
+  };
+  const bob = Math.sin(villageTime * 2.2 + vessel.x * .01) * 1.2, moving = boat.aboard && Math.hypot(boat.vx, boat.vy) > 60;
+  if (moving) lie(0, () => {
+    for (const side of [-1, 1]) smoothLine(paint, "#d8f2f0aa", 2.5, `M20 ${side * 15} C0 ${side * 22} -22 ${side * 25} -44 ${side * 32}`);
+  });
+  paint.translate(0, bob);
+  if (vessel.kind === "boat") {
+    lie(-3, () => smoothFill(paint, "#28596655", hull));
+    lie(0, () => smoothOutlined(paint, "#7a4a2f", hull, 3));
+    lie(7, () => {
+      smoothOutlined(paint, "#b87842", hull, 3);
+      smoothFill(paint, "#8a5636", "M23 0 C17 -8 4 -10 -17 -8.5 C-21 -8 -21 8 -17 8.5 C4 10 17 8 23 0 Z");
+      for (const x of [-13, 9]) block(paint, x - 3, -9.5, 6, 19, 2, "#d9a163", "#69482f", 1.5);
+    });
+  } else {
+    lie(-2, () => block(paint, -27, -21, 54, 42, 6, "#28596655", null));
+    lie(3, () => { for (let y = -18; y <= 18; y += 9) block(paint, -27, y - 4.5, 54, 9, 4.5, "#b07a47", "#5d3f2a", 1.8); });
+    lie(3, () => { for (const x of [-17, 17]) line(paint, "#ead9ae", 2.6, [[x, -21], [x, 21]]); });
+  }
+  if (!boat.aboard) return;
+  const riders = vessel === boat ? [king] : workers.filter(fox => fox.raft === vessel);
+  const seats = riders.map((unit, index) => {
+    if (vessel === boat) return { unit, x: 0, y: -5 };
+    const along = index < 2 ? 12 : -13, across = index % 2 ? 10 : -10, cos = Math.cos(vessel.angle), sin = Math.sin(vessel.angle);
+    return { unit, x: cos * along - sin * across, y: (sin * along + cos * across) * WATER_TILT - 2 };
+  });
+  for (const { unit, x, y } of seats.sort((a, b) => a.y - b.y)) {
+    const leap = leapOffset(unit);
+    paint.save();
+    paint.translate(x + leap.x, y + leap.y);
+    drawAnimal(paint, unit);
+    if (unit.hp < unit.maxHp) drawCombatHealth(paint, unit);
+    paint.restore();
+  }
+}
+// How far a character jumping aboard or ashore still is from where they are going.
+function leapOffset({ leap, x, y }) {
+  const progress = leap ? (villageTime - leap.at) / LEAP_SECONDS : 1;
+  if (progress >= 1) return { x: 0, y: 0 };
+  needsDraw = true;
+  return { x: (leap.x - x) * (1 - progress), y: (leap.y - y) * (1 - progress) - Math.sin(Math.PI * progress) * 26 };
 }
 
 // Heads and tails never change shape, so each is drawn once and reused by every fox.
@@ -3627,7 +4311,7 @@ function drawAnimal(paint, animal) {
   const settler = settlerLooks[animal.kind]; // drawEnemy paints a settler's shadow
   paint.save();
   if (motion) paint.translate(motion.x, motion.y);
-  if (!flying && !settler) ellipse(paint, 0, 0, 18, 6, "#4f773d80");
+  if (!flying && !settler && !isAboard(animal)) ellipse(paint, 0, 0, 18, 6, "#4f773d80");
   if (motion) paint.translate(0, -motion.lift);
   paint.scale(animal.facing, 1);
   if (motion) paint.scale(1 + motion.squash, 1 - motion.squash);
@@ -3752,8 +4436,9 @@ const inView = index => index.within(camera.x - 145, camera.y - 145, camera.x + 
 
 // Share drawings between props of the same kind and palette.
 const scenerySprites = new Map();
+const artKey = item => item.kind + (item.side < 0 ? " mirrored" : ""); // a Dock faces either bank
 function getScenerySprite(item) {
-  const key = item.kind;
+  const key = artKey(item);
   if (scenerySprites.has(key)) return scenerySprites.get(key);
   const sprite = document.createElement("canvas");
   const originX = 104;
@@ -3762,7 +4447,9 @@ function getScenerySprite(item) {
   sprite.height = originY + 32;
   const paint = sprite.getContext("2d");
   paint.translate(originX, originY);
+  if (item.side < 0) paint.scale(-1, 1);
   switch (item.kind) {
+    case "dock": drawDock(paint); break;
     case "tree": drawTree(paint); break;
     case "hall": drawBuilding(paint, "hall"); break;
     case "cottage": drawBuilding(paint, "cottage"); break;
@@ -3811,7 +4498,7 @@ function getResourceHighlight(kind) {
 }
 const buildingHighlights = new Map();
 function getBuildingHighlight(item) {
-  if (buildingHighlights.has(item.kind)) return buildingHighlights.get(item.kind);
+  if (buildingHighlights.has(artKey(item))) return buildingHighlights.get(artKey(item));
   const { sprite } = getScenerySprite(item);
   const outline = document.createElement("canvas");
   outline.width = sprite.width; outline.height = sprite.height;
@@ -3819,7 +4506,7 @@ function getBuildingHighlight(item) {
   for (let i = 0; i < 8; i++) paint.drawImage(sprite, Math.cos(i * Math.PI / 4) * 3, Math.sin(i * Math.PI / 4) * 3);
   paint.globalCompositeOperation = "source-in";
   paint.fillStyle = "#fffdf5"; paint.fillRect(0, 0, outline.width, outline.height);
-  buildingHighlights.set(item.kind, outline);
+  buildingHighlights.set(artKey(item), outline);
   return outline;
 }
 function drawResourceHighlight(paint, kind, x, y, size = 1) {
@@ -3833,7 +4520,7 @@ const sceneryIndex = makeIndex(scenery);
 const previewSprites = new Map();
 
 function getPreviewSprite(item, valid) {
-  const key = item.kind + (valid ? ":valid" : ":invalid");
+  const key = artKey(item) + (valid ? ":valid" : ":invalid");
   if (previewSprites.has(key)) return previewSprites.get(key);
   const art = getScenerySprite(item);
   const sprite = document.createElement("canvas");
@@ -4049,6 +4736,7 @@ function draw(now = 0) {
   ctx.translate(-camera.x, -camera.y);
   drawGround();
   drawRiverRipples(now);
+  drawStreamRipples(now);
   drawClearingHealing();
 
   const visibleAreas = [];
@@ -4100,11 +4788,20 @@ function draw(now = 0) {
     }
     ctx.restore();
   }
+  const vessels = boat.dock ? [boat, ...boat.rafts].filter(isVisible) : [];
+  const under = (vessel, bridge) => vessel.x > bridge.left - 50 && vessel.x < bridge.right + 50 &&
+    vessel.y > bridge.top - 50 && vessel.y < bridge.bottom + 50;
+  const passing = vessels.filter(vessel => allBridges.some(bridge => under(vessel, bridge))); // the bridge is painted again on top
+  for (const vessel of passing) {
+    ctx.save(); ctx.translate(vessel.x, vessel.y); drawVessel(ctx, vessel); ctx.restore();
+  }
+  for (const bridge of allBridges) if (passing.some(vessel => under(vessel, bridge))) drawTimberBridge(ctx, bridge);
   if (flight.height > 0) ellipse(ctx, king.x, king.y + 2, 23 - 7 * flight.height, 9 - 3 * flight.height, "#34432877");
-  else ellipse(ctx, king.x, king.y + 2, 23, 9, "#ffe28d");
+  else if (!boat.aboard) ellipse(ctx, king.x, king.y + 2, 23, 9, "#ffe28d");
 
   // Objects lower on the screen appear in front of objects behind them.
-  const visible = [...inView(sceneryIndex), ...animals, {kind:"campfire", x:clearing.x, y:clearing.y}, ...campFires(), ...activeEnemies()].filter(isVisible)
+  const visible = [...inView(sceneryIndex), ...animals.filter(unit => !isAboard(unit)),
+    ...vessels.filter(vessel => !passing.includes(vessel)), {kind:"campfire", x:clearing.x, y:clearing.y}, ...campFires(), ...activeEnemies()].filter(isVisible)
     .sort((a, b) => (flight.airborne && (a === king) - (b === king)) || a.y - b.y); // an airborne King is above everything
   for (const item of visible) {
     const source = item.source ?? item;
@@ -4155,7 +4852,12 @@ function draw(now = 0) {
         ctx.translate(0, -FLY_LIFT * flight.height + Math.sin(villageTime * 3) * 3 * flight.height);
         drawAnimal(ctx, item);
       }
-      else drawAnimal(ctx, item);
+      else if (item === boat || item.kind === "raft") drawVessel(ctx, item);
+      else {
+        const leap = leapOffset(item);
+        ctx.translate(leap.x, leap.y);
+        drawAnimal(ctx, item);
+      }
       ctx.filter = "none";
       if (item.hp !== undefined && item.hp < item.maxHp) drawCombatHealth(ctx, item);
       if (item.level > 1) drawEnemyLevel(ctx, item);
@@ -4238,6 +4940,7 @@ const buildingInfo = {
   mill: { description: "Wood Drop-off", detail: "Villagers can deliver wood here. Once complete, the latest lumber camp also becomes the automatic wood-gathering area unless you have set a manual area." },
   quarry: { description: "+Stone", detail: "Assign stone workers to collect stone at the quarry. A manually set stone-gathering area takes priority over the quarry." },
   cottage: { description: "Room for 2 more", detail: "Adds room for two more villagers when construction is complete." },
+  dock: { description: "Boat travel", detail: "Build it on the bank of the river to get a boat. The King steers it along the rivers, and his warriors follow on rafts. You can have one Dock." },
   barracks: { description: "Train Warriors", detail: "Train available idle villagers as swordsmen or archers. Warriors cannot return to civilian jobs, and training is free in the current prototype." },
 };
 function showBuildings() {
@@ -4465,6 +5168,7 @@ window.addEventListener("keydown", event => {
   if (!ruler || kingPicker.open || event.metaKey || event.ctrlKey || event.altKey) return;
   if (document.querySelector("#building-info-dialog").open) return;
   const key = event.key.toLowerCase();
+  if (mapDialog.open) { if (key === "m" && !event.repeat) mapDialog.close(); return; }
   if (villageDialog.open) {
     if (key === "escape") {
       event.preventDefault(); 
@@ -4548,9 +5252,12 @@ window.addEventListener("keydown", event => {
   }
   if (key === "t" && !hallButton.hidden) openVillageDialog();
   if (key === "q" && !flyButton.hidden) toggleFlight();
+  if (key === "c" && !boatButton.hidden) useBoat();
+  if (key === "x" && !sailHomeButton.hidden) sailHomeButton.click();
   if (key === "g") openBarracks();
   if (key === "v") openVillageDialog();
   if (key === "b") toggleBuild();
+  if (key === "m") openMap();
   if (key === "h") setHelp(help.hidden);
   if (key === "escape") {
     if (!quickAssign.hidden) { closeQuickAssign(); idleRole.focus(); }
@@ -4646,32 +5353,116 @@ window.addEventListener("resize", () => {
   resize();
 });
 
-const minimap = document.querySelector("#minimap");
-const mapCtx = minimap.getContext("2d");
-function drawMinimap() {
-  const w = minimap.width, h = minimap.height;
-  const sx = w / WORLD.width, sy = h / WORLD.height;
-  mapCtx.clearRect(0, 0, w, h);
-  mapCtx.fillStyle = "#a4c878"; mapCtx.fillRect(0, 0, w, h);
-  mapCtx.beginPath();
-  for (let y = 0; y <= WORLD.height; y += 20) {
-    const x = (riverX(y) - RIVER_HALF_WIDTH) * sx;
-    if (y === 0) mapCtx.moveTo(x, y * sy); else mapCtx.lineTo(x, y * sy);
+// Land shows on the maps once the King has been near it.
+const EXPLORE_SQUARE = 100, SIGHT = 700;
+const explored = (() => {
+  const columns = Math.ceil(WORLD.width / EXPLORE_SQUARE), rows = Math.ceil(WORLD.height / EXPLORE_SQUARE);
+  const cover = document.createElement("canvas"); // one pixel per square, clear where the King has been
+  cover.width = columns; cover.height = rows;
+  const paint = cover.getContext("2d");
+  paint.fillStyle = "#e6d3a3";
+  paint.fillRect(0, 0, columns, rows);
+  let last = "";
+  return {
+    cover,
+    reveal(x, y, sight = SIGHT) {
+      const middleX = Math.floor((x - WORLD.left) / EXPLORE_SQUARE), middleY = Math.floor((y - WORLD.top) / EXPLORE_SQUARE);
+      if (last === middleX + "," + middleY) return;
+      last = middleX + "," + middleY;
+      const reach = Math.round(sight / EXPLORE_SQUARE);
+      for (let row = -reach; row <= reach; row++) {
+        const half = Math.floor(Math.sqrt(reach * reach - row * row));
+        paint.clearRect(middleX - half, middleY + row, half * 2 + 1, 1);
+      }
+    },
+  };
+})();
+explored.reveal(townHall.x, townHall.y, 1300);
+
+// A picture of the whole map at a tenth of its size, shared by the minimap and the full map.
+const MAP_SCALE = .1;
+const mapPicture = document.createElement("canvas");
+mapPicture.width = WORLD.width * MAP_SCALE; mapPicture.height = WORLD.height * MAP_SCALE;
+let mapPictureVersion = -1;
+function paintMapPicture() {
+  if (mapPictureVersion === terrainVersion) return;
+  mapPictureVersion = terrainVersion;
+  const paint = mapPicture.getContext("2d", { alpha: false });
+  paint.setTransform(MAP_SCALE, 0, 0, MAP_SCALE, -WORLD.left * MAP_SCALE, -WORLD.top * MAP_SCALE);
+  paintLand(paint, WORLD.left, WORLD.top, WORLD.right, WORLD.bottom, 100);
+  for (const item of solidLandmarks) {
+    if (!wildResource(item)) continue;
+    paint.fillStyle = item.kind === "tree" ? "#6fae50" : "#8f9a92";
+    paint.fillRect(item.x - 25, item.y - 30, 50, 50);
   }
-  for (let y = WORLD.height; y >= 0; y -= 20) mapCtx.lineTo((riverX(y) + RIVER_HALF_WIDTH) * sx, y * sy);
-  mapCtx.closePath(); mapCtx.fillStyle = "#76b9cf"; mapCtx.fill();
-  mapCtx.fillStyle = "#95734d"; mapCtx.fillRect(bridgeLeft * sx, (BRIDGE.y - 15) * sy, (bridgeRight - bridgeLeft) * sx, 30 * sy);
-  function dot(item, color, radius) { mapCtx.beginPath(); mapCtx.fillStyle = color; mapCtx.arc(item.x * sx, item.y * sy, radius, 0, Math.PI * 2); mapCtx.fill(); }
-  if (flight.airborne) {
-    mapCtx.beginPath(); mapCtx.ellipse(townHall.x * sx, townHall.y * sy, flyRange() * sx, flyRange() * sy, 0, 0, Math.PI * 2);
-    mapCtx.strokeStyle = "#fff9ddaa"; mapCtx.lineWidth = 1; mapCtx.setLineDash([3, 3]); mapCtx.stroke(); mapCtx.setLineDash([]);
+  const course = [Math.ceil(WORLD.top / 4) * 4 - 4, Math.floor(WORLD.bottom / 4) * 4 + 4];
+  const across = [WORLD.left, WORLD.right];
+  paint.fillStyle = "#e5c48d"; paint.fill(riverPath(RIVER_BANK_WIDTH, ...course));
+  for (const stream of streams) paint.fill(streamPath(stream, RIVER_BANK_WIDTH, ...across));
+  paint.fillStyle = "#69b6bd"; paint.fill(riverPath(0, ...course));
+  for (const stream of streams) paint.fill(streamPath(stream, 0, ...across));
+  paint.fillStyle = "#95734d";
+  for (const { left, right, top, bottom, stream } of allBridges) {
+    const [across, down] = stream ? [10, 0] : [0, 10]; // a little wider than life, to stand out
+    paint.fillRect(left - across, top - down, right - left + across * 2, bottom - top + down * 2);
   }
-  for (const site of constructionSites) dot(site, "#806043", 2.5);
-  dot(townHall, "#f5e3a4", 3.5);
-  for (const enemy of activeEnemies()) if (enemy.hp > 0 && combat.discovered.has(enemy.site)) dot(enemy, "#e0241b", enemy.kind === "bear" ? 4 : 3);
-  mapCtx.strokeStyle = "#fff9dd"; mapCtx.lineWidth = 1; mapCtx.strokeRect(camera.x * sx, camera.y * sy, camera.width * sx, camera.height * sy);
-  dot(king, "#fff8d9", 3.5); dot(king, "#344d35", 1.5);
 }
+
+// Draw the part of the world that starts at (left, top) into a map. `scale` is pixels of screen per pixel of world.
+function drawMap(target, left, top, scale, mark) {
+  const paint = target.getContext("2d");
+  const wide = target.width / scale, high = target.height / scale;
+  const sx = x => (x - left) * scale, sy = y => (y - top) * scale;
+  paint.setTransform(1, 0, 0, 1, 0, 0);
+  paint.drawImage(mapPicture, (left - WORLD.left) * MAP_SCALE, (top - WORLD.top) * MAP_SCALE, wide * MAP_SCALE, high * MAP_SCALE,
+    0, 0, target.width, target.height);
+  paint.drawImage(explored.cover, sx(WORLD.left), sy(WORLD.top),
+    explored.cover.width * EXPLORE_SQUARE * scale, explored.cover.height * EXPLORE_SQUARE * scale);
+  const dot = (x, y, color, radius) => {
+    paint.beginPath(); paint.arc(x, y, radius * mark, 0, Math.PI * 2); paint.fillStyle = color; paint.fill();
+  };
+  if (flight.airborne) {
+    paint.beginPath(); paint.arc(sx(townHall.x), sy(townHall.y), flyRange() * scale, 0, Math.PI * 2);
+    paint.strokeStyle = "#fff9ddaa"; paint.lineWidth = mark; paint.setLineDash([3 * mark, 3 * mark]); paint.stroke(); paint.setLineDash([]);
+  }
+  for (const site of constructionSites) dot(sx(site.x), sy(site.y), "#806043", 2.5);
+  if (boat.dock && !boat.aboard) { dot(sx(boat.x), sy(boat.y), "#493524", 4); dot(sx(boat.x), sy(boat.y), "#f0a848", 2.8); }
+  // The town hall waits at the rim when it is out of view, to point the way home.
+  const rim = 6 * mark, hallX = clamp(sx(townHall.x), rim, target.width - rim), hallY = clamp(sy(townHall.y), rim, target.height - rim);
+  dot(hallX, hallY, "#493524", 4.5); dot(hallX, hallY, "#f5e3a4", 3.5);
+  for (const enemy of activeEnemies()) {
+    if (enemy.hp > 0 && combat.discovered.has(enemy.site)) dot(sx(enemy.x), sy(enemy.y), "#e0241b", enemy.kind === "bear" ? 4 : 3);
+  }
+  paint.strokeStyle = "#fff9dd"; paint.lineWidth = mark;
+  paint.strokeRect(sx(camera.x), sy(camera.y), camera.width * scale, camera.height * scale);
+  dot(sx(king.x), sy(king.y), "#fff8d9", 3.5); dot(sx(king.x), sy(king.y), "#344d35", 1.5);
+}
+
+const minimap = document.querySelector("#minimap");
+const MINIMAP_SPAN = 3000; // how much of the world the minimap shows from side to side
+function drawMinimap() {
+  explored.reveal(king.x, king.y);
+  if (mapPictureVersion < 0) paintMapPicture();
+  const scale = minimap.width / MINIMAP_SPAN, high = minimap.height / scale;
+  drawMap(minimap, clamp(king.x - MINIMAP_SPAN / 2, WORLD.left, WORLD.right - MINIMAP_SPAN),
+    clamp(king.y - high / 2, WORLD.top, WORLD.bottom - high), scale, 2);
+}
+
+// The full map. The game waits while it is open.
+const mapDialog = document.querySelector("#map-dialog");
+const fullMap = document.querySelector("#full-map");
+function openMap() {
+  if (!ruler || mapDialog.open) return;
+  clearInput();
+  explored.reveal(king.x, king.y);
+  paintMapPicture();
+  mapDialog.showModal();
+  const density = Math.min(window.devicePixelRatio || 1, 2);
+  fullMap.width = Math.round(fullMap.clientWidth * density);
+  fullMap.height = Math.round(fullMap.width * WORLD.height / WORLD.width);
+  drawMap(fullMap, WORLD.left, WORLD.top, fullMap.width / WORLD.width, density * 1.3);
+}
+document.querySelector("#open-map").addEventListener("click", openMap);
 let lastMapDraw = -Infinity;
 let lastFrame = performance.now();
 let lastDraw = -Infinity;
@@ -4679,7 +5470,7 @@ function frame(now) {
   // Limit a long frame so returning to the tab cannot jump through an obstacle.
   const seconds = clamp((now - lastFrame) / 1000, 0, .05);
   lastFrame = now;
-  if (ruler) {
+  if (ruler && !mapDialog.open) {
     update(seconds);
   }
   if (floatingEvents.length) {
@@ -4690,8 +5481,11 @@ function frame(now) {
   }
   if (now - lastMapDraw >= 250) { drawMinimap(); lastMapDraw = now; }
   if (isVisible(clearing)) needsDraw = true;
-  const riverVisible = camera.x < 758 && camera.x + camera.width > 328;
-  if (needsDraw || (riverVisible && now - lastDraw >= 30)) {
+  const riverVisible = [0, .25, .5, .75, 1].some(part =>
+    Math.abs(riverX(camera.y + camera.height * part) - camera.x - camera.width / 2) < camera.width / 2 + 220);
+  const streamVisible = streams.some(stream => [0, .5, 1].some(part =>
+    Math.abs(stream.y(camera.x + camera.width * part) - camera.y - camera.height / 2) < camera.height / 2 + 100));
+  if (needsDraw || ((riverVisible || streamVisible) && now - lastDraw >= 30)) {
     draw(now);
     lastDraw = now;
     needsDraw = false;
