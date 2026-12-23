@@ -34,12 +34,12 @@ python3 -m http.server 8000
 | Close Help | Esc |
 | Open Build | B or click Build |
 | Choose a building by keyboard | Press B, use the arrow keys, then Enter |
-| Move the building preview | With a mouse, point and click to place it. On a touchscreen, tap where it should go. Walking with WASD, arrow keys, or the thumbstick carries it along |
+| Move the building preview | With a mouse, point and click to place it. On a touchscreen, tap or drag to move the preview, then tap Place. With a keyboard, walking carries the preview along |
 | Place the preview | Press Enter or click Place |
 | Cancel placement | Esc, right-click or Cancel |
 | See what a click will do | Point at a villager, tree, rock, enemy, town hall or barracks |
 
-On a touchscreen, tap visible resources or enemies for a specific order; drag on the world to move using a floating stick, including while positioning a building. Tap a villager or town hall to interact; during building placement, tap the world to position the preview; the King stays where he is. The Build, Villagers and Warriors buttons toggle their panels. Follow and Retreat appear once the village has a warrior. A completed barracks is required for training; if there are multiple, the nearest is used. Menus do not pause the game. The layout supports portrait and landscape.
+On a touchscreen, tap visible resources or enemies for a specific order; drag on the world to move using a floating stick. Tap a villager or town hall to interact; during building placement, tap or drag the preview while the King stays in place. The Build, Villagers and Warriors buttons toggle their panels. Follow and Retreat appear once the village has a warrior. A completed barracks is required for training; if there are multiple, the nearest is used. Menus do not pause the game. The layout supports portrait and landscape.
 
 To test on an iPhone, connect the phone and computer to the same Wi-Fi network, start the local server, and open `http://YOUR-COMPUTER-IP:8000` in Safari. Use your computer's local network IP address. This prototype runs in the browser.
 
@@ -57,7 +57,7 @@ The settlement starts with **20 Food**, **40 Wood**, **20 Stone**, **3 Populatio
 
 Choose a building from the Build menu. Select the circled i on a card for its description and cost. Its preview starts on the King’s right side and keeps its distance from him as he walks. Tapping moves only the preview. Move the preview to clear land and choose **Place**. The outline and status tell you whether the site is available. Water, the bridge, scenery, buildings, and animalfolk block construction. Wood and stone are deducted when you confirm a valid placement. Buildings cost the amounts shown in the menu and stay in the settlement for the current session.
 
-Construction takes **4 seconds after a villager arrives**. An idle villager is preferred, followed by the nearest available villager. If the chosen villager is carrying supplies, they deliver their load before traveling to the worksite. The timer below the site shows progress, and the villager resumes their previous job afterward. Farms and quarries provide recurring work when staffed. Lumber camps are wood drop-off points. Cottages add three population slots, and barracks train warriors.
+Construction takes **4 seconds after a villager arrives**. An idle villager is preferred, followed by the nearest available villager. If the chosen villager is carrying supplies, they deliver their load before traveling to the worksite. The timer below the site shows progress, and the villager resumes their previous job afterward. An idle builder starts working at the finished farm or quarry, or looks for trees near the new lumber camp. A chosen gathering area still takes priority. Farms and quarries provide recurring work when staffed. Lumber camps are wood drop-off points. Cottages add three population slots, and barracks train warriors.
 
 | Completed building | Output |
 | --- | --- |
@@ -112,13 +112,13 @@ The numbers are guesses to tune in play: `BOAT_SPEED`, and the Dock's cost in `b
 
 ## Opening goals
 
-The guide leads through a wood delivery, a recruit, a second farm with its own villager, a cottage, a lumber camp, a barracks, two warriors, the boar, healing at the campfire, the wildcat, a better weapon, the first rat camp, a quarry and the bear. A goal marked `passes` in `refreshOpeningGuide` drops the ones before it, so the guide keeps up with players who move ahead. Under a goal's title, `blocker` says what holds it back, with a button where one tap helps. It shows on a folded goal only when the village is standing still. **Hide goals** can be undone from Help. Building costs and the 50-unit piles (`buildings` and `WILD_YIELD` in `game.js`) set the pace.
+The guide leads through a wood delivery, a recruit, a second farm with its own villager, a cottage, a lumber camp, a barracks, two warriors, the boar, healing at the campfire, the wildcat, a better weapon, the first rat camp, a quarry and the bear. A goal marked `passes` in `refreshOpeningGuide` drops the ones before it, so the guide keeps up with players who move ahead. Under a goal's title, `blocker` says what holds it back, with a button where one tap helps. It shows on a folded goal only when the village is standing still. **Hide goals** can be undone from Help. A pale green diamond arrow points to the current destination when it is off screen. The gold arrow still points to special events. Building costs and the 50-unit piles (`buildings` and `WILD_YIELD` in `game.js`) set the pace.
 
 ## Combat test
 
 Build a barracks and approach it, then tap **Train warriors** (or press G anywhere). Pick Swordsmen or Archers and tap **Train** to queue an available idle villager. Training takes 10 seconds after the villager reaches the barracks; queued villagers train one at a time per barracks. The timer and queue count appear over the barracks. Training costs 15 food and becoming a warrior is permanent. The town hall shows the number of workers, idle villagers, warriors, and trainees.
 
-Follow makes warriors escort the King and fight nearby enemies; Retreat immediately stops squad attacks and keeps them following without re-engaging. Select Follow to fight again. Near a town hall or outpost, Defend posts the warriors around its campfire clearing: they stay when the King leaves, heal there, and fight only enemies that come within `GUARD_RANGE` of it. Follow, Retreat or an order to fight calls them away. A boar roams a territory southeast of town. Defeating it adds 15 food at once; it respawns after 45 seconds. Villager warriors die permanently; the King returns to town with surviving warriors and no resource penalty for this test. Refreshing resets the settlement.
+Follow makes warriors escort the King and fight nearby enemies; Retreat immediately stops squad attacks and keeps them following without re-engaging. Select Follow to fight again. Near a town hall or outpost, Defend posts the warriors around its campfire clearing: they stay when the King leaves, heal there, and fight only enemies that come within `GUARD_RANGE` of it. Follow, Retreat or an order to fight calls them away. A boar roams a territory southeast of town. Defeating it adds 15 food at once; it and the wildcat can return elsewhere in their territories after 3–5 minutes of active play, once their new homes are out of view. Villager warriors die permanently; the King returns to town with surviving warriors and no resource penalty for this test. Refreshing resets the settlement.
 
 Warriors follow in ranks behind the King and catch up when left behind. In a fight, swordsmen lunge and shift a short step from side to side, while archers fan out well behind them and hold their place. An archer moves only when hit, or when the enemy is out of range or hidden behind a tree or building. The boar wanders near its territory and trees fade when they obscure it.
 
@@ -220,11 +220,11 @@ The Warriors menu opens on a Train tab with swordsmen and archers and their stat
 
 Iron comes only from raiding enemy settlements, so each one pays for the gear the next calls for: the rat camps for bronze, the smaller raccoon village for iron weapons and the larger one for steel weapons, with 30 iron to spare. The resource bar shows iron from the first piece on.
 
-A bear lives in a den in the northeast. It has 550 health, 45 attack and 10 defense, so better weapons matter more than numbers. It rests back to full health when left alone, drops 60 food, and returns after 120 seconds. After the bear, the guided goals are to clear the other settlements from nearest to farthest. The hint for each of the farther ones gives its direction from the town hall.
+A bear lives in a den in the northeast. It has 550 health, 45 attack and 10 defense, so better weapons matter more than numbers. It rests back to full health when left alone, awards 60 food, and stays defeated for the rest of that village. After the bear, the guided goals are to clear the other settlements from nearest to farthest. The hint for each of the farther ones gives its direction from the town hall.
 
 ### Wild animals
 
-Past threat 1, wild packs live on the land between the camps, in new places each game (`WILD_PACKS` and `placeWildPacks` in `game.js`). There are about 20, at least 1,200 pixels apart (`PACK_SPACING`), placed along the ways to the camps first and shared out between the kinds as far as the land allows. At level 4, near the stronghold, hawks hunt over every kind of land. A saved village keeps its packs where they were. Each asks for a different answer. They heal when left alone and return after 240 seconds.
+Past threat 1, wild packs live on the land between the camps, in new places each game (`WILD_PACKS` and `placeWildPacks` in `game.js`). There are about 20, at least 1,200 pixels apart (`PACK_SPACING`), placed along the ways to the camps first and shared out between the kinds as far as the land allows. At level 4, near the stronghold, hawks hunt over every kind of land. A saved village keeps its packs where they were. Each asks for a different answer. They heal when left alone and return together at a different spot in the same threat tier after 8–12 minutes of active play once the pack has been defeated. They wait longer if suitable ground is in view or too close to the village.
 
 | | Land | How many at threat 2, 3, 4 | Health, attack, defense at level 1 | Food | How it fights |
 | --- | --- | --- | --- | --- | --- |
