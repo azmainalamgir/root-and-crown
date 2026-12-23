@@ -152,13 +152,19 @@ Five settlements can be raided. They are listed in `settlements` in `game.js`. T
 
 | Settlement | Place | Level | Defenders | Loot: food, wood, stone, iron |
 | --- | --- | --- | --- | --- |
-| Rat camp | South of home | 1 | 3 rats | 40, 60, 30, 20 |
-| Rat camp | On the way out, about 15 seconds from home | 2 | 11 rats, 8 of them in tents | 60, 120, 60, 20 |
-| Raccoon village | Toward one side corner, about 28 seconds | 3 | A chieftain and 14 raccoons, 6 of them in tents | 80, 200, 100, 40 |
-| Larger raccoon village | Toward the other side corner, about 28 seconds | 3 | A chieftain and 25 raccoons, 15 of them in tents | 80, 200, 100, 40 |
-| Badger stronghold | Near the opposite corner, about 40 seconds | 4 (chieftain 5) | A chieftain and 23 badgers, 13 of them in tents and 4 on towers, then 8 more from the keep | 120, 350, 180, 60 |
+| Rat camp | South of home | 1 | 3 rats, one a slinger | 40, 60, 30, 20 |
+| Rat camp | On the way out, about 15 seconds from home | 2 | 11 rats, 8 of them in tents, 3 of those slingers | 60, 120, 60, 20 |
+| Raccoon village | Toward one side corner, about 28 seconds | 3 | A chieftain and 14 raccoons, 6 of them in tents and one a trapper | 80, 200, 100, 40 |
+| Larger raccoon village | Toward the other side corner, about 28 seconds | 3 | A chieftain and 25 raccoons, 15 of them in tents and 2 of them trappers | 80, 200, 100, 40 |
+| Badger stronghold | Near the opposite corner, about 40 seconds | 4 (chieftain 5) | A chieftain and 23 badgers, 13 of them in tents, 4 on towers and 3 with tall shields, then 8 more from the keep, 2 with tall shields | 120, 350, 180, 60 |
 
 Rats live in tents, raccoons around a timber hall inside a log fence, and badgers around a stone keep inside a rampart. Walled camps have an open gate on each of their four sides; the back one at the stronghold is beside the keep, which would hide it. Four of the stronghold's archers stand on towers, two at the front gate and one at each side gate. They shoot from up to 250 pixels, over walls, and only arrows can reach them. When nobody else is left they climb down to fight. Near one, the view draws back and leans toward its hall. A few defenders patrol outside; the ones in the tents come out when the camp is alarmed and go back in once it has been quiet for 5 seconds. An alarmed camp attacks all at once, chieftain included, however far apart its defenders are, and gives up 450 pixels outside its clearing. Settlers and warriors who haven't met notice each other from 135 pixels.
+
+Each kind has a fighter of its own, listed in `SETTLER_ROLES`:
+
+- **Rat slingers** lob stones from up to 150 pixels, over the rats in front. They are weaker than sword rats, so archers or a quick rush deal with them.
+- **Raccoon trappers** throw rope snares in front of warriors who come closer. A village also has snares on the ground outside three of its four gates, and the free gate differs from game to game. A snare holds every warrior standing in it for 2.5 seconds and hurts a little, but never kills. Held warriors can still fight whoever is in reach, and Dodge frees them. The King steps over snares.
+- **Badger shield bearers** let only a quarter of the harm from arrows through on the side they face. Archers shoot at someone else when they can, so swordsmen should take these on.
 
 Chieftains slam the ground, which hits everyone in a circle and throws them back. A red circle gives warning, and the Fight button becomes Dodge (F on a keyboard): one tap sends every warrior in the circle out of it, and they return to the fight afterward. Nobody dodges without the tap. The badger chieftain's slam reaches 145 pixels, throws warriors 120 pixels and builds up: the first gives 1.7 seconds of warning, does little damage and never kills, later ones give 1.5 seconds and come every 5.5, and from half health they give 1.3 seconds, hit harder and come every 4.5. The raccoon chieftains' reaches 90, throws 60, gives 2 seconds and comes every 9. No chieftain's first slam kills. Their numbers are in `CHIEFTAINS`. At half health the badger chieftain calls eight more badgers out of the keep.
 

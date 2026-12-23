@@ -123,6 +123,7 @@ let selectedBarracks = null;
 // The Warriors menu shows one kind of warrior at a time.
 let shownWarrior = "swordsman";
 const arrows = [];
+const snares = [];
 let kingHeading = {x: 0, y: 1};
 const villageDialog = document.querySelector("#village-dialog");
 const recruitButton = document.querySelector("#recruit-fox");
@@ -279,7 +280,22 @@ const ENEMY_KINDS = {
   badger: { health: 200, attack: 24, defense: 0, radius: 12, facing: 1, windup: .4, interval: 1.2, roamSpeed: 44, chaseSpeed: 88, respawn: Infinity, food: 0, restPerSecond: 8 },
 };
 // What a settler's role changes: health is a share of the usual, attack and defense are added.
-const SETTLER_ROLES = { archer: { health: .55, attack: -4, defense: 0 } };
+const SETTLER_ROLES = {
+  archer: { health: .55, attack: -4, defense: 0 },
+  slinger: { health: .8, attack: 0, defense: 0 },
+  trapper: { health: .9, attack: -4, defense: 0 },
+  shieldbearer: { health: .9, attack: -10, defense: 0 },
+};
+// Slingers lob stones over whoever is in front of them, from closer than an archer shoots.
+const SLINGER_RANGE = 150, STONE_SPEED = 260, STONE_ARC = 34;
+const shootsFrom = enemy => enemy.perched ? TOWER_RANGE : enemy.role === "archer" ? SETTLER_ARCHER_RANGE : enemy.role === "slinger" ? SLINGER_RANGE : 0;
+// A shield bearer's tall shield takes most of the harm out of arrows from the side it faces.
+const SHIELD_LETS_THROUGH = .25;
+const stopsArrows = (enemy, archer) => enemy.role === "shieldbearer" && (archer.x - enemy.x) * enemy.facing > -8;
+// Rope snares hold every warrior standing in them for a while. Held warriors can still fight whoever is in reach. Raccoons
+// lay them outside all gates but one, and trappers throw more in a fight. The King steps over them.
+const SNARE_REACH = 32, SNARE_SECONDS = 2.5, SNARE_ATTACK = 8, SNARE_FLIGHT = .55, SNARE_ARMING = .35, SNARE_EVERY = 7;
+const isHeld = unit => unit.heldUntil > villageTime;
 // Settlers and warriors who haven't met yet notice each other only from close by, so a camp can be looked over first.
 const SETTLER_NOTICE_RANGE = 135;
 // Chieftains, with health, attack and defense changed as for a role. Their ground slam hits everyone close by and throws
@@ -706,11 +722,13 @@ function patrolSpot({ radius, wall }, along) {
     way -= length;
   }
 }
-const patrol = (count, camp) => Array.from({ length: count }, (_, i) => patrolSpot(camp, (i + .5) / count));
+// `some` of the patrol, every other one, have a role of their own.
+const patrol = (count, camp, role, some = 0) => Array.from({ length: count }, (_, i) =>
+  [...patrolSpot(camp, (i + .5) / count), i % 2 === 0 && i < some * 2 ? role : undefined]);
 // Defenders who rest in the tents, a few steps from their doors, until the camp is alarmed.
-const inTents = (tents, count, archers) => Array.from({ length: count }, (_, i) => {
+const inTents = (tents, count, some, role = "archer") => Array.from({ length: count }, (_, i) => {
   const [x, y] = tents[i % tents.length];
-  return [x + (Math.floor(i / tents.length) - 1) * 14, y + 26, i < archers ? "archer" : undefined, "tent"];
+  return [x + (Math.floor(i / tents.length) - 1) * 14, y + 26, i < some ? role : undefined, "tent"];
 });
 const RACCOON_WALL = { kind: "fence", half: 288, top: -200, bottom: 180, back: 0 };
 // The keep would hide a gate in the middle of the back wall, so it is to one side.
@@ -718,21 +736,21 @@ const BADGER_WALL = { kind: "rampart", half: 402, top: -246, bottom: 228, back: 
 // Towers stand where the wall meets the front gate, and behind each side gate. The back gate has none.
 const GATE_HALF = 92, BACK_GATE_HALF = 76, sideGateOf = ({ bottom }) => [bottom - 176, bottom - 30];
 const towerSpots = wall => [-1, 1].flatMap(side => [[side * GATE_HALF, wall.bottom], [side * wall.half, sideGateOf(wall)[0]]]);
-const raccoonVillage = (spot, outside, inside, archersInside) => ({ name: "raccoon village", kind: "raccoon", spot, level: 3, radius: 400,
-  defenders: [[0, 40, "chieftain"], ...patrol(outside, { wall: RACCOON_WALL }), [-110, 100, "archer"], [110, 100, "archer"], [-200, 110, "archer"], [200, 110, "archer"],
+const raccoonVillage = (spot, outside, trappers, inside, archersInside) => ({ name: "raccoon village", kind: "raccoon", spot, level: 3, radius: 400,
+  defenders: [[0, 40, "chieftain"], ...patrol(outside, { wall: RACCOON_WALL }, "trapper", trappers), [-110, 100, "archer"], [110, 100, "archer"], [-200, 110, "archer"], [200, 110, "archer"],
     ...inTents(RACCOON_TENTS, inside, archersInside)],
   hall: { kind: "lodge", y: -46, size: 1, footprint: [[-76, -31], [76, -31], [76, 14], [-76, 14]] },
-  wall: RACCOON_WALL, tents: RACCOON_TENTS, loot: { food: 80, wood: 200, stone: 100, iron: 40 } });
+  wall: RACCOON_WALL, tents: RACCOON_TENTS, snared: true, loot: { food: 80, wood: 200, stone: 100, iron: 40 } });
 const settlements = [
-  { name: "rat camp", kind: "rat", x: 1120, y: 1345, radius: 150, defenders: [[-62, 12], [58, 22], [0, 62]],
+  { name: "rat camp", kind: "rat", x: 1120, y: 1345, radius: 150, defenders: [[-62, 12], [58, 22], [0, 62, "slinger"]],
     tents: RAT_TENTS, loot: { food: 40, wood: 60, stone: 30, iron: 20 } },
-  { name: "rat camp", kind: "rat", spot: [.28, .3], level: 2, radius: 160, defenders: [...patrol(3, { radius: 160 }), ...inTents(RAT_TENTS, 8, 0)],
+  { name: "rat camp", kind: "rat", spot: [.28, .3], level: 2, radius: 160, defenders: [...patrol(3, { radius: 160 }), ...inTents(RAT_TENTS, 8, 3, "slinger")],
     tents: RAT_TENTS, loot: { food: 60, wood: 120, stone: 60, iron: 20 } },
-  raccoonVillage([.74, .14], 4, 6, 1),
-  raccoonVillage([.3, .8], 6, 15, 5),
+  raccoonVillage([.74, .14], 4, 1, 6, 1),
+  raccoonVillage([.3, .8], 6, 2, 15, 5),
   { name: "badger stronghold", kind: "badger", spot: [.87, .81], level: 4, radius: 530,
-    defenders: [[0, 44, "chieftain"], ...patrol(6, { wall: BADGER_WALL }), ...inTents(BADGER_TENTS, 13, 4),
-      ...[-84, -60, -36, -12, 12, 36, 60, 84].map(x => [x, -22, undefined, "reserve"]),
+    defenders: [[0, 44, "chieftain"], ...patrol(6, { wall: BADGER_WALL }, "shieldbearer", 3), ...inTents(BADGER_TENTS, 13, 4),
+      ...[-84, -60, -36, -12, 12, 36, 60, 84].map(x => [x, -22, Math.abs(x) === 36 ? "shieldbearer" : undefined, "reserve"]),
       ...towerSpots(BADGER_WALL).map(([x, y]) => [x, y + 9, "archer", undefined, true])],
     hall: { kind: "keep", y: -60, size: 1, footprint: [[-160, -56], [160, -56], [160, 14], [-160, 14]] },
     wall: BADGER_WALL, tents: BADGER_TENTS, chieftainLevel: 5, loot: { food: 120, wood: 350, stone: 180, iron: 60 } },
@@ -2492,6 +2510,7 @@ function straightenPath(unit, path) {
 }
 // Warriors keeping up with the King glide: their speed changes gradually, and they don't slow down at each point on the route.
 function followMove(unit, target, dt, speed) {
+  if (isHeld(unit)) { unit.step = 0; return; }
   if (Math.hypot(target.x - unit.x, target.y - unit.y) <= 3) speed = 0;
   unit.glide = (unit.glide || 0) + (speed - (unit.glide || 0)) * (1 - Math.exp(-10 * dt));
   if (unit.glide < 6) { unit.glide = 0; unit.step = 0; return; }
@@ -2513,6 +2532,7 @@ function followMove(unit, target, dt, speed) {
   if (Math.abs(unit.x - startX) < reach * .3) unit.facing = facing; // small sideways steps don't turn a warrior around
 }
 function combatMove(unit, target, dt, speed, stop) {
+  if (isHeld(unit)) { unit.step = 0; return; }
   const distance = Math.hypot(target.x-unit.x,target.y-unit.y);
   if (distance <= stop) { unit.moveSpeed = unit.fightPace = 0; if (isWarrior(unit)) unit.step = 0; return; }
   refreshCombatPath(unit, target);
@@ -2649,7 +2669,7 @@ function patrolGoal(enemy) {
     enemy.pace = (enemy.pace ?? Math.PI / 2) + .9;
     return { x: camp.x + Math.cos(enemy.pace) * 66, y: camp.y + 30 + Math.sin(enemy.pace) * 30 };
   }
-  if (enemy.role === "archer") {
+  if (shootsFrom(enemy)) {
     const angle = Math.random() * Math.PI * 2, away = 15 + Math.random() * 30;
     return { x: enemy.home.x + Math.cos(angle) * away, y: enemy.home.y + Math.sin(angle) * away };
   }
@@ -2708,11 +2728,52 @@ function updatePerches(camp) {
     needsDraw = true;
   }
 }
+// Snares outside three of a village's four gates. The way in without any differs from game to game.
+function laySnares(camp) {
+  const { half, top, bottom } = camp.wall, side = (sideGateOf(camp.wall)[0] + sideGateOf(camp.wall)[1]) / 2;
+  const gates = [[0, bottom, 0, 1], [half, side, 1, 0], [0, top, 0, -1], [-half, side, -1, 0]];
+  gates.splice(Math.floor(chance(camp.x, camp.y, 71) * gates.length), 1);
+  for (const [x, y, outX, outY] of gates) for (const [out, along] of [[72, -46], [72, 46], [128, 0]]) {
+    const spot = { x: camp.x + x + outX * out + outY * along, y: camp.y + y + outY * out + outX * along };
+    if (canStand(spot.x, spot.y, 14)) snares.push({ ...spot, camp, armedAt: 0 });
+  }
+  camp.snaresLaid = true;
+}
+function clearSnares(camp) {
+  for (let i = snares.length - 1; i >= 0; i--) if (snares[i].camp === camp) snares.splice(i, 1);
+  camp.snaresLaid = false;
+}
+function updateSnares(fighters) {
+  for (let i = snares.length - 1; i >= 0; i--) {
+    const snare = snares[i];
+    if (villageTime < snare.armedAt) { needsDraw = true; continue; }
+    if (snare.goneAt) { if (villageTime >= snare.goneAt) { snares.splice(i, 1); needsDraw = true; } continue; }
+    const near = fighters.filter(fox => Math.hypot(fox.x - snare.x, fox.y - snare.y) < SNARE_REACH);
+    if (!near.some(fox => Math.hypot(fox.x - snare.x, fox.y - snare.y) < SNARE_REACH * .6)) continue;
+    snare.goneAt = villageTime + SNARE_SECONDS;
+    for (const fox of near) {
+      fox.heldUntil = snare.goneAt;
+      fox.combatPath = fox.dodging = null;
+      fox.glide = fox.fightPace = 0;
+      const damage = Math.min(fox.hp - 1, hitDamage(SNARE_ATTACK + (snare.camp.level - 1) * LEVEL_POINTS, defenseOf(fox.assignment)));
+      if (damage > 0) { fox.hp -= damage; fox.hurtUntil = villageTime + .18; }
+    }
+    if (!combat.snareNoticed) {
+      combat.snareNoticed = true;
+      showNotice("Caught in a snare! Lead your squad around the ropes, and beat trappers first.");
+    }
+    needsDraw = true;
+  }
+}
 function updateSettlements() {
   for (const camp of settlements) {
     if (!camp.cleared) { updateShelters(camp); updatePerches(camp); }
+    if (camp.snared && !camp.cleared && !camp.snaresLaid && !alarmed(camp)) { clearSnares(camp); laySnares(camp); }
     if (camp.cleared || villageTime - camp.foughtAt <= REINFORCE_AFTER) continue;
-    for (const site of enemySites) if (site.settlement === camp && !site.enemy) site.respawnAt = Math.min(site.respawnAt, villageTime);
+    for (const site of enemySites) if (site.settlement === camp && !site.enemy) {
+      site.respawnAt = Math.min(site.respawnAt, villageTime);
+      camp.snaresLaid = false;
+    }
   }
 }
 // Leave supplies on the ground around a spot, for villagers to collect.
@@ -2725,6 +2786,7 @@ function settlerDefeated(enemy) {
   const camp = enemy.site.settlement;
   if (enemySites.some(site => site.settlement === camp && site.enemy)) return enemyName(enemy) + " defeated.";
   camp.cleared = true;
+  clearSnares(camp);
   // Camps are too far from home for villagers to fetch the loot, so the squad brings it back.
   Object.entries(camp.loot).forEach(([resource, amount], index) => {
     resources[resource] += amount;
@@ -2738,7 +2800,12 @@ function settlerDefeated(enemy) {
 }
 function hitEnemy(boar, attack, from) {
   if (!activeEnemies().includes(boar)) return;
-  const damage = hitDamage(attack, boar.defense);
+  const shielded = from?.assignment === "archer" && stopsArrows(boar, from);
+  const damage = hitDamage(attack, boar.defense) * (shielded ? SHIELD_LETS_THROUGH : 1);
+  if (shielded && !combat.shieldNoticed) {
+    combat.shieldNoticed = true;
+    showNotice("Tall shields stop arrows. Leave these badgers to your swordsmen.");
+  }
   if (boar.kind === "bear" && from && upgrades[from.assignment].weapon.tool === 0 && !boar.hideNoticed) {
     boar.hideNoticed = true;
     showNotice("The bear's thick hide dulls your blows. Better weapons will help.");
@@ -2746,7 +2813,7 @@ function hitEnemy(boar, attack, from) {
   boar.hp -= damage; boar.hurtUntil = villageTime + .18;
   combat.lastBlowAt = villageTime;
   knockBack(boar, from || king, 1.5);
-  floatEvent(boar.x, boar.y - liftOf(boar) - 55, "−" + Math.round(damage), "#fff2ce");
+  floatEvent(boar.x, boar.y - liftOf(boar) - 55, shielded ? "Blocked" : "−" + Math.round(damage), shielded ? "#d5dde0" : "#fff2ce");
   const rank = unit => unit?.assignment === "swordsman" ? 2 : unit?.assignment === "archer" ? 1 : 0;
   if (from && boar.kind !== "weasel" && rank(from) > rank(boar.target)) boar.target = from;
   if (boar.site.settlement) boar.site.settlement.foughtAt = boar.site.settlement.alarmedAt = villageTime;
@@ -2943,7 +3010,7 @@ function drawSettler(paint, enemy) {
   paint.save();
   if (enemy.role === "chieftain") paint.scale(CHIEFTAIN_SCALE, CHIEFTAIN_SCALE);
   const gear = { tool: enemy.level - 1 };
-  drawAnimal(paint, { ...enemy, assignment: enemy.role === "archer" ? "archer" : "swordsman", gear: { weapon: gear, armor: gear } });
+  drawAnimal(paint, { ...enemy, assignment: shootsFrom(enemy) ? "archer" : "swordsman", gear: { weapon: gear, armor: gear } });
   paint.restore();
 }
 function drawEnemy(paint, enemy) {
@@ -3059,7 +3126,7 @@ function opponentFor(fox, ordered, fighters) {
       combat.enemies.includes(current) && away(current) < (archer ? ARCHER_RANGE : 90)) return current;
   const cost = enemy => {
     const crowd = fighters.filter(unit => unit !== fox && unit.opponent === enemy && unit.assignment === fox.assignment).length;
-    return away(enemy) + crowd * (archer ? 15 : 45) - (enemy === ordered ? 150 : 0);
+    return away(enemy) + crowd * (archer ? 15 : 45) - (enemy === ordered ? 150 : 0) + (archer && stopsArrows(enemy, fox) ? 250 : 0);
   };
   let best = outOfReach(ordered, fox) ? null : ordered, least = Infinity;
   for (const enemy of groupOf(ordered)) {
@@ -3080,6 +3147,7 @@ function dodgeSlam() {
   for (const fox of workers.filter(isWarrior)) {
     const distance = Math.hypot(fox.x - chieftain.x, fox.y - chieftain.y);
     if (distance > reach + 12) continue;
+    fox.heldUntil = 0; // a leap out of the circle breaks the ropes
     const bearing = distance ? Math.atan2(fox.y - chieftain.y, fox.x - chieftain.x) : Math.random() * Math.PI * 2;
     // Turn aside if a wall or tent is in the way.
     for (let i = 0; i < 16; i++) {
@@ -3243,7 +3311,7 @@ function updateCombat(dt) {
     const boar = a.target;
     const flies = isSettler(a.from) ? fighters.includes(boar) || (boar === king && !flight.airborne && !boat.aboard) : enemies.includes(boar);
     if (!flies || boar.hp <= 0 || a.life <= 0) { arrows.splice(i,1); continue; }
-    const dx = boar.x-a.x, dy = boar.y-liftOf(boar)-a.y, d = Math.hypot(dx,dy), step = ARROW_SPEED*dt;
+    const dx = boar.x-a.x, dy = boar.y-liftOf(boar)-a.y, d = Math.hypot(dx,dy), step = (a.stone ? STONE_SPEED : ARROW_SPEED)*dt;
     if (d <= step + 8) {
       arrows.splice(i,1);
       if (isSettler(a.from)) applyEnemyStrike(a.from, boar, fighters);
@@ -3252,6 +3320,7 @@ function updateCombat(dt) {
     else { a.x += dx/d*step; a.y += dy/d*step; }
     needsDraw = true;
   }
+  updateSnares(fighters);
   const defending = combat.order === "defend";
   const intruders = defending ? enemies.filter(e => e.hp > 0 && dist(e, clearing) < GUARD_RANGE) : [];
   // A slam throws its targets back, stopping at walls and trees.
@@ -3370,9 +3439,9 @@ function updateCombat(dt) {
   }
   const slam = slamOf(boar);
   const cat = boar.kind === "wildcat";
-  const archer = boar.role === "archer";
+  const archer = shootsFrom(boar) > 0;
   // Settlers come a little closer than they need to, so that small steps by their target don't keep them moving.
-  const strikeRange = unit => boar.perched ? TOWER_RANGE : archer ? SETTLER_ARCHER_RANGE : boar.radius + unit.radius + (isSettler(boar) ? SETTLER_SLACK : 6);
+  const strikeRange = unit => archer ? shootsFrom(boar) : boar.radius + unit.radius + (isSettler(boar) ? SETTLER_SLACK : 6);
   const blocked = unit => {
     if (!archer) return false;
     if (villageTime >= (boar.lookAt || 0)) {
@@ -3397,6 +3466,7 @@ function updateCombat(dt) {
   }
   let target = boar.target;
   if (cat) boar.moveSpeed = 0;
+  if (boar.role === "shieldbearer" && target && Math.abs(target.x - boar.x) > 8) boar.facing = target.x > boar.x ? 1 : -1;
   if (boar.windup) {
     const windup = boar.windup;
     needsDraw = true;
@@ -3423,6 +3493,18 @@ function updateCombat(dt) {
       }
       continue;
     }
+    if (windup.kind === "snare") {
+      boar.snareAt = villageTime + SNARE_EVERY;
+      boar.attackUntil = villageTime + SWING_SECONDS;
+      if (validTarget) {
+        // It lands in front of whoever it is thrown at, so they are caught only if they keep coming.
+        const share = Math.max(.5, 1 - 45 / (dist(boar, target) || 1));
+        const x = boar.x + (target.x - boar.x) * share, y = boar.y + (target.y - boar.y) * share;
+        snares.push({ x, y, camp: guarded, by: boar, from: { x: boar.x, y: boar.y }, thrownAt: villageTime,
+          armedAt: villageTime + SNARE_FLIGHT + SNARE_ARMING });
+      }
+      continue;
+    }
     if (windup.kind === "pounce") {
       boar.nextPounceAt = villageTime + 2;
       if (validTarget && dist(boar, target) < 95) {
@@ -3438,7 +3520,7 @@ function updateCombat(dt) {
       boar.attackUntil = villageTime + SWING_SECONDS;
     }
     if (!validTarget || dist(boar, target) > strikeRange(target) + (archer ? 30 : 0)) continue;
-    if (archer) { arrows.push({ x: boar.x, y: boar.y - liftOf(boar), target, from: boar, life: 2 }); continue; }
+    if (archer) { arrows.push({ x: boar.x, y: boar.y - liftOf(boar), target, from: boar, life: 2, stone: boar.role === "slinger", reach: dist(boar, target) }); continue; }
     applyEnemyStrike(boar, target, fighters);
     continue;
   }
@@ -3451,6 +3533,11 @@ function updateCombat(dt) {
       showNotice(slam.notice ?? "Ground slam! Tap Dodge.");
       continue;
     }
+  }
+  if (boar.role === "trapper" && target && target !== king && inReach(boar) && villageTime >= (boar.snareAt ?? 0) &&
+      dist(boar, target) > 70 && dist(boar, target) < 190 && clearShot(boar, target)) {
+    beginEnemyWindup(boar, target, "snare", .5);
+    continue;
   }
   if (!target || !inReach(boar)) {
     boar.target = null; boar.slamAt = undefined; if (boar.hp >= boar.maxHp) boar.slams = 0;
@@ -3481,7 +3568,7 @@ function updateCombat(dt) {
     } else {
       const speed = boar.pounceUntil > villageTime ? 195 : stats.chaseSpeed;
       // Settlers spread out around their target instead of piling onto one spot.
-      if (archer) combatMove(boar, target, dt, speed, blocked(target) ? 40 : SETTLER_ARCHER_RANGE - 15);
+      if (archer) combatMove(boar, target, dt, speed, blocked(target) ? 40 : shootsFrom(boar) - 15);
       else if (isSettler(boar)) combatMove(boar, meleePosition(boar, target, enemies, strikeRange(target) - SETTLER_SLACK), dt, speed, 3);
       else if (boar.site.pack) combatMove(boar, meleePosition(boar, target, enemies, strikeRange(target) - 5), dt, speed, 3);
       else combatMove(boar, target, dt, speed, strikeRange(target) - 2);
@@ -5053,6 +5140,66 @@ function drawTool(icon, job, part, tool) {
     smoothLine(paint, "#43302a99", 2.2, "M-9 6 L9 6");
   }
 }
+// A slinger's stone goes round and round before it flies, with more stones in a pouch at the belt.
+function drawSling(paint, animal) {
+  const swing = animal.attackUntil > villageTime ? Math.sin(Math.PI * (animal.attackUntil - villageTime) / SWING_SECONDS) : 0;
+  smoothOutlined(paint, "#b98a54", "M-13 -15 C-13 -18 -4 -18 -4 -15 C-3 -9 -5 -6 -8.5 -6 C-12 -6 -14 -9 -13 -15 Z", 1.8);
+  for (const [x, y] of [[-10.6, -17], [-6.4, -17.4]]) { ellipse(paint, x, y, 3.2, 2.9, ink); ellipse(paint, x, y, 1.9, 1.7, "#b9bfbd"); }
+  const hand = [15 + swing * 5, -23 + swing * 3];
+  smoothLine(paint, ink, 7, `M9 -18 L${hand[0]} ${hand[1]}`);
+  smoothLine(paint, "#8a7769", 3.4, `M9 -18 L${hand[0]} ${hand[1]}`);
+  const turn = swing ? .3 : animal.windup ? -2.2 + windupProgress(animal) * Math.PI * 2 : 1.35;
+  const x = hand[0] + Math.cos(turn) * 15, y = hand[1] + Math.sin(turn) * 15;
+  smoothLine(paint, ink, 3.6, `M${hand[0]} ${hand[1]} L${x} ${y}`);
+  smoothLine(paint, "#e3bc7a", 1.5, `M${hand[0]} ${hand[1]} L${x} ${y}`);
+  if (!swing) drawSlingStone(paint, x, y);
+}
+function drawSlingStone(paint, x, y) {
+  smoothOutlined(paint, "#b9bfbd", `M${x - 5.6} ${y + 1} C${x - 5.6} ${y - 4} ${x - 1} ${y - 6} ${x + 2.6} ${y - 4.6} C${x + 6.6} ${y - 3} ${x + 6} ${y + 3} ${x + 2.6} ${y + 4.6} C${x - 1} ${y + 6} ${x - 5} ${y + 4.6} ${x - 5.6} ${y + 1} Z`, 1.8);
+}
+// A trapper carries a big coil of rope on the back, with pegs through it.
+function drawRopeCoil(paint) {
+  for (const x of [-21, -13]) {
+    smoothLine(paint, ink, 6, `M${x} -39 L${x + 3} -12`);
+    smoothLine(paint, "#b07a4a", 2.8, `M${x} -39 L${x + 3} -12`);
+  }
+  ellipse(paint, -17, -21, 12.4, 12.8, ink);
+  ellipse(paint, -17, -21, 10.4, 10.8, "#e0c08a");
+  ellipse(paint, -17, -21, 7, 7.4, "#a9814e");
+  ellipse(paint, -17, -21, 5.2, 5.6, "#e0c08a");
+}
+// A broad plank shield with an iron rim, held out in front.
+function drawTallShield(paint, animal) {
+  const push = animal.attackUntil > villageTime ? Math.sin(Math.PI * (animal.attackUntil - villageTime) / SWING_SECONDS) * 3 : 0;
+  paint.save();
+  paint.translate(push, 0);
+  smoothOutlined(paint, "#aebac0", "M6 -28 C13 -30.6 27 -30.6 34 -28 C35.4 -14 31 -3 20 3 C9 -3 4.6 -14 6 -28 Z", 2.4);
+  smoothFill(paint, "#a5713f", "M10 -24.6 C16 -26.4 24 -26.4 30 -24.6 C30.6 -14 27.6 -6 20 -1.6 C12.4 -6 9.4 -14 10 -24.6 Z");
+  smoothLine(paint, "#7d5230", 1.8, "M16 -25 L16 -5 M24 -25 L24 -5");
+  ellipse(paint, 20, -15, 6, 6.2, ink);
+  ellipse(paint, 20, -15, 4.1, 4.3, "#dfe6e8");
+  paint.restore();
+}
+// A loop of rope pegged to the ground. It draws tight around whoever steps in.
+function drawSnare(paint, snare) {
+  const flying = snare.from && villageTime < snare.thrownAt + SNARE_FLIGHT;
+  const share = flying ? (villageTime - snare.thrownAt) / SNARE_FLIGHT : 1;
+  const x = flying ? snare.from.x + (snare.x - snare.from.x) * share : snare.x;
+  const y = flying ? snare.from.y + (snare.y - snare.from.y) * share - 20 * (1 - share) - Math.sin(Math.PI * share) * 40 : snare.y;
+  const wide = snare.goneAt ? 22 : flying ? 12 + 14 * share : 26, high = wide * .5;
+  paint.save();
+  paint.translate(x, y);
+  const k = high * .55, c = wide * .55;
+  const loop = `M${-wide} 0 C${-wide} ${-k} ${-c} ${-high} 0 ${-high} C${c} ${-high} ${wide} ${-k} ${wide} 0 C${wide} ${k} ${c} ${high} 0 ${high} C${-c} ${high} ${-wide} ${k} ${-wide} 0 Z`;
+  if (!flying) smoothFill(paint, "#5b442f55", loop);
+  smoothLine(paint, ink, 6, loop);
+  smoothLine(paint, "#e6c78f", 3, loop);
+  if (!flying) for (const side of [-1, 1]) {
+    smoothLine(paint, ink, 6.4, `M${side * wide} -7 L${side * (wide - 2)} 5`);
+    smoothLine(paint, "#b07a4a", 3, `M${side * wide} -7 L${side * (wide - 2)} 5`);
+  }
+  paint.restore();
+}
 function drawAnimal(paint, animal) {
   const flying = animal === king && flight.height > 0;
   const motion = isWarrior(animal) ? warriorMotion(animal) : null;
@@ -5086,7 +5233,8 @@ function drawAnimal(paint, animal) {
   if (wolf) drawBanner(paint, tier);
   if (animal.role === "chieftain") smoothOutlined(paint, "#9c3a33", "M-8 -30 C-18 -26 -24 -12 -27 -2 C-20 1 -8 1 0 -3 L6 -28 Z", 2.2);
   if (!stag && !owl) drawCachedArt(paint, animal.kind + " tail", drawTail, animal.kind);
-  if (animal.assignment === "archer") {
+  if (animal.role === "trapper") drawRopeCoil(paint);
+  if (animal.assignment === "archer" && animal.role !== "slinger") {
     // A quiver on the back, with feathered arrow ends showing over the shoulder.
     paint.save();
     paint.translate(-14, -17);
@@ -5112,7 +5260,8 @@ function drawAnimal(paint, animal) {
     paint.restore();
   }
   drawCachedArt(paint, animal.kind + " head", drawHead, animal.kind);
-  if (animal.assignment === "swordsman") {
+  if (animal.role === "slinger") drawSling(paint, animal);
+  else if (animal.assignment === "swordsman") {
     paint.save();
     if (animal.attackUntil > villageTime) {
       const lunge=Math.sin(Math.PI*(animal.attackUntil-villageTime)/SWING_SECONDS);
@@ -5134,9 +5283,12 @@ function drawAnimal(paint, animal) {
     smoothLine(paint, ink, 5.6, "M-5.4 -3 L5.4 -3");
     smoothLine(paint, HILT_COLORS[sword.tool], 2.6, "M-5.4 -3 L5.4 -3");
     paint.restore();
-    smoothOutlined(paint, SHIELD_COLORS[shield.tool], "M-14 -26 C-10 -28 -4 -28 0 -26 C1.6 -19 0 -12 -7 -8 C-14 -12 -15.6 -19 -14 -26 Z", 1.9);
-    line(paint, "#e3bc7a", 2, [[-7,-24],[-7,-14]]);
+    if (!["shieldbearer", "trapper"].includes(animal.role)) {
+      smoothOutlined(paint, SHIELD_COLORS[shield.tool], "M-14 -26 C-10 -28 -4 -28 0 -26 C1.6 -19 0 -12 -7 -8 C-14 -12 -15.6 -19 -14 -26 Z", 1.9);
+      line(paint, "#e3bc7a", 2, [[-7,-24],[-7,-14]]);
+    }
     paint.restore();
+    if (animal.role === "shieldbearer") drawTallShield(paint, animal);
   } else if (animal.assignment === "archer") {
     paint.save();
     const draw = animal.attackUntil > villageTime ? Math.sin(Math.PI*(animal.attackUntil-villageTime)/SWING_SECONDS) : 0;
@@ -5736,6 +5888,7 @@ function draw(now = 0) {
     }
     ctx.restore();
   }
+  for (const snare of snares) if (isVisible(snare)) drawSnare(ctx, snare);
   const vessels = boat.dock ? [boat, ...boat.rafts].filter(isVisible) : [];
   const under = (vessel, bridge) => vessel.x > bridge.left - 50 && vessel.x < bridge.right + 50 &&
     vessel.y > bridge.top - 50 && vessel.y < bridge.bottom + 50;
@@ -5825,6 +5978,11 @@ function draw(now = 0) {
   drawWoodsBeyond();
   drawClearingLabel();
   for (const arrow of arrows) {
+    if (arrow.stone) {
+      const left = Math.min(1, Math.hypot(arrow.target.x - arrow.x, arrow.target.y - arrow.y) / (arrow.reach || 1));
+      drawSlingStone(ctx, arrow.x, arrow.y - 24 - Math.sin(Math.PI * left) * STONE_ARC);
+      continue;
+    }
     const angle = Math.atan2(arrow.target.y-liftOf(arrow.target)-arrow.y, arrow.target.x-arrow.x);
     ctx.save(); ctx.translate(arrow.x, arrow.y-20); ctx.rotate(angle);
     line(ctx, ink, 4, [[-13, 0], [8, 0]]);
@@ -6621,6 +6779,7 @@ function restoreVillage(save) {
     if (saved.alive && site.home) {
       site.enemy = addEnemy(site.kind, site.home, site);
       Object.assign(site.enemy, saved.alive);
+      site.enemy.hp = Math.min(site.enemy.hp, site.enemy.maxHp); // its role may have changed since the save
     }
   }
   if (save.flight) Object.assign(flight, { airborne: true, height: 1, perch: save.flight.perch });
