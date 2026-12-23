@@ -239,7 +239,8 @@ const AUTO_FIGHT_KING_RANGE = 300, AUTO_FIGHT_WARRIOR_RANGE = 250;
 const ENEMY_NOTICE_RANGE = 188, ENEMY_HOME_RANGE = 325;
 const WARRIOR_SPEED = WALK_SPEED * 1.15;
 // Archers shoot from ARCHER_DISTANCE, on the far side of the swordsmen from the enemy.
-const ARCHER_RANGE = 235, ARCHER_DISTANCE = 190, ARCHER_FORMATION_GAP = 30, ARROW_SPEED = 420, ARCHER_BACK_SECONDS = .45, ARCHER_CROWDED = 100;
+const ARCHER_RANGE = 235, ARCHER_DISTANCE = 190, ARCHER_FORMATION_GAP = 30, ARROW_SPEED = 420, ARCHER_BACK_SECONDS = .3, ARCHER_CROWDED = 100, ARCHER_NEAREST = 90, ARCHER_SETTLE_SECONDS = .6;
+const SIDE_STEP = .22; // radians around the enemy, about 8 pixels
 const SWING_SECONDS = .26, KNOCK_SECONDS = .18, FIGHT_NOTICE_SECONDS = 4;
 // A settlement left alone this many seconds replaces its lost defenders. A guess, to tune in play.
 const REINFORCE_AFTER = 180;
@@ -2079,38 +2080,53 @@ function meleePosition(fox, enemy, fighters, radius) {
       .filter(slot => !taken.some(unit => Math.cos(unit.meleeAngle - slot) > Math.cos(.3)))
       .sort((a, b) => Math.cos(b - bearing) - Math.cos(a - bearing))[0];
     fox.meleeAngle = angle ?? bearing;
+    fox.steppedAside = 0;
     fox.positionTarget = enemy;
   }
   return {x: enemy.x + Math.cos(fox.meleeAngle) * radius, y: enemy.y + Math.sin(fox.meleeAngle) * radius};
 }
 
-// After a swing, a swordsman steps around the enemy when the ground beside it is free.
-function circleEnemy(fox, enemy, fighters, radius) {
-  const others = fighters.filter(unit => unit !== fox && unit.assignment === "swordsman" && unit.positionTarget === enemy);
-  fox.circling ||= Math.random() < .5 ? -1 : 1;
-  for (const turn of [fox.circling, -fox.circling]) {
-    const angle = fox.meleeAngle + turn * .4;
-    if (others.some(unit => Math.cos(unit.meleeAngle - angle) > Math.cos(.55)) ||
-        !canStand(enemy.x + Math.cos(angle) * radius, enemy.y + Math.sin(angle) * radius, fox.radius)) continue;
-    fox.meleeAngle = angle; fox.circling = turn;
-    return;
-  }
+// After a swing, a swordsman takes a short step to one side, and steps back after the next.
+function shiftFeet(fox, enemy, fighters, radius) {
+  const turn = fox.steppedAside ? -fox.steppedAside : Math.random() < .5 ? -SIDE_STEP : SIDE_STEP;
+  const angle = fox.meleeAngle + turn;
+  if (fighters.some(unit => unit !== fox && unit.assignment === "swordsman" && unit.positionTarget === enemy &&
+        Math.cos(unit.meleeAngle - angle) > Math.cos(.45)) ||
+      !canStand(enemy.x + Math.cos(angle) * radius, enemy.y + Math.sin(angle) * radius, fox.radius)) return;
+  fox.meleeAngle = angle;
+  fox.steppedAside = fox.steppedAside ? 0 : turn;
 }
-// Archers fan out behind the swordsmen fighting the same enemy, or behind the King if there are none.
+// Archers arrive in a fan behind the swordsmen fighting the same enemy, or behind the King if there are none. After
+// that each keeps its place, and moves by the shortest way only when hit, or when the enemy is out of range or hidden.
 function archerPosition(fox, enemy, fighters) {
-  const swords = fighters.filter(unit => unit.assignment === "swordsman" && unit.positionTarget === enemy);
-  const middle = { x: 0, y: 0 };
-  for (const unit of swords) { middle.x += (unit.x - enemy.x) / swords.length; middle.y += (unit.y - enemy.y) / swords.length; }
-  const leader = squadLeader();
-  const bearing = Math.hypot(middle.x, middle.y) > 12 ? Math.atan2(middle.y, middle.x)
-    : Math.atan2(leader.y - enemy.y, leader.x - enemy.x);
-  // The line shifts only when the fight has clearly turned, so archers don't chase every step.
-  if (fox.positionTarget !== enemy || Math.cos(bearing - fox.archerBearing) < Math.cos(1)) fox.archerBearing = bearing;
+  const away = spot => Math.hypot(spot.x - enemy.x, spot.y - enemy.y);
+  const nearest = fox.backUntil > villageTime ? ARCHER_NEAREST : 0; // only a hit makes an archer step back
+  const canShootFrom = spot => away(spot) > nearest && away(spot) < ARCHER_RANGE - 8 &&
+    clearSegment([spot.x, spot.y], [enemy.x, enemy.y], 4);
+  if (fox.positionTarget !== enemy) fox.archerSpot = canShootFrom(fox) ? { x: fox.x, y: fox.y } : null;
+  if (fox.archerSpot && (canShootFrom(fox.archerSpot) || villageTime < fox.archerSpot.until)) return fox.archerSpot;
+  const around = (angle, distance) => ({ x: enemy.x + Math.cos(angle) * distance, y: enemy.y + Math.sin(angle) * distance });
   const archers = fighters.filter(unit => unit.assignment === "archer"), index = archers.indexOf(fox);
   const row = Math.floor(index / 5), inRow = Math.min(5, archers.length - row * 5);
-  const angle = fox.archerBearing + (index % 5 - (inRow - 1) / 2) * .28 + (fox.sidestep || 0);
   const distance = ARCHER_DISTANCE + Math.min(row, 1) * 28;
-  return { x: enemy.x + Math.cos(angle) * distance, y: enemy.y + Math.sin(angle) * distance };
+  let angle = Math.atan2(fox.y - enemy.y, fox.x - enemy.x);
+  if (away(fox) > ARCHER_RANGE) {
+    const swords = fighters.filter(unit => unit.assignment === "swordsman" && unit.positionTarget === enemy);
+    const front = swords.length ? { x: swords.reduce((sum, unit) => sum + unit.x, 0) / swords.length,
+      y: swords.reduce((sum, unit) => sum + unit.y, 0) / swords.length } : squadLeader();
+    if (away(front) > 12) angle = Math.atan2(front.y - enemy.y, front.x - enemy.x);
+    angle += (index % 5 - (inRow - 1) / 2) * .28;
+  }
+  let best = around(angle, distance);
+  if (!canShootFrom(best) || !canStand(best.x, best.y, fox.radius)) {
+    // Trees and tents stop arrows, so take the nearest spot with a clear shot.
+    const spots = [];
+    for (const reach of [distance, 150, 110]) for (let turn = -8; turn <= 8; turn++) spots.push(around(angle + turn * .15, reach));
+    const walk = spot => Math.hypot(spot.x - fox.x, spot.y - fox.y);
+    best = spots.sort((a, b) => walk(a) - walk(b)).find(spot => canStand(spot.x, spot.y, fox.radius) && canShootFrom(spot)) || best;
+  }
+  // Settle for a moment before choosing again, so archers don't answer every move the enemy makes.
+  return fox.archerSpot = { ...best, until: villageTime + ARCHER_SETTLE_SECONDS };
 }
 
 function updateCombat(dt) {
@@ -2155,13 +2171,16 @@ function updateCombat(dt) {
       const blocked = archer && !clearSegment([fox.x,fox.y],[boar.x,boar.y],4);
       const swinging = fox.attackUntil > villageTime;
       if (archer) {
+        if (fox.backUntil && fox.backUntil <= villageTime) {
+          fox.backUntil = 0;
+          fox.archerSpot = { x: fox.x, y: fox.y };
+        }
         const spot = archerPosition(fox, boar, fighters);
         fox.positionTarget = boar;
         // Archers stand still to shoot, and don't outrun an enemy that has reached them, so they need
         // swordsmen in front. A hit drives them back for a moment.
         const cornered = boar.target === fox && fox.backUntil <= villageTime && dist(fox, boar) <= range;
-        if (blocked) combatMove(fox, boar, dt, WARRIOR_SPEED, 25);
-        else if (!swinging && !cornered) combatMove(fox, spot, dt, Math.min(WARRIOR_SPEED, Math.max(80, dist(fox, spot) * 8)), 8);
+        if (!swinging && !cornered) combatMove(fox, spot, dt, Math.min(WARRIOR_SPEED, Math.max(80, dist(fox, spot) * 8)), 8);
         else fox.step = 0;
       } else {
         const spot = meleePosition(fox, boar, fighters, range - 5);
@@ -2175,10 +2194,9 @@ function updateCombat(dt) {
         fox.attackAt = villageTime + .92 + Math.random() * .16 + (archer && distance < ARCHER_CROWDED ? .6 : 0);
         if (archer) {
           arrows.push({x:fox.x,y:fox.y,target:boar,from:fox,attack:attackOf("archer"),life:2});
-          fox.sidestep = (fox.sidestep > 0 ? -1 : 1) * (.05 + Math.random() * .06);
         } else {
           hitEnemy(boar,attackOf("swordsman"),fox);
-          circleEnemy(fox, boar, fighters, range - 5);
+          shiftFeet(fox, boar, fighters, range - 5);
         }
         needsDraw = true;
       }
