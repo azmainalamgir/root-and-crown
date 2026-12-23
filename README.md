@@ -193,6 +193,12 @@ In a raid each warrior keeps one opponent until it falls, then takes the nearest
 
 These numbers are guesses to tune in play. Raccoon and badger art is ready in `settlerLooks` for settlements farther out on a larger map.
 
+### Victory
+
+The game is won when the badger stronghold falls. The keep then flies the King's green banners for good (`flyOwnColors`), and four seconds after the last blow (`VICTORY_DELAY`) a full screen shows the King with up to 12 of his warriors in front of it, the playing time, and the number of villagers, warriors and cleared camps. The village waits while it is open. **Keep playing** goes on with the same village. **New village** leads to the choice of King, where the player can still go back to the old one. Each village shows the screen once; one that won before the screen existed shows it the next time it is opened.
+
+Wins and the best time are recorded for each King in this browser under `root-and-crown-wins`, apart from the village, so they outlast it. Once any King has won, the choice of King shows each one's record. Test maps are not recorded.
+
 ### Special events
 
 Once the wildcat is beaten, a special event is announced about every 5 minutes, with a card under the supplies, a gold arrow and a mark on the maps. It lasts 3 minutes, and ignoring it costs nothing. A fight event waits while the King is near it. Events don't start during a fight, beside a settlement, or on the boat. Kinds seen least come first. An event's level rises with the settlements cleared.
