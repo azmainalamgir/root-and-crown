@@ -78,9 +78,17 @@ Supplies are credited when a villager reaches the appropriate drop-off. After de
 
 In `game.js`, change `WALK_SPEED` to tune movement and `landmarks` to place scenery. Trees, rocks and buildings are also filed by map square in `solidIndex` and `sceneryIndex`, so add or remove them there as well as in their lists. The ground is painted in 512-pixel pieces near the screen (`paintGroundPiece`). The terrain and all character art are drawn from shapes in Canvas 2D.
 
-The Stag speeds up gathering and building production by 20%. The Wolf adds 3 attack to every warrior. The Owl can fly.
+Each King has a boost that grows with an upgrade of his own (the Stag's antlers, the Wolf's war banner, the Owl's flight feathers), and his own health. The King does not attack, and enemies go for him only when no warrior is close. Both are in `rulers` in `game.js`.
 
-The Owl King takes off with **Fly** and glides over trees, rocks, and the river at 1.6 times walking speed, with a soft start and stop. He turns back 850 pixels from the town hall, which reaches the boar and the bear but not the wildcat. In the air he cannot attack, be hurt, place buildings, or give orders to villagers and warriors, and enemies ignore him. His warriors wait where he took off. He lands on clear ground, and cannot take off for 3 seconds after being hit.
+| King | Boost | At the start | Second tier | Third tier | Health |
+| --- | --- | --- | --- | --- | --- |
+| Stag | Gathering speed: chopping, mining, farm and quarry output, and villager walking | +5% | +8% | +10% | 200 |
+| Wolf | Warrior attack | +5% | +8% | +10% | 220 |
+| Owl | Flight range from the town hall | 85 steps | 110 steps | 140 steps | 160 |
+
+Attack keeps its fractions in a fight, but the menu shows whole numbers.
+
+The Owl King takes off with **Fly** and glides over trees, rocks, and the river at 1.6 times walking speed, with a soft start and stop. He turns back 85 steps (850 pixels) from the town hall, and farther with better feathers. In the air he cannot be hurt, place buildings, or give orders to villagers and warriors, and enemies ignore him. His warriors wait where he took off. He lands on clear ground, and cannot take off for 3 seconds after being hit.
 
 The high overhead view uses broad roof planes and short front walls. Every character uses the same style: smooth curves, a dark outline, and flat color, drawn with the `smooth` helpers in `game.js`. The villagers share one silhouette and carry different supplies. Characters are drawn facing right with their feet at the origin.
 
@@ -108,13 +116,13 @@ The guide leads through a wood delivery, a recruit, a second farm, a cottage, a 
 
 ## Combat test
 
-Build a barracks and approach it, then tap **Train warriors** (or press G anywhere). Use + beside Swordsmen or Archers to queue an available idle villager. Training takes 10 seconds after the villager reaches the barracks; queued villagers train one at a time per barracks. The timer and queue count appear over the barracks. Training is free for this test and becoming a warrior is permanent. The town hall shows the number of workers, idle villagers, warriors, and trainees.
+Build a barracks and approach it, then tap **Train warriors** (or press G anywhere). Pick Swordsmen or Archers and tap **Train** to queue an available idle villager. Training takes 10 seconds after the villager reaches the barracks; queued villagers train one at a time per barracks. The timer and queue count appear over the barracks. Training is free for this test and becoming a warrior is permanent. The town hall shows the number of workers, idle villagers, warriors, and trainees.
 
-Follow makes warriors escort the King and fight nearby enemies; Retreat immediately stops squad attacks and keeps them following without re-engaging. Select Follow to fight again. Near the town hall, Defend posts the warriors around the campfire clearing: they stay when the King leaves, heal there, and fight only enemies that come within `GUARD_RANGE` of it. Follow, Retreat or an order to fight calls them away. The King attacks nearby enemies automatically. A boar roams a territory southeast of town. Defeating it leaves 10 food for an available idle or food worker to collect; it respawns after 45 seconds. Villager warriors die permanently; the King returns to town with surviving warriors and no resource penalty for this test. Refreshing resets the settlement.
+Follow makes warriors escort the King and fight nearby enemies; Retreat immediately stops squad attacks and keeps them following without re-engaging. Select Follow to fight again. Near the town hall, Defend posts the warriors around the campfire clearing: they stay when the King leaves, heal there, and fight only enemies that come within `GUARD_RANGE` of it. Follow, Retreat or an order to fight calls them away. A boar roams a territory southeast of town. Defeating it leaves 10 food for an available idle or food worker to collect; it respawns after 45 seconds. Villager warriors die permanently; the King returns to town with surviving warriors and no resource penalty for this test. Refreshing resets the settlement.
 
 Warriors follow in ranks behind the King and catch up when left behind. In a fight, swordsmen lunge and shift a short step from side to side, while archers fan out well behind them and hold their place. An archer moves only when hit, or when the enemy is out of range or hidden behind a tree or building. The boar wanders near its territory and trees fade when they obscure it. Its visible steak contains 10 food.
 
-Near the boar, tap **Fight boar** or press F to send the squad in, including from Retreat. Follow and Retreat remain available. The King still attacks automatically at close range. Injured swordsmen and archers regain 20 HP per second while near the town hall; defeated warriors remain lost. Hurt units show a plain red health bar. A defeated boar drops a steak worth 10 food, which an available idle or food worker can collect.
+Near the boar, tap **Fight boar** or press F to send the squad in, including from Retreat. Follow and Retreat remain available. Injured swordsmen and archers regain 20 HP per second while near the town hall; defeated warriors remain lost. Hurt units show a plain red health bar. A defeated boar drops a steak worth 10 food, which an available idle or food worker can collect.
 
 The boar has an elongated, rounded woodland silhouette with a dark mane and pale tusks. It wanders to reachable points 40–115 pixels from its territory center. Steak drops are drawn fully opaque with stronger color contrast.
 
@@ -128,7 +136,6 @@ A hit takes the attacker's attack minus the target's defense, and never less tha
 | --- | --- | --- | --- |
 | Swordsman | 150 | 16 | 5 |
 | Archer | 75 | 13 | 1 |
-| King | 200 | 16 | 5 |
 | Boar | 180 | 17 | 0 |
 | Wildcat | 220 | 20 | 2 |
 | Bear | 550 | 45 | 10 |
@@ -147,15 +154,20 @@ These numbers are guesses to tune in play. Raccoon and badger art is ready in `s
 
 ### Upgrades and the bear
 
-The Warriors menu also upgrades warriors. Swordsmen and archers each have a weapon ladder and an armor ladder, and an upgrade applies to every warrior of that kind. A ladder has three tools with three small levels each: buy all three levels, then the next tool. Each level adds 1 point and each new tool starts 5 points above the last one's start. Weapons add attack; armor adds defense. These upgrades don't change the King.
+The Warriors menu shows swordsmen, archers or the King, with their stats and upgrades. Swordsmen and archers each have a weapon ladder and an armor ladder, and an upgrade applies to every warrior of that kind. A ladder has five tools with three small levels each: buy all three levels, then the next tool. Each level adds 1 point and each new tool starts 5 points above the last one's start. Weapons add attack; armor adds defense. Each King instead has three levels of his own gear: antlers for the Stag, a war banner for the Wolf, flight feathers for the Owl. The second costs 200 wood and 40 stone, the third 400 wood and 80 stone, and each raises his boost.
 
-| Step | First tool | Second tool | Third tool |
-| --- | --- | --- | --- |
-| Buying the tool | Free | 100 wood, 40 stone | 175 wood, 80 stone |
-| Its three levels | 25, 35, 45 wood | 60, 70, 80 wood | 100, 110, 120 wood |
+| Tool | Buying the tool | Its three levels |
+| --- | --- | --- |
+| First | Free | 25, 35, 45 wood |
+| Second | 100 wood, 40 stone | 60, 70, 80 wood |
+| Third | 175 wood, 80 stone | 100, 110, 120 wood |
+| Fourth | 250 wood, 120 stone, 20 iron | 140, 155, 170 wood |
+| Fifth | 350 wood, 175 stone, 40 iron | 190, 210, 230 wood |
+
+Iron is meant to come from raiding enemy settlements. Nothing gives iron yet, so the last two tools can't be bought. Add to `resources.iron` to award it; the resource bar shows iron from the first piece on.
 
 A bear lives in a den in the northeast. It has 550 health, 45 attack and 10 defense, so better weapons matter more than numbers. It rests back to full health when left alone, drops 40 food, and returns after 120 seconds. The guided goals continue past the wildcat: upgrade a warrior, make a better weapon, defeat the bear, then clear the rat camp.
 
 These are balance guesses to tune in play. In `game.js`, change `upgradeLevelCosts`, `upgradeToolCosts`, `UPGRADE_PER_LEVEL`, and `UPGRADE_PER_TOOL` for upgrades, `ENEMY_KINDS` for enemies, and the `FLY_` constants for flight.
 
-The minimap shows the land around the King, with settlement buildings, the river, bridges, and the current camera view. The town hall stays at its rim when out of range, pointing the way home. Land stays blank on both maps until the King has been near it. Each enemy appears as a red dot once it has been on screen, and is shown again whenever it returns. The campfire clearing must remain unobstructed when placing buildings. A stone assignment shows a notice if the current gathering area has no stone and no usable quarry.
+The minimap shows the land around the King, with settlement buildings, the river, bridges, and the current camera view. The town hall stays at its rim when out of range, pointing the way home. Land stays blank on both maps until the King has been near it. Each enemy appears as a red dot once it has been on screen, and is shown again whenever it returns. No part of a new building, roof included, may come within 20 pixels of the campfire clearing or the town hall (`CENTER_GAP`). A stone assignment shows a notice if the current gathering area has no stone and no usable quarry.
