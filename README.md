@@ -187,6 +187,21 @@ In a raid each warrior keeps one opponent until it falls, then takes the nearest
 
 These numbers are guesses to tune in play. Raccoon and badger art is ready in `settlerLooks` for settlements farther out on a larger map.
 
+### Special events
+
+Once the wildcat is beaten, a special event is announced about every 5 minutes, with a card under the supplies, a gold arrow and a mark on the maps. It lasts 3 minutes, and ignoring it costs nothing. A fight event waits while the King is near it. Events don't start during a fight, beside a settlement, or on the boat. Kinds seen least come first. An event's level rises with the settlements cleared.
+
+| Event | What happens | Reward |
+| --- | --- | --- |
+| Golden grove | Six trees near home turn gold; tapping one sends the villagers to chop them all | 100 wood each |
+| Traveling trader | An otter waits by the campfire for one swap | Wood or stone for food (`TRADES`) |
+| Stranded villagers | Wild animals have three villagers cornered; needs 2 warriors | All three join, even past the population limit |
+| Giant boar | One huge boar with a ground slam to dodge; needs 5 warriors and a cleared settlement | Wood and stone (`BEAST_LOOT`) |
+
+Three **ore veins** also lie on the map from the start of a game, unannounced, until the King finds them. Wild animals guard each one, and beating them wins 10 iron. Hawks guard one of the veins, so it takes archers. They show on the maps as orange diamonds once found.
+
+Rewards and strengths are guesses to tune in play: `EVENT_EVERY`, `EVENT_SECONDS`, `GROVE_WOOD`, `TRADES`, `BEAST_HEALTH`, `BEAST_LOOT`, `STRANDED_GUARDS`, `VEINS` and `VEIN_IRON` in `game.js`. To add an event, add it to `eventKinds` and `eventMakers`.
+
 ### Upgrades and the bear
 
 The Warriors menu shows swordsmen, archers or the King, with their stats and upgrades. Swordsmen and archers each have a weapon ladder and an armor ladder, and an upgrade applies to every warrior of that kind. A ladder has five tools with three small levels each: buy all three levels, then the next tool. Each level adds 1 point and each new tool starts 5 points above the last one's start. Weapons add attack; armor adds defense. Each King instead has three levels of his own gear: antlers for the Stag, a war banner for the Wolf, flight feathers for the Owl. The second costs 200 wood and 40 stone, the third 400 wood and 80 stone, and each raises his boost.
