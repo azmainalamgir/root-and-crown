@@ -177,7 +177,7 @@ Once the wildcat is beaten, a special event is announced about every 5 minutes, 
 | Golden grove | Six trees near home turn gold; tapping one sends the villagers to chop them all | 100 wood each |
 | Traveling trader | An otter waits by the campfire for one swap | Wood or stone for food (`TRADES`) |
 | Stranded villagers | Wild animals have three villagers cornered; needs 2 warriors | All three join, even past the population limit |
-| Giant boar | One huge boar with a ground slam to dodge; needs 5 warriors and a cleared settlement | Food, wood and stone (`BEAST_LOOT`) |
+| Giant boar | One huge boar with a ground slam to dodge; needs 5 warriors and a cleared settlement | Wood and stone (`BEAST_LOOT`) |
 
 Three **ore veins** also lie on the map from the start of a game, unannounced, until the King finds them. Wild animals guard each one, and beating them wins 20 iron. Hawks guard one of the veins, so it takes archers. They show on the maps as orange diamonds once found.
 

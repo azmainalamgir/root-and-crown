@@ -6451,8 +6451,8 @@ const STRANDED_GUARDS = {
   4: ["weasel", "bear", "porcupine", "bear", "weasel", "bear", "porcupine", "weasel"],
 };
 const BEAST_HEALTH = { 1: 900, 2: 1800, 3: 4000, 4: 7500 };
-const BEAST_LOOT = { 1: { wood: 200, stone: 60 }, 2: { wood: 300, stone: 100 }, 3: { wood: 450, stone: 150 }, 4: { wood: 600, stone: 200 } };
-const TRADES = { 1: [30, 100, 40], 2: [40, 160, 70], 3: [60, 240, 110], 4: [80, 320, 150] }; // food for wood, or for stone
+const BEAST_LOOT = { 1: { wood: 100, stone: 100 }, 2: { wood: 150, stone: 150 }, 3: { wood: 200, stone: 220 }, 4: { wood: 300, stone: 300 } };
+const TRADES = { 1: [30, 100, 60], 2: [40, 160, 100], 3: [60, 240, 150], 4: [80, 320, 200] }; // food for wood, or for stone
 const eventKinds = {
   grove: { title: "Golden grove", hint: `Trees near the village have turned gold. Tap one, and idle and wood villagers will chop them all for ${GROVE_WOOD} wood each.`, needs: 0 },
   trader: { title: "Traveling trader", hint: "A trader is waiting by the campfire. Tap the otter to see what they offer for your food.", needs: 0 },
