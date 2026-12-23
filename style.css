@@ -133,6 +133,12 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 .goal-step { display: grid; place-items: center; flex: none; width: 29px; height: 29px; border-radius: 50%; background: var(--green); color: #fffbea; font-size: 14px; font-weight: 800; }
 .caret { flex: none; width: 9px; height: 9px; margin: -5px 2px 0 auto; border: solid var(--ink); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
 [aria-expanded="true"] > .caret { margin-top: 5px; transform: rotate(225deg); }
+/* What holds the goal back. While the goal is folded it only shows when the village is standing still. */
+#opening-blocker { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 0 8px 8px 14px; font-size: 13.5px; font-weight: 700; line-height: 1.25; }
+#opening-reason { flex: 1 1 100px; }
+#opening-action { flex: none; min-height: 40px; padding: 0 12px; font-size: 13.5px; }
+[aria-expanded="false"] ~ #opening-blocker:not(.urgent), #opening-blocker[hidden] { display: none; }
+#show-goals { width: 100%; margin-bottom: 12px; }
 #opening-details { padding: 0 14px 4px; font-size: 14px; line-height: 1.3; }
 #dismiss-opening-guide { min-height: 44px; margin-left: -8px; padding: 0 8px; border: 0; background: none; color: var(--muted); font-size: 13px; text-decoration: underline; }
 #event-card { width: fit-content; max-width: min(290px, calc(100vw - 130px)); background: #ffe9a3; }
@@ -173,6 +179,7 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 .game:has(#village-dialog[open]) .game-notice { display: none; }
 .hud:has(.game-notice:not([hidden])) #opening-details,
 .hud:has(~ .banner:not([hidden])) #opening-details,
+.hud:has(.game-notice:not([hidden])) #opening-blocker,
 .hud:has(.in-fight:not([hidden])) #opening-guide { display: none; }
 @keyframes notice { 0%, 100% { opacity: 0; } 4%, 92% { opacity: 1; } }
 
@@ -218,6 +225,7 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 @keyframes idle-attention { to { background: #fff3d6; } }
 .game[data-placing] :is(.main-nav, .action-stack) { display: none; }
 
+.strolling :is(#resource-order, #area-order) { display: none; }
 #hover-label { position: fixed; z-index: 4; left: 0; top: 0; padding: 5px 13px 6px; border: var(--outline); border-radius: 12px; background: var(--wood); color: var(--cream); line-height: 1.2; text-align: center; white-space: nowrap; pointer-events: none; }
 #hover-label strong { display: block; font-family: var(--title); }
 #hover-label small { color: #ecd3a4; }
@@ -440,6 +448,9 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   .goal-step { width: 23px; height: 23px; font-size: 13px; }
   #event-card .goal-step { font-size: 15px; }
   :is(#opening-details, #event-details) { max-width: 270px; font-size: 13.5px; }
+  #opening-blocker { gap: 8px; padding: 2px 6px 6px 11px; }
+  #opening-action { position: relative; min-height: 34px; padding: 0 10px; border-width: 2px; font-size: 13.5px; }
+  #opening-action::after { content: ""; position: absolute; inset: -5px -4px; }
   #village-alert { display: flex; align-items: center; gap: 7px; width: fit-content; max-width: calc(100vw - var(--edge) * 2 - 44px); min-height: 32px; padding: 0 0 0 11px; font-size: 14px; }
   #village-alert strong { white-space: nowrap; }
   #village-alert p { margin: 0; font-size: 13.5px; }
@@ -487,6 +498,10 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 
 /* Sideways phones */
 @media (max-height: 470px) {
+  #opening-guide { max-width: min(400px, 52vw); }
+  #opening-action { min-height: 34px; }
+  #opening-blocker { padding-bottom: 5px; }
+  #dismiss-opening-guide { min-height: 30px; }
   :root { --nav-height: 50px; --edge: 8px; }
   .minimap-frame { width: 110px; height: 75px; }
   .round-button { top: var(--top); right: calc(var(--right) + 118px); }
