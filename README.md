@@ -77,9 +77,9 @@ Supplies are credited when a villager reaches the appropriate drop-off. After de
 
 In `game.js`, change `WALK_SPEED` to tune movement and `landmarks` to place scenery. Trees, rocks and buildings are also filed by map square in `solidIndex` and `sceneryIndex`, so add or remove them there as well as in their lists. The ground is painted in 512-pixel pieces near the screen (`paintGroundPiece`). The terrain and all character art are drawn from shapes in Canvas 2D.
 
-Each King has a boost that grows with his scepters, and his own health. The King does not attack, and enemies go for him only when no warrior is close. Both are in `rulers` in `game.js`.
+Each King has a boost that grows with an upgrade of his own (the Stag's antlers, the Wolf's war banner, the Owl's flight feathers), and his own health. The King does not attack, and enemies go for him only when no warrior is close. Both are in `rulers` in `game.js`.
 
-| King | Boost | First scepter | Second | Third | Health |
+| King | Boost | At the start | Second tier | Third tier | Health |
 | --- | --- | --- | --- | --- | --- |
 | Stag | Gathering speed: chopping, mining, farm and quarry output, and villager walking | +5% | +8% | +10% | 200 |
 | Wolf | Warrior attack | +5% | +8% | +10% | 220 |
@@ -87,7 +87,7 @@ Each King has a boost that grows with his scepters, and his own health. The King
 
 Attack keeps its fractions in a fight, but the menu shows whole numbers.
 
-The Owl King takes off with **Fly** and glides over trees, rocks, and the river at 1.6 times walking speed, with a soft start and stop. He turns back 85 steps (850 pixels) from the town hall, and farther with better scepters. In the air he cannot be hurt, place buildings, or give orders to villagers and warriors, and enemies ignore him. His warriors wait where he took off. He lands on clear ground, and cannot take off for 3 seconds after being hit.
+The Owl King takes off with **Fly** and glides over trees, rocks, and the river at 1.6 times walking speed, with a soft start and stop. He turns back 85 steps (850 pixels) from the town hall, and farther with better feathers. In the air he cannot be hurt, place buildings, or give orders to villagers and warriors, and enemies ignore him. His warriors wait where he took off. He lands on clear ground, and cannot take off for 3 seconds after being hit.
 
 The high overhead view uses broad roof planes and short front walls. Every character uses the same style: smooth curves, a dark outline, and flat color, drawn with the `smooth` helpers in `game.js`. The villagers share one silhouette and carry different supplies. Characters are drawn facing right with their feet at the origin.
 
@@ -135,7 +135,7 @@ These numbers are guesses to tune in play. Raccoon and badger art is ready in `s
 
 ### Upgrades and the bear
 
-The Warriors menu shows swordsmen, archers or the King, with their stats and upgrades. Swordsmen and archers each have a weapon ladder and an armor ladder, and an upgrade applies to every warrior of that kind. A ladder has five tools with three small levels each: buy all three levels, then the next tool. Each level adds 1 point and each new tool starts 5 points above the last one's start. Weapons add attack; armor adds defense. The King has three scepters instead, with no small levels. The second costs 200 wood and 40 stone, the third 400 wood and 80 stone, and each raises his boost.
+The Warriors menu shows swordsmen, archers or the King, with their stats and upgrades. Swordsmen and archers each have a weapon ladder and an armor ladder, and an upgrade applies to every warrior of that kind. A ladder has five tools with three small levels each: buy all three levels, then the next tool. Each level adds 1 point and each new tool starts 5 points above the last one's start. Weapons add attack; armor adds defense. Each King instead has three tiers of his own gear, with no small levels: antlers for the Stag, a war banner for the Wolf, flight feathers for the Owl. The second costs 200 wood and 40 stone, the third 400 wood and 80 stone, and each raises his boost.
 
 | Tool | Buying the tool | Its three levels |
 | --- | --- | --- |

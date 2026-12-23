@@ -22,13 +22,13 @@ const king = { kind: "stag", x: 1110, y: 760, radius: 12, facing: 1, step: 0 };
 const townHall = { x: 1211, y: 611 };
 const HALL_SCALE = 1.1;
 const BUILDING_SCALE = 1.2;
-// Each King's boost starts at the first number and moves to the next with each new scepter.
+// Each King's boost starts at the first number and moves to the next with each upgrade of his own gear.
 // Gathering speed, warrior attack or flight range is multiplied by it. The King himself doesn't fight, so health is his only stat.
 // These are balance guesses, to tune in play.
 const rulers = {
-  stag: { name: "Stag King", boost: "Gathering speed", effect: "Villagers chop, mine, farm and walk faster.", gathering: [1.05, 1.08, 1.1], health: 200 },
-  wolf: { name: "Wolf King", boost: "Warrior attack", effect: "Swordsmen and archers hit harder.", might: [1.05, 1.08, 1.1], health: 220 },
-  owl: { name: "Owl King", boost: "Flight range", effect: "Range is how far he can fly from the town hall.", range: [850, 1100, 1400], health: 160 },
+  stag: { name: "Stag King", boost: "Gathering speed", gear: ["Mossy antlers", "Leafy antlers", "Golden antlers"], effect: "Villagers chop, mine, farm and walk faster.", gathering: [1.05, 1.08, 1.1], health: 200 },
+  wolf: { name: "Wolf King", boost: "Warrior attack", gear: ["Tattered banner", "Pack banner", "Royal banner"], effect: "Swordsmen and archers hit harder.", might: [1.05, 1.08, 1.1], health: 220 },
+  owl: { name: "Owl King", boost: "Flight range", gear: ["Downy feathers", "Swift feathers", "Golden feathers"], effect: "Range is how far he can fly from the town hall.", range: [850, 1100, 1400], health: 160 },
 };
 const deliveryPoint = [townHall.x, townHall.y + 35];
 const workers = [];
@@ -264,31 +264,31 @@ const upgrades = {
     weapon: { tool: 0, level: 0, names: ["Short bow", "Hunting bow", "Longbow", "Iron-tipped bow", "Steel-tipped bow"] },
     armor: { tool: 0, level: 0, names: ["Leaf cloak", "Padded jerkin", "Studded leather", "Iron mail", "Steel mail"] },
   },
-  // Every King has three scepters, one for each step of his boost. They have no small levels.
+  // Each King improves something of his own: antlers, a war banner or flight feathers. There are no small levels.
   king: {
-    scepter: { tool: 0, level: 0, levels: 0, names: ["Twig scepter", "Bronze scepter", "Golden scepter"] },
+    emblem: { tool: 0, level: 0, levels: 0, get names() { return ruler.gear; } },
   },
 };
 const upgradeLevelCosts = [[25, 35, 45], [60, 70, 80], [100, 110, 120], [140, 155, 170], [190, 210, 230]]; // wood
 const upgradeToolCosts = [null, { wood: 100, stone: 40 }, { wood: 175, stone: 80 },
   { wood: 250, stone: 120, iron: 20 }, { wood: 350, stone: 175, iron: 40 }];
-const scepterCosts = [null, { wood: 200, stone: 40 }, { wood: 400, stone: 80 }];
-const toolCost = (job, tool) => (job === "king" ? scepterCosts : upgradeToolCosts)[tool];
+const emblemCosts = [null, { wood: 200, stone: 40 }, { wood: 400, stone: 80 }];
+const toolCost = (job, tool) => (job === "king" ? emblemCosts : upgradeToolCosts)[tool];
 const ladderPoints = ({ tool, level }) => tool * UPGRADE_PER_TOOL + level * UPGRADE_PER_LEVEL;
 // The King has upgrades of his own, so he stays at his starting numbers until `upgrades` has a king entry.
 // What the King multiplies: "gathering" or "might" (warrior attack). 1 when he has no such boost.
-const rulerBoost = (kind, scepter = upgrades.king.scepter.tool) => ruler?.[kind]?.[scepter] ?? 1;
-const boostText = scepter => {
-  if (ruler.range) return `${ruler.range[scepter] / STEP_LENGTH} steps`;
+const rulerBoost = (kind, tier = upgrades.king.emblem.tool) => ruler?.[kind]?.[tier] ?? 1;
+const boostText = tier => {
+  if (ruler.range) return `${ruler.range[tier] / STEP_LENGTH} steps`;
   const steps = ruler.gathering || ruler.might;
-  return `+${Math.round((steps[scepter] - 1) * 100)}%`;
+  return `+${Math.round((steps[tier] - 1) * 100)}%`;
 };
 const upgradePoints = (job, part) => upgrades[job] ? ladderPoints(upgrades[job][part]) : 0;
 const attackOf = (job, extra = 0) => (FIGHTERS[job].attack + upgradePoints(job, "weapon") + extra) * rulerBoost("might");
 const defenseOf = (job, extra = 0) => FIGHTERS[job].defense + upgradePoints(job, "armor") + extra;
 // The Owl King's flight. Speed, range and the delay after a hit are guesses, to tune in play.
 const FLY_SPEED = WALK_SPEED * 1.6, STEP_LENGTH = 10, FLY_EDGE = 110, FLY_LIFT = 58, FLY_HIT_DELAY = 3;
-const flyRange = () => ruler.range[upgrades.king.scepter.tool];
+const flyRange = () => ruler.range[upgrades.king.emblem.tool];
 const flight = { airborne: false, landing: null, height: 0, vx: 0, vy: 0, perch: null, edgeNoticed: false };
 // Warriors, enemies and healing treat an airborne King as if he were away.
 const squadLeader = () => flight.airborne ? flight.perch : king;
@@ -535,8 +535,10 @@ function drawPortrait(icon, kind, assignment) {
   const density = Math.min(window.devicePixelRatio || 1, 3);
   icon.width = icon.height = Math.round(80 * density);
   const paint = icon.getContext("2d");
-  paint.translate(icon.width * .48, icon.height * .87);
-  paint.scale(density, density);
+  // A King stands a little smaller, so that his antlers or banner fit.
+  const royal = assignment === "king" || kind in rulers;
+  paint.translate(icon.width * (kind === "wolf" ? .58 : .48), icon.height * (royal ? .9 : .87));
+  paint.scale(density * (royal ? .8 : 1), density * (royal ? .8 : 1));
   drawAnimal(paint, { kind, assignment, facing: 1, step: 0 });
 }
 // Small fox portraits stand in for a head count. Beyond the limit, the number beside them tells the rest.
@@ -1608,7 +1610,7 @@ function refreshBarracks() {
   for (const id of ["#warrior-attack", "#warrior-defense"]) document.querySelector(id).parentElement.hidden = royal;
   document.querySelector("#king-boost").parentElement.hidden = !royal;
   if (royal) {
-    document.querySelector("#king-boost").textContent = boostText(upgrades.king.scepter.tool);
+    document.querySelector("#king-boost").textContent = boostText(upgrades.king.emblem.tool);
     document.querySelector("#king-boost-name").textContent = ruler.boost;
   } else {
     document.querySelector("#warrior-attack").textContent = Math.round(attackOf(shownWarrior));
@@ -1659,7 +1661,7 @@ function nextUpgrade(job, part) {
   return tool + 1 < names.length ? { cost: toolCost(job, tool + 1), label: names[tool + 1] } : null;
 }
 function upgradeEffect(job, part) {
-  if (part === "scepter") return `${ruler.boost} ${boostText(upgrades.king.scepter.tool)}`;
+  if (part === "emblem") return `${ruler.boost} ${boostText(upgrades.king.emblem.tool)}`;
   return part === "weapon" ? `Attack ${Math.round(attackOf(job))}` : `Defense ${defenseOf(job)}`;
 }
 // What the next purchase adds, in points.
@@ -1691,7 +1693,7 @@ function refreshUpgrades() {
     if (!ladder) continue;
     const next = nextUpgrade(job, part), missing = next ? missingSupplies(next.cost) : [];
     const levels = ladder.levels ?? UPGRADE_LEVELS, newTool = Boolean(next) && ladder.level === levels;
-    const after = part === "scepter" ? boostText(Math.min(ladder.tool + 1, ladder.names.length - 1))
+    const after = part === "emblem" ? boostText(Math.min(ladder.tool + 1, ladder.names.length - 1))
       : Math.round((part === "weapon" ? attackOf : defenseOf)(job, upgradeGain(ladder)));
     const effect = next ? `${upgradeEffect(job, part).replace(" steps", "")}\u00a0→\u00a0${after}` : upgradeEffect(job, part);
     setText(card.querySelector("strong"), ladder.names[ladder.tool]);
@@ -2544,7 +2546,7 @@ function updateFlight(dt, inputX, inputY) {
     flight.vy -= (outward - allowed) * dy / distance;
     if (distance > flyRange() - 25 && !flight.edgeNoticed) {
       flight.edgeNoticed = true;
-      showNotice(`The Owl King can fly ${boostText(upgrades.king.scepter.tool)} from the town hall.`);
+      showNotice(`The Owl King can fly ${boostText(upgrades.king.emblem.tool)} from the town hall.`);
     }
   }
   king.x = clamp(king.x + flight.vx * dt, king.radius, WORLD.width - king.radius);
@@ -3403,9 +3405,6 @@ function drawHead(paint, kind) {
     smoothFill(paint, "#e5a249", "M3.4 -33.6 C5 -34.8 9 -34.8 10.6 -33.6 C10.4 -31 8.4 -28 7 -27.2 C5.6 -28 3.6 -31 3.4 -33.6 Z");
   } else {
     if (stag) {
-      for (const x of [-10, 5]) {
-        smoothLine(paint, ink, 3.4, `M${x} -44 C${x - 1} -50 ${x - 6} -53 ${x - 4} -62 M${x - 4} -54 C${x - 8} -54.6 ${x - 11} -57 ${x - 12} -61`);
-      }
       smoothOutlined(paint, fur, "M-8 -43.5 C-12 -49 -18 -51 -21 -49 C-22.4 -45 -18 -38 -9 -36 Z", 2.2);
     } else {
       smoothOutlined(paint, fur, "M-14 -36 C-15.6 -43 -15.6 -49 -14.4 -52.6 C-13.6 -54.4 -12 -54.2 -10.6 -52.6 C-7 -49 -4 -46 -2 -42.6 L3 -42.6 C4.4 -47 6 -50.6 8 -53.4 C9.2 -55 10.8 -54.6 11.4 -52.6 C12.8 -47 14 -41 14 -36 Z", 2.2);
@@ -3425,14 +3424,105 @@ const SHIELD_COLORS = ["#795038", "#5f7a45", "#cf8f40", "#7d93a5", "#dcebf2"];
 const BOW_COLORS = ["#8a5a3a", "#b8702f", "#5a3a28", "#7d93a5", "#dcebf2"];
 const ARROW_COLORS = ["#dcebf2", "#dcebf2", "#dcebf2", "#7d93a5", "#f7fbfd"];
 const ARMOR_COLORS = ["#58853b", "#c2a06a", "#7a4f36", "#7d93a5", "#dcebf2"];
-const SCEPTER_COLORS = ["#a5703f", "#e0a050", "#f7cf57"];
-const MANTLE_COLORS = ["", "#4f7a8a", "#f7cf57"];
-function drawScepter(paint, tool, bottom, top) {
-  smoothLine(paint, ink, 5.6, `M0 ${bottom} L0 ${top}`);
-  smoothLine(paint, SCEPTER_COLORS[tool], 2.6, `M0 ${bottom} L0 ${top}`);
-  if (!tool) return smoothOutlined(paint, "#6d9a45", `M0 ${top + 3} C5 ${top + 2} 7 ${top - 2} 6 ${top - 5} C2 ${top - 4} 0 ${top - 1} 0 ${top + 3} Z`, 1.5);
-  const size = 3.8 + tool * .6;
-  smoothOutlined(paint, ["", "#5aa7c0", "#c94f3b"][tool], `M0 ${top - size * 1.7} L${size} ${top - 2} L0 ${top + size} L${-size} ${top - 2} Z`, 1.8);
+const GOLD = "#f7cf57", LEAF = "#5f9a43", MOSS = "#7fae4a";
+function drawAt(paint, x, y, turn, scale, draw) {
+  paint.save();
+  paint.translate(x, y); paint.rotate(turn); paint.scale(scale, scale);
+  draw();
+  paint.restore();
+}
+const drawLeaf = (paint, x, y, turn, scale, color = LEAF) => drawAt(paint, x, y, turn, scale, () =>
+  smoothOutlined(paint, color, "M0 0 C-3.6 -2.6 -3.4 -7 0 -9.6 C3.4 -7 3.6 -2.6 0 0 Z", 1.4));
+// The Stag King's antlers. This is the right one, growing from the head; the left one mirrors it.
+const ANTLER_BRANCHES = [
+  ["M0 0 C2 -8 9 -10 9 -20", "M5.6 -9 C10 -9 13 -11 14.6 -15"],
+  ["M0 0 C2 -9 12 -12 11 -28", "M5.6 -9 C11 -9 16 -11 18 -17", "M10.6 -17 C15 -18 18 -21 19 -26"],
+  ["M0 0 C2 -9 13 -12 12 -33", "M5.6 -9 C12 -8 18 -11 20.6 -17", "M11 -17 C17 -17 21 -21 22.4 -27", "M12 -24 C8 -27 6.6 -30 6.4 -34"],
+];
+function drawAntler(paint, tier) {
+  for (const branch of ANTLER_BRANCHES[tier]) smoothLine(paint, ink, 6.8, branch);
+  for (const branch of ANTLER_BRANCHES[tier]) smoothLine(paint, ["#94683f", "#a87848", GOLD][tier], 3.4, branch);
+  if (tier === 0) {
+    ellipse(paint, 3, -7, 2.8, 2, MOSS);
+    ellipse(paint, 9, -14, 2, 2.8, MOSS);
+    drawLeaf(paint, 9, -19, .2, .8);
+  } else if (tier === 1) {
+    drawLeaf(paint, 11, -27, -.35, 1.05, MOSS);
+    drawLeaf(paint, 11, -27, .5, 1.05);
+    drawLeaf(paint, 18.6, -25, 1, 1, MOSS);
+    drawLeaf(paint, 17.6, -16, 1.5, 1.05);
+    drawLeaf(paint, 9.5, -18, -1, .85, MOSS);
+    drawLeaf(paint, 10, -9, 1.9, .9, MOSS);
+  } else {
+    smoothLine(paint, "#fff0b8", 1.1, "M3 -7 C7 -10 10.6 -14 10.8 -25");
+    drawLeaf(paint, 5, -9, -1, .85);
+    drawLeaf(paint, 13, -10, 1.6, .85);
+    drawLeaf(paint, 13, -21, .9, .8);
+  }
+}
+// The Wolf King's war banner, on a pole behind him.
+function drawBanner(paint, tier, foot = 1) {
+  smoothLine(paint, ink, 5.8, `M-17 ${foot} L-17 -76`);
+  smoothLine(paint, tier ? "#7a4f36" : "#8a6240", 2.8, `M-17 ${foot} L-17 -76`);
+  smoothOutlined(paint, ["#a89a80", "#3f6f9c", "#b93f35"][tier], [
+    "M-17 -74 C-26 -78 -34 -69 -44 -73 L-39 -67 L-45 -63 L-38 -59 L-42 -52 L-34 -54 L-30 -50 L-26 -54 L-17 -51 Z",
+    "M-17 -75 C-27 -80 -36 -70 -49 -75 L-43 -62 L-49 -49 C-36 -45 -27 -55 -17 -49 Z",
+    "M-17 -75 C-27 -80 -36 -70 -53 -75 L-46 -62 L-53 -49 C-36 -45 -27 -55 -17 -49 Z",
+  ][tier], 2.1);
+  if (tier === 0) {
+    smoothOutlined(paint, "#c7b48f", "M-33 -68 L-25 -69 L-24.4 -61 L-32 -60 Z", 1.2);
+    ellipse(paint, -17, -78, 3, 3, ink);
+    return;
+  }
+  if (tier === 1) {
+    ellipse(paint, -31, -59.3, 4.9, 4, "#fff0ce");
+    for (const [x, y] of [[-36.7, -64.2], [-33, -67.4], [-28.7, -67.4], [-25.2, -64.2]]) ellipse(paint, x, y, 1.9, 2.4, "#fff0ce");
+  } else {
+    smoothLine(paint, GOLD, 2, "M-20 -71.4 C-28 -75.4 -36 -66.6 -47 -70.6 M-20 -52.4 C-28 -57.4 -36 -49 -47 -52.6");
+    smoothFill(paint, GOLD, "M-38.6 -57 L-39.7 -66 L-35.3 -62 L-32 -68 L-28.7 -62 L-24.3 -66 L-25.4 -57 Z");
+  }
+  smoothOutlined(paint, tier === 2 ? GOLD : "#b9c6c8", "M-17 -87 L-13 -79 L-17 -75 L-21 -79 Z", 1.7);
+}
+// The Owl King's flight feathers: spread when he flies, folded on his back when he stands.
+const FEATHER_COLORS = ["#e9d6b4", "#5fa8b8", GOLD], INNER_FEATHERS = ["#c79a72", "#a66d4f", "#a66d4f"];
+const drawFeather = (paint, x, y, turn, length, width, color) => drawAt(paint, x, y, turn, 1, () =>
+  smoothOutlined(paint, color, `M-2 ${-width} C${length * .5} ${-width * 1.2} ${length} ${-width * 1.4} ${length} 0 C${length} ${width * 1.4} ${length * .5} ${width * 1.2} -2 ${width} Z`, 1.7));
+function drawWing(paint, tier) {
+  const count = tier ? 6 : 5, reach = [22, 25, 28][tier];
+  // From beside the body out to the wing tip.
+  for (let i = 0; i < count; i++) {
+    const out = i / (count - 1);
+    drawFeather(paint, 1 + out * 17, -1 - out * 7, 1.35 - out * 1.5, 13 + out * (reach - 13), 3.6, FEATHER_COLORS[tier]);
+  }
+  for (let i = 0; i < 4; i++) {
+    const out = i / 3;
+    drawFeather(paint, 1 + out * 14, -2 - out * 6, 1.3 - out * 1.35, 9 + out * 5, 3, INNER_FEATHERS[tier]);
+  }
+  smoothOutlined(paint, "#a66d4f", "M-5 -4 C2 -12 12 -15 21 -12 C24 -10 23 -6 19 -5.6 C12 -5 6 -1 1 4 C-3 5 -6 0 -5 -4 Z", 1.9);
+}
+function drawFoldedWing(paint, tier) {
+  for (let i = 0; i < 3; i++) {
+    drawFeather(paint, -15 + i * 3, -19, 1.95 - i * .18, 15 + tier * 3 - i * 2, 2.8, i === 1 ? INNER_FEATHERS[tier] : FEATHER_COLORS[tier]);
+  }
+  smoothOutlined(paint, "#a66d4f", "M-17 -24 C-17 -29 -10 -30 -7 -26 C-5 -21 -7 -15 -11 -13 C-15 -13 -17.6 -19 -17 -24 Z", 1.8);
+}
+// A King's own gear by itself, for the Warriors menu. Drawn around the middle of a 40 by 40 picture.
+function drawEmblem(paint, kind, tier) {
+  if (kind === "stag") {
+    paint.translate(-11, 16);
+    paint.scale(.92, .92);
+    drawAntler(paint, tier);
+  } else if (kind === "wolf") {
+    paint.scale(.72, .72);
+    paint.translate(33, 60);
+    drawBanner(paint, tier, -36);
+  } else {
+    for (const [turn, color] of [[-2.2, FEATHER_COLORS[tier]], [-1, FEATHER_COLORS[tier]], [-1.6, tier ? FEATHER_COLORS[tier] : INNER_FEATHERS[0]]]) {
+      drawFeather(paint, 0, 13, turn, 27, 4, color);
+    }
+    ellipse(paint, 0, 13, 4.4, 4.4, ink);
+    ellipse(paint, 0, 13, 2.4, 2.4, "#a66d4f");
+  }
 }
 // One piece of gear on its own, for the Warriors menu.
 function drawTool(icon, job, part, tool) {
@@ -3441,8 +3531,7 @@ function drawTool(icon, job, part, tool) {
   paint.scale(icon.width / 40, icon.height / 40);
   paint.translate(20, 20);
   if (job === "king") {
-    paint.rotate(.6);
-    drawScepter(paint, tool, 14, -12);
+    drawEmblem(paint, king.kind, tool);
   } else if (job === "swordsman" && part === "weapon") {
     paint.rotate(.75);
     const width = 3 + tool * .35, length = 16 + tool * .5;
@@ -3472,6 +3561,7 @@ function drawTool(icon, job, part, tool) {
 function drawAnimal(paint, animal) {
   const flying = animal === king && flight.height > 0;
   const motion = isWarrior(animal) ? warriorMotion(animal) : null;
+  const { tool: tier } = upgrades.king.emblem;
   const settler = settlerLooks[animal.kind]; // drawEnemy paints a settler's shadow
   paint.save();
   if (motion) paint.translate(motion.x, motion.y);
@@ -3487,8 +3577,7 @@ function drawAnimal(paint, animal) {
       paint.translate(side * 8, -21);
       paint.scale(side * spread, 1);
       paint.rotate(-beat);
-      smoothOutlined(paint, "#8d5a42", "M-4 -5 C5 -14 22 -19 39 -13 C45 -11 46 -6 41 -5 C43 0 38 4 33 1.6 C33 7 27 9.4 22.6 6 C21.6 11 15 12.4 11.4 8.6 C8 11 1 10.6 -4 8 Z", 2);
-      smoothFill(paint, "#a66d4f", "M-4 -4 C5 -12 20 -16.4 34 -12.4 C32 -7.6 26 -5.6 22.4 -7 C20.6 -2.4 14.6 -1 11.4 -3.4 C8 .6 1 1 -4 -.6 Z");
+      drawWing(paint, tier);
       paint.restore();
     }
   }
@@ -3499,6 +3588,7 @@ function drawAnimal(paint, animal) {
   const royal = stag || owl || wolf;
   const tunic = settler ? settler.tunic : stag ? "#c84f3b" : owl ? "#795895" : wolf ? "#48759c" : animal.assignment === "archer" ? "#638f46" : "#e3b83e";
 
+  if (wolf) drawBanner(paint, tier);
   if (!stag && !owl) drawCachedArt(paint, animal.kind + " tail", drawTail, animal.kind);
   if (animal.assignment === "archer") {
     // A quiver on the back, with feathered arrow ends showing over the shoulder.
@@ -3517,20 +3607,15 @@ function drawAnimal(paint, animal) {
   block(paint, 4 - sway, -8, 7, 9, 3, "#684736");
   block(paint, -14, -29, 27, 25, 9, tunic);
 
-  // The second and third scepters each come with a mantle.
-  const { scepter } = upgrades.king;
-  if (royal && scepter.tool) {
-    smoothOutlined(paint, MANTLE_COLORS[scepter.tool], "M-14 -26 C-17 -20 -17.6 -13 -17 -7 L-6 -9 C-8 -15 -7 -21 -4 -26 Z", 1.9);
-    smoothLine(paint, "#fff0ce", 2.2, "M-15.4 -9.4 L-8 -10.8");
-  }
-  drawCachedArt(paint, animal.kind + " head", drawHead, animal.kind);
-  if (royal && scepter.tool && !flying) {
+  if (owl && !flying) drawFoldedWing(paint, tier);
+  if (stag) for (const side of [-1, 1]) {
     paint.save();
-    paint.translate(20, -9);
-    paint.rotate(.15);
-    drawScepter(paint, scepter.tool, 10, -10);
+    paint.translate(side < 0 ? -9 : 10, -43);
+    paint.scale(side, 1);
+    drawAntler(paint, tier);
     paint.restore();
   }
+  drawCachedArt(paint, animal.kind + " head", drawHead, animal.kind);
   if (animal.assignment === "swordsman") {
     paint.save();
     if (animal.attackUntil > villageTime) {
