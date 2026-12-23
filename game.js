@@ -2807,7 +2807,13 @@ const groupOf = enemy => bandOf(enemy) ? activeEnemies().filter(other => bandOf(
 const groupLabel = enemy => { const group = groupOf(enemy); return group.find(other => other.role === "chieftain") ?? group[0]; };
 // Whether the King's squad would probably lose to an enemy and everyone who fights beside it. It weighs how fast each side
 // wears the other down against how much each can take, so it is a rough guess: the ground and the dodging decide the rest.
-const DANGER_BELOW = .7, DANGER_UNTIL = .75, SQUAD_RANGE = 600;
+const DANGER_BELOW = .8, DANGER_UNTIL = .85, SQUAD_RANGE = 600;
+// Fighters fall one by one, and each who falls stops hitting. So many small fighters get less out of the same strength
+// than one big animal, which hits as hard as ever until it drops. One fighter gives 1, and a large group nears a half.
+const lastingPower = units => {
+  const total = units.reduce((sum, unit) => sum + unit.hp, 0);
+  return (1 + units.reduce((sum, unit) => sum + (unit.hp / total) ** 2, 0)) / 2;
+};
 const SLAM_CATCHES = 2; // how many warriors a slam is taken to hit, as a player dodges some of them
 function fightOdds(enemy) {
   const foes = bandOf(enemy) ? combat.enemies.filter(other => other.hp > 0 && bandOf(other) === bandOf(enemy)) : [enemy];
@@ -2826,7 +2832,7 @@ function fightOdds(enemy) {
       return hitDamage(foe.attack, defense) / ENEMY_KINDS[foe.kind].interval +
         (slam ? SLAM_CATCHES * hitDamage(foe.attack + slam.slam, defense) / slam.every : 0);
     }));
-  return squadPower * squadHealth / (foePower * foeHealth);
+  return squadPower * squadHealth * lastingPower(squad) / (foePower * foeHealth * lastingPower(foes));
 }
 // A red sign warns about enemies in view that would probably win. One enemy carries it for its whole group. It stays
 // during the fight for as long as the squad is losing, and it never stops anyone from fighting.
