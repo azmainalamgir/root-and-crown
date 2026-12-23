@@ -75,7 +75,7 @@ Supplies are credited when a villager reaches the appropriate drop-off. After de
 | `game.js` | World layout, Canvas drawings, keyboard input, collision, and camera |
 | `README.md` | Setup, controls, and project notes |
 
-In `game.js`, change `WALK_SPEED` to tune movement and `landmarks` to place scenery. The terrain and all character art are drawn from shapes in Canvas 2D.
+In `game.js`, change `WALK_SPEED` to tune movement and `landmarks` to place scenery. Trees, rocks and buildings are also filed by map square in `solidIndex` and `sceneryIndex`, so add or remove them there as well as in their lists. The ground is painted in 512-pixel pieces near the screen (`paintGroundPiece`). The terrain and all character art are drawn from shapes in Canvas 2D.
 
 The Stag speeds up gathering and building production by 20%. The Wolf adds 3 attack to every warrior. The Owl can fly.
 
