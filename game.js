@@ -158,8 +158,8 @@ function refreshOpeningGuide() {
     [done.bear, "Defeat the bear", "Its den is in the northeast. Bring several upgraded warriors, and heal at the campfire first."],
     [done.ratCamp, "Clear the rat camp", "It lies south of the town hall. Its rats fight together, so bring your whole squad."],
     ...[["rat", "Clear the second rat camp", "It lies", "Its rats are tougher than the first camp's, so buy stone swords and hunting bows first."],
-      ["raccoon", "Clear the raccoon villages", "They lie", "Archers guard them. Bring a big squad with bronze swords and longbows."],
-      ["badger", "Clear the badger stronghold", "It lies", "A chief and nine badgers hold it. Bring your largest squad, with iron weapons and armor."]].map(([kind, title, where, advice]) => {
+      ["raccoon", "Clear the raccoon villages", "They lie", "Archers guard them. Bring a big squad with bronze swords and longbows, and fill in their three levels first."],
+      ["badger", "Clear the badger stronghold", "It lies", "A chief and twelve badgers hold it. Bring your largest squad, with iron weapons and armor at level 3."]].map(([kind, title, where, advice]) => {
       const camps = settlements.filter(camp => camp.kind === kind && camp !== settlements[0]), cleared = camps.filter(camp => camp.cleared).length;
       const left = [...new Set(camps.filter(camp => !camp.cleared).map(compassFromHall))].join(" and ");
       return [cleared === camps.length, camps.length > 1 ? `${title} (${cleared} / ${camps.length})` : title,
@@ -258,8 +258,8 @@ const ENEMY_KINDS = {
   wildcat: { health: 220, attack: 20, defense: 2, radius: 25, facing: 1, windup: .35, interval: .85, roamSpeed: 72, chaseSpeed: 135, respawn: 45, food: 10 },
   bear: { health: 550, attack: 45, defense: 10, radius: 30, facing: -1, windup: .6, interval: 1.4, roamSpeed: 52, chaseSpeed: 105, respawn: 120, food: 40, restPerSecond: 15 },
   rat: { health: 110, attack: 20, defense: 0, radius: 11, facing: 1, windup: .35, interval: 1.1, roamSpeed: 48, chaseSpeed: 125, respawn: Infinity, food: 0, restPerSecond: 8 },
-  raccoon: { health: 120, attack: 20, defense: 0, radius: 11, facing: 1, windup: .35, interval: 1.1, roamSpeed: 48, chaseSpeed: 125, respawn: Infinity, food: 0, restPerSecond: 8 },
-  badger: { health: 140, attack: 20, defense: 0, radius: 12, facing: 1, windup: .4, interval: 1.2, roamSpeed: 44, chaseSpeed: 115, respawn: Infinity, food: 0, restPerSecond: 8 },
+  raccoon: { health: 140, attack: 23, defense: 0, radius: 11, facing: 1, windup: .35, interval: 1.1, roamSpeed: 48, chaseSpeed: 125, respawn: Infinity, food: 0, restPerSecond: 8 },
+  badger: { health: 185, attack: 23, defense: 0, radius: 12, facing: 1, windup: .4, interval: 1.2, roamSpeed: 44, chaseSpeed: 115, respawn: Infinity, food: 0, restPerSecond: 8 },
 };
 // What a settler's role changes: health is a share of the usual, attack is added.
 const SETTLER_ROLES = { archer: { health: .55, attack: -4 }, chief: { health: 2.5, attack: 5 } };
@@ -630,19 +630,20 @@ growLand();
 // Enemy settlements. Each keeps a round clearing free of trees and rocks. Defenders fight with swords unless given a role.
 // The first camp is always south of home. The others lie at a share of the way from the town hall to the map's edge, so
 // their distance fits a map of any size, and each game puts them in new directions. Loot is a guess, to tune in play.
-const RAT_TENTS = [[-78, -38], [6, -72], [86, -30]], RACCOON_TENTS = [[-118, -30], [-52, -92], [44, -96], [116, -36]];
+const RAT_TENTS = [[-78, -38], [6, -72], [86, -30]], RACCOON_TENTS = [[-142, -48], [142, -48], [-150, 34], [152, 36]];
+const BADGER_TENTS = [[-158, -62], [160, -62], [-184, 22], [186, 24]];
 const settlements = [
   { name: "rat camp", kind: "rat", x: 1120, y: 1345, radius: 150, defenders: [[-62, 12], [58, 22], [0, 62]],
     tents: RAT_TENTS, loot: { food: 40, wood: 60, stone: 30, iron: 20 } },
-  { name: "rat camp", kind: "rat", share: .35, radius: 150, defenders: [[-62, 12], [58, 22], [0, 62]],
+  { name: "rat camp", kind: "rat", share: .35, radius: 150, defenders: [[-62, 12], [58, 22], [0, 62], [-20, -30]],
     tents: RAT_TENTS, loot: { food: 60, wood: 120, stone: 60, iron: 20 } },
-  ...[0, 1].map(() => ({ name: "raccoon village", kind: "raccoon", share: .6, radius: 185,
-    defenders: [[-80, 22], [78, 26], [-30, 78], [34, 80], [-46, -28, "archer"], [48, -26, "archer"]],
-    tents: RACCOON_TENTS, loot: { food: 80, wood: 200, stone: 100, iron: 40 } })),
-  { name: "badger stronghold", kind: "badger", share: .85, radius: 225,
-    defenders: [[0, 34, "chief"], [-104, 24], [104, 24], [-70, 88], [72, 88], [0, 118],
-      [-88, -36, "archer"], [88, -36, "archer"], [-36, -30, "archer"], [38, -30, "archer"]],
-    tents: [[-152, -30], [-108, -104], [0, -132], [110, -104], [154, -30]], loot: { food: 120, wood: 350, stone: 180, iron: 60 } },
+  ...[0, 1].map(() => ({ name: "raccoon village", kind: "raccoon", share: .6, radius: 205,
+    defenders: [[-80, 22], [78, 26], [-40, 78], [42, 80], [0, 100], [-60, -34, "archer"], [60, -34, "archer"], [0, -36, "archer"]],
+    hall: { kind: "lodge", y: -112, size: 1, footprint: [[-76, -31], [76, -31], [76, 14], [-76, 14]] }, tents: RACCOON_TENTS, loot: { food: 80, wood: 200, stone: 100, iron: 40 } })),
+  { name: "badger stronghold", kind: "badger", share: .85, radius: 245,
+    defenders: [[0, 34, "chief"], [-104, 24], [104, 24], [-70, 88], [72, 88], [0, 118], [-124, 84], [126, 84],
+      [-100, -42, "archer"], [100, -42, "archer"], [-50, -42, "archer"], [50, -42, "archer"], [0, -44, "archer"]],
+    hall: { kind: "keep", y: -140, size: 1.15, footprint: [[-88, -34], [88, -34], [88, 10], [-88, 10]] }, tents: BADGER_TENTS, loot: { food: 120, wood: 350, stone: 180, iron: 60 } },
 ].map(camp => ({ ...camp, cleared: false, foughtAt: -Infinity }));
 const CAMP_SPACING = 1100;
 // A saved village keeps its camps where they were. One saved before these camps existed gets them clear of what it has built.
@@ -693,6 +694,7 @@ for (const camp of settlements) {
   for (let i = landmarks.length - 1; i >= 0; i--) {
     if (["tree", "rock"].includes(landmarks[i].kind) && Math.hypot(landmarks[i].x - camp.x, landmarks[i].y - camp.y) < camp.radius) landmarks.splice(i, 1);
   }
+  if (camp.hall) landmarks.push({ ...camp.hall, x: camp.x, y: camp.y + camp.hall.y });
   for (const [x, y] of camp.tents) landmarks.push({ kind: "tent", x: camp.x + x, y: camp.y + y, size: 1, footprint: [[-30, -22], [30, -22], [30, 4], [-30, 4]] });
 }
 
@@ -4578,6 +4580,61 @@ const inView = index => index.within(camera.x - 145, camera.y - 145, camera.x + 
 // Share drawings between props of the same kind and palette.
 const scenerySprites = new Map();
 const artKey = item => item.kind + (item.side < 0 ? " mirrored" : ""); // a Dock faces either bank
+// The raccoons' hall: the shape of the player's town hall in dark timber, with a masked face over the door.
+function drawLodge(paint) {
+  ellipse(paint, 0, 12, 92, 11, "#34432844");
+  line(paint, ink, 5, [[0, -112], [0, -140]]);
+  polygon(paint, "#5d7f86", [[1, -141], [28, -134], [1, -124]]);
+  smoothLine(paint, ink, 2.5, "M1 -141 L28 -134 L1 -124");
+  block(paint, -70, -42, 140, 56, 6, "#8b7a68", ink, 4);
+  for (const y of [-28, -14, 0]) line(paint, "#6d5e50", 2, [[-66, y], [66, y]]);
+  drawRoof(paint, 80, -86, -36, "#6d8f95", "#4d6b72");
+  outlined(paint, "#a08d78", [[-34, -40], [-34, -78], [0, -112], [34, -78], [34, -40]], 4);
+  smoothLine(paint, ink, 9, "M-40 -72 L0 -112 L40 -72");
+  smoothLine(paint, "#4d6b72", 4.5, "M-40 -72 L0 -112 L40 -72");
+  // The mask.
+  ellipse(paint, 0, -72, 19, 16, ink);
+  ellipse(paint, 0, -72, 16.5, 13.5, "#e8e2d2");
+  smoothFill(paint, "#38393b", "M-16 -76 C-9 -82 -3 -78 0 -74 C3 -78 9 -82 16 -76 C16 -68 7 -66 0 -71 C-7 -66 -16 -68 -16 -76 Z");
+  for (const x of [-7.5, 7.5]) ellipse(paint, x, -74, 2.2, 2.4, "#ffd879");
+  ellipse(paint, 0, -64, 2.6, 2, "#33251d");
+  smoothOutlined(paint, "#3d2f27", "M-15 14 L-15 -18 C-13 -32 13 -32 15 -18 L15 14 Z", 3);
+  line(paint, "#5b4638", 2, [[0, -26], [0, 13]]);
+  for (const x of [-50, 34]) {
+    block(paint, x, -26, 17, 18, 3, "#ffd879", ink, 3);
+    line(paint, ink, 2.2, [[x + 8.5, -25], [x + 8.5, -9]]);
+  }
+}
+// The badgers' keep: two stone towers around a gate, under striped banners.
+function drawKeep(paint) {
+  const stone = "#8d8a86", dark = "#6f6c6a";
+  const wall = (left, top, width, bottom, color, teeth) => {
+    const step = width / (teeth * 2 - 1), points = [[left, bottom], [left, top]];
+    for (let i = 0; i < teeth * 2 - 1; i++) {
+      const y = i % 2 ? top + 9 : top;
+      points.push([left + i * step, y], [left + (i + 1) * step, y]);
+    }
+    outlined(paint, color, [...points, [left + width, bottom]], 4);
+  };
+  const banner = (x, y, height) => {
+    outlined(paint, "#7c3530", [[x - 8, y], [x + 8, y], [x + 8, y + height], [x, y + height - 7], [x - 8, y + height]], 2.5);
+    line(paint, "#f2ecdc", 4, [[x, y + 2], [x, y + height - 9]]);
+  };
+  ellipse(paint, 0, 10, 100, 11, "#34432855");
+  wall(-34, -118, 68, -50, dark, 4);
+  for (const x of [-16, 16]) block(paint, x - 3.5, -96, 7, 15, 3, "#ffb94f", ink, 2.5);
+  wall(-56, -72, 112, 10, stone, 6);
+  for (const x of [-88, 46]) {
+    wall(x, -98, 42, 10, "#9b9893", 3);
+    line(paint, dark, 3, [[x + 4, -80], [x + 38, -80]]);
+    for (const [bx, by] of [[7, -22], [24, -10], [8, 1], [26, -30]]) line(paint, dark, 2.5, [[x + bx, by], [x + bx + 9, by]]);
+    banner(x + 21, -72, 36);
+  }
+  for (const [x, y] of [[-40, -44], [30, -48], [-38, -8], [31, -14]]) line(paint, dark, 2.5, [[x, y], [x + 10, y]]);
+  smoothOutlined(paint, "#2f2723", "M-22 10 L-22 -20 C-20 -44 20 -44 22 -20 L22 10 Z", 4);
+  for (const x of [-12, 0, 12]) line(paint, "#85807a", 3, [[x, x ? -29 : -34], [x, 8]]);
+  for (const y of [-18, -4]) line(paint, "#85807a", 3, [[-20, y], [20, y]]);
+}
 function getScenerySprite(item) {
   const key = artKey(item);
   if (scenerySprites.has(key)) return scenerySprites.get(key);
@@ -4601,6 +4658,8 @@ function getScenerySprite(item) {
     case "fountain": drawFountain(paint); break;
     case "den": drawDen(paint); break;
     case "tent": drawTent(paint); break;
+    case "lodge": drawLodge(paint); break;
+    case "keep": drawKeep(paint); break;
   }
   // Sample the painted silhouette, including transparent gaps between fence posts.
   const pixels = paint.getImageData(0, 0, sprite.width, sprite.height).data;

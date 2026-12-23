@@ -153,9 +153,11 @@ Five settlements can be raided. They are listed in `settlements` in `game.js`. T
 | Settlement | Distance | Level | Defenders | Loot: food, wood, stone, iron |
 | --- | --- | --- | --- | --- |
 | Rat camp | South of home | 1 | 3 rats | 40, 60, 30, 20 |
-| Rat camp | 35% | 2 | 3 rats | 60, 120, 60, 20 |
-| Raccoon village (two) | 60% | 3 | 4 raccoons, 2 archers | 80, 200, 100, 40 each |
-| Badger stronghold | 85% | 4 | A chief, 5 badgers, 4 archers | 120, 350, 180, 60 |
+| Rat camp | 35% | 2 | 4 rats | 60, 120, 60, 20 |
+| Raccoon village (two) | 60% | 3 | 5 raccoons, 3 archers | 80, 200, 100, 40 each |
+| Badger stronghold | 85% | 4 | A chief, 7 badgers, 5 archers | 120, 350, 180, 60 |
+
+Rats live in tents, raccoons around a timber hall and badgers around a stone keep. In scripted raids, four swordsmen and two archers needed fully leveled bronze gear to clear a raccoon village, and six swordsmen and four archers needed iron gear at about level 3 for the stronghold.
 
 Defenders fight as a group: hurting or alarming one brings the others, and an order to fight one carries on to the rest. Archers shoot from up to 205 pixels and need a clear shot. Beating every defender clears a settlement for good, and its loot goes straight into the village's supplies. If a settlement is left alone for 180 seconds before that, its lost defenders return. Defenders never leave to attack the village. A saved village keeps its settlements in place; one saved before they existed gets them clear of its buildings.
 
