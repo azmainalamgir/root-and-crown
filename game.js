@@ -42,10 +42,10 @@ const AREA_MOVE_SPEED = 460;
 const WILD_YIELD = 50;
 const HAUL_LIMIT = 10;
 const RECRUIT_COST = 10;
-const RECRUIT_SECONDS = 30;
+const RECRUIT_SECONDS = 25, HALL_ROOM = 5, COTTAGE_ROOM = 3;
 const FOX_SPEED = 81.07;
 const BRIDGE = { y: 795, halfHeight: 30 };
-const resources = { food: 20, wood: 40, stone: 20, iron: 0, population: 3, capacity: 5 };
+const resources = { food: 20, wood: 40, stone: 20, iron: 0, population: 3, capacity: HALL_ROOM };
 const king = { kind: "stag", x: 1110, y: 760, radius: 12, facing: 1, step: 0 };
 const townHall = { x: 1211, y: 611 };
 const HALL_SCALE = 1.1;
@@ -143,9 +143,9 @@ function refreshOpeningGuide() {
     [done.deliveredWood, "Watch for a wood delivery", done.woodPile
       ? "Villagers carry wood from the pile in batches. Your total rises when a load reaches a drop-off."
       : "A villager needs to reach a tree and spend 10 seconds chopping it."],
-    [done.recruited, "Recruit a villager", "Open Villagers and recruit a villager for 10 food. A new villager arrives after 30 seconds."],
+    [done.recruited, "Recruit a villager", "Open Villagers and recruit a villager for 10 food. A new villager arrives after 25 seconds."],
     [done.farm, "Build a second farm", "Each farm needs one villager. Build a farm, then assign another villager to Food."],
-    [done.cottage, "Make room with a cottage", "A cottage holds two more villagers. If you need stone, tap a rock or assign a villager to Stone."],
+    [done.cottage, "Make room with a cottage", "A cottage holds three more villagers. If you need stone, tap a rock or assign a villager to Stone."],
     [done.mill, "Build a lumber camp", "Place it beside uncut trees. Villagers assigned to Wood will then gather around it."],
     [done.quarry, "Build a quarry", "Rocks run out, but a quarry gives stone for as long as a villager works there."],
     [done.sevenFoxes, `Grow to 7 villagers (${resources.population} / 7)`, "Recruit more in Villagers. Build a cottage whenever you run out of room."],
@@ -158,8 +158,8 @@ function refreshOpeningGuide() {
     [done.bear, "Defeat the bear", "Its den is in the northeast. Bring several upgraded warriors, and heal at the campfire first."],
     [done.ratCamp, "Clear the rat camp", "It lies south of the town hall. Its rats fight together, so bring your whole squad."],
     ...[["rat", "Clear the second rat camp", "It lies", "More rats wait in its tents, so bring about seven warriors with stone swords and hunting bows at level 3."],
-      ["raccoon", "Clear the raccoon villages", "They lie", "Most raccoons stay in their tents until you attack. Bring sixteen warriors or more with bronze gear at level 3. When a chieftain's red circle appears, step out of it."],
-      ["badger", "Clear the badger stronghold", "It lies", "Spend your iron on steel swords and bows, raise them to level 3 and bring about thirty warriors. Retreat out of the chieftain's red circle, or his slam throws your warriors back."]].map(([kind, title, where, advice]) => {
+      ["raccoon", "Clear the raccoon villages", "They lie", "Most raccoons stay in their tents until you attack. Bring sixteen warriors or more with bronze gear at level 3. When a chieftain's red circle appears, tap Dodge."],
+      ["badger", "Clear the badger stronghold", "It lies", "Spend your iron on steel swords and bows, raise them to level 3 and bring about thirty warriors. Tap Dodge when the chieftain's red circle appears, or his slam throws your warriors back."]].map(([kind, title, where, advice]) => {
       const camps = settlements.filter(camp => camp.kind === kind && camp !== settlements[0]), cleared = camps.filter(camp => camp.cleared).length;
       const left = [...new Set(camps.filter(camp => !camp.cleared).map(compassFromHall))].join(" and ");
       return [cleared === camps.length, camps.length > 1 ? `${title} (${cleared} / ${camps.length})` : title,
@@ -240,7 +240,7 @@ let selectedFox = null;
 let areaPreview = null;
 const workAreas = { wood: null, stone: null };
 const recruitment = [];
-const combat = { order: "follow", enemies: [], discovered: new Set(), fightTarget: null, lastBlowAt: -Infinity };
+const combat = { order: "follow", enemies: [], discovered: new Set(), fightTarget: null, searches: 0, lastBlowAt: -Infinity };
 const inFight = () => combat.order === "fight" || villageTime - combat.lastBlowAt < FIGHT_NOTICE_SECONDS;
 // Settlers resting in a tent or the keep are out of sight and out of reach until their camp is alarmed.
 const activeEnemies = () => combat.enemies.filter(enemy => !enemy.inside);
@@ -258,21 +258,22 @@ const ENEMY_KINDS = {
   boar: { health: 180, attack: 17, defense: 0, radius: 22, facing: 1, windup: .42, interval: 1, roamSpeed: 52, chaseSpeed: 90, respawn: 45, food: 10 },
   wildcat: { health: 220, attack: 20, defense: 2, radius: 25, facing: 1, windup: .35, interval: .85, roamSpeed: 72, chaseSpeed: 135, respawn: 45, food: 10 },
   bear: { health: 550, attack: 45, defense: 10, radius: 30, facing: -1, windup: .6, interval: 1.4, roamSpeed: 52, chaseSpeed: 105, respawn: 120, food: 40, restPerSecond: 15 },
-  rat: { health: 110, attack: 20, defense: 0, radius: 11, facing: 1, windup: .35, interval: 1.1, roamSpeed: 48, chaseSpeed: 125, respawn: Infinity, food: 0, restPerSecond: 8 },
-  raccoon: { health: 150, attack: 25, defense: 0, radius: 11, facing: 1, windup: .35, interval: 1.1, roamSpeed: 48, chaseSpeed: 125, respawn: Infinity, food: 0, restPerSecond: 8 },
-  badger: { health: 165, attack: 19, defense: 0, radius: 12, facing: 1, windup: .4, interval: 1.2, roamSpeed: 44, chaseSpeed: 115, respawn: Infinity, food: 0, restPerSecond: 8 },
+  rat: { health: 106, attack: 20, defense: 0, radius: 11, facing: 1, windup: .35, interval: 1.1, roamSpeed: 48, chaseSpeed: 95, respawn: Infinity, food: 0, restPerSecond: 8 },
+  raccoon: { health: 156, attack: 25, defense: 0, radius: 11, facing: 1, windup: .35, interval: 1.1, roamSpeed: 48, chaseSpeed: 95, respawn: Infinity, food: 0, restPerSecond: 8 },
+  badger: { health: 192, attack: 23, defense: 0, radius: 12, facing: 1, windup: .4, interval: 1.2, roamSpeed: 44, chaseSpeed: 88, respawn: Infinity, food: 0, restPerSecond: 8 },
 };
 // What a settler's role changes: health is a share of the usual, attack and defense are added.
 const SETTLER_ROLES = { archer: { health: .55, attack: -4, defense: 0 } };
 // Settlers and warriors who haven't met yet notice each other only from close by, so a camp can be looked over first.
 const SETTLER_NOTICE_RANGE = 135;
-// Chieftains, with health, attack and defense changed as for a role. Their ground slam hits everyone close by and throws them back, after a warning long enough to step away. The
-// raccoon's is a small one, to learn from. `first` and `every` are seconds, counted from when warriors get close.
+// Chieftains, with health, attack and defense changed as for a role. Their ground slam hits everyone close by and throws
+// them back, after a warning long enough to tap Dodge. The raccoon's is a small one, to learn from. `first` and `every`
+// are seconds, counted from when warriors get close.
 const CHIEFTAINS = {
-  raccoon: { health: 4, attack: 7, defense: 3, radius: 90, push: 60, slam: 5, warning: 1.5, first: 2, every: 9 },
-  badger: { health: 9, attack: 8, defense: 4, radius: 145, push: 120, slam: 18, warning: 1.4, first: 1, every: 5.5 },
+  raccoon: { health: 4, attack: 7, defense: 3, radius: 90, push: 60, slam: 5, warning: 2, first: 2, every: 9 },
+  badger: { health: 9, attack: 8, defense: 4, radius: 145, push: 120, slam: 18, warning: 2, first: 1, every: 5.5 },
 };
-const PUSH_SECONDS = .3, CHIEFTAIN_JOINS = 230; // how near his campfire warriors must come before a chieftain joins in
+const PUSH_SECONDS = .3, CHIEFTAIN_JOINS = 230; // how near the campfire warriors must come before a chieftain joins in
 const SETTLER_ARCHER_RANGE = 205, CHIEFTAIN_SCALE = 1.35, SETTLER_SLACK = 14;
 // Rats and other settlers walk upright, carry weapons and fight as a group.
 const isSettler = enemy => enemy.kind in settlerLooks;
@@ -293,7 +294,7 @@ const WILDCAT_POUNCE_SECONDS = .36, WILDCAT_SWIPE_SECONDS = .32;
 const FIGHT_COMMAND_RANGE = 320, FIGHT_DISENGAGE_RANGE = 375, TOWN_HEAL_PER_SECOND = 10;
 const AUTO_FIGHT_KING_RANGE = 300, AUTO_FIGHT_WARRIOR_RANGE = 250;
 const ENEMY_NOTICE_RANGE = 188, ENEMY_HOME_RANGE = 325;
-const WARRIOR_SPEED = WALK_SPEED * 1.15;
+const WARRIOR_SPEED = WALK_SPEED * 1.15, FIGHT_SPEED = WALK_SPEED * .75; // keeping up with the King, and in a fight
 // Archers shoot from ARCHER_DISTANCE, on the far side of the swordsmen from the enemy.
 const ARCHER_RANGE = 235, ARCHER_DISTANCE = 190, ARCHER_FORMATION_GAP = 30, ARROW_SPEED = 420, ARCHER_BACK_SECONDS = .3, ARCHER_CROWDED = 100, ARCHER_NEAREST = 90, ARCHER_SETTLE_SECONDS = .6;
 const SIDE_STEP = .22; // radians around the enemy, about 8 pixels
@@ -1168,7 +1169,7 @@ function completeConstruction(site) {
   const milestone = site.kind === "garden" ? "farm" : site.kind;
   if (milestone in openingProgress) markOpeningProgress(milestone);
   showNotice(site.name + " constructed" + (site.kind === "garden" ? ". Assign a villager to Food to work it." : ""));
-  if (site.kind === "cottage") resources.capacity += 2;
+  if (site.kind === "cottage") resources.capacity += COTTAGE_ROOM;
   if (site.kind === "dock") {
     boat.dock = site;
     Object.assign(boat, mooring());
@@ -2393,6 +2394,8 @@ function drawBoar(paint, boar) {
 // Keep a route to a moving target up to date. A blocked target is replaced by the nearest clear spot around it.
 function refreshCombatPath(unit, target) {
   const goalChanged = !unit.pathGoal || Math.hypot(target.x-unit.pathGoal.x,target.y-unit.pathGoal.y) > 24;
+  // After a search finds no way, wait before the next one instead of searching in every frame.
+  if (villageTime < (unit.noWayUntil || 0) && unit.pathVersion === terrainVersion) return;
   if (!unit.combatPath || !unit.combatPath.length || unit.pathVersion !== terrainVersion ||
       (goalChanged && villageTime >= (unit.repathAt || 0))) {
     let goal = null;
@@ -2407,8 +2410,14 @@ function refreshCombatPath(unit, target) {
         if (goal) break;
       }
     }
-    unit.combatPath = goal ? findFoxPath(unit,goal) : null;
-    unit.pathGoal = {x:target.x,y:target.y}; unit.repathAt=villageTime+.35; unit.pathVersion=terrainVersion;
+    if (goal && !clearSegment([unit.x, unit.y], goal, unit.radius)) {
+      // Searching for a way around is slow, so only one fighter does it in each frame. The others go on as before.
+      if (combat.searches <= 0) return;
+      combat.searches--;
+      unit.combatPath = findFoxPath(unit, goal);
+    } else unit.combatPath = goal && [goal];
+    if (!unit.combatPath) unit.noWayUntil = villageTime + .6;
+    unit.pathGoal = {x:target.x,y:target.y}; unit.repathAt=villageTime+.5; unit.pathVersion=terrainVersion;
   }
 }
 // Go straight to the farthest of the next few points on a route that is in plain view, instead of zigzagging between cells.
@@ -2439,7 +2448,7 @@ function followMove(unit, target, dt, speed) {
 }
 function combatMove(unit, target, dt, speed, stop) {
   const distance = Math.hypot(target.x-unit.x,target.y-unit.y);
-  if (distance <= stop) { unit.moveSpeed = 0; if (isWarrior(unit)) unit.step = 0; return; }
+  if (distance <= stop) { unit.moveSpeed = unit.fightPace = 0; if (isWarrior(unit)) unit.step = 0; return; }
   refreshCombatPath(unit, target);
   const path=unit.combatPath;
   if (!path?.length) { unit.moveSpeed=0; return; }
@@ -2448,6 +2457,10 @@ function combatMove(unit, target, dt, speed, stop) {
   if (unit.kind === "boar") {
     unit.moveSpeed = (unit.moveSpeed || 0) + (speed-(unit.moveSpeed || 0))*Math.min(1,dt*6);
     speed = unit.moveSpeed;
+  } else if (isWarrior(unit) || isSettler(unit)) {
+    // Fighters ease into each move, so that a crowd shifts places calmly.
+    unit.fightPace = Math.min(speed, (unit.fightPace || 0) + 500 * dt);
+    speed = unit.fightPace;
   }
   const step=Math.min(d,speed*dt,Math.max(0,distance-stop));
   if (d && step) {
@@ -2595,7 +2608,7 @@ function hitEnemy(boar, attack, from) {
   }
   boar.hp -= damage; boar.hurtUntil = villageTime + .18;
   combat.lastBlowAt = villageTime;
-  knockBack(boar, from || king, 3);
+  knockBack(boar, from || king, 1.5);
   floatEvent(boar.x, boar.y - 55, "−" + Math.round(damage), "#fff2ce");
   const rank = unit => unit?.assignment === "swordsman" ? 2 : unit?.assignment === "archer" ? 1 : 0;
   if (from && rank(from) > rank(boar.target)) boar.target = from;
@@ -2691,10 +2704,12 @@ function drawBrightened(paint, brightness, drawBody) {
   brightContext.clearRect(0, 0, brightCanvas.width, brightCanvas.height);
   brightContext.setTransform(density, 0, 0, density, x * density, y * density);
   drawBody(brightContext);
-  paint.save();
-  paint.filter = `brightness(${brightness})`;
+  // A pale tint. A canvas filter does the same but is slow with many fighters, and Safari has none.
+  brightContext.globalCompositeOperation = "source-atop";
+  brightContext.fillStyle = `rgba(255, 250, 235, ${(brightness - 1) * .5})`;
+  brightContext.fillRect(-x, -y, width, height);
+  brightContext.globalCompositeOperation = "source-over";
   paint.drawImage(brightCanvas, -x, -y, width, height);
-  paint.restore();
 }
 const enemyArt = { boar: drawBoar, wildcat: drawWildcatBody, bear: drawBearBody, rat: drawSettler, raccoon: drawSettler, badger: drawSettler };
 // Settlers share the villagers' build. Their gear follows their own level, not the player's upgrades.
@@ -2754,12 +2769,12 @@ function knockOffset({ knock }) {
   const push = progress < 1 ? Math.sin(Math.PI * progress ** .7) : 0;
   return { x: push ? knock.x * push : 0, y: push ? knock.y * push : 0 };
 }
-// Small, quick hops: a light bounce when running and barely any in place, so that a crowded fight stays readable on a phone.
+// A slight bounce when running into a fight and none in place, so that a battle of sixty stays calm and readable on a phone.
 function updateHop(fox, engaged, dt, hops = true) {
-  const height = !hops ? 0 : fox.step ? 3 : engaged ? 1.2 : 0;
+  const height = hops && engaged && fox.step ? 1.2 : 0;
   fox.hopHeight = (fox.hopHeight || 0) + (height - (fox.hopHeight || 0)) * Math.min(1, dt * 16);
   if (!height && fox.hopHeight < .1) { fox.hopHeight = fox.hopPhase = 0; return; }
-  fox.hopPhase = (fox.hopPhase || 0) + dt * (fox.step ? 19 : 11);
+  fox.hopPhase = (fox.hopPhase || 0) + dt * 14;
   needsDraw = true;
 }
 function warriorMotion(fox) {
@@ -2769,10 +2784,10 @@ function warriorMotion(fox) {
   const swing = 1 - (fox.attackUntil - villageTime) / SWING_SECONDS;
   if (fox.aim && swing >= 0 && swing < 1) {
     const reach = Math.sin(Math.PI * swing ** .7), archer = fox.assignment === "archer";
-    const lunge = archer ? -3 : isSettler(fox) ? 5 : 10; // settlers stay steadier than the player's warriors
+    const lunge = archer ? -3 : isSettler(fox) ? 4 : 6; // settlers stay steadier than the player's warriors
     motion.x += fox.aim.x * reach * lunge;
     motion.y += fox.aim.y * reach * lunge;
-    if (!archer && !isSettler(fox)) motion.lift += 2 * reach;
+    if (!archer && !isSettler(fox)) motion.lift += reach;
   }
   return motion;
 }
@@ -2808,6 +2823,63 @@ function guardSpot(fox, fighters) {
   return { x: clearing.x + Math.cos(angle) * clearing.rx * reach, y: clearing.y + Math.sin(angle) * clearing.ry * reach };
 }
 
+// In a raid, each warrior stays with one opponent until it falls, and then takes the nearest that isn't crowded. The enemy
+// the player chose comes first. A whole squad running from one enemy to the next would be a scramble.
+function opponentFor(fox, ordered, fighters) {
+  if (!isSettler(ordered)) return ordered;
+  const archer = fox.assignment === "archer", away = enemy => Math.hypot(enemy.x - fox.x, enemy.y - fox.y);
+  const current = fox.opponent;
+  if (current?.hp > 0 && !current.inside && current.site.settlement === ordered.site.settlement &&
+      combat.enemies.includes(current) && away(current) < (archer ? ARCHER_RANGE : 90)) return current;
+  const cost = enemy => {
+    const crowd = fighters.filter(unit => unit !== fox && unit.opponent === enemy && unit.assignment === fox.assignment).length;
+    return away(enemy) + crowd * (archer ? 15 : 45) - (enemy === ordered ? 150 : 0);
+  };
+  let best = ordered, least = Infinity;
+  for (const enemy of groupOf(ordered)) {
+    const price = enemy.hp > 0 ? cost(enemy) : Infinity;
+    if (price < least) { best = enemy; least = price; }
+  }
+  return fox.opponent = best;
+}
+
+// A tap on Dodge sends every warrior in the red circle straight out of it. They return to the fight once the slam has landed.
+const slammingChieftain = () => activeEnemies().find(enemy => enemy.hp > 0 && enemy.windup?.kind === "slam" &&
+  Math.hypot(enemy.x - king.x, enemy.y - king.y) < FIGHT_COMMAND_RANGE + 280);
+function dodgeSlam() {
+  const chieftain = slammingChieftain();
+  if (!chieftain) return;
+  const reach = CHIEFTAINS[chieftain.kind].radius, until = chieftain.windup.ends + .1;
+  chieftain.windup.dodged = true;
+  for (const fox of workers.filter(isWarrior)) {
+    const distance = Math.hypot(fox.x - chieftain.x, fox.y - chieftain.y);
+    if (distance > reach + 12) continue;
+    const bearing = distance ? Math.atan2(fox.y - chieftain.y, fox.x - chieftain.x) : Math.random() * Math.PI * 2;
+    // Turn aside if a wall or tent is in the way.
+    for (let i = 0; i < 16; i++) {
+      const angle = bearing + (i + 1 >> 1) * (i % 2 ? 1 : -1) * .2;
+      const spot = { x: chieftain.x + Math.cos(angle) * (reach + 24), y: chieftain.y + Math.sin(angle) * (reach + 24) };
+      if (!clearSegment([fox.x, fox.y], [spot.x, spot.y], fox.radius)) continue;
+      fox.dodging = { ...spot, until };
+      fox.combatPath = null;
+      break;
+    }
+  }
+  refreshFightAction();
+  needsDraw = true;
+}
+function dodge(fox, dt) {
+  if (!fox.dodging) return false;
+  if (villageTime >= fox.dodging.until) { fox.dodging = fox.combatPath = null; return false; }
+  const dx = fox.dodging.x - fox.x, dy = fox.dodging.y - fox.y, distance = Math.hypot(dx, dy);
+  const step = Math.min(distance, WARRIOR_SPEED * dt);
+  if (step > .5) walk(fox, dx * step / distance, dy * step / distance);
+  else fox.step = 0;
+  updateHop(fox, false, dt);
+  needsDraw = true;
+  return true;
+}
+
 function meleePosition(fox, enemy, fighters, radius) {
   if (fox.positionTarget !== enemy) {
     const bearing = Math.atan2(fox.y - enemy.y, fox.x - enemy.x);
@@ -2836,6 +2908,9 @@ function shiftFeet(fox, enemy, fighters, radius) {
 // Archers arrive in a fan behind the swordsmen fighting the same enemy, or behind the King if there are none. After
 // that each keeps its place, and moves by the shortest way only when hit, or when the enemy is out of range or hidden.
 function archerPosition(fox, enemy, fighters) {
+  // Looking for a clear shot is slow, so an archer who isn't being driven back looks a few times a second.
+  if (fox.positionTarget === enemy && fox.archerSpot && villageTime < fox.lookAt && !(fox.backUntil > villageTime)) return fox.archerSpot;
+  fox.lookAt = villageTime + .2 + Math.random() * .1;
   const away = spot => Math.hypot(spot.x - enemy.x, spot.y - enemy.y);
   const nearest = fox.backUntil > villageTime ? ARCHER_NEAREST : 0; // only a hit makes an archer step back
   const canShootFrom = spot => away(spot) > nearest && away(spot) < ARCHER_RANGE - 8 &&
@@ -2868,6 +2943,7 @@ function archerPosition(fox, enemy, fighters) {
 
 function updateCombat(dt) {
   if (!notice.hidden && inFight()) notice.classList.add("in-fight");
+  combat.searches = 1;
   updateSettlements();
   for (const site of enemySites) if (!site.enemy && villageTime >= site.respawnAt) spawnEnemy(site);
   const enemies = [...activeEnemies()], leader = squadLeader();
@@ -2917,14 +2993,15 @@ function updateCombat(dt) {
       continue;
     }
     const fighting = combat.order === "follow" || combat.order === "fight";
-    const boar = combat.order === "fight" && enemies.includes(combat.fightTarget)
-      ? combat.fightTarget : defending ? intruders.sort((a, b) => dist(a, fox) - dist(b, fox))[0] : nearestEnemy(fox, 450);
-    const orderedTarget = combat.order === "fight" && combat.fightTarget === boar;
+    if (dodge(fox, dt)) continue;
+    const ordered = combat.order === "fight" && enemies.includes(combat.fightTarget) ? combat.fightTarget : null;
+    const boar = ordered ? opponentFor(fox, ordered, fighters) : defending ? intruders.sort((a, b) => dist(a, fox) - dist(b, fox))[0] : nearestEnemy(fox, 450);
+    const orderedTarget = Boolean(ordered);
     const engage = boar && boar.hp > 0 && (defending || fighting && (orderedTarget ||
       (dist(fox,boar) < (isSettler(boar) && !boar.target ? SETTLER_NOTICE_RANGE : AUTO_FIGHT_WARRIOR_RANGE) && dist(leader,boar) < AUTO_FIGHT_KING_RANGE && dist(boar,guardedSpot(boar)) < chaseRange(boar))));
     if (engage) {
       const archer = fox.assignment === "archer", range = archer ? ARCHER_RANGE : boar.radius+fox.radius+8;
-      const blocked = archer && !clearSegment([fox.x,fox.y],[boar.x,boar.y],4);
+      const blocked = () => archer && !clearSegment([fox.x,fox.y],[boar.x,boar.y],4);
       const swinging = fox.attackUntil > villageTime;
       if (archer) {
         if (fox.backUntil && fox.backUntil <= villageTime) {
@@ -2936,13 +3013,13 @@ function updateCombat(dt) {
         // Archers stand still to shoot, and don't outrun an enemy that has reached them, so they need
         // swordsmen in front. A hit drives them back for a moment.
         const cornered = boar.target === fox && fox.backUntil <= villageTime && dist(fox, boar) <= range;
-        if (!swinging && !cornered) combatMove(fox, spot, dt, Math.min(WARRIOR_SPEED, Math.max(80, dist(fox, spot) * 8)), 8);
+        if (!swinging && !cornered) combatMove(fox, spot, dt, Math.min(FIGHT_SPEED, Math.max(60, dist(fox, spot) * 5)), 8);
         else fox.step = 0;
       } else {
         const spot = meleePosition(fox, boar, fighters, range - 5);
-        combatMove(fox, spot, dt, Math.min(WARRIOR_SPEED, Math.max(80, dist(fox, spot) * 8)), 4);
+        combatMove(fox, spot, dt, Math.min(FIGHT_SPEED, Math.max(60, dist(fox, spot) * 5)), 4);
       }
-      if (dist(fox, boar) <= range && !blocked && villageTime >= fox.attackAt && !(archer && fox.backUntil > villageTime)) {
+      if (dist(fox, boar) <= range && villageTime >= fox.attackAt && !(archer && fox.backUntil > villageTime) && !blocked()) {
         const distance = dist(fox, boar) || 1;
         fox.aim = { x: (boar.x - fox.x) / distance, y: (boar.y - fox.y) / distance };
         fox.attackUntil = villageTime + SWING_SECONDS;
@@ -2952,7 +3029,7 @@ function updateCombat(dt) {
           arrows.push({x:fox.x,y:fox.y,target:boar,from:fox,attack:attackOf("archer"),life:2});
         } else {
           hitEnemy(boar,attackOf("swordsman"),fox);
-          shiftFeet(fox, boar, fighters, range - 5);
+          if (!isSettler(boar)) shiftFeet(fox, boar, fighters, range - 5); // in a crowd everyone holds their place
         }
         needsDraw = true;
       }
@@ -3014,7 +3091,19 @@ function updateCombat(dt) {
   const archer = boar.role === "archer";
   // Settlers come a little closer than they need to, so that small steps by their target don't keep them moving.
   const strikeRange = unit => archer ? SETTLER_ARCHER_RANGE : boar.radius + unit.radius + (isSettler(boar) ? SETTLER_SLACK : 6);
-  const blocked = unit => archer && !clearSegment([boar.x, boar.y], [unit.x, unit.y], 4);
+  const blocked = unit => {
+    if (!archer) return false;
+    if (villageTime >= (boar.lookAt || 0)) {
+      boar.lookAt = villageTime + .2 + Math.random() * .1;
+      boar.shotBlocked = !clearSegment([boar.x, boar.y], [unit.x, unit.y], 4);
+    }
+    return boar.shotBlocked;
+  };
+  // A settler takes on a warrior close by instead of running past to reach another.
+  if (isSettler(boar) && !archer && boar.target && !boar.windup && dist(boar, boar.target) > strikeRange(boar.target) + 20) {
+    const near = fighters.filter(unit => dist(unit, boar) < strikeRange(unit) + 45 && inReach(unit)).sort((a, b) => dist(a, boar) - dist(b, boar))[0];
+    if (near) boar.target = near;
+  }
   let target = boar.target;
   if (cat) boar.moveSpeed = 0;
   if (boar.windup) {
@@ -3062,7 +3151,7 @@ function updateCombat(dt) {
     if (near) boar.slamAt ??= villageTime + slam.first;
     if (near && villageTime >= boar.slamAt) {
       beginEnemyWindup(boar, target, "slam", slam.warning);
-      showNotice("Ground slam! Retreat out of the red circle.");
+      showNotice("Ground slam! Tap Dodge.");
       continue;
     }
   }
@@ -3123,7 +3212,7 @@ function applyEnemyStrike(enemy, target, fighters, attack = enemy.attack) {
   target.hp -= damage;
   target.hurtUntil = villageTime + .18;
   combat.lastBlowAt = villageTime;
-  knockBack(target, enemy, 6);
+  knockBack(target, enemy, 3);
   if (target === king) king.struckAt = villageTime;
   floatEvent(target.x, target.y - 70, "−" + Math.round(damage), "#ffe3da");
   if (target.hp > 0) return;
@@ -3159,10 +3248,12 @@ function setSquadOrder(order) {
 function refreshFightAction() {
   const b = activeEnemies().filter(enemy => enemy.hp > 0)
     .sort((a,b) => Math.hypot(a.x-king.x,a.y-king.y)-Math.hypot(b.x-king.x,b.y-king.y))[0];
-  fightButton.innerHTML = `Fight ${b?.kind ?? "boar"} <kbd>F</kbd>`;
+  const slam = slammingChieftain()?.windup;
+  fightButton.innerHTML = slam ? slam.dodged ? "Dodging" : "Dodge! <kbd>F</kbd>" : `Fight ${b?.kind ?? "boar"} <kbd>F</kbd>`;
+  fightButton.classList.toggle("dodge", Boolean(slam && !slam.dodged));
   fightButton.hidden = !ruler || flight.airborne || boat.aboard || !b || b.hp <= 0 || !!placement || !help.hidden ||
     !buildMenu.hidden || villageDialog.open || (villageDialog.open && !barracksPanel.hidden) || areaPreview ||
-    Math.hypot(king.x-b.x, king.y-b.y) > FIGHT_COMMAND_RANGE;
+    !slam && Math.hypot(king.x-b.x, king.y-b.y) > FIGHT_COMMAND_RANGE;
 }
 function fightBoar(target = null) {
   if (flight.airborne) { showNotice("Land to give orders."); return; }
@@ -3181,7 +3272,7 @@ function fightBoar(target = null) {
   setSquadOrder("fight");
   showNotice(`Warriors attacking the ${enemy.kind}.`);
   // A fresh route lets warriors react immediately to a new command.
-  for (const fox of workers.filter(isWarrior)) { fox.combatPath = null; fox.backUntil = 0; }
+  for (const fox of workers.filter(isWarrior)) { fox.combatPath = fox.opponent = null; fox.backUntil = fox.noWayUntil = 0; }
   needsDraw = true;
 }
 function healWarriorsAtTownHall(dt) {
@@ -5461,7 +5552,7 @@ const buildingInfo = {
   garden: { description: "+Food", detail: "Assign food workers to grow food here. Villagers deliver food to a suitable drop-off; the farm also accepts food deliveries." },
   mill: { description: "Wood Drop-off", detail: "Villagers can deliver wood here. Once complete, the latest lumber camp also becomes the automatic wood-gathering area unless you have set a manual area." },
   quarry: { description: "+Stone", detail: "Assign stone workers to collect stone at the quarry. A manually set stone-gathering area takes priority over the quarry." },
-  cottage: { description: "Room for 2 more", detail: "Adds room for two more villagers when construction is complete." },
+  cottage: { description: "Room for 3 more", detail: "Adds room for three more villagers when construction is complete." },
   dock: { description: "Boat travel", detail: "Build it on the bank of the river to get a boat. The King steers it along the rivers, and his warriors follow on rafts. You can have one Dock." },
   barracks: { description: "Train Warriors", detail: "Train available idle villagers as swordsmen or archers. Warriors cannot return to civilian jobs, and training is free in the current prototype." },
 };
@@ -5542,7 +5633,8 @@ for (const button of document.querySelectorAll("[data-squad]")) {
     if (button === defendButton) showNotice("Warriors will guard the town hall until you call them.");
   });
 }
-fightButton.addEventListener("click", () => fightBoar());
+const useFightButton = () => slammingChieftain() ? dodgeSlam() : fightBoar();
+fightButton.addEventListener("click", useFightButton);
 for (const row of villageDialog.querySelectorAll("[data-staff]")) {
   for (const button of row.querySelectorAll("[data-change]")) {
     button.addEventListener("click", () => changeStaffing(row.dataset.staff, Number(button.dataset.change)));
@@ -5765,7 +5857,7 @@ window.addEventListener("keydown", event => {
     else if (action === barracksButton) openBarracks();
   }
   if (key === "f") {
-    if (!fightButton.hidden) fightBoar();
+    if (!fightButton.hidden) useFightButton();
     else if (!orderButton.hidden) orderHarvest();
   }
   if (key === "r") {
@@ -6093,6 +6185,7 @@ function restoreVillage(save) {
   };
   villageTime = savedAt = save.villageTime;
   known(resources, save.resources);
+  resources.capacity = HALL_ROOM + save.sites.filter(site => site.built && site.kind === "cottage").length * COTTAGE_ROOM;
   known(workAreas, save.workAreas);
   known(openingProgress, save.openingProgress);
   openingDismissed = save.openingDismissed;
