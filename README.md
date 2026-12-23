@@ -135,7 +135,7 @@ These numbers are guesses to tune in play. Raccoon and badger art is ready in `s
 
 ### Upgrades and the bear
 
-The Warriors menu shows swordsmen, archers or the King, with their stats and upgrades. Swordsmen and archers each have a weapon ladder and an armor ladder, and an upgrade applies to every warrior of that kind. A ladder has five tools with three small levels each: buy all three levels, then the next tool. The number under each tool shows its levels, such as 1/3, and a King's tiers are numbered 1 to 3. Each level adds 1 point and each new tool starts 5 points above the last one's start. Weapons add attack; armor adds defense. Each King instead has three tiers of his own gear, with no small levels: antlers for the Stag, a war banner for the Wolf, flight feathers for the Owl. The second costs 200 wood and 40 stone, the third 400 wood and 80 stone, and each raises his boost.
+The Warriors menu shows swordsmen, archers or the King, with their stats and upgrades. Swordsmen and archers each have a weapon ladder and an armor ladder, and an upgrade applies to every warrior of that kind. A ladder has five tools with three small levels each: buy all three levels, then the next tool. Each level adds 1 point and each new tool starts 5 points above the last one's start. Weapons add attack; armor adds defense. Each King instead has three levels of his own gear: antlers for the Stag, a war banner for the Wolf, flight feathers for the Owl. The second costs 200 wood and 40 stone, the third 400 wood and 80 stone, and each raises his boost.
 
 | Tool | Buying the tool | Its three levels |
 | --- | --- | --- |
