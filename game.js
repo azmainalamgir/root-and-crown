@@ -2372,6 +2372,7 @@ function refreshBarracks() {
     : ready ? `${ready} idle ${ready === 1 ? "villager" : "villagers"} can train.`
     : count("idle") ? "Your idle villagers are building or gathering for you. They can train when they finish."
       : "Training needs an idle villager.") + " Warriors stay warriors for good.";
+  refreshSquadSplit(count("swordsman"), count("archer"));
   refreshTrainingList();
   for (const tab of barracksPanel.querySelectorAll("[data-barracks-tab]"))
     tab.setAttribute("aria-pressed", String(tab.dataset.barracksTab === barracksTab));
@@ -2379,7 +2380,6 @@ function refreshBarracks() {
   document.querySelector("#upgrade-view").hidden = barracksTab !== "upgrades";
   for (const card of barracksPanel.querySelectorAll("[data-train]")) {
     const job = card.dataset.train, train = card.querySelector("button"), waiting = queued(job);
-    card.querySelector("h3 b").textContent = count(job);
     const stats = { health: FIGHTERS[job].health, attack: Math.round(attackOf(job)), defense: defenseOf(job) };
     for (const [name, amount] of Object.entries(stats)) card.querySelector(`[data-stat="${name}"]`).textContent = amount;
     showCost(train.querySelector(".cost"), TRAIN_COST);
@@ -2397,6 +2397,19 @@ function refreshBarracks() {
   document.querySelector("#king-boost-name").textContent = ruler.boost;
   if (!selectedBarracks) document.querySelector("#training-status").textContent = "";
   refreshUpgrades();
+}
+const warriorCount = (job, count) => `${count} ${job === "swordsman" ? (count === 1 ? "swordsman" : "swordsmen") : (count === 1 ? "archer" : "archers")}`;
+// A bar split between swordsmen and archers in proportion, so the balance shows at a glance.
+function refreshSquadSplit(swordsman, archer) {
+  const total = swordsman + archer, split = document.querySelector("#squad-split");
+  split.hidden = !total;
+  document.querySelector("#squad-total").textContent = `${total} ${total === 1 ? "warrior" : "warriors"}`;
+  for (const [job, count] of Object.entries({ swordsman, archer })) {
+    const part = split.querySelector(`[data-split="${job}"]`);
+    part.hidden = !count;
+    part.style.flexGrow = count;
+    part.textContent = warriorCount(job, count);
+  }
 }
 // One card per trainee, in order. The first fills up as it trains and the rest wait their turn.
 function refreshTrainingList() {
@@ -4482,6 +4495,25 @@ function refreshRoles(counts) {
   idleRole.disabled = !counts.idle;
   if (!counts.idle) closeQuickAssign();
 }
+// The badge beside the squad orders counts swordsmen and archers, drawn with the gear they carry now.
+const squadCount = document.querySelector("#squad-count");
+function refreshSquadCount(swordsman, archer) {
+  squadCount.hidden = !swordsman && !archer;
+  if (squadCount.hidden) return;
+  const gear = ["swordsman", "archer"].flatMap(job => Object.values(upgrades[job]).map(ladder => ladder.tool)).join();
+  if (squadCount.dataset.gear !== gear) {
+    squadCount.dataset.gear = gear;
+    for (const face of squadCount.querySelectorAll("canvas")) drawPortrait(face, "fox", face.dataset.face);
+  }
+  const label = `${warriorCount("swordsman", swordsman)}, ${warriorCount("archer", archer)}`;
+  if (squadCount.getAttribute("aria-label") === label) return;
+  squadCount.setAttribute("aria-label", label);
+  for (const [job, count] of Object.entries({ swordsman, archer })) {
+    const number = squadCount.querySelector(`[data-count="${job}"]`);
+    number.textContent = count;
+    number.parentElement.classList.toggle("none", !count);
+  }
+}
 function closeQuickAssign() {
   quickAssign.hidden = true;
   idleRole.setAttribute("aria-expanded", "false");
@@ -4541,6 +4573,8 @@ function update(dt) {
     refreshOpeningGuide();
   }
   document.querySelector(".squad-actions").hidden = !counts.warriors;
+  const swordsmen = workers.filter(fox => fox.assignment === "swordsman").length;
+  refreshSquadCount(swordsmen, counts.warriors - swordsmen);
   // Defend can be given near the town hall, and stays in view while it is the current order.
   defendButton.hidden = combat.order !== "defend" && Math.hypot(king.x - nearestFire(king).x, king.y - nearestFire(king).y) > GUARD_RANGE;
 

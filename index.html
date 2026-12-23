@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#6b4a35">
   <link rel="icon" href="data:,">
   <title>Root and Crown</title>
-  <link rel="stylesheet" href="style.css?v=dae93225">
-  <script src="game.js?v=af621d83" defer></script>
+  <link rel="stylesheet" href="style.css?v=fd9e5bbe">
+  <script src="game.js?v=79b7a395" defer></script>
 </head>
 <body>
   <main class="game" aria-label="Root and Crown">
@@ -158,6 +158,10 @@
         <button class="button" type="button" data-squad="retreat" aria-pressed="false">Retreat</button>
         <button class="button" type="button" data-squad="defend" aria-pressed="false" hidden>Defend</button>
       </div>
+      <div id="squad-count" class="squad-count" role="img" hidden>
+        <span><canvas data-face="swordsman"></canvas><b data-count="swordsman"></b></span>
+        <span><canvas data-face="archer"></canvas><b data-count="archer"></b></span>
+      </div>
     </div>
     <div class="movement-hint keyboard-help" aria-hidden="true"><kbd>WASD</kbd> or <kbd>↑ ↓ ← →</kbd> to move</div>
     <div id="move-stick" class="thumbstick" aria-hidden="true"><span></span></div>
@@ -204,11 +208,15 @@
             <button type="button" data-barracks-tab="upgrades" aria-pressed="false">Upgrades</button>
           </div>
           <div id="train-view">
+            <div id="squad-split" class="squad-split" hidden>
+              <p><span>Your squad</span><span id="squad-total"></span></p>
+              <div><span data-split="swordsman"></span><span data-split="archer"></span></div>
+            </div>
             <p id="barracks-summary"></p>
             <ul id="training-list" aria-label="Training now" hidden></ul>
             <div class="train-card" data-train="swordsman">
               <canvas data-warrior-face="swordsman" aria-hidden="true"></canvas>
-              <h3>Swordsmen <b></b></h3>
+              <h3>Swordsmen</h3>
               <dl class="stats">
                 <div><dt>Health</dt><dd data-stat="health"></dd></div>
                 <div><dt>Attack</dt><dd data-stat="attack"></dd></div>
@@ -218,7 +226,7 @@
             </div>
             <div class="train-card" data-train="archer">
               <canvas data-warrior-face="archer" aria-hidden="true"></canvas>
-              <h3>Archers <b></b></h3>
+              <h3>Archers</h3>
               <dl class="stats">
                 <div><dt>Health</dt><dd data-stat="health"></dd></div>
                 <div><dt>Attack</dt><dd data-stat="attack"></dd></div>
