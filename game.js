@@ -2744,17 +2744,31 @@ function fightOdds(enemy) {
   return squadPower * squadHealth / (foePower * foeHealth);
 }
 // A red sign warns about enemies in view that would probably win. One enemy carries it for its whole group. It goes away
-// once blows are traded, and it never stops anyone from fighting.
+// once blows are traded with that group, and it never stops anyone from fighting.
 const DANGER_CHECK_SECONDS = .4;
 const danger = { signs: [], checkAt: 0 };
 const inPlainView = ({ x, y }) => x > camera.x && x < camera.x + camera.width && y > camera.y + 20 && y < camera.y + camera.height + 40;
+// A camp's sign shows a second before its first wall or tent comes into view. Until its fighters are in view too, it waits at the edge of the screen, on the camp's side.
+const CAMP_SIGN_MARGIN = 260;
+function signInView(enemy) {
+  const camp = enemy.site.settlement;
+  if (!camp) return inPlainView(enemy);
+  const { half, top, bottom } = camp.wall ?? { half: camp.radius, top: -camp.radius, bottom: camp.radius };
+  return camp.x + half + CAMP_SIGN_MARGIN > camera.x && camp.x - half - CAMP_SIGN_MARGIN < camera.x + camera.width &&
+    camp.y + bottom + CAMP_SIGN_MARGIN > camera.y && camp.y + top - CAMP_SIGN_MARGIN < camera.y + camera.height;
+}
 function updateDanger() {
   if (villageTime < danger.checkAt) return;
   danger.checkAt = villageTime + DANGER_CHECK_SECONDS;
   const carriers = new Map(), away = enemy => Math.hypot(enemy.x - king.x, enemy.y - king.y);
-  if (!inFight()) for (const enemy of activeEnemies()) {
-    if (enemy.hp <= 0 || !inPlainView(enemy)) continue;
-    const group = bandOf(enemy) ?? enemy, carrier = carriers.get(group);
+  const groupIn = enemy => bandOf(enemy) ?? enemy;
+  const fighting = new Set(combat.enemies.filter(enemy => villageTime - enemy.blowAt < FIGHT_NOTICE_SECONDS).map(groupIn));
+  if (combat.order === "fight" && combat.fightTarget) fighting.add(groupIn(combat.fightTarget));
+  for (const enemy of activeEnemies()) {
+    if (enemy.hp <= 0 || !signInView(enemy)) continue;
+    const group = groupIn(enemy);
+    if (fighting.has(group)) continue;
+    const carrier = carriers.get(group);
     // Whoever carries the sign keeps it while in view, so that it doesn't jump about.
     const rank = other => (danger.signs.includes(other) ? 2 : 0) + (other.role === "chieftain" ? 1 : 0);
     if (!carrier || rank(enemy) > rank(carrier) || rank(enemy) === rank(carrier) && away(enemy) < away(carrier)) carriers.set(group, enemy);
@@ -2765,13 +2779,14 @@ function updateDanger() {
 }
 function drawDangerSigns() {
   const unit = camera.width / canvas.clientWidth;
+  const lowest = camera.y + camera.height - Math.max(camera.covered * camera.height, 90 * unit); // above the buttons
   for (const enemy of danger.signs) {
-    if (enemy.hp <= 0 || !combat.enemies.includes(enemy) || !inPlainView(enemy)) continue;
+    if (enemy.hp <= 0 || !combat.enemies.includes(enemy) || !signInView(enemy)) continue;
     const head = (barHeights[enemy.kind] ?? (enemy.role === "chieftain" ? -101 : -72)) - (enemy.level > 1 ? 26 : 12) - liftOf(enemy);
     ctx.font = "800 15px Nunito, system-ui";
     const half = ctx.measureText("Danger").width / 2 + 20;
     const [x, y] = clearOfPanels(clamp(enemy.x, camera.x + (half + 6) * unit, camera.x + camera.width - (half + 6) * unit),
-      Math.max(enemy.y + head, camera.y + 34 * unit), half, 24, 2);
+      clamp(enemy.y + head, camera.y + 34 * unit, lowest), half, 24, 2);
     ctx.save(); ctx.translate(x, y); ctx.scale(unit, unit);
     block(ctx, -half, -24, half * 2, 26, 9, "#c62f24", ink);
     ctx.fillStyle = "#fff6e0"; ctx.textAlign = "left"; ctx.textBaseline = "middle";
@@ -2860,7 +2875,7 @@ function hitEnemy(boar, attack, from) {
     showNotice("The bear's thick hide dulls your blows. Better weapons will help.");
   }
   boar.hp -= damage; boar.hurtUntil = villageTime + .18;
-  combat.lastBlowAt = villageTime;
+  combat.lastBlowAt = boar.blowAt = villageTime;
   knockBack(boar, from || king, 1.5);
   floatEvent(boar.x, boar.y - liftOf(boar) - 55, "−" + Math.round(damage), "#fff2ce");
   const rank = unit => unit?.assignment === "swordsman" ? 2 : unit?.assignment === "archer" ? 1 : 0;
@@ -3642,7 +3657,7 @@ function applyEnemyStrike(enemy, target, fighters, attack = enemy.attack) {
   const damage = hitDamage(attack, target === king ? 0 : defenseOf(target.assignment));
   target.hp -= damage;
   target.hurtUntil = villageTime + .18;
-  combat.lastBlowAt = villageTime;
+  combat.lastBlowAt = enemy.blowAt = villageTime;
   knockBack(target, enemy, 3);
   if (target === king) king.struckAt = villageTime;
   floatEvent(target.x, target.y - 70, "−" + Math.round(damage), "#ffe3da");

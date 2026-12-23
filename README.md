@@ -146,7 +146,7 @@ During a fight, notices appear under the resource bar in place of the goal, so t
 
 Warriors attack about every .75 seconds (`ATTACK_SECONDS`). An enemy's `interval` and `windup` are in `ENEMY_KINDS`. Warnings before a slam are longer, so there is time to tap Dodge.
 
-A red **Danger** sign over an enemy means the King's squad would probably lose to it and everyone fighting beside it. `fightOdds` compares how fast each side wears the other down with how much each can take, and the sign shows below `DANGER_BELOW`. It counts warriors within `SQUAD_RANGE` of the King, disappears once blows are traded, and never prevents a fight. In scripted fights it was right about 9 times in 10.
+A red **Danger** sign over an enemy means the King's squad would probably lose to it and everyone fighting beside it. `fightOdds` compares how fast each side wears the other down with how much each can take, and the sign shows below `DANGER_BELOW`. It counts warriors within `SQUAD_RANGE` of the King, shows for a camp just before its walls come into view, disappears once blows are traded with that group, and never prevents a fight. In scripted fights it was right about 9 times in 10.
 
 Enemies get stronger with distance from the town hall. Everything within 1,200 pixels (`SAFE_DISTANCE`) is threat 1. Past that, `THREAT_SHARES` sets where threats 2 to 5 begin: 20%, 45%, 70% and 90% of the distance from the town hall to the far corner. An enemy's level is the threat at its home, except that every defender of a settlement has the settlement's level. Each level above 1 adds 5 attack and 5 defense, which matches one full warrior tool. Enemies above level 1 show their level overhead. The boar, wildcat and bear all live within threat 1.
 
