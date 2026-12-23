@@ -162,6 +162,8 @@ Five settlements can be raided. They are listed in `settlements` in `game.js`. T
 | Larger raccoon village | Toward the other side corner, about 28 seconds | 3 | A chieftain and 25 raccoons, 15 of them in tents and 2 of them trappers | 120, 200, 100, 90 |
 | Badger stronghold | Near the opposite corner, about 40 seconds | 4 (chieftain 5) | A chieftain and 23 badgers, 13 of them in tents, 4 on towers and 3 with tall shields, then 8 more from the keep, 2 with tall shields | 120, 350, 180, 60 |
 
+Clearing the second rat camp frees 2 villagers, and the raccoon villages free 3 and 4 (`captives` in `settlements`). They walk home on their own and join the village even if it's full.
+
 Once a camp is cleared, the King can build on some of them. Walk into the camp and tap the gold button (or press N). The squad builds it in 8 seconds, and the enemy buildings make way. Until then the spot is kept free.
 
 | Built at | Building | Cost | What it does |
@@ -214,11 +216,11 @@ The Warriors menu opens on a Train tab with swordsmen and archers and their stat
 | --- | --- | --- |
 | First | Free | 25, 35, 45 wood |
 | Second | 100 wood, 40 stone | 60, 70, 80 wood |
-| Third | 175 wood, 80 stone, 10 iron | 100, 110, 120 wood |
-| Fourth | 250 wood, 120 stone, 20 iron | 140, 155, 170 wood |
-| Fifth | 350 wood, 175 stone, 40 iron | 190, 210, 230 wood |
+| Third | 10 iron | 100, 110, 120 wood |
+| Fourth | 20 iron | 140, 155, 170 wood |
+| Fifth | 40 iron | 190, 210, 230 wood |
 
-Iron comes only from raiding enemy settlements, so each one pays for the gear the next calls for: the rat camps for bronze, the smaller raccoon village for iron weapons and the larger one for steel weapons, with 30 iron to spare. The resource bar shows iron from the first piece on.
+The third, fourth and fifth tools cost only iron, so a won raid pays for the next tool on its own. Iron comes only from raiding enemy settlements, so each one pays for the gear the next calls for: the rat camps for bronze, the smaller raccoon village for iron weapons and the larger one for steel weapons, with 30 iron to spare. The resource bar shows iron from the first piece on.
 
 A bear lives in a den in the northeast. It has 550 health, 45 attack and 10 defense, so better weapons matter more than numbers. It rests back to full health when left alone, drops 60 food, and returns after 120 seconds. After the bear, the guided goals are to clear the other settlements from nearest to farthest. The hint for each of the farther ones gives its direction from the town hall.
 
