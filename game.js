@@ -1451,7 +1451,7 @@ function updateTrainingQueues() {
 }
 
 function drawCombatHealth(paint, unit) {
-  const y = unit.kind === "boar" ? -64 : unit.kind === "wildcat" ? -76 : unit.kind === "bear" ? -108 : -72;
+  const y = unit.kind === "boar" ? -64 : unit.kind === "wildcat" ? -76 : unit.kind === "bear" ? -117 : -72;
   paint.fillStyle = "#e65050";
   paint.fillRect(-19, y, 38 * clamp(unit.hp / unit.maxHp, 0, 1), 5);
 }
@@ -1595,34 +1595,62 @@ function spawnBear() {
     hp:BEAR_HP, maxHp:BEAR_HP, attackAt:0, combatPath:null, roamAt:0, target:null, hurtUntil:0, biteUntil:0};
   needsDraw = true;
 }
+// Smooth shapes for the bear, written as SVG paths.
+function smoothFill(paint, color, path) {
+  paint.fillStyle = color;
+  paint.fill(new Path2D(path));
+}
+function smoothLine(paint, color, width, path) {
+  paint.strokeStyle = color;
+  paint.lineWidth = width;
+  paint.lineCap = paint.lineJoin = "round";
+  paint.stroke(new Path2D(path));
+}
+function smoothOutlined(paint, color, path, weight = 2.4) {
+  smoothLine(paint, ink, weight * 2, path);
+  smoothFill(paint, color, path);
+}
+// Only the lower leg has an outline, so the thigh and shoulder melt into the body.
+function bearLeg(paint, x, y, height, width, color, near) {
+  const w = width, h = -height;
+  const foot = `C${-w * .7} ${h * .5} ${-w * .55} -6 ${-w * .5} -3 C${-w * .5} 1 ${w * .75} 1.4 ${w * .8} -2.4 ` +
+    `C${w * .8} -6 ${w * .42} -7 ${w * .45} -9 C${w * .5} ${h * .55} ${w * .66} ${h * .6} ${w * .74} ${h * .72}`;
+  paint.save(); paint.translate(x, y);
+  smoothLine(paint, ink, 3.2, `M${-w * .72} ${h * .62} ${foot}`);
+  smoothFill(paint, color, `M${-w * .8} ${h * .8} L${-w * .72} ${h * .62} ${foot} ` +
+    `C${w * .8} ${h * 1.15} ${-w * .6} ${h * 1.2} ${-w * .8} ${h * .8} Z`);
+  if (near) for (const claw of [.26, .48, .7]) smoothLine(paint, "#f0e0bf", 1.3, `M${w * claw} -1.8 l1.8 1.8`);
+  paint.restore();
+}
+const BEAR_SCALE = 1.95;
 function drawBearBody(paint, bear) {
-  paint.save(); paint.scale((bear.facing || 1) * 1.75, 1.75);
+  paint.save(); paint.scale((bear.facing || 1) * BEAR_SCALE, BEAR_SCALE);
   const stride = Math.sin(bear.step || 0) * 4;
   const swipe = bear.biteUntil > villageTime ? Math.sin(Math.PI * (bear.biteUntil - villageTime) / .272) : 0;
   const rear = windupProgress(bear);
   const hurt = bear.hurtUntil > villageTime;
-  const coat = hurt ? "#c9a184" : "#6f4c35", dark = hurt ? "#a98469" : "#573a29";
-  for (const [x, phase] of [[-15, -stride], [9, stride]]) block(paint, x + phase, -10, 10, 11, 4, dark, ink, 2);
-  paint.translate(-3 * rear, 0); paint.rotate(-.12 * rear + .05 * swipe);
-  // Heavy haunches and the high shoulder hump set the bear apart from the boar.
-  outlined(paint, coat, [[-30,-10],[-34,-22],[-29,-34],[-16,-39],[-4,-38],[7,-45],[19,-42],[26,-30],[24,-14],[12,-7],[-16,-6]], 2.5);
-  ellipse(paint, -14, -22, 14, 11, hurt ? "#d8b498" : "#80593f");
-  polygon(paint, dark, [[-16,-39],[-4,-38],[7,-45],[19,-42],[14,-37],[4,-37],[-6,-33],[-20,-34]]);
-  for (const [x, phase] of [[-25, stride], [15, -stride]]) {
-    const reach = x > 0 ? swipe * 13 : 0, lift = x > 0 ? 9 * rear + 7 * swipe : 0;
-    block(paint, x + phase * (1 - rear) + reach, -13 - lift, 11, 14, 5, coat, ink, 2);
-    line(paint, "#f2e3c4", 1.4, [[x + phase * (1 - rear) + reach + 8, -2 - lift], [x + phase * (1 - rear) + reach + 12, 0 - lift]]);
-  }
-  paint.translate(4 * swipe - 2 * rear, 2 * swipe - 3 * rear);
-  for (const x of [20, 31]) {
-    ellipse(paint, x, -42, 5.5, 5.5, ink); ellipse(paint, x, -42, 4, 4, coat); ellipse(paint, x, -41.5, 2, 2, "#b58563");
-  }
-  ellipse(paint, 27, -32, 13.5, 12.5, ink); ellipse(paint, 27, -32, 12, 11, coat);
-  ellipse(paint, 34, -27.5, 8, 6, "#c79b72");
-  ellipse(paint, 39, -30, 3, 2.3, "#33251d");
-  line(paint, "#533a2b", 1.6, [[32,-24],[36,-23.5],[39,-25]]);
-  ellipse(paint, 29, -35, 1.9, 2.1, "#2d241d"); ellipse(paint, 29.5, -35.7, .6, .6, "#fff1d1");
-  line(paint, "#4a3022", 2, [[26,-39],[31,-38]]);
+  const coat = hurt ? "#c9a184" : "#74503a", dark = hurt ? "#a98469" : "#573a29", light = hurt ? "#dcbb9f" : "#96704f";
+  bearLeg(paint, -13 - stride, 0, 19, 11.5, dark, false);
+  bearLeg(paint, 18 + stride, 0, 19, 11.5, dark, false);
+  // A deep, round body under the grizzly's high shoulder hump.
+  smoothOutlined(paint, coat, "M-40 -25 C-41 -39 -30 -45 -17 -44.5 C-9 -44 -5 -46 3 -50 C12 -54 23 -50 28 -41 C32 -31 29 -18 19 -12 C9 -7 -4 -7 -15 -7.5 C-29 -7 -39 -13 -40 -25 Z");
+  smoothFill(paint, light, "M-34 -35 C-28 -42 -14 -42 -5 -42 C3 -45 9 -51 19 -49 C13 -46 9 -40 1 -37.5 C-10 -34 -24 -34 -34 -35 Z");
+  smoothFill(paint, dark, "M-34 -14 C-22 -10 0 -10 16 -14 C8 -8.5 -4 -8 -14 -8.4 C-24 -8.4 -31 -10 -34 -14 Z");
+  smoothLine(paint, dark, 1.6, "M-20 -31 l3 4 M-13 -30 l3 4 M2 -34 l2.5 4.5 M-26 -26 l3 3.5");
+  bearLeg(paint, -23 + stride, 0, 21, 15, coat, true);
+  bearLeg(paint, 15 - stride + swipe * 14, -swipe * 11 - rear * 9, 23, 14.5, coat, true);
+  paint.translate(1 + swipe * 4 - rear * 3, 1 + swipe * 2 - rear * 4); paint.scale(1.08, 1.08);
+  smoothOutlined(paint, coat, "M17 -44 C13 -51 22 -55 26 -48 Z", 1.7);
+  smoothOutlined(paint, coat, "M28 -47 C28 -54.5 36 -53 34 -45.5 Z", 1.7);
+  smoothFill(paint, "#b58563", "M19 -46 C17.4 -49.4 21.6 -51 23.6 -47.6 Z");
+  smoothOutlined(paint, coat, "M9 -34 C9 -44 18 -49 28 -48 C35 -47 38.6 -42 40.4 -38 C44.4 -37 48.6 -35 48.6 -30.6 C48.6 -25.6 43 -24 38 -23.6 C31 -20.6 22 -19 16 -22 C11 -24.4 9 -29 9 -34 Z", 1.8);
+  smoothFill(paint, "#d0a578", "M34.6 -36 C39 -37.6 48 -35.5 48 -30.6 C48 -26 42 -24.8 37 -25 C32.4 -26.4 32 -34 34.6 -36 Z");
+  smoothFill(paint, "#2d211a", "M43 -36.6 C46 -37.4 50.4 -34.8 49.6 -32 C47 -30.6 43.2 -32.4 43 -36.6 Z");
+  smoothLine(paint, "#4a3022", 1.5, "M46.6 -28.4 C43 -26.6 40 -27 37 -29");
+  smoothFill(paint, "#fff6e0", "M41 -27.4 l1 2.6 l1.3 -2.7 Z");
+  ellipse(paint, 32.8, -38.4, 1.9, 2, "#2d211a"); ellipse(paint, 33.4, -39.2, .6, .6, "#fff1d1");
+  smoothLine(paint, "#3e291d", 2.2, "M28.6 -43 L35.8 -40.4");
+  smoothLine(paint, light, 1.8, "M20 -44 C24 -46 28 -45.8 30.4 -45");
   paint.restore();
 }
 function drawWildcatBody(paint, cat) {
@@ -1714,7 +1742,7 @@ function drawWildcatBody(paint, cat) {
   paint.restore();
 }
 // Render a thin outer silhouette behind the animated cat, matching the fox's 3px outline.
-const enemyArtSize = { width: 256, height: 160, x: 128, y: 110, density: 2 };
+const enemyArtSize = { width: 280, height: 186, x: 140, y: 136, density: 2 };
 const enemyArtCanvas = document.createElement("canvas");
 const enemyOutlineCanvas = document.createElement("canvas");
 for (const surface of [enemyArtCanvas, enemyOutlineCanvas]) {
@@ -1733,8 +1761,8 @@ function drawEnemy(paint, enemy) {
     paint.scale((enemy.facing || 1) * 1.65, 1.65);
     ellipse(paint, 0, 2, 28 - leap * 4, 6, "#34432855");
   } else if (bear) {
-    paint.scale((enemy.facing || 1) * 1.75, 1.75);
-    ellipse(paint, 0, 2, 33, 8, "#34432866");
+    paint.scale((enemy.facing || 1) * BEAR_SCALE, BEAR_SCALE);
+    ellipse(paint, -1, 1.5, 38, 8, "#34432866");
   } else {
     paint.scale((enemy.facing || 1) * 1.4, 1.4);
     ellipse(paint, -2, 2, 29, 8, "#34432866");
@@ -3471,7 +3499,8 @@ canvas.addEventListener("click", event => {
   }
   if (!help.hidden || !buildMenu.hidden || areaDialog.open) return;
   const enemy = activeEnemies().filter(item => item.hp > 0 &&
-    Math.abs(item.x - x) <= Math.max(55, item.radius + 30) && y >= item.y - 90 && y <= item.y + 25)
+    Math.abs(item.x - x) <= (item.kind === "bear" ? 88 : Math.max(55, item.radius + 30)) &&
+    y >= item.y - (item.kind === "bear" ? 112 : 90) && y <= item.y + 25)
     .sort((a, b) => b.y - a.y)[0];
   if (enemy) { fightBoar(enemy); return; }
   const fox = workers.filter(worker => Math.abs(worker.x - x) < 28 && y >= worker.y - 57 && y <= worker.y + 10)
