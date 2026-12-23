@@ -499,7 +499,7 @@ const inClearing = unit => {
   return ((unit.x-fire.x)/fire.rx)**2 + ((unit.y-fire.y)/fire.ry)**2 <= 1;
 };
 // Swordsmen and archers each have a weapon and an armor ladder: buy a tool's three
-// small levels, then the next tool. The last three tools also cost iron, which comes from raids.
+// small levels, then the next tool. The last three tools cost only iron, which comes from raids.
 // Prices and strengths are balance guesses, to tune in play.
 const UPGRADE_LEVELS = 3, UPGRADE_PER_LEVEL = 1, UPGRADE_PER_TOOL = LEVEL_POINTS;
 const upgrades = {
@@ -517,8 +517,7 @@ const upgrades = {
   },
 };
 const upgradeLevelCosts = [[25, 35, 45], [60, 70, 80], [100, 110, 120], [140, 155, 170], [190, 210, 230]]; // wood
-const upgradeToolCosts = [null, { wood: 100, stone: 40 }, { wood: 175, stone: 80, iron: 10 },
-  { wood: 250, stone: 120, iron: 20 }, { wood: 350, stone: 175, iron: 40 }];
+const upgradeToolCosts = [null, { wood: 100, stone: 40 }, { iron: 10 }, { iron: 20 }, { iron: 40 }];
 const emblemCosts = [null, { wood: 200, stone: 40 }, { wood: 400, stone: 80 }];
 const toolCost = (job, tool) => (job === "king" ? emblemCosts : upgradeToolCosts)[tool];
 const ladderPoints = ({ tool, level }) => tool * UPGRADE_PER_TOOL + level * UPGRADE_PER_LEVEL;
@@ -877,18 +876,18 @@ const BADGER_WALL = { kind: "rampart", half: 402, top: -246, bottom: 228, back: 
 // Towers stand where the wall meets the front gate, and behind each side gate. The back gate has none.
 const GATE_HALF = 92, BACK_GATE_HALF = 76, sideGateOf = ({ bottom }) => [bottom - 176, bottom - 30];
 const towerSpots = wall => [-1, 1].flatMap(side => [[side * GATE_HALF, wall.bottom], [side * wall.half, sideGateOf(wall)[0]]]);
-const raccoonVillage = (spot, outside, trappers, inside, archersInside, iron) => ({ name: "raccoon village", kind: "raccoon", spot, level: 3, radius: 400, base: "hall",
+const raccoonVillage = (spot, outside, trappers, inside, archersInside, iron, captives) => ({ name: "raccoon village", kind: "raccoon", spot, level: 3, radius: 400, base: "hall",
   defenders: [[0, 40, "chieftain"], ...patrol(outside, { wall: RACCOON_WALL }, "trapper", trappers), [-110, 100, "archer"], [110, 100, "archer"], [-200, 110, "archer"], [200, 110, "archer"],
     ...inTents(RACCOON_TENTS, inside, archersInside)],
   hall: { kind: "lodge", y: -46, size: 1, footprint: [[-76, -31], [76, -31], [76, 14], [-76, 14]] },
-  wall: RACCOON_WALL, tents: RACCOON_TENTS, snared: true, loot: { food: 120, wood: 200, stone: 100, iron } });
+  wall: RACCOON_WALL, tents: RACCOON_TENTS, snared: true, loot: { food: 120, wood: 200, stone: 100, iron }, captives });
 const settlements = [
   { name: "rat camp", kind: "rat", x: 1120, y: 1345, radius: 150, defenders: [[-62, 12], [58, 22], [0, 62, "slinger"]],
     tents: RAT_TENTS, loot: { food: 60, wood: 60, stone: 30, iron: 25 } },
   { name: "rat camp", kind: "rat", spot: [.28, .3], level: 2, radius: 160, base: "outpost", defenders: [...patrol(3, { radius: 160 }), ...inTents(RAT_TENTS, 8, 3, "slinger")],
-    tents: RAT_TENTS, loot: { food: 80, wood: 120, stone: 60, iron: 25 } },
-  raccoonVillage([.74, .14], 4, 1, 6, 1, 50),
-  raccoonVillage([.3, .8], 6, 2, 15, 5, 90),
+    tents: RAT_TENTS, loot: { food: 80, wood: 120, stone: 60, iron: 25 }, captives: 2 },
+  raccoonVillage([.74, .14], 4, 1, 6, 1, 50, 3),
+  raccoonVillage([.3, .8], 6, 2, 15, 5, 90, 4),
   { name: "badger stronghold", kind: "badger", spot: [.87, .81], level: 4, radius: 530,
     defenders: [[0, 44, "chieftain"], ...patrol(6, { wall: BADGER_WALL }, "shieldbearer", 3), ...inTents(BADGER_TENTS, 13, 4),
       ...[-84, -60, -36, -12, 12, 36, 60, 84].map(x => [x, -22, Math.abs(x) === 36 ? "shieldbearer" : undefined, "reserve"]),
@@ -3251,6 +3250,16 @@ function updateSettlements() {
     }
   }
 }
+// Freed villagers join the village even if it's full, and walk home on their own.
+function welcomeVillagers(spots) {
+  for (const { x, y } of spots) {
+    const fox = createWorker(x, y);
+    fox.parking = campfireSpot(fox);
+    fox.returnHome = true;
+  }
+  resources.population += spots.length;
+  updateResourceHud();
+}
 function settlerDefeated(enemy) {
   const camp = enemy.site.settlement;
   if (enemySites.some(site => site.settlement === camp && site.enemy)) return enemyName(enemy) + " defeated.";
@@ -3259,13 +3268,15 @@ function settlerDefeated(enemy) {
   // Camps are too far from home for villagers to fetch the loot, so the squad brings it back.
   for (const [resource, amount] of Object.entries(camp.loot)) resources[resource] += amount;
   updateResourceHud();
+  const { captives = 0 } = camp;
+  welcomeVillagers(Array.from({ length: captives }, (_, i) => ({ x: camp.x + (i - (captives - 1) / 2) * 26, y: camp.y + 45 })));
   if (camp === settlements[0]) markOpeningProgress("ratCamp");
   if (camp === stronghold) flyOwnColors();
   refreshOpeningGuide();
   const loot = Object.entries(camp.loot).map(([resource, amount]) => `+${amount} ${resource}`).join("  ");
-  showBanner(`${camp.name[0].toUpperCase()}${camp.name.slice(1)} cleared!`, loot);
+  showBanner(`${camp.name[0].toUpperCase()}${camp.name.slice(1)} cleared!`, captives ? `${loot}\n${captives} villagers freed` : loot);
   if (camp.base && !baseBlocked(planBase(camp))) showNotice(`You can build ${BASES[camp.base].article} ${BASES[camp.base].label} here.`);
-  return `The ${camp.name} is cleared! You win ${loot}.`;
+  return `The ${camp.name} is cleared! You win ${loot}.` + (captives ? ` The ${captives} villagers held there are on their way to your village.` : "");
 }
 
 // What the King can build at a cleared camp, named by the camp's `base`. His squad builds it, so no villager has to walk
@@ -7537,13 +7548,7 @@ function guardDefeated(enemy) {
     win(loot, guarded);
     message = `The giant boar is beaten! You win ${loot.wood} wood and ${loot.stone} stone.`;
   } else {
-    for (const { x, y } of guarded.folk) {
-      const fox = createWorker(x, y);
-      fox.parking = campfireSpot(fox);
-      fox.returnHome = true;
-    }
-    resources.population += RESCUED;
-    updateResourceHud();
+    welcomeVillagers(guarded.folk);
     refreshOpeningGuide();
     message = "The villagers are safe! All three are on their way to your village.";
   }
