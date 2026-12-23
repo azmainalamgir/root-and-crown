@@ -602,7 +602,11 @@ function canStand(x, y, radius) {
 }
 
 function moveAnimal(animal, dx, dy) {
-  // Handle each axis separately so diagonal movement can slide along an obstacle.
+  if (canStand(animal.x + dx, animal.y + dy, animal.radius)) {
+    animal.x += dx; animal.y += dy;
+    return;
+  }
+  // Otherwise handle each axis separately, to slide along the obstacle.
   if (canStand(animal.x + dx, animal.y, animal.radius)) animal.x += dx;
   if (canStand(animal.x, animal.y + dy, animal.radius)) animal.y += dy;
 }
@@ -1182,10 +1186,13 @@ function findFoxPath(fox, goal) {
   };
   const column = Math.floor((fox.x - WORLD.left) / spacing);
   const row = Math.floor((fox.y - WORLD.top) / spacing);
-  for (let y = Math.max(0, row - 1); y <= Math.min(rows - 1, row + 1); y++) {
-    for (let x = Math.max(0, column - 1); x <= Math.min(columns - 1, column + 1); x++) {
-      const id = y * columns + x;
-      if (clearSegment(start, point(id), radius)) visit(id, -1, 0);
+  // Between close trees and rocks the nearest cells may all be blocked, so look a little farther out for a way to start.
+  for (let reach = 1; !open.size && reach <= 4; reach++) {
+    for (let y = Math.max(0, row - reach); y <= Math.min(rows - 1, row + reach); y++) {
+      for (let x = Math.max(0, column - reach); x <= Math.min(columns - 1, column + reach); x++) {
+        const id = y * columns + x;
+        if (clearSegment(start, point(id), radius)) visit(id, -1, 0);
+      }
     }
   }
   for (let tried = 1; open.size && tried <= ROUTE_LIMIT; tried++) {
