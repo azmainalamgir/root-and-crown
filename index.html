@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#6b4a35">
   <link rel="icon" href="data:,">
   <title>Root and Crown</title>
-  <link rel="stylesheet" href="style.css?v=13becae0">
-  <script src="game.js?v=bac4ce6e" defer></script>
+  <link rel="stylesheet" href="style.css?v=6dc96eca">
+  <script src="game.js?v=831c61d9" defer></script>
 </head>
 <body>
   <main class="game" aria-label="Root and Crown">
@@ -105,17 +105,17 @@
           <p>Now and then something happens near your village: a golden grove, a traveling trader, stranded villagers or a giant boar. Tap its box and an orange pointer leads you there. Tap your goal to point back to it. Each event lasts about three minutes. Nothing is lost if you let one pass.</p>
         </section>
         <section class="help-section"><h3>Explore and fight</h3>
-          <p>Every camp and every group of animals you beat earns <strong>Renown</strong>. Each rank makes all your warriors stronger for good, new ones too. See it under <strong>Upgrades</strong> in the Warriors menu.</p>
+          <p>Every camp and every group of animals you beat earns <strong>Renown</strong>. Each rank makes all your warriors stronger for good, new ones too. See it under <strong>Upgrades</strong>.</p>
           <p>Off the usual paths lie ore veins, abandoned carts and lost villagers. Each shows on your map once you have seen it. Walk up to a cart to take its supplies. Beat the animals around a vein or lost villagers.</p>
         </section>
         <section class="help-section" id="plus-help" hidden><h3>New game plus</h3>
           <p>The nearest camp sends raiders to your village every few minutes, until you clear it. You get a warning, and a blue pointer with crossed swords shows where they are.</p>
           <p>Build a <strong>Tower</strong> to shoot at them, and set a <strong>Home guard</strong> in the Warriors menu. Those warriors stay when you lead the others away.</p>
           <p>A broken building stops working until a villager repairs it for half its wood. Nothing is lost for good. No one can heal at your campfire while raiders are close.</p>
-          <p>Each camp you clear before the stronghold brings a perk of your choice. Yours are listed under <strong>Upgrades</strong> in the Warriors menu.</p>
+          <p>Each camp you clear before the stronghold brings a perk of your choice. Yours are listed under <strong>Upgrades</strong>.</p>
         </section>
         <section class="help-section"><h3>Lead your warriors</h3>
-          <p>Open <strong>Warriors</strong> to train villagers. Anyone without a job you gave them can train at once, even in the middle of work. Its <strong>Upgrades</strong> tab improves their weapons and armor.</p>
+          <p>Open <strong>Warriors</strong> to train villagers. Anyone without a job you gave them can train at once, even in the middle of work. <strong>Upgrades</strong> improves their weapons and armor.</p>
           <p>A red <strong>Danger</strong> sign means your squad would probably lose. Train more warriors or upgrade their gear first.</p>
           <p>Tap or click an enemy to send warriors to fight. <strong>Follow</strong> escorts the King, and the whole squad joins in when one warrior starts to fight. Walk away to break it off; <strong>Retreat</strong> calls the squad back without fighting. Near a town hall or outpost, <strong>Defend</strong> leaves warriors there on guard while you move around.</p>
           <p>The Owl King can <strong>Fly</strong> over trees and water. On the map, the green diamond marks takeoff. A dashed circle shows the range with Downy or Swift feathers. Golden feathers have no range limit. After landing, the Fly button shows any wait before his next flight. Enemies ignore him in the air, and his warriors wait where he took off.</p>
@@ -125,7 +125,7 @@
         </section>
         <section class="help-section keyboard-help"><h3>Keyboard shortcuts</h3>
           <p><kbd>E</kbd> recruits nearby or opens a nearby barracks. <kbd>F</kbd> fights or gathers nearby; <kbd>R</kbd> sets a gathering area. <kbd>Q</kbd> makes the Owl King fly or land. <kbd>C</kbd> boards or leaves the boat; <kbd>X</kbd> sails it home.</p>
-          <p><kbd>V</kbd> opens Villagers, <kbd>G</kbd> opens Warriors and <kbd>B</kbd> opens Build. In a menu, use <kbd>↑</kbd> / <kbd>↓</kbd> to move between buttons and <kbd>Enter</kbd> to use one.</p>
+          <p><kbd>V</kbd> opens Villagers, <kbd>G</kbd> opens Warriors, <kbd>U</kbd> opens Upgrades and <kbd>B</kbd> opens Build. In a menu, use <kbd>↑</kbd> / <kbd>↓</kbd> to move between buttons and <kbd>Enter</kbd> to use one.</p>
           <p><kbd>H</kbd> toggles Help; <kbd>Esc</kbd> closes any menu.</p>
         </section>
       </div>
@@ -226,10 +226,6 @@
           <button id="barracks-build" class="button go" type="button">Open Build</button>
         </div>
         <div id="barracks-ready">
-          <div class="barracks-tabs" role="group" aria-label="Train or upgrade">
-            <button type="button" data-barracks-tab="train" aria-pressed="true">Train</button>
-            <button type="button" data-barracks-tab="upgrades" aria-pressed="false">Upgrades</button>
-          </div>
           <div id="train-view">
             <div id="squad-split" class="squad-split">
               <p><span data-split-count="swordsman"></span><span id="squad-total"></span><span data-split-count="archer"></span></p>
@@ -312,6 +308,7 @@
       <button id="build-toggle" type="button" aria-controls="build-menu" aria-expanded="false"><span class="icon build" aria-hidden="true"></span>Build</button>
       <button id="village-shortcut" type="button" aria-controls="village-dialog" aria-expanded="false"><span class="icon fox" aria-hidden="true"></span>Villagers</button>
       <button id="warriors-shortcut" type="button" aria-controls="village-dialog" aria-expanded="false"><span class="icon army" aria-hidden="true"></span>Warriors</button>
+      <button id="upgrades-shortcut" type="button" aria-controls="village-dialog" aria-expanded="false"><span class="icon upgrade" aria-hidden="true"></span>Upgrades</button>
     </nav>
     <p id="village-status" class="sr-only" role="status"></p>
   </main>

@@ -291,7 +291,7 @@ function refreshOpeningGuide() {
     { done: done.wildcat, waypoint: () => huntWaypoint("wildcat"), passes: true, title: "Defeat the wildcat", blocker: () => squadBlocker(2),
       hint: "Cross the bridge to the west. If the fight goes badly, tap Retreat and heal at the campfire." },
     { done: done.newWeapon, title: "Make a better weapon",
-      hint: "Open Warriors and tap Upgrades. Buy all three levels of a sword or bow with wood, then spend wood and stone on the next one." },
+      hint: "Open Upgrades. Buy all three levels of a sword or bow with wood, then spend wood and stone on the next one." },
     { done: done.ratCamp, waypoint: () => settlements[0], passes: true, title: "Clear the rat camp", blocker: () => squadBlocker(4),
       hint: "It lies south of the town hall. Its rats fight together, so bring at least four healthy warriors. Camps give iron, which bronze gear and better need." },
     { done: done.quarry, title: "Build a quarry", blocker: () => buildingBlocker("Quarry", "quarry"),
@@ -2880,12 +2880,15 @@ function refreshBarracksAction() {
   barracksButton.hidden = !ruler || !help.hidden || !buildMenu.hidden || !!placement ||
     villageDialog.open || (villageDialog.open && !barracksPanel.hidden) || areaPreview || !nearBarracks();
 }
+// Shows "villagers", "train" or "upgrades". The last two are the Warriors and Upgrades menus, and share the barracks panel.
+// Upgrades start on swordsmen, whatever was shown last.
 function showVillageTab(tab) {
-  const barracks = tab === "barracks";
+  const barracks = tab !== "villagers";
+  if (barracks) { barracksTab = tab; shownWarrior = "swordsman"; }
   selectedFox = null;
   villagersPanel.hidden = barracks;
   barracksPanel.hidden = !barracks;
-  document.querySelector("#village-title").textContent = barracks ? "Warriors" : "Villagers";
+  document.querySelector("#village-title").textContent = { villagers: "Villagers", train: "Warriors", upgrades: "Upgrades" }[tab];
   document.querySelector("#village-homes").hidden = barracks;
   document.querySelector("#recruit-panel").hidden = false;
   document.querySelector("#village-details").hidden = true;
@@ -2898,11 +2901,13 @@ function showVillageTab(tab) {
   } else { refreshRecruitment(); refreshStaffing(); }
   villageDialog.scrollTop = 0;
 }
-// The Foxes and Warriors buttons share one panel, so light up the one being shown.
+// Three of the main buttons share one dialog, so light up the one being shown.
+const MENU_BUTTONS = { villagers: "#village-shortcut", train: "#warriors-shortcut", upgrades: "#upgrades-shortcut" };
+const shownMenu = () => !villageDialog.open ? null : barracksPanel.hidden ? "villagers" : barracksTab;
 function refreshMenuButtons() {
-  const warriors = !barracksPanel.hidden;
-  document.querySelector("#village-shortcut").setAttribute("aria-expanded", String(villageDialog.open && !warriors));
-  document.querySelector("#warriors-shortcut").setAttribute("aria-expanded", String(villageDialog.open && warriors));
+  const shown = shownMenu();
+  for (const [menu, button] of Object.entries(MENU_BUTTONS))
+    document.querySelector(button).setAttribute("aria-expanded", String(menu === shown));
 }
 function showVillageDialog() {
   if (!villageDialog.open) villageDialog.show();
@@ -2912,12 +2917,9 @@ function closeVillageDialog() {
   if (villageDialog.open) villageDialog.close();
   refreshMenuButtons();
 }
-// Opens on training, and upgrades on swordsmen, whatever was shown last.
 function openBarracks(tab = "train") {
-  barracksTab = tab;
-  shownWarrior = "swordsman";
   clearInput(); setHelp(false); closeBuild();
-  showVillageTab("barracks");
+  showVillageTab(tab);
   showVillageDialog();
 }
 
@@ -2927,6 +2929,7 @@ function refreshBarracks() {
   document.querySelector("#barracks-empty").hidden = Boolean(selectedBarracks);
   const broken = constructionSites.some(site => site.kind === "barracks" && site.broken);
   document.querySelector("#barracks-empty p").textContent = broken ? "Your barracks is broken. A villager has to repair it before you can train or upgrade warriors."
+    : barracksTab === "upgrades" ? "Build a barracks to upgrade your warriors and your King."
     : "Build a barracks to train villagers as swordsmen and archers.";
   document.querySelector("#barracks-build").hidden = broken;
   document.querySelector("#barracks-ready").hidden = !selectedBarracks;
@@ -2937,8 +2940,6 @@ function refreshBarracks() {
   refreshHomeGuard();
   refreshPerks();
   refreshTrainingList();
-  for (const tab of barracksPanel.querySelectorAll("[data-barracks-tab]"))
-    tab.setAttribute("aria-pressed", String(tab.dataset.barracksTab === barracksTab));
   document.querySelector("#train-view").hidden = barracksTab !== "train";
   document.querySelector("#upgrade-view").hidden = barracksTab !== "upgrades";
   for (const card of barracksPanel.querySelectorAll("[data-train]")) {
@@ -5253,7 +5254,7 @@ function breakBuilding(site, party) {
   if (site.kind === "cottage") resources.capacity -= COTTAGE_ROOM;
   for (const fox of workers) if (fox.task?.target === site) { releaseTask(fox); fox.retryAt = 0; }
   site.progress = 0;
-  if (villageDialog.open && !barracksPanel.hidden && selectedBarracks === site) showVillageTab("barracks");
+  if (villageDialog.open && !barracksPanel.hidden && selectedBarracks === site) showVillageTab(barracksTab);
   updateResourceHud();
   showNotice(`${site.name} broken! Repairs take ${repairCost(site)} wood and a villager.`);
   needsDraw = true;
@@ -8436,10 +8437,11 @@ for (const id of ["#village-shortcut", "#workers-role"]) document.querySelector(
   if (!ruler) return;
   if (villageDialog.open && !villagersPanel.hidden && !selectedFox) closeVillageDialog(); else openVillageDialog();
 });
-for (const id of ["#warriors-shortcut", "#warriors-role"]) document.querySelector(id).addEventListener("click", () => {
-  if (!ruler) return;
-  if (villageDialog.open && !barracksPanel.hidden) closeVillageDialog(); else openBarracks();
-});
+for (const [id, menu] of [["#warriors-shortcut", "train"], ["#warriors-role", "train"], ["#upgrades-shortcut", "upgrades"]])
+  document.querySelector(id).addEventListener("click", () => {
+    if (!ruler) return;
+    if (shownMenu() === menu) closeVillageDialog(); else openBarracks(menu);
+  });
 document.querySelector("#barracks-build").addEventListener("click", toggleBuild);
 hallButton.addEventListener("click", () => {
   if (nearTownHall()) recruitFox();
@@ -8465,14 +8467,6 @@ for (const card of document.querySelectorAll("[data-train]")) {
 }
 for (const button of document.querySelectorAll("[data-switch]")) {
   button.addEventListener("click", () => switchWarrior(button.dataset.switch));
-}
-for (const tab of document.querySelectorAll("[data-barracks-tab]")) {
-  tab.addEventListener("click", () => {
-    barracksTab = tab.dataset.barracksTab;
-    shownWarrior = "swordsman";
-    refreshBarracks();
-    villageDialog.scrollTop = 0;
-  });
 }
 for (const tab of document.querySelectorAll("[data-warrior-tab]")) {
   tab.addEventListener("click", () => {
@@ -8673,7 +8667,7 @@ window.addEventListener("keydown", event => {
   if (villageDialog.open) {
     if (key === "escape") {
       event.preventDefault(); 
-      const opener = barracksPanel.hidden ? "#village-shortcut" : "#warriors-shortcut";
+      const opener = MENU_BUTTONS[shownMenu()];
       closeVillageDialog(); document.querySelector(opener).focus(); return;
     }
     if (["arrowup", "arrowdown"].includes(key)) {
@@ -8681,7 +8675,7 @@ window.addEventListener("keydown", event => {
         : barracksPanel.hidden ? villagersPanel : barracksPanel;
       if (panel.hidden) return;
       const selector = selectedFox ? "[data-job]"
-        : barracksPanel.hidden ? "[data-staff] [data-change]" : "[data-barracks-tab], [data-switch], #home-guard button, [data-train] button, [data-warrior-tab], [data-upgrade]";
+        : barracksPanel.hidden ? "[data-staff] [data-change]" : "[data-switch], #home-guard button, [data-train] button, [data-warrior-tab], [data-upgrade]";
       const buttons = [...panel.querySelectorAll(selector)].filter(button => !button.disabled && button.offsetParent);
       if (buttons.length) {
         event.preventDefault();
@@ -8692,11 +8686,11 @@ window.addEventListener("keydown", event => {
       }
       return;
     }
-    if (!event.repeat && (key === "v" || key === "g")) {
+    const menu = { v: "villagers", g: "train", u: "upgrades" }[key];
+    if (!event.repeat && menu) {
       event.preventDefault();
-      if (key === "v" && !selectedFox && !villagersPanel.hidden) closeVillageDialog();
-      else if (key === "g" && !barracksPanel.hidden) closeVillageDialog();
-      else showVillageTab(key === "v" ? "villagers" : "barracks");
+      if (menu === shownMenu() && !selectedFox) closeVillageDialog();
+      else showVillageTab(menu);
     }
     return;
   }
@@ -8758,6 +8752,7 @@ window.addEventListener("keydown", event => {
   if (key === "x" && !sailHomeButton.hidden) sailHomeButton.click();
   if (key === "n" && !claimButton.hidden) claimCamp();
   if (key === "g") openBarracks();
+  if (key === "u") openBarracks("upgrades");
   if (key === "v") openVillageDialog();
   if (key === "b") toggleBuild();
   if (key === "m") openMap();
