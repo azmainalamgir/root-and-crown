@@ -514,8 +514,16 @@ const activeEnemies = () => combat.enemies.filter(enemy => !enemy.inside);
 const MIN_DAMAGE = 3;
 const FIGHTERS = {
   swordsman: { health: 150, attack: 16, defense: 5 },
+  spearman: { health: 120, attack: 13, defense: 3 },
   archer: { health: 75, attack: 13, defense: 1 },
 };
+// From the front of the squad to the back.
+const WARRIOR_JOBS = Object.keys(FIGHTERS);
+const JOB_NAMES = { swordsman: ["swordsman", "swordsmen"], spearman: ["spearman", "spearmen"], archer: ["archer", "archers"] };
+const capitalized = text => text[0].toUpperCase() + text.slice(1);
+// Spearmen hit big targets harder, and reach them from behind the swordsmen. A guess, to tune in play.
+const BIG_BONUS = 10, SPEAR_REACH = 24;
+const isBig = enemy => ["boar", "bear", "beast", "porcupine"].includes(enemy.kind) || enemy.role === "chieftain";
 const hitDamage = (attack, defense) => Math.max(MIN_DAMAGE, attack - defense);
 // The numbers are for a level 1 enemy. Each further level adds LEVEL_POINTS attack and defense, as a full warrior tool does.
 const LEVEL_POINTS = 5;
@@ -659,6 +667,10 @@ const upgrades = {
     weapon: { tool: 0, level: 0, names: ["Wooden sword", "Stone sword", "Bronze sword", "Iron sword", "Steel sword"] },
     armor: { tool: 0, level: 0, names: ["Hide shield", "Bark shield and cap", "Bronze shield and helmet", "Iron shield and helmet", "Steel shield and helmet"] },
   },
+  // Their armor is the swordsmen's, set below.
+  spearman: {
+    weapon: { tool: 0, level: 0, names: ["Wooden spear", "Stone spear", "Bronze spear", "Iron spear", "Steel spear"] },
+  },
   archer: {
     weapon: { tool: 0, level: 0, names: ["Short bow", "Hunting bow", "Longbow", "Iron-tipped bow", "Steel-tipped bow"] },
     armor: { tool: 0, level: 0, names: ["Leaf cloak", "Padded jerkin and hood", "Studded leather and hood", "Iron mail and hood", "Steel mail and hood"] },
@@ -668,9 +680,25 @@ const upgrades = {
     emblem: { tool: 0, level: 0, levels: 0, get names() { return ruler.gear; } },
   },
 };
+upgrades.spearman.armor = upgrades.swordsman.armor;
+// What a shared ladder calls its tools when it is the spearmen who wear them: "Bronze armor".
+const gearName = (job, part, tool) => {
+  const name = upgrades[job][part].names[tool];
+  return job === "spearman" && part === "armor" ? name.split(" ")[0] + " armor" : name;
+};
 const upgradeLevelCosts = [[25, 35, 45], [60, 70, 80], [100, 110, 120], [100, 110, 120], [100, 120, 140]]; // wood
 const upgradeToolCosts = [null, { wood: 100, stone: 40 }, { iron: 10 }, { iron: 20 }, { iron: 40 }];
 const emblemCosts = [null, { wood: 200, stone: 40 }, { wood: 400, stone: 80 }];
+// Plans are won at camps. Steel gear can't be bought, or spearmen learned, before their plan is found. Whoever has steel knows it.
+const STEEL = 4, SPEAR_COST = { wood: 100, iron: 10 };
+const plans = {
+  spearman: { camp: () => mainCamps[1], news: "Plan found: spearmen!", from: "The larger rat camp has the plan." },
+  steel: { camp: () => mainCamps[3], news: "Plan found: steel gear!", from: "The larger raccoon village has the plan" },
+};
+const hasPlan = name => plans[name].camp().cleared ||
+  name === "steel" && WARRIOR_JOBS.some(job => Object.values(upgrades[job]).some(({ tool }) => tool === STEEL));
+const learned = { spearman: false };
+const toolLocked = (job, tool) => job !== "king" && tool === STEEL && !hasPlan("steel");
 const toolCost = (job, tool) => (job === "king" ? emblemCosts : upgradeToolCosts)[tool];
 const ladderPoints = ({ tool, level }) => tool * UPGRADE_PER_TOOL + level * UPGRADE_PER_LEVEL;
 // The King has upgrades of his own, so he stays at his starting numbers until `upgrades` has a king entry.
@@ -686,6 +714,7 @@ const boostText = tier => {
 };
 const upgradePoints = (job, part) => upgrades[job] ? ladderPoints(upgrades[job][part]) : 0;
 const attackOf = (job, extra = 0) => (FIGHTERS[job].attack + upgradePoints(job, "weapon") + renownBonus("attack") + extra) * rulerBoost("might");
+const attackAgainst = (job, enemy) => attackOf(job, job === "spearman" && isBig(enemy) ? BIG_BONUS : 0);
 const defenseOf = (job, extra = 0) => FIGHTERS[job].defense + upgradePoints(job, "armor") + renownBonus("defense") + extra;
 // Renown: every camp or band of rats, raccoons or badgers beaten counts, and wild animals don't. Each rank strengthens all warriors for the
 // rest of the game, new ones too, so a lost squad doesn't lose it. In scripted fights the four ranks together cut the losses at a
@@ -733,7 +762,7 @@ const squadLeader = () => flight.airborne ? flight.perch : boat.aboard ? boat.pe
 // On the Defend order, warriors ring the campfire clearing and leave it only for enemies this close to it.
 const GUARD_RANGE = 430;
 let guardedFire = clearing;
-const isWarrior = fox => ["swordsman", "archer"].includes(fox.assignment);
+const isWarrior = fox => WARRIOR_JOBS.includes(fox.assignment);
 
 let nextStaffRefresh = 0;
 let staffSnapshot = "";
@@ -2790,6 +2819,7 @@ function refreshBarracksAction() {
 // Upgrades start on swordsmen, whatever was shown last.
 function showVillageTab(tab) {
   const barracks = tab !== "villagers";
+  clearSpare();
   if (barracks) { barracksTab = tab; shownWarrior = "swordsman"; }
   selectedFox = null;
   villagersPanel.hidden = barracks;
@@ -2821,6 +2851,7 @@ function showVillageDialog() {
 }
 function closeVillageDialog() {
   if (villageDialog.open) villageDialog.close();
+  clearSpare();
   refreshMenuButtons();
 }
 function openBarracks(tab = "train") {
@@ -2840,7 +2871,8 @@ function refreshBarracks() {
   document.querySelector("#barracks-ready").hidden = !selectedBarracks;
   const ready = workers.filter(isFree).length, offer = trainingOffer(), missing = missingSupplies(offer.cost);
   document.querySelector("#train-ready").textContent = `${ready} can train`;
-  refreshSquadSplit(count("swordsman"), count("archer"));
+  refreshSpearmen();
+  refreshSquadSplit(Object.fromEntries(WARRIOR_JOBS.map(job => [job, count(job)])));
   refreshSwitching();
   refreshHomeGuard();
   refreshPerks();
@@ -2857,7 +2889,7 @@ function refreshBarracks() {
     train.querySelector(".train-label").textContent = label;
     showCost(train.querySelector(".cost"), blocked ? {} : offer.cost);
     train.disabled = !selectedBarracks || blocked;
-    train.setAttribute("aria-label", `${job === "swordsman" ? "Swordsman" : "Archer"}: ${label}` + (blocked ? "" : ` for ${costLabel(offer.cost)}`) +
+    train.setAttribute("aria-label", `${capitalized(job)}: ${label}` + (blocked ? "" : ` for ${costLabel(offer.cost)}`) +
       (waiting ? `. ${waiting} in training` : ""));
   }
   for (const tab of barracksPanel.querySelectorAll("[data-warrior-tab]"))
@@ -2873,28 +2905,74 @@ function refreshBarracks() {
   if (!selectedBarracks) document.querySelector("#training-status").textContent = "";
   refreshUpgrades();
 }
-const warriorCount = (job, count) => `${count} ${job === "swordsman" ? (count === 1 ? "swordsman" : "swordsmen") : (count === 1 ? "archer" : "archers")}`;
-// A bar split between swordsmen and archers in exact proportion. The counts stand above it, so a small share can be a sliver.
-function refreshSquadSplit(swordsman, archer) {
-  const total = swordsman + archer, split = document.querySelector("#squad-split");
+const warriorCount = (job, count) => `${count} ${JOB_NAMES[job][count === 1 ? 0 : 1]}`;
+// Once spearmen are learned, the Warriors menu makes room for them. Until then the Upgrades menu shows their outline, and then
+// what it costs to learn them.
+function refreshSpearmen() {
+  const known = learned.spearman, found = hasPlan("spearman"), waiting = found && !known;
+  document.querySelector("#train-view").classList.toggle("three", known);
+  for (const part of document.querySelectorAll("#train-view .spear-part")) part.hidden = !known;
+  document.querySelector("#upgrade-view").classList.toggle("unlearned", shownWarrior === "spearman" && !known);
+  const tab = barracksPanel.querySelector('[data-warrior-tab="spearman"]'), card = document.querySelector("#spear-plan");
+  tab.classList.toggle("unknown", !found);
+  card.hidden = known || shownWarrior !== "spearman";
+  card.classList.toggle("unknown", !found);
+  card.querySelector("h3").textContent = found ? "Spearmen" : "Not learned yet";
+  card.querySelector("p").textContent = found ? "Strong against boars, bears, porcupines and chieftains." : plans.spearman.from;
+  const button = card.querySelector("button"), missing = missingSupplies(SPEAR_COST);
+  button.hidden = !waiting;
+  button.disabled = !selectedBarracks || missing.length > 0;
+  button.querySelector("b").textContent = missing.length ? `Need ${missing.join(" and ")}` : "Learn to train spearmen";
+  showCost(button.querySelector(".cost"), missing.length ? {} : SPEAR_COST);
+}
+function learnSpearmen() {
+  if (learned.spearman || !hasPlan("spearman") || !selectedBarracks || missingSupplies(SPEAR_COST).length) return;
+  for (const [name, amount] of Object.entries(SPEAR_COST)) resources[name] -= amount;
+  learned.spearman = true;
+  updateResourceHud(); refreshBarracks();
+  showNotice("Spearmen can join you now.");
+  needsDraw = true;
+}
+document.querySelector("#learn-spearman").addEventListener("click", learnSpearmen);
+// A bar split between the kinds of warriors in exact proportion, with a − and a + for each kind below it. A − moves a warrior to the
+// gray part of the bar, and a + gives a gray one its kind, or takes one from the largest other kind when none is gray. Gray is
+// only a mark in this menu: until a + changes them, warriors keep their kind, and closing the menu clears the marks.
+const spare = Object.fromEntries(WARRIOR_JOBS.map(job => [job, 0]));
+const spareCount = () => Object.values(spare).reduce((sum, count) => sum + count, 0);
+const clearSpare = () => { for (const job of WARRIOR_JOBS) spare[job] = 0; };
+function refreshSquadSplit(counts) {
+  const total = Object.values(counts).reduce((sum, count) => sum + count, 0), split = document.querySelector("#squad-split");
+  for (const job of WARRIOR_JOBS) spare[job] = inFight() ? 0 : Math.min(spare[job], counts[job]); // some may have fallen
+  const free = spareCount();
   document.querySelector("#squad-total").textContent = total && inFight() ? "No switching in a fight" : `${total} ${total === 1 ? "warrior" : "warriors"}`;
-  for (const [job, count] of Object.entries({ swordsman, archer })) {
-    const part = split.querySelector(`[data-split="${job}"]`);
-    part.hidden = !count;
-    part.style.flexGrow = count;
-    split.querySelector(`[data-split-count="${job}"]`).textContent = warriorCount(job, count);
+  document.querySelector("#squad-free").textContent = free ? `${free} to place` : "";
+  for (const [job, count] of [...Object.entries(counts), ["free", free]]) {
+    const part = split.querySelector(`[data-split="${job}"]`), shown = count - (spare[job] ?? 0);
+    part.hidden = !shown;
+    part.style.flexGrow = shown;
+    if (job === "free") continue;
+    split.querySelector(`[data-split-count="${job}"]`).textContent = shown;
   }
 }
-// The + at each end of the bar moves a warrior to that side. The cards below compare the two.
 function refreshSwitching() {
   if (!selectedBarracks) return;
   const numbers = job => ({ health: FIGHTERS[job].health, attack: Math.round(attackOf(job)), defense: defenseOf(job) });
   for (const button of barracksPanel.querySelectorAll("[data-switch]")) {
-    const job = button.dataset.switch, from = otherJob(job), before = numbers(from), after = numbers(job);
-    button.disabled = !warriorToSwitch(job);
-    button.setAttribute("aria-label", `Switch ${from === "archer" ? "an archer" : "a swordsman"} to ${job}: ` +
+    const job = button.dataset.switch, from = giverTo(job), before = numbers(from), after = numbers(job);
+    button.disabled = !spare[job] && !warriorToSwitch(job);
+    button.setAttribute("aria-label", spare[job] ? `Keep one more ${job}` : `Switch ${from === "archer" ? "an archer" : "a " + from} to ${job}: ` +
       Object.keys(before).map(name => `${name} ${before[name]} to ${after[name]}`).join(", "));
   }
+  for (const button of barracksPanel.querySelectorAll("[data-free]")) {
+    const job = button.dataset.free;
+    button.disabled = inFight() || workers.filter(fox => fox.assignment === job).length <= spare[job];
+  }
+}
+function freeWarrior(job) {
+  if (!selectedBarracks || inFight() || workers.filter(fox => fox.assignment === job).length <= spare[job]) return;
+  spare[job]++;
+  document.querySelector("#training-status").textContent = `One ${job} fewer, ${spareCount()} to place`;
+  refreshBarracks();
 }
 // Whoever is training now with their progress, then how many swordsmen and archers wait. A tap takes one out again.
 function refreshTrainingList() {
@@ -2903,7 +2981,7 @@ function refreshTrainingList() {
   list.hidden = !queue.length;
   empty.hidden = queue.length > 0;
   empty.textContent = workers.some(isWarrior) ? "No one in training" : "Warriors stay warriors for good";
-  const waiting = ["swordsman", "archer"].map(job => ({ job, count: queue.slice(1).filter(entry => entry.job === job).length })).filter(({ count }) => count);
+  const waiting = WARRIOR_JOBS.map(job => ({ job, count: queue.slice(1).filter(entry => entry.job === job).length })).filter(({ count }) => count);
   const order = queue.length ? [queue[0].job, ...waiting.map(({ job, count }) => job + count)].join() : "";
   if (list.dataset.order !== order) {
     list.dataset.order = order;
@@ -2940,7 +3018,9 @@ function refreshTrainingList() {
 function nextUpgrade(job, part) {
   const { tool, level, levels = UPGRADE_LEVELS, names } = upgrades[job][part];
   if (level < levels) return { cost: { wood: upgradeLevelCosts[tool][level] }, label: "Improve" };
-  return tool + 1 < names.length ? { cost: toolCost(job, tool + 1), label: names[tool + 1] } : null;
+  if (tool + 1 === names.length) return null;
+  const locked = toolLocked(job, tool + 1);
+  return { cost: locked ? {} : toolCost(job, tool + 1), label: gearName(job, part, tool + 1), locked };
 }
 function upgradeEffect(job, part) {
   if (part === "emblem") return `${ruler.boost} ${boostText(upgrades.king.emblem.tool)}`;
@@ -2970,7 +3050,7 @@ function refreshUpgrades() {
   refreshRenown();
   const setText = (element, text) => { if (element.textContent !== text) element.textContent = text; };
   const job = shownWarrior;
-  const gear = job + king.kind + Object.values(upgrades).flatMap(ladders => Object.values(ladders).map(ladder => ladder.tool)).join();
+  const gear = job + king.kind + hasPlan("steel") + Object.values(upgrades).flatMap(ladders => Object.values(ladders).map(ladder => ladder.tool)).join();
   if (barracksPanel.dataset.gear !== gear) {
     barracksPanel.dataset.gear = gear;
     for (const face of barracksPanel.querySelectorAll("[data-warrior-face]")) {
@@ -2991,20 +3071,22 @@ function refreshUpgrades() {
     const after = part === "emblem" ? boostText(Math.min(ladder.tool + 1, ladder.names.length - 1))
       : Math.round((part === "weapon" ? attackOf : defenseOf)(job, upgradeGain(ladder)));
     const effect = next ? `${upgradeEffect(job, part).replace(" steps", "")}\u00a0→\u00a0${after}` : upgradeEffect(job, part);
-    setText(card.querySelector("strong"), ladder.names[ladder.tool]);
+    setText(card.querySelector("strong"), gearName(job, part, ladder.tool));
+    const shared = card.querySelector(".shared");
+    if (shared) shared.hidden = job !== "spearman";
     card.querySelectorAll(".pips").forEach((pips, tool) => {
       const bought = tool < ladder.tool ? levels : tool === ladder.tool ? ladder.level : 0;
       [...pips.children].forEach((pip, index) => pip.classList.toggle("on", index < bought));
     });
-    button.classList.toggle("new-tool", newTool);
+    button.classList.toggle("new-tool", newTool && !next.locked);
     button.classList.toggle("complete", !next);
     setText(button.querySelector("b"), newTool ? next.label.split(" and ")[0] : next ? effect : "Complete");
-    setText(button.querySelector("small"), newTool || !next ? effect : "");
+    setText(button.querySelector("small"), next?.locked ? plans.steel.from : newTool || !next ? effect : "");
     showCost(button.querySelector(".cost"), next ? next.cost : {});
-    button.disabled = !selectedBarracks || !next || missing.length > 0;
+    button.disabled = !selectedBarracks || !next || next.locked || missing.length > 0;
     const ironNote = card.querySelector(".iron-note");
     if (ironNote) ironNote.hidden = !next?.cost.iron || resources.iron >= next.cost.iron;
-    const label = !next ? `${ladder.names[ladder.tool]} complete` :
+    const label = !next ? `${ladder.names[ladder.tool]} complete` : next.locked ? `${next.label}: ${plans.steel.from}` :
       `${newTool ? "Buy " + next.label : "Improve " + ladder.names[ladder.tool]}, ${effect.replace("→", "to")}, ${costLabel(next.cost)}` +
         (levels ? `. Level ${ladder.level} of ${levels}` : "") + (missing.length ? `. Needs ${missing.join(", ")}` : "");
     if (button.getAttribute("aria-label") !== label) button.setAttribute("aria-label", label);
@@ -3017,6 +3099,7 @@ function drawToolPath(path, job, part) {
     const step = document.createElement("li"), art = document.createElement("canvas");
     step.className = tool < current ? "owned" : tool === current ? "current" : "ahead";
     step.title = name;
+    step.classList.toggle("unknown", toolLocked(job, tool));
     drawTool(art, job, part, tool);
     step.append(art);
     // Under each tool, a dot for each small level. A King's gear has none, so each tier is a level of its own.
@@ -3037,14 +3120,14 @@ function drawToolPath(path, job, part) {
 }
 function buyUpgrade(job, part) {
   const ladder = upgrades[job][part], next = nextUpgrade(job, part);
-  if (!selectedBarracks || !next || missingSupplies(next.cost).length) return;
+  if (!selectedBarracks || !next || next.locked || missingSupplies(next.cost).length) return;
   for (const [name, amount] of Object.entries(next.cost)) resources[name] -= amount;
   if (ladder.level < (ladder.levels ?? UPGRADE_LEVELS)) ladder.level++;
   else { ladder.tool++; ladder.level = 0; }
   if (job !== "king" && part === "weapon" && ladder.tool > 0) markOpeningProgress("newWeapon");
   updateResourceHud(); refreshBarracks();
   document.querySelector("#training-status").textContent =
-    `${ladder.names[ladder.tool]}: ${upgradeEffect(job, part)} for ${job === "king" ? "the King" : "every " + job}.`;
+    `${gearName(job, part, ladder.tool)}: ${upgradeEffect(job, part)} for ${job === "king" ? "the King" : "every " + job}.`;
   needsDraw = true;
 }
 const waitingTrainees = () => constructionSites.reduce((sum, site) => sum + (site.trainingQueue || []).filter(entry => !entry.fox).length, 0);
@@ -3057,7 +3140,7 @@ function trainingOffer() {
 }
 function trainWarrior(job) {
   const offer = trainingOffer();
-  if (!selectedBarracks || !["swordsman","archer"].includes(job) || offer.full || missingSupplies(offer.cost).length) return;
+  if (!selectedBarracks || !WARRIOR_JOBS.includes(job) || job === "spearman" && !learned.spearman || offer.full || missingSupplies(offer.cost).length) return;
   if (offer.recruit && !recruitFox()) return;
   (selectedBarracks.trainingQueue ||= []).push({ fox: null, job });
   for (const [name, amount] of Object.entries(TRAIN_COST)) resources[name] -= amount;
@@ -3096,16 +3179,30 @@ function cancelTraining(entry) {
   document.querySelector("#training-status").textContent = "Training canceled";
   refreshBarracks(); needsDraw = true;
 }
-const otherJob = job => job === "swordsman" ? "archer" : "swordsman";
+// Who gives up a warrior when one switches to this job: the largest of the other kinds.
+const otherJob = job => {
+  const count = other => workers.filter(fox => fox.assignment === other).length;
+  return WARRIOR_JOBS.filter(other => other !== job).sort((a, b) => count(b) - count(a))[0];
+};
+// Gray ones go first, from the kind with the most of them.
+const giverTo = job => WARRIOR_JOBS.filter(other => other !== job && spare[other]).sort((a, b) => spare[b] - spare[a])[0] ?? otherJob(job);
 // Anywhere, for free, but not in the middle of a fight.
 const canSwitch = fox => isWarrior(fox) && !inFight();
 // The healthiest warrior goes first.
-const warriorToSwitch = job => workers.filter(fox => fox.assignment === otherJob(job) && canSwitch(fox))
-  .sort((a, b) => b.hp / b.maxHp - a.hp / a.maxHp)[0];
+const warriorToSwitch = job => {
+  const from = giverTo(job);
+  return workers.filter(fox => fox.assignment === from && canSwitch(fox)).sort((a, b) => b.hp / b.maxHp - a.hp / a.maxHp)[0];
+};
 // They pick up the gear of their new job at once. Wounds carry over as a share of health, so switching never heals.
 function switchWarrior(job) {
+  if (selectedBarracks && spare[job]) { // a gray one of this very kind just stays what it is
+    spare[job]--;
+    refreshBarracks();
+    return;
+  }
   const fox = selectedBarracks && warriorToSwitch(job);
   if (!fox) return;
+  if (spare[fox.assignment]) spare[fox.assignment]--;
   const share = fox.hp / fox.maxHp;
   fox.assignment = job;
   fox.maxHp = FIGHTERS[job].health; fox.hp = fox.maxHp * share;
@@ -3129,7 +3226,7 @@ function updateTrainingQueues() {
       refreshOpeningGuide();
       fox.maxHp = FIGHTERS[entry.job].health; fox.hp = fox.maxHp;
       fox.attackAt = 0; fox.combatPath = null;
-      villageStatus.textContent = (entry.job === "swordsman" ? "Swordsman" : "Archer") + " trained";
+      villageStatus.textContent = capitalized(entry.job) + " trained";
       if (!villageDialog.open || barracksPanel.hidden) showNews(fox.x, fox.y - 70, villageStatus.textContent); // the open menu shows it
       needsDraw = true; continue;
     }
@@ -3447,6 +3544,37 @@ function placeFinds() {
   return finds;
 }
 const finds = placeFinds();
+// Crates and barrels lie in small heaps beside the way from camp to camp. Warriors smash them as the King walks past, and what
+// was inside is for him to sweep up. Amounts are guesses, to tune in play: a little food and wood, and iron in some of the heaps.
+const CRATE_HEAPS = [3, 2, 4, 3, 2, 3, 4, 2, 3, 3, 2, 4, 3, 2], IRON_HEAPS = 10, CRATE_LOOT = [{ food: 8 }, { wood: 10 }, { iron: 4 }];
+const CRATE_FROM_HOME = 750, HEAP_SPACING = 420;
+function heapFits(x, y, heaps) {
+  const near = (spot, distance) => Math.hypot(spot.x - x, spot.y - y) < distance;
+  return !near(townHall, CRATE_FROM_HOME) && !heaps.some(heap => near(heap, HEAP_SPACING)) && !finds.some(find => near(find, 220)) && !oreVeins.some(vein => near(vein, 300)) &&
+    !settledSpots.some(spot => near(spot, 220)) && !settlements.some(camp => near(camp, camp.radius + 190)) && !wildPacks.some(pack => near(pack, 260)) &&
+    !allBridges.some(bridge => awayFromBounds(x, y, bridge) < 110) && canStand(x, y, 46);
+}
+function placeCrates() {
+  if (loadedVillage?.crates) return loadedVillage.crates.map(crate => ({ ...crate }));
+  const heaps = [], way = wayFromCampToCamp();
+  CRATE_HEAPS.forEach((count, number) => {
+    // Spread evenly over the way, and looked for farther along it where there is no room.
+    for (let attempt = 0; attempt < 600; attempt++) {
+      const share = (number + chance(attempt, number, 120) * (1 + attempt / 60)) / CRATE_HEAPS.length % 1;
+      const point = way[Math.floor(share * way.length)], angle = chance(attempt, number, 121) * Math.PI * 2, away = 60 + chance(attempt, number, 122) * 80;
+      const x = Math.round(point.x + Math.cos(angle) * away), y = Math.round(point.y + Math.sin(angle) * away);
+      if (!heapFits(x, y, heaps)) continue;
+      heaps.push({ x, y, count, number });
+      break;
+    }
+  });
+  const places = [[-30, 6], [24, 14], [2, -20], [52, -14]];
+  return heaps.flatMap(({ x, y, count, number }) => places.slice(0, count).map(([dx, dy], i) =>
+    ({ kind: (i + number) % 3 === 1 ? "barrel" : "crate", x: x + dx, y: y + dy, loot: i === 0 && number < IRON_HEAPS ? 2 : (i + number) % 2 })));
+}
+const crates = placeCrates();
+// Nothing walks around them, so they never block a way.
+for (const crate of crates) if (!crate.broken) landmarks.push(crate.art = { kind: crate.kind, x: crate.x, y: crate.y, size: 1 });
 // A beaten camp marks the nearest places worth a visit that the player hasn't seen, as long as they aren't much more dangerous
 // than the camp was. Returns what it marked, in words.
 const MARKED_PER_CAMP = 2;
@@ -3676,7 +3804,7 @@ function fightOdds(enemy) {
   // Each side spreads its blows over the other, in proportion to health.
   if (!squadHealth) return 0;
   const squadPower = sum(foes, foe => foe.hp / (isGuarded(foe) ? GUARDED_SHARE : 1) / foeHealth *
-    sum(squad, fox => outOfReach(foe, fox) ? 0 : hitDamage(attackOf(fox.assignment), foe.defense) / ATTACK_SECONDS *
+    sum(squad, fox => outOfReach(foe, fox) ? 0 : hitDamage(attackAgainst(fox.assignment, foe), foe.defense) / ATTACK_SECONDS *
       (foe.role === "shieldbearer" && fox.assignment === "archer" ? SHIELD_LETS_THROUGH : 1)));
   const allHealth = sum(squad, fox => fox.hp), foePower = sum(squad, fox => fox.hp / allHealth *
     sum(foes, foe => {
@@ -3951,9 +4079,9 @@ function settlerDefeated(enemy) {
   camp.cleared = true;
   raid.nextAt = Math.max(raid.nextAt, villageTime + RAID_LULL);
   clearSnares(camp);
-  // Camps are too far from home for villagers to fetch the loot, so the squad brings it back.
-  for (const [resource, amount] of Object.entries(camp.loot)) resources[resource] += amount;
-  updateResourceHud();
+  // Camps are too far from home for villagers to fetch the loot, so the King takes it.
+  // It bursts out of the tents as they are torn down.
+  camp.spoils = { until: villageTime + SPOILS_WAIT, parts: shareOut(camp.loot, camp.tents.length) };
   const { captives = 0 } = camp;
   welcomeVillagers(Array.from({ length: captives }, (_, i) => ({ x: camp.x + (i - (captives - 1) / 2) * 26, y: camp.y + 45 })));
   lightRestFire(camp);
@@ -3961,8 +4089,9 @@ function settlerDefeated(enemy) {
   if (camp === stronghold) flyOwnColors();
   refreshOpeningGuide();
   const marked = camp === stronghold ? "" : markFinds(camp);
+  const plan = Object.values(plans).find(plan => plan.camp() === camp);
   showBanner(`${camp.name[0].toUpperCase()}${camp.name.slice(1)} cleared!`,
-    [captives && `${captives} villagers freed.`, marked && `On your map: ${marked}.`].filter(Boolean).join(" "), camp.loot);
+    [plan && plan.news, captives && `${captives} villagers freed.`, marked && `On your map: ${marked}.`].filter(Boolean).join(" "), camp.loot);
   return `The ${camp.name} is cleared! You win ${lootLabel(camp.loot)}.` + (captives ? ` The ${captives} villagers held there are on their way to your village.` : "");
 }
 
@@ -3991,6 +4120,7 @@ const baseBlocked = ({ x, y, fire }) => constructionSites.some(site =>
 const CAMP_FADE = 2.5; // seconds in which the beaten camp fades away around the new building
 let fadingCamp = { items: [], until: 0 };
 function addBase(camp, progress = 0) {
+  collectSpoils(camp);
   const base = { ...planBase(camp), progress }, { size, footprint } = BASES[base.kind];
   const near = item => Math.hypot(item.x - camp.x, item.y - camp.y) < camp.radius + 120 && /^(tent|lodge|fence .*)$/.test(item.kind);
   for (const item of solidLandmarks.filter(near)) { solidLandmarks.splice(solidLandmarks.indexOf(item), 1); solidIndex.remove(item); }
@@ -4127,7 +4257,7 @@ function hitEnemy(boar, attack, from, share = 1) { // `share` is how much of the
   if (!tower) combat.lastBlowAt = villageTime;
   knockBack(boar, from || king, 1.5);
   floatEvent(boar.x, boar.y - liftOf(boar) - 55, shielded ? "Blocked" : "−" + Math.round(damage), shielded ? "#d5dde0" : "#fff2ce");
-  const rank = unit => unit?.assignment === "swordsman" ? 2 : unit?.assignment === "archer" ? 1 : 0;
+  const rank = unit => ({ swordsman: 3, spearman: 2, archer: 1 })[unit?.assignment] ?? 0;
   if (from && !tower && boar.kind !== "weasel" && !shootsFrom(boar) && !(isFlanker(boar) && boar.target) && rank(from) > rank(boar.target)) boar.target = from;
   if (boar.site.settlement) boar.site.settlement.foughtAt = boar.site.settlement.alarmedAt = villageTime;
   if (!tower) for (const ally of groupOf(boar)) ally.target ||= from || king;
@@ -4420,13 +4550,14 @@ function warriorMotion(fox) {
 
 function formationSpot(fox, fighters) {
   const leader = squadLeader();
-  const swords=fighters.filter(f=>f.assignment==="swordsman");
-  const group=fox.assignment==="swordsman" ? swords : fighters.filter(f=>f.assignment==="archer");
+  const group=fighters.filter(f=>f.assignment===fox.assignment);
   const width=Math.max(3,Math.min(8,Math.ceil(Math.sqrt(fighters.length*1.5))));
   const i=group.indexOf(fox), row=Math.floor(i/width);
   const inRow=Math.min(width,group.length-row*width), col=i%width-(inRow-1)/2;
-  const swordRows=fox.assignment==="archer" ? Math.ceil(swords.length/width) : 0;
-  const back=50+(row+swordRows)*32+(swordRows ? ARCHER_FORMATION_GAP : 0), side=col*32;
+  // Swordsmen walk in front, then spearmen, then archers a little farther back.
+  const ahead=WARRIOR_JOBS.slice(0,WARRIOR_JOBS.indexOf(fox.assignment))
+    .reduce((rows,job)=>rows+Math.ceil(fighters.filter(f=>f.assignment===job).length/width),0);
+  const back=50+(row+ahead)*32+(ahead && fox.assignment==="archer" ? ARCHER_FORMATION_GAP : 0), side=col*32;
   const spot = {x:leader.x-kingHeading.x*back-kingHeading.y*side,
                 y:leader.y-kingHeading.y*back+kingHeading.x*side};
   // With his back to a river, places in the water or on the far bank are pulled in to his side. Near a bridge the squad
@@ -4441,11 +4572,11 @@ function formationSpot(fox, fighters) {
   return { x: leader.x, y: leader.y };
 }
 
-// Swordsmen stand along the clearing's edge and archers inside it. All of it heals and stays free of buildings.
+// Swordsmen stand along the clearing's edge, and spearmen and archers inside it. All of it heals and stays free of buildings.
 function guardSpot(fox, fighters, fire) {
   const group = fighters.filter(unit => unit.assignment === fox.assignment), archer = fox.assignment === "archer";
-  const angle = Math.PI * 2 * (group.indexOf(fox) + (archer ? .5 : 0)) / group.length + Math.PI / 2;
-  const reach = archer ? .55 : .9;
+  const angle = Math.PI * 2 * (group.indexOf(fox) + (fox.assignment === "swordsman" ? 0 : .5)) / group.length + Math.PI / 2;
+  const reach = archer ? .55 : fox.assignment === "spearman" ? .72 : .9;
   return { x: fire.x + Math.cos(angle) * fire.rx * reach, y: fire.y + Math.sin(angle) * fire.ry * reach };
 }
 
@@ -4483,7 +4614,7 @@ function opponentFor(fox, enemy, fighters, ordered = enemy, allows = () => true)
       combat.enemies.includes(current) && away(current) < (archer ? ARCHER_RANGE : 90)) return current;
   const cost = enemy => {
     const crowd = fighters.filter(unit => unit !== fox && unit.opponent === enemy && unit.assignment === fox.assignment).length;
-    return away(enemy) + crowd * (archer ? 15 : 45) - (enemy === ordered ? 150 : 0) + (archer && stopsArrows(enemy, fox) ? 250 : 0) + (enemy !== ordered && isGuarded(enemy) ? 250 : 0);
+    return away(enemy) + crowd * (archer ? 15 : 45) - (enemy === ordered ? 150 : 0) + (archer && stopsArrows(enemy, fox) ? 250 : 0) - (fox.assignment === "spearman" && isBig(enemy) ? 60 : 0) + (enemy !== ordered && isGuarded(enemy) ? 250 : 0);
   };
   let best = !ordered || outOfReach(ordered, fox) ? null : ordered, least = Infinity;
   for (const other of groupOf(enemy)) {
@@ -4536,7 +4667,7 @@ function meleePosition(fox, enemy, fighters, radius) {
   if (fox.positionTarget !== enemy) {
     const bearing = Math.atan2(fox.y - enemy.y, fox.x - enemy.x);
     const slots = Array.from({length: 10}, (_, index) => index * Math.PI / 5);
-    const taken = fighters.filter(unit => unit !== fox && unit.positionTarget === enemy);
+    const taken = fighters.filter(unit => unit !== fox && unit.positionTarget === enemy && unit.assignment === fox.assignment); // spearmen have a ring of their own, farther out
     const angle = slots
       .filter(slot => !taken.some(unit => Math.cos(unit.meleeAngle - slot) > Math.cos(.3)))
       .sort((a, b) => Math.cos(b - bearing) - Math.cos(a - bearing))[0];
@@ -4547,11 +4678,11 @@ function meleePosition(fox, enemy, fighters, radius) {
   return {x: enemy.x + Math.cos(fox.meleeAngle) * radius, y: enemy.y + Math.sin(fox.meleeAngle) * radius};
 }
 
-// After a swing, a swordsman takes a short step to one side, and steps back after the next.
+// After a swing, a swordsman or spearman takes a short step to one side, and steps back after the next.
 function shiftFeet(fox, enemy, fighters, radius) {
   const turn = fox.steppedAside ? -fox.steppedAside : Math.random() < .5 ? -SIDE_STEP : SIDE_STEP;
   const angle = fox.meleeAngle + turn;
-  if (fighters.some(unit => unit !== fox && unit.assignment === "swordsman" && unit.positionTarget === enemy &&
+  if (fighters.some(unit => unit !== fox && unit.assignment === fox.assignment && unit.positionTarget === enemy &&
         Math.cos(unit.meleeAngle - angle) > Math.cos(.45)) ||
       !canStand(enemy.x + Math.cos(angle) * radius, enemy.y + Math.sin(angle) * radius, fox.radius)) return;
   fox.meleeAngle = angle;
@@ -4575,7 +4706,7 @@ function archerPosition(fox, enemy, fighters) {
   const distance = ARCHER_DISTANCE + Math.min(row, 1) * 28;
   let angle = Math.atan2(fox.y - enemy.y, fox.x - enemy.x);
   if (away(fox) > ARCHER_RANGE) {
-    const swords = fighters.filter(unit => unit.assignment === "swordsman" && unit.positionTarget === enemy);
+    const swords = fighters.filter(unit => unit.assignment !== "archer" && unit.positionTarget === enemy);
     const front = swords.length ? { x: swords.reduce((sum, unit) => sum + unit.x, 0) / swords.length,
       y: swords.reduce((sum, unit) => sum + unit.y, 0) / swords.length } : combat.order === "defend" ? guardedFire : squadLeader();
     if (away(front) > 12) angle = Math.atan2(front.y - enemy.y, front.x - enemy.x);
@@ -4599,13 +4730,13 @@ function takeTurns(enemy, name, gap) {
   for (const other of groupOf(enemy)) if (other !== enemy) other[name] = Math.max(other[name] ?? 0, villageTime + gap);
 }
 // Whoever shoots at the squad picks a target for each shot: a little less often the nearest archer than the
-// nearest swordsman. Swordsmen still draw most fighters with a blade, so they fall more often, but not almost alone.
+// nearest swordsman or spearman. Swordsmen still draw most fighters with a blade, so they fall more often, but not almost alone.
 const SHOTS_AT_ARCHERS = .45;
 function shooterPrey(enemy, targets) {
   const away = unit => Math.hypot(unit.x - enemy.x, unit.y - enemy.y), reach = shootsFrom(enemy);
   const inRange = targets.filter(unit => unit !== king && away(unit) < reach).sort((a, b) => away(a) - away(b));
-  const job = Math.random() < SHOTS_AT_ARCHERS ? "archer" : "swordsman";
-  return inRange.find(unit => unit.assignment === job && clearShot(enemy, unit)) ?? inRange.find(unit => clearShot(enemy, unit)) ?? null;
+  const atArcher = Math.random() < SHOTS_AT_ARCHERS;
+  return inRange.find(unit => (unit.assignment === "archer") === atArcher && clearShot(enemy, unit)) ?? inRange.find(unit => clearShot(enemy, unit)) ?? null;
 }
 // In a camp's fight, some of those with blades dash past the swordsmen to get at the archers.
 const FLANKERS = .3, FLANKER_SPEED = 200;
@@ -4713,6 +4844,7 @@ function updateCombat(dt) {
     needsDraw = true;
   }
   updateSkirmish(squad, enemies, leader);
+  chooseSmashes(squad);
   // Someone attacked by another group deals with that first. The others join the fight that is on.
   const joinsAgainst = fox => {
     const { skirmish } = combat, allows = enemy => isHunted(enemy, leader);
@@ -4725,6 +4857,8 @@ function updateCombat(dt) {
     if (fox.push) continue;
     const onGuard = defending || fox.guard;
     const restFoe = onGuard ? null : nearestFoe(restIntruders, fox);
+    if (restFoe) fox.smash = null; // raiders come first
+    if (fox.smash && !dodge(fox, dt)) { smashOn(fox, dt); continue; }
     if (resting && !onGuard && !restFoe) {
       const i = squad.indexOf(fox), count = Math.max(1, squad.length);
       const angle = Math.PI * 2 * i / count + Math.PI / 2;
@@ -4738,7 +4872,7 @@ function updateCombat(dt) {
     const boar = ordered ? opponentFor(fox, ordered, fighters) : onGuard ? nearestFoe(fox.guard ? homeIntruders : intruders, fox) : restFoe ?? joinsAgainst(fox);
     const engage = boar && boar.hp > 0;
     if (engage) {
-      const archer = fox.assignment === "archer", range = archer ? ARCHER_RANGE : boar.radius+fox.radius+8;
+      const archer = fox.assignment === "archer", range = archer ? ARCHER_RANGE : boar.radius+fox.radius+8+(fox.assignment === "spearman" ? SPEAR_REACH : 0);
       const blocked = () => archer && !clearShot(fox, boar);
       const swinging = fox.attackUntil > villageTime;
       if (archer) {
@@ -4766,7 +4900,7 @@ function updateCombat(dt) {
         if (archer) {
           arrows.push({x:fox.x,y:fox.y,target:boar,from:fox,attack:attackOf("archer"),life:2,share:strikesFirst(fox)});
         } else {
-          hitEnemy(boar,attackOf("swordsman"),fox,strikesFirst(fox));
+          hitEnemy(boar,attackAgainst(fox.assignment,boar),fox,strikesFirst(fox));
           if (!isSettler(boar)) shiftFeet(fox, boar, fighters, range - 5); // in a crowd everyone holds their place
         }
         needsDraw = true;
@@ -5861,6 +5995,7 @@ sailHomeButton.addEventListener("click", () => { boat.sailingHome = !boat.sailin
 // The row under the supplies counts foxes by role. Each count opens the menu that manages it.
 const idleRole = document.querySelector("#idle-role");
 const quickAssign = document.querySelector("#quick-assign");
+const squadOf = job => workers.filter(fox => fox.assignment === job && !fox.guard).length;
 function refreshRoles(counts) {
   for (const [role, count] of Object.entries(counts)) {
     const element = document.querySelector(`[data-count="${role}"]`);
@@ -5883,25 +6018,23 @@ function refreshRoles(counts) {
   idleRole.disabled = !counts.idle;
   if (!counts.idle) closeQuickAssign();
 }
-// The badge beside the squad orders counts swordsmen and archers, drawn with the gear they carry now.
+// The bar under the roles splits the squad by kind, each part with its count and the weapon it carries now. A tap opens Warriors.
+// A crown shows when some stay home, as these are only the ones who follow the King.
 const squadCount = document.querySelector("#squad-count");
-function refreshSquadCount(swordsman, archer) {
-  squadCount.hidden = !swordsman && !archer;
+function refreshSquadCount(counts) {
+  squadCount.hidden = !Object.values(counts).some(Boolean);
   if (squadCount.hidden) return;
-  squadCount.classList.toggle("kings", homeGuard().length > 0); // a crown, as these are only the ones who follow the King
-  const gear = ["swordsman", "archer"].flatMap(job => Object.values(upgrades[job]).map(ladder => ladder.tool)).join();
-  if (squadCount.dataset.gear !== gear) {
-    squadCount.dataset.gear = gear;
-    for (const face of squadCount.querySelectorAll("canvas")) drawPortrait(face, "fox", face.dataset.face);
+  squadCount.classList.toggle("kings", homeGuard().length > 0);
+  for (const [job, count] of Object.entries(counts)) {
+    const part = squadCount.querySelector(`[data-part="${job}"]`), number = part.querySelector("b"), icon = part.querySelector("canvas");
+    const tool = String(upgrades[job].weapon.tool);
+    part.hidden = !count;
+    part.style.flexGrow = count;
+    if (number.textContent !== String(count)) number.textContent = count;
+    if (icon.dataset.tool !== tool) { icon.dataset.tool = tool; drawTool(icon, job, "weapon", Number(tool)); }
   }
-  const label = `${warriorCount("swordsman", swordsman)}, ${warriorCount("archer", archer)}`;
-  if (squadCount.getAttribute("aria-label") === label) return;
-  squadCount.setAttribute("aria-label", label);
-  for (const [job, count] of Object.entries({ swordsman, archer })) {
-    const number = squadCount.querySelector(`[data-count="${job}"]`);
-    number.textContent = count;
-    number.parentElement.classList.toggle("none", !count);
-  }
+  const label = "Warriors: " + WARRIOR_JOBS.filter(job => counts[job]).map(job => warriorCount(job, counts[job])).join(", ");
+  if (squadCount.getAttribute("aria-label") !== label) squadCount.setAttribute("aria-label", label);
 }
 function closeQuickAssign() {
   quickAssign.hidden = true;
@@ -5957,8 +6090,7 @@ function update(dt) {
     noticeFloats();
   }
   document.querySelector(".squad-actions").hidden = !counts.warriors;
-  const squadOf = job => workers.filter(fox => fox.assignment === job && !fox.guard).length;
-  refreshSquadCount(squadOf("swordsman"), squadOf("archer"));
+  refreshSquadCount(Object.fromEntries(WARRIOR_JOBS.map(job => [job, squadOf(job)])));
   // Defend can be given near the town hall, and stays in view while it is the current order.
   defendButton.hidden = combat.order !== "defend" && Math.hypot(king.x - nearestFire(king).x, king.y - nearestFire(king).y) > GUARD_RANGE;
 
@@ -5968,6 +6100,7 @@ function update(dt) {
   updateCombat(dt);
   updateEvents(dt);
   updateFinds();
+  updatePickups();
   announceRenown();
   updateDanger();
   updateWayHome();
@@ -6008,17 +6141,149 @@ function noticeEnemies() {
       : `Lost villagers! Beat the ${find.guards[0]}s to free them.`);
   }
 }
+function claimCart(find) {
+  find.claimed = find.found = true;
+  find.cart.skin = "empty cart";
+  spill(CART_LOADS[find.level], find);
+  needsDraw = true;
+}
+const squadBeside = spot => workers.some(fox => isWarrior(fox) && !fox.guard && Math.hypot(fox.x - spot.x, fox.y - spot.y) < SQUAD_NEAR);
+// Alone, the King opens carts and crates himself.
 function updateFinds() {
   if (flight.airborne || boat.aboard) return;
-  for (const find of finds) {
-    if (find.kind !== "cart" || find.claimed || awayFrom(find) > CART_REACH) continue;
-    find.claimed = find.found = true;
-    find.cart.skin = "empty cart";
-    const loot = CART_LOADS[find.level];
-    win(loot, find);
-    showNotice("Cart supplies taken!", loot);
-    needsDraw = true;
+  for (const find of finds) if (find.kind === "cart" && !find.claimed && awayFrom(find) < CART_REACH && !squadBeside(find)) claimCart(find);
+  for (const crate of crates) if (!crate.broken && awayFrom(crate) < 40 && !squadBeside(crate)) breakCrate(crate);
+  for (const camp of settlements) if (camp.spoils && villageTime > camp.spoils.until) collectSpoils(camp);
+}
+
+// Smashing. Crates, carts and the tents of beaten camps near the King each draw one warrior, who runs over and breaks it.
+const SMASH_REACH = 215, SMASH_GIVE_UP = 300, SMASH_SECONDS = 2.5, SQUAD_NEAR = 330, SPLINTERS_LIE = 5;
+const splinters = []; // broken crates, until they are gone from the ground
+function smashables() {
+  const near = spot => awayFrom(spot) < SMASH_REACH;
+  return [...crates.filter(crate => !crate.broken && near(crate)).map(crate => ({ thing: crate, x: crate.x, y: crate.y, room: 25, smash: () => breakCrate(crate) })),
+    ...finds.filter(find => find.kind === "cart" && !find.claimed && near(find)).map(find => ({ thing: find, x: find.x, y: find.y, room: 52, smash: () => claimCart(find) })),
+    ...settlements.filter(camp => camp.cleared && !baseAt(camp) && Math.hypot(camp.x - king.x, camp.y - king.y) < camp.radius + SMASH_REACH).flatMap(camp => camp.tents
+      .map(([dx, dy], number) => ({ thing: camp.name + number, x: camp.x + dx, y: camp.y + dy, room: 48, smash: () => tearDown(camp, number, true) }))
+      .filter((tent, number) => !camp.torn?.includes(number) && near(tent)))];
+}
+function chooseSmashes(squad) {
+  const free = !inFight() && !flight.airborne && !boat.aboard && ["follow", "retreat"].includes(combat.order);
+  for (const fox of workers) if (fox.smash && (!free || !isWarrior(fox) || fox.guard || awayFrom(fox.smash) > SMASH_GIVE_UP)) fox.smash = null;
+  if (!free || !squad.length) return;
+  for (const target of smashables()) {
+    if (squad.some(fox => fox.smash?.thing === target.thing)) continue;
+    // Archers leave it to the others when they can.
+    const cost = fox => Math.hypot(fox.x - target.x, fox.y - target.y) + (fox.assignment === "archer" ? 90 : 0);
+    const fox = squad.filter(fox => !fox.smash && !fox.push && cost(fox) < SQUAD_NEAR).sort((a, b) => cost(a) - cost(b))[0];
+    if (fox) fox.smash = { ...target, side: fox.x < target.x ? -1 : 1, since: villageTime };
   }
+}
+function smashOn(fox, dt) {
+  const { smash } = fox, spot = { x: smash.x + smash.side * smash.room, y: smash.y + 5 };
+  needsDraw = true;
+  if (smash.hitAt) {
+    fox.step = 0;
+    if (villageTime >= smash.hitAt) { smash.smash(); fox.smash = fox.combatPath = null; }
+  } else if (Math.hypot(fox.x - spot.x, fox.y - spot.y) < 14 || villageTime - smash.since > SMASH_SECONDS) {
+    fox.facing = -smash.side;
+    fox.aim = { x: -smash.side, y: 0 };
+    fox.attackUntil = villageTime + SWING_SECONDS;
+    smash.hitAt = villageTime + SWING_SECONDS * .5;
+  } else followMove(fox, spot, dt, WARRIOR_SPEED * 1.3);
+  updateHop(fox, false, dt);
+}
+function breakCrate(crate) {
+  if (crate.broken) return;
+  crate.broken = true;
+  crate.art.skin = "splinters";
+  splinters.push({ art: crate.art, until: villageTime + SPLINTERS_LIE });
+  spill(CRATE_LOOT[crate.loot], crate);
+}
+// Tears down one tent of a beaten camp. Its share of the camp's loot bursts out.
+function tearDown(camp, number, burst = false) {
+  if (camp.torn?.includes(number)) return;
+  (camp.torn ??= []).push(number);
+  const x = camp.x + camp.tents[number][0], y = camp.y + camp.tents[number][1];
+  const tent = solidLandmarks.find(item => item.kind === "tent" && item.x === x && item.y === y);
+  if (tent) {
+    tent.skin = "torn tent";
+    solidLandmarks.splice(solidLandmarks.indexOf(tent), 1); solidIndex.remove(tent);
+    terrainVersion++;
+  }
+  if (burst && camp.spoils) {
+    spill(camp.spoils.parts[number], { x, y });
+    camp.spoils.parts[number] = {};
+  }
+  needsDraw = true;
+}
+// Loot in equal parts, with the odd pieces in the first ones.
+const shareOut = (loot, count) => Array.from({ length: count }, (_, i) => Object.fromEntries(Object.entries(loot)
+  .map(([resource, amount]) => [resource, Math.floor(amount / count) + (i < amount % count ? 1 : 0)])));
+const addLoot = (total, loot) => { for (const [resource, amount] of Object.entries(loot)) total[resource] += amount; };
+// The loot of tents still standing goes home by itself after a while, so none is ever lost.
+const SPOILS_WAIT = 30;
+function collectSpoils(camp) {
+  if (!camp.spoils) return;
+  for (const part of camp.spoils.parts) addLoot(resources, part);
+  camp.spoils = null;
+  updateResourceHud();
+}
+
+// Drops. They burst out, lie on the ground and fly to the King when he is near. What he leaves goes home by itself, in full.
+const PICKUP_FALL = .45, PICKUP_REST = .3, PICKUP_REACH = 150, PICKUP_FLIES = .42, PICKUP_WAIT = 20;
+const pickups = [], swept = { loot: {}, at: 0 };
+function spill(loot, from) {
+  const pieces = Object.entries(loot).filter(([, amount]) => amount).flatMap(([resource, amount]) =>
+    shareOut({ [resource]: amount }, amount >= 30 ? 3 : amount >= 8 ? 2 : 1).map(part => ({ resource, amount: part[resource] })));
+  const first = Math.random() * Math.PI * 2;
+  pieces.forEach((piece, i) => {
+    const angle = first + i * Math.PI * 2 / pieces.length, away = 30 + Math.random() * 26;
+    pickups.push({ ...piece, x: from.x + Math.cos(angle) * away, y: from.y + 6 + Math.sin(angle) * away * .7, from: { x: from.x, y: from.y - 12 }, at: villageTime, flyAt: null });
+  });
+}
+function updatePickups() {
+  for (let i = pickups.length - 1; i >= 0; i--) {
+    const drop = pickups[i], age = villageTime - drop.at;
+    if (drop.flyAt === null && age > PICKUP_FALL + PICKUP_REST && awayFrom(drop) < PICKUP_REACH && !flight.airborne && !boat.aboard) drop.flyAt = villageTime;
+    const arrived = drop.flyAt !== null && villageTime - drop.flyAt >= PICKUP_FLIES;
+    if (!arrived && (drop.flyAt !== null || age < PICKUP_WAIT)) continue;
+    pickups.splice(i, 1);
+    resources[drop.resource] += drop.amount;
+    if (arrived) { swept.loot[drop.resource] = (swept.loot[drop.resource] ?? 0) + drop.amount; swept.at = villageTime; }
+    else if (isVisible(drop)) floatLoot(drop.x, drop.y - 20, drop.resource, drop.amount);
+    updateResourceHud();
+  }
+  // One number for each supply, once the last piece of a sweep is in.
+  const loot = Object.entries(swept.loot);
+  if (loot.length && villageTime - swept.at > .25) {
+    loot.forEach(([resource, amount], index) => floatLoot(king.x, king.y - 78 - index * 28, resource, amount));
+    swept.loot = {};
+  }
+  for (let i = splinters.length - 1; i >= 0; i--) {
+    if (villageTime < splinters[i].until) continue;
+    const drawn = scenery.find(item => item.source === splinters[i].art);
+    if (drawn) { scenery.splice(scenery.indexOf(drawn), 1); sceneryIndex.remove(drawn); }
+    splinters.splice(i, 1);
+  }
+  if (pickups.length || splinters.length) needsDraw = true;
+}
+// The supplies with everything still on the ground or in a beaten camp's tents, so that a saved village loses nothing.
+function withLooseLoot() {
+  const total = { ...resources };
+  for (const { resource, amount } of pickups) total[resource] += amount;
+  for (const { spoils } of settlements) for (const part of spoils?.parts ?? []) addLoot(total, part);
+  return total;
+}
+function drawPickup({ resource, x, y, from, at, flyAt }) {
+  const fall = clamp((villageTime - at) / PICKUP_FALL, 0, 1), fly = flyAt === null ? 0 : clamp((villageTime - flyAt) / PICKUP_FLIES, 0, 1), pull = fly * fly;
+  const spotX = from.x + (x - from.x) * fall, spotY = from.y + (y - from.y) * fall;
+  ctx.save();
+  ctx.translate(spotX + (king.x - spotX) * pull, spotY + (king.y - 34 - spotY) * pull);
+  if (!fly) ellipse(ctx, 0, 6, 12, 4.4, "#3c382b66");
+  const size = 30 * (1 - fly * .35);
+  ctx.drawImage(resourcePictures[resource], -size / 2, -size * .7 - Math.sin(Math.PI * fall) * 44 - Math.sin(Math.PI * fly) * 26, size, size);
+  ctx.restore();
 }
 
 function nearTownHall() {
@@ -6123,7 +6388,7 @@ function cancelRecruit(recruit) {
   needsDraw = true;
 }
 
-const assignmentNames = { wood: "Wood", stone: "Stone", food: "Food", idle: "Idle", training: "Training", swordsman: "Swordsman", archer: "Archer" };
+const assignmentNames = { wood: "Wood", stone: "Stone", food: "Food", idle: "Idle", training: "Training", swordsman: "Swordsman", spearman: "Spearman", archer: "Archer" };
 
 function noWorkReason(fox) {
   if (villageTime - (fox.stuckSince ?? villageTime) < 1.5) return "Looking for work";
@@ -6156,7 +6421,7 @@ function workerActivity(fox) {
 }
 
 function refreshStaffing() {
-  const counts = { wood: 0, stone: 0, food: 0, idle: 0, training: 0, swordsman: 0, archer: 0 };
+  const counts = { wood: 0, stone: 0, food: 0, idle: 0, training: 0, swordsman: 0, spearman: 0, archer: 0 };
   for (const fox of workers) counts[fox.assignment]++;
   const roster = workers.map(fox => {
     const assignment = assignmentNames[fox.assignment];
@@ -6674,6 +6939,35 @@ function drawOreVein(paint, mined) {
 }
 
 // A handcart left in the grass, with logs and stones in it until the King takes them.
+function drawCrate(paint) {
+  ellipse(paint, 1, 5, 25, 7, GRASS_SHADE);
+  smoothOutlined(paint, "#d39a58", "M-20 -27 L20 -27 L20 5 L-20 5 Z", 3);
+  smoothOutlined(paint, "#ecc07f", "M-20 -27 L-14 -36 L25 -36 L20 -27 Z", 2.6);
+  smoothOutlined(paint, "#9d6838", "M20 -27 L25 -36 L25 -4 L20 5 Z", 2.4);
+  smoothLine(paint, "#8f5b34", 4, "M-17 2 L17 -24"); smoothLine(paint, "#8f5b34", 2.2, "M-20 -21 L20 -21 M-20 -1 L20 -1");
+}
+function drawBarrel(paint) {
+  ellipse(paint, 1, 5, 20, 7, GRASS_SHADE);
+  smoothOutlined(paint, "#b97843", "M-13 -34 C-19 -22 -19 -8 -13 4 C-5 8 5 8 13 4 C19 -8 19 -22 13 -34 Z", 3);
+  ellipse(paint, 0, -34, 14.4, 5.8, ink); ellipse(paint, 0, -34, 11.6, 3.6, "#e0a868");
+  smoothLine(paint, ink, 5.4, "M-16.6 -22 C-6 -18 6 -18 16.6 -22 M-16.6 -6 C-6 -2 6 -2 16.6 -6"); smoothLine(paint, "#a9b7c0", 2.6, "M-16.6 -22 C-6 -18 6 -18 16.6 -22 M-16.6 -6 C-6 -2 6 -2 16.6 -6");
+}
+// What is left of a crate or barrel for a moment.
+function drawSplinters(paint) {
+  for (const [x, y, turn] of [[-20, 0, .3], [-4, 5, -.5], [14, 1, .9], [24, -7, -.2], [-12, -9, 1.2]]) {
+    paint.save();
+    paint.translate(x, y); paint.rotate(turn);
+    smoothOutlined(paint, "#c68d50", "M-9 -3 L7 -3.4 L10 0 L7 3.2 L-9 3 L-6 0 Z", 2.2);
+    paint.restore();
+  }
+}
+// The poles and cloth of a tent the squad has torn down.
+function drawTornTent(paint) {
+  ellipse(paint, 0, 3, 40, 8, "#34432833");
+  smoothOutlined(paint, "#a98d62", "M-36 3 C-30 -6 -18 -9 -8 -7 C2 -12 18 -9 34 2 C22 9 -20 9 -36 3 Z", 2);
+  smoothFill(paint, "#8d7350", "M-4 -6 C6 -9 20 -6 30 1.6 C20 6 10 6 2 5 Z");
+  for (const pole of ["M-27 -7 L6 6", "M24 -9 L-8 5"]) { smoothLine(paint, ink, 6.4, pole); smoothLine(paint, "#8a5f3c", 2.8, pole); }
+}
 function drawCart(paint, empty) {
   ellipse(paint, 2, 5, 60, 12, GRASS_SHADE);
   smoothLine(paint, ink, 8, "M38 -20 L66 -2");
@@ -7246,7 +7540,11 @@ function drawTool(icon, job, part, tool) {
     smoothLine(paint, "#72513b", 2.6, "M0 8 L0 15");
     smoothLine(paint, ink, 6.4, "M-7 7.5 L7 7.5");
     smoothLine(paint, HILT_COLORS[tool], 3, "M-7 7.5 L7 7.5");
-  } else if (job === "swordsman") {
+  } else if (job === "spearman" && part === "weapon") {
+    paint.rotate(.7);
+    paint.translate(0, 6); paint.scale(.9, .72);
+    drawSpear(paint, tool);
+  } else if (part === "armor" && job !== "archer") {
     if (tool) { // the helmet stands behind the shield
       drawAt(paint, -5, 27, 0, .78, () => drawHelmet(paint, tool));
       paint.translate(5, 5); paint.scale(.74, .74);
@@ -7395,6 +7693,38 @@ function drawSnare(paint, snare) {
   }
   paint.restore();
 }
+function drawSpear(paint, tool) {
+  const shaft = "M0 24 L0 -30", wide = 4.6 + tool * .35, long = 15 + tool;
+  smoothLine(paint, ink, 5.6, shaft); smoothLine(paint, "#a5713f", 2.6, shaft);
+  smoothOutlined(paint, SWORD_COLORS[tool], `M0 ${-30 - long} C${wide * .9} ${-30 - long * .55} ${wide} -34 0 -28 C${-wide} -34 ${-wide * .9} ${-30 - long * .55} 0 ${-30 - long} Z`, 1.9);
+  smoothLine(paint, SWORD_SHADES[tool], 1.2, `M0 -32 L0 ${-26 - long}`);
+  smoothLine(paint, ink, 5.6, "M-2.6 -27 L2.6 -27"); smoothLine(paint, tool === STEEL ? GOLD : "#d9553f", 3, "M-2.6 -27 L2.6 -27");
+}
+// Spearmen wear a band around the ears until the first armor upgrade, and then a hat with a wide brim.
+function drawBrimmedHat(paint, tool) {
+  if (!tool) {
+    const band = "M-15.6 -37 C-8 -43 4 -44 12 -41";
+    smoothLine(paint, ink, 7, band); smoothLine(paint, "#4d86a8", 3.6, band);
+    return;
+  }
+  const color = [null, "#8a7a5a", "#e0a050", "#7d93a5", "#4c5868"][tool];
+  smoothOutlined(paint, color, "M-13 -41 C-13 -52 -6 -56 0 -55 C7 -54.6 10 -49 10.4 -43 Z", 2.1);
+  smoothOutlined(paint, color, "M-24 -36 C-18 -44 -8 -46 0 -46 C8 -46 15 -44.6 19 -39 C8 -42.6 -10 -41.6 -24 -36 Z", 2.1);
+  if (tool === STEEL) smoothLine(paint, GOLD, 2, "M-13 -44.6 C-5 -48 4 -48 10 -46");
+}
+// A scarf, a chest plate and a long spear, which levels toward the enemy as it thrusts.
+function drawSpearman(paint, animal) {
+  const { weapon, armor } = animal.gear ?? upgrades.spearman;
+  const swing = animal.attackUntil > villageTime ? 1 - (animal.attackUntil - villageTime) / SWING_SECONDS : 0, thrust = Math.sin(Math.PI * swing ** .6);
+  smoothOutlined(paint, "#3b6a88", "M-13 -26 C-5 -23 4 -23 12 -26 L12 -20 C4 -16.6 -5 -16.6 -13 -20 Z", 1.8);
+  if (armor.tool) block(paint, -9, -19, 18, 10, 3, SHIELD_COLORS[armor.tool], ink, 1.9);
+  paint.save();
+  paint.translate(9 + thrust * 14, -16);
+  paint.rotate(swing ? 1.42 : .32);
+  drawSpear(paint, weapon.tool);
+  paint.restore();
+  ellipse(paint, 9.6 + thrust * 14, -15.6, 4.6, 4.4, ink); ellipse(paint, 9.6 + thrust * 14, -15.6, 2.8, 2.6, "#e9843f");
+}
 function drawAnimal(paint, animal) {
   const flying = animal === king && flight.height > 0;
   const motion = isWarrior(animal) ? warriorMotion(animal) : null;
@@ -7423,7 +7753,7 @@ function drawAnimal(paint, animal) {
   const owl = animal.kind === "owl";
   const wolf = animal.kind === "wolf";
   const royal = stag || owl || wolf;
-  const tunic = settler ? settler.tunic : animal.kind === "otter" ? traderLook.tunic : stag ? "#c84f3b" : owl ? "#795895" : wolf ? "#48759c" : animal.assignment === "archer" ? "#638f46" : "#e3b83e";
+  const tunic = settler ? settler.tunic : animal.kind === "otter" ? traderLook.tunic : stag ? "#c84f3b" : owl ? "#795895" : wolf ? "#48759c" : animal.assignment === "archer" ? "#638f46" : animal.assignment === "spearman" ? "#4d86a8" : "#e3b83e";
 
   if (wolf) drawBanner(paint, tier);
   if (animal.role === "chieftain") smoothOutlined(paint, "#9c3a33", "M-8 -30 C-18 -26 -24 -12 -27 -2 C-20 1 -8 1 0 -3 L6 -28 Z", 2.2);
@@ -7470,6 +7800,7 @@ function drawAnimal(paint, animal) {
   const armor = isWarrior(animal) ? (animal.gear ?? upgrades[animal.assignment]).armor.tool : 0;
   if (animal.assignment === "archer" && animal.kind !== "rat" && (settler || armor)) drawHood(paint, animal.kind, armor);
   if (animal.assignment === "swordsman" && !settler && armor) drawHelmet(paint, armor);
+  if (animal.assignment === "spearman") { drawBrimmedHat(paint, armor); drawSpearman(paint, animal); }
   if (animal.role === "slinger") drawSling(paint, animal);
   else if (settler && animal.assignment === "swordsman" && animal.role !== "shieldbearer") drawCampWeapon(paint, animal);
   else if (animal.assignment === "swordsman") {
@@ -7749,6 +8080,10 @@ function getScenerySprite(item) {
     case "dock": drawDock(paint); break;
     case "tree": drawTree(paint, PLUS ? AUTUMN_LEAVES[autumnLeaf(item)] : undefined); break;
     case "golden tree": drawTree(paint, ["#e8b02f", "#f7cf57", "#ffeaa0"]); break;
+    case "crate": drawCrate(paint); break;
+    case "barrel": drawBarrel(paint); break;
+    case "splinters": drawSplinters(paint); break;
+    case "torn tent": drawTornTent(paint); break;
     case "cart": case "empty cart": drawCart(paint, item.kind === "empty cart"); break;
     case "ore vein": case "mined vein": drawOreVein(paint, item.kind === "mined vein"); break;
     case "hall": drawBuilding(paint, "hall"); break;
@@ -8013,6 +8348,13 @@ function trainingQueueGroups(queue) {
   }
   return groups;
 }
+function drawJobIcon(job, x, y, size) {
+  if (job !== "spearman") { ctx.font = `${size}px Nunito, system-ui, sans-serif`; ctx.fillStyle = "#fff"; ctx.fillText(job === "swordsman" ? "🗡️" : "🏹", x, y); return; }
+  ctx.save();
+  ctx.translate(x, y); ctx.rotate(.7); ctx.scale(size / 58, size / 66); ctx.translate(0, 10);
+  drawSpear(ctx, upgrades.spearman.weapon.tool);
+  ctx.restore();
+}
 function drawTrainingIndicator(site) {
   const queue = site.trainingQueue;
   const x = site.x, y = site.y - 145 * (site.size || 1);
@@ -8023,8 +8365,8 @@ function drawTrainingIndicator(site) {
   // The active trainee has its own larger badge and timer.
   block(ctx,x-20,y-34,40,36,7,"#795333",null);
   block(ctx,x-17,y-31,34,30,6,"#f5d79c",null);
-  ctx.textAlign="center"; ctx.textBaseline="middle"; ctx.font="22px Nunito, system-ui, sans-serif";
-  ctx.fillStyle="#fff"; ctx.fillText(queue[0].job === "swordsman" ? "🗡️" : "🏹",x,y-16);
+  ctx.textAlign="center"; ctx.textBaseline="middle";
+  drawJobIcon(queue[0].job,x,y-16,22);
   block(ctx,x-27,y+5,54,7,3,"#493524",null);
   if (progress) block(ctx,x-25,y+7,50*progress,3,1,"#f7c962",null);
   ctx.font="bold 10px Nunito, system-ui"; ctx.fillStyle="#fff1c7";
@@ -8034,8 +8376,7 @@ function drawTrainingIndicator(site) {
     const bx=x+36+i*40;
     block(ctx,bx-13,y-30,26,24,5,"#795333",null);
     block(ctx,bx-11,y-28,22,20,4,"#f5d79c",null);
-    ctx.font="15px Nunito, system-ui, sans-serif"; ctx.fillStyle="#fff";
-    ctx.fillText(group.job === "swordsman" ? "🗡️" : "🏹",bx,y-18);
+    drawJobIcon(group.job,bx,y-18,15);
     block(ctx,bx+7,y-18,22,16,5,"#493524",null);
     ctx.font="bold 10px Nunito, system-ui"; ctx.fillStyle="#fff1c7";
     ctx.fillText(`×${group.count}`,bx+18,y-10);
@@ -8187,6 +8528,7 @@ function draw(now = 0) {
     }
     ctx.restore();
   }
+  for (const drop of pickups) if (!drop.flyAt && isVisible(drop)) drawPickup(drop);
   for (const snare of snares) if (isVisible(snare)) drawSnare(ctx, snare);
   for (const item of floatsShown()) if (isVisible(item)) drawFloat(ctx, item);
   const vessels = boat.dock ? [boat, ...boat.rafts].filter(isVisible) : [];
@@ -8280,6 +8622,7 @@ function draw(now = 0) {
     }
   }
 
+  for (const drop of pickups) if (drop.flyAt) drawPickup(drop);
   drawWoodsBeyond();
   drawClearingLabel();
   for (const arrow of arrows) {
@@ -8440,7 +8783,7 @@ for (const id of ["#village-shortcut", "#workers-role"]) document.querySelector(
   if (!ruler) return;
   if (villageDialog.open && !villagersPanel.hidden && !selectedFox) closeVillageDialog(); else openVillageDialog();
 });
-for (const [id, menu] of [["#warriors-shortcut", "train"], ["#warriors-role", "train"], ["#upgrades-shortcut", "upgrades"]])
+for (const [id, menu] of [["#warriors-shortcut", "train"], ["#warriors-role", "train"], ["#squad-count", "train"], ["#upgrades-shortcut", "upgrades"]])
   document.querySelector(id).addEventListener("click", () => {
     if (!ruler) return;
     if (shownMenu() === menu) closeVillageDialog(); else openBarracks(menu);
@@ -8467,6 +8810,7 @@ for (const card of document.querySelectorAll("[data-train]")) {
 for (const button of document.querySelectorAll("[data-switch]")) {
   button.addEventListener("click", () => switchWarrior(button.dataset.switch));
 }
+for (const button of document.querySelectorAll("[data-free]")) button.addEventListener("click", () => freeWarrior(button.dataset.free));
 for (const tab of document.querySelectorAll("[data-warrior-tab]")) {
   tab.addEventListener("click", () => {
     shownWarrior = tab.dataset.warriorTab;
@@ -8667,7 +9011,7 @@ window.addEventListener("keydown", event => {
         : barracksPanel.hidden ? villagersPanel : barracksPanel;
       if (panel.hidden) return;
       const selector = selectedFox ? "[data-job]"
-        : barracksPanel.hidden ? "[data-staff] [data-change]" : "[data-switch], #home-guard button, [data-train] button, [data-warrior-tab], [data-upgrade]";
+        : barracksPanel.hidden ? "[data-staff] [data-change]" : "[data-free], [data-switch], #home-guard button, [data-train] button, [data-warrior-tab], #learn-spearman, [data-upgrade]";
       const buttons = [...panel.querySelectorAll(selector)].filter(button => !button.disabled && button.offsetParent);
       if (buttons.length) {
         event.preventDefault();
@@ -9261,8 +9605,8 @@ function clearOfPanels(x, y, half, up, down) {
   }
   return [camera.x + left * unit, camera.y + top * unit];
 }
-// Lifts a pointer off the menu, the warrior counts and the action buttons. Where an open goal leaves no room above them, it goes beside them.
-const lowerBars = [".main-nav", "#squad-count", ".fight-slot", ".context-actions"].map(name => document.querySelector(name)); // from the bottom up
+// Lifts a pointer off the menu and the action buttons. Where an open goal leaves no room above them, it goes beside them.
+const lowerBars = [".main-nav", ".fight-slot", ".context-actions"].map(name => document.querySelector(name)); // from the bottom up
 function clearOfLowerBars(x, y, half) {
   const unit = camera.width / canvas.clientWidth, view = canvas.getBoundingClientRect(), gap = 4;
   let left = (x - camera.x) / unit, top = (y - camera.y) / unit;
@@ -9759,9 +10103,9 @@ function paintVictoryScene() {
     }
   }
   const x = stronghold.x, y = stronghold.y + 32;
-  // Swordsmen and archers take turns, so that both are seen.
-  const [swordsmen, archers] = ["swordsman", "archer"].map(job => workers.filter(fox => fox.assignment === job));
-  const inTurn = Array.from({ length: Math.max(swordsmen.length, archers.length) }, (_, index) => [swordsmen[index], archers[index]]).flat().filter(Boolean);
+  // The kinds of warriors take turns, so that all are seen.
+  const kinds = WARRIOR_JOBS.map(job => workers.filter(fox => fox.assignment === job));
+  const inTurn = Array.from({ length: Math.max(...kinds.map(kind => kind.length)) }, (_, index) => kinds.map(kind => kind[index])).flat().filter(Boolean);
   const squad = inTurn.slice(0, VICTORY_RANKS.length).map(({ kind, assignment }, index) => {
     const [across, down] = VICTORY_RANKS[index];
     return { kind, assignment, x: x + across, y: y + down, facing: across < 0 ? 1 : -1, step: 0 };
@@ -9906,7 +10250,7 @@ function describeVillage() {
   const farms = completedFarms();
   const cargo = load => pick(load, ["resource", "amount"]);
   return {
-    version: SAVE_VERSION, map: GAME_NUMBER, layout: PLUS ? "middle" : OLD_LAYOUT ? undefined : "corner", villageTime, resources, clearedLand, openingProgress, openingDismissed,
+    version: SAVE_VERSION, map: GAME_NUMBER, layout: PLUS ? "middle" : OLD_LAYOUT ? undefined : "corner", villageTime, resources: withLooseLoot(), clearedLand, openingProgress, openingDismissed,
     king: pick(king, ["kind", "x", "y", "facing", "hp", "maxHp", "struckAt"]), kingHeading,
     workers: workers.map(fox => ({ ...pick(fox, WORKER_FIELDS), load: fox.load && cargo(fox.load),
       farm: farms.includes(fox.workplace) ? spotName(fox.workplace) : null, raft: fox.raft ? boat.rafts.indexOf(fox.raft) : null })),
@@ -9934,10 +10278,12 @@ function describeVillage() {
     raid: PLUS ? { nextAt: raid.coming || raid.party ? villageTime + 10 : raid.nextAt, hinted: raid.hinted } : undefined,
     perks: PLUS ? [...perks] : undefined,
     packs: wildPacks,
-    settlements: Object.fromEntries(settlements.map(camp => [siteName(camp), { cleared: camp.cleared, spotted: camp.spotted, searched: camp.searched, foughtAt: camp.foughtAt, everHalved: camp.everHalved }])),
+    settlements: Object.fromEntries(settlements.map(camp => [siteName(camp), { cleared: camp.cleared, spotted: camp.spotted, searched: camp.searched, foughtAt: camp.foughtAt, everHalved: camp.everHalved, torn: camp.torn }])),
     veins: oreVeins.map(vein => pick(vein, ["x", "y", "level", "claimed", "found", "marked"])),
     finds: finds.map(find => pick(find, ["kind", "x", "y", "level", "claimed", "found", "marked"])),
     renown: renown.points,
+    learned,
+    crates: crates.map(crate => pick(crate, ["kind", "x", "y", "loot", "broken"])),
     events: describeEvents(),
     floats: floats.map(item => pick(item, ["turn", "backAt"])), floatsNoticed,
     boat: { ...pick(boat, BOAT_FIELDS), dock: boat.dock && spotName(boat.dock),
@@ -9972,6 +10318,7 @@ function restoreVillage(save) {
   }
   // Older villages also saved the circles around the town hall and lumber camps, which villagers no longer need.
   known(openingProgress, save.openingProgress);
+  known(learned, save.learned);
   openingDismissed = save.openingDismissed;
   Object.assign(king, save.king);
   kingHeading = save.kingHeading;
@@ -10032,6 +10379,7 @@ function restoreVillage(save) {
     const saved = save.settlements[siteName(camp)];
     if (saved) Object.assign(camp, { cleared: saved.cleared, foughtAt: saved.foughtAt ?? -Infinity, everHalved: saved.everHalved, spotted: saved.spotted, searched: saved.searched });
     if (camp.cleared) lightRestFire(camp);
+    for (const number of saved?.torn ?? []) tearDown(camp, number);
     // Villages saved before camps had to be found: one whose defenders have been seen counts as found.
     if (saved && saved.spotted === undefined) camp.spotted = enemySites.some(site => site.settlement === camp && save.enemies[siteName(site)]?.discovered);
   }
