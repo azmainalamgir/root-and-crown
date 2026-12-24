@@ -4803,6 +4803,10 @@ function updateCombat(dt) {
   const defending = combat.order === "defend";
   const intrudersAt = fire => enemies.filter(e => e.hp > 0 && (dist(e, fire) < GUARD_RANGE || fire === clearing && e.site.raid && atBuildings(e)));
   const intruders = defending ? intrudersAt(guardedFire) : [], homeIntruders = guards.length ? intrudersAt(clearing) : [];
+  // A squad resting around a campfire fights off raiders and whoever has followed it there.
+  const resting = inClearing(leader) && combat.order !== "fight" && !defending;
+  const restIntruders = resting ? intrudersAt(nearestFire(leader)).filter(e => e.target || e.site.raid) : [];
+  const nearestFoe = (foes, fox) => foes.filter(e => !outOfReach(e, fox)).sort((a, b) => dist(a, fox) - dist(b, fox))[0];
   // A slam throws its targets back, stopping at walls and trees.
   for (const unit of [king, ...fighters]) {
     if (!unit.push) continue;
@@ -4824,8 +4828,10 @@ function updateCombat(dt) {
   for (const fox of fighters) {
     if (fox.push) continue;
     const onGuard = defending || fox.guard;
+    const restFoe = onGuard ? null : nearestFoe(restIntruders, fox);
+    if (restFoe) fox.smash = null; // raiders come first
     if (fox.smash && !dodge(fox, dt)) { smashOn(fox, dt); continue; }
-    if (inClearing(leader) && combat.order !== "fight" && !onGuard) {
+    if (resting && !onGuard && !restFoe) {
       const i = squad.indexOf(fox), count = Math.max(1, squad.length);
       const angle = Math.PI * 2 * i / count + Math.PI / 2;
       const fire = nearestFire(leader), spot = {x: fire.x + Math.cos(angle)*72, y: fire.y + Math.sin(angle)*43};
@@ -4835,7 +4841,7 @@ function updateCombat(dt) {
     }
     if (dodge(fox, dt)) continue;
     const ordered = combat.order === "fight" && !fox.guard && enemies.includes(combat.fightTarget) ? combat.fightTarget : null;
-    const boar = ordered ? opponentFor(fox, ordered, fighters) : onGuard ? (fox.guard ? homeIntruders : intruders).filter(e => !outOfReach(e, fox)).sort((a, b) => dist(a, fox) - dist(b, fox))[0] : joinsAgainst(fox);
+    const boar = ordered ? opponentFor(fox, ordered, fighters) : onGuard ? nearestFoe(fox.guard ? homeIntruders : intruders, fox) : restFoe ?? joinsAgainst(fox);
     const engage = boar && boar.hp > 0;
     if (engage) {
       const archer = fox.assignment === "archer", range = archer ? ARCHER_RANGE : boar.radius+fox.radius+8+(fox.assignment === "spearman" ? SPEAR_REACH : 0);
