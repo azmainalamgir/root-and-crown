@@ -33,8 +33,7 @@
   --top: calc(var(--edge) + env(safe-area-inset-top));
   --bottom: calc(var(--edge) + env(safe-area-inset-bottom));
   --above-nav: calc(var(--bottom) + var(--nav-height) + 27px);
-  --full-menu: 236px; /* the height the Build and Villagers menus share */
-  --slim-menu: 179px; /* the height the Train menu and the upgrade tray share */
+  --menu: 220px; /* the height every main menu shares */
 }
 
 /* Menus and pop-ups are a darker parchment than the small boxes over the woods, as they fill the screen. */
@@ -370,7 +369,6 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 #village-homes { color: var(--muted); }
 
 .building-options { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
-#build-menu { width: 780px; }
 .build-card-wrap { position: relative; min-width: 0; }
 .build-card { display: flex; flex-direction: column; align-items: center; width: 100%; height: 100%; padding: 8px 2px 10px; border: 2px solid var(--line); border-radius: 12px; background: var(--card); }
 @media (hover: hover) { .build-card:hover { background: #ffeec2; } }
@@ -420,7 +418,6 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 @media (max-width: 379px) { #home-guard .icon { display: none; } }
 .pill button { width: 40px; height: 40px; padding: 0 0 2px; border: 0; border-radius: 99px; background: none; color: var(--green); font-size: 23px; font-weight: 800; line-height: 1; }
 .pill button:disabled { color: var(--ink); opacity: .3; }
-#build-menu, #village-dialog:not(.slim) { height: var(--full-menu); }
 .recruit-row { margin-bottom: 8px; }
 .recruit-row .button { width: 100%; min-height: 50px; border-radius: 12px; font-size: 17px; }
 .recruit-row .button:disabled { opacity: 1; border-color: var(--line); background: none; color: var(--ink); }
@@ -502,20 +499,11 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 .train-price { display: flex; align-items: center; gap: 4px; flex: none; color: var(--muted); font-size: 14px; font-weight: 700; }
 .train-price .icon { width: 19px; height: 19px; }
 /* Every next upgrade in a low tray, under the warrior it is for, with the game running above it. */
-#upgrade-tray { position: absolute; z-index: 4; left: var(--left); bottom: var(--above-nav); width: 430px; height: var(--slim-menu); padding: 6px 12px 9px; border: var(--outline); border-radius: 18px; background: var(--parchment); }
+#upgrade-tray { position: absolute; z-index: 4; left: var(--left); bottom: var(--above-nav); width: 430px; height: var(--menu); padding: 6px 12px 9px; border: var(--outline); border-radius: 18px; background: var(--parchment); }
 #upgrade-tray[hidden] { display: none; }
 /* The close button is a tab on top of the tray, so it takes no room inside. */
 #tray-close { position: absolute; top: -36px; right: 14px; width: 46px; height: 34px; border: var(--outline); border-bottom: 0; border-radius: 11px 11px 0 0; background: var(--parchment); }
 #tray-close::after { content: ""; position: absolute; inset: -5px; }
-/* The Train menu does the same, with its title, what the army waits for and the price on one low line. */
-@media (min-height: 471px) {
-  #village-dialog.slim { min-height: var(--slim-menu); padding: 5px 12px 9px; overflow: visible; }
-  .slim > .sheet-header { min-height: 24px; margin-bottom: 3px; }
-  .slim > .sheet-header h2 { font-size: 18px; line-height: 1.2; }
-  .slim > .sheet-header .close-button { position: absolute; top: -36px; right: 14px; width: 46px; height: 34px; border: var(--outline); border-bottom: 0; border-radius: 11px 11px 0 0; background: var(--parchment); }
-  .slim > .sheet-header .close-button::after { content: ""; position: absolute; inset: -5px; }
-  .slim > .sheet-header + .village-notice span { top: -82px; right: 64px; min-height: 26px; }
-}
 .tray-groups { display: grid; grid-template: auto repeat(2, minmax(0, 1fr)) / repeat(4, minmax(0, 1fr)); gap: 6px; height: 100%; }
 .tray-groups h3 { grid-row: 1; display: flex; align-items: center; justify-content: center; gap: 1px; margin-bottom: -2px; font-size: 13px; line-height: 1.15; }
 .tray-groups h3 canvas { flex: none; width: 20px; height: 20px; }
@@ -623,22 +611,6 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   .slim .gear-card .button { padding: 0 5px; font-size: 12px; }
   .slim .gear-card .button small { font-size: 11.5px; }
   .slim #king-effect { font-size: 12.5px; }
-}
-/* On wide screens Villagers is as wide as Build too: recruiting on the left, the jobs on the right. */
-@media (min-width: 641px) and (min-height: 471px) {
-  #village-dialog:not(.slim) { width: 780px; padding-block: 8px 10px; }
-  #village-dialog:not(.slim) .sheet-header { margin-bottom: 4px; }
-  #recruit-panel { display: grid; grid-template-columns: 1fr 400px; grid-template-rows: auto auto 1fr; column-gap: 16px; }
-  .staffing-controls { grid-area: 1 / 2 / 4 / 3; }
-  .staffing-controls > div { min-height: 50px; margin-top: 6px; padding-block: 1px; }
-  .staffing-controls > div:first-child { margin-top: 0; }
-  .idle-strip { min-height: 28px; }
-  .idle-strip .faces canvas { width: 26px; height: 26px; }
-  details { margin: 0; }
-  summary { min-height: 30px; padding-top: 2px; }
-  .recruit-row { margin-bottom: 4px; }
-  .recruit-row .button { min-height: 44px; }
-  .training-row { height: 46px; margin-top: 6px; }
 }
 /* One row of fixed height for the line of trainees, so the buttons below never move. */
 .training-row { display: flex; align-items: center; gap: 8px; height: 50px; margin-top: 8px; }
@@ -748,6 +720,78 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   #resource-order, #fight-boar:not(.dodge) { display: none; }
 }
 
+/* On anything but a sideways phone, all main menus share one height, with the close button as a tab above
+   and their title and what matters most on one low line. */
+@media (min-height: 471px) {
+  #build-menu, #village-dialog { min-height: var(--menu); padding: 5px 12px 9px; overflow: visible; }
+  :is(#build-menu, #village-dialog) > .sheet-header { min-height: 24px; margin-bottom: 4px; }
+  :is(#build-menu, #village-dialog) > .sheet-header h2 { font-size: 18px; line-height: 1.2; }
+  :is(#build-menu, #village-dialog) > .sheet-header .close-button { position: absolute; top: -36px; right: 14px; width: 46px; height: 34px; border: var(--outline); border-bottom: 0; border-radius: 11px 11px 0 0; background: var(--parchment); }
+  :is(#build-menu, #village-dialog) > .sheet-header .close-button::after { content: ""; position: absolute; inset: -5px; }
+  #village-dialog > .sheet-header + .village-notice span { top: -82px; right: 64px; min-height: 26px; }
+  #village-homes { flex: 1; font-size: 14px; font-weight: 700; line-height: 1.15; text-align: right; }
+  /* Build: two rows of three. What a building does is behind its "i". */
+  .building-options { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 84px; gap: 6px; }
+  .build-card { padding: 1px 2px 4px; border-radius: 11px; }
+  .build-card canvas { width: 60px; height: 43px; }
+  .build-card-info strong { font-size: 14.5px; line-height: 1.15; }
+  .build-description { display: none; }
+  .build-card .cost { padding-top: 0; font-size: 13.5px; }
+  .build-card .cost .icon { width: 16px; height: 16px; }
+  .build-info-button { top: -7px; right: -7px; }
+  .build-info-glyph { width: 20px; height: 20px; font-size: 12px; }
+  /* Villagers: recruiting in one row, then the three jobs side by side. */
+  .recruit-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 7px; }
+  .recruit-row .button { min-height: 42px; padding: 0 8px; font-size: 16px; line-height: 1.1; white-space: normal; }
+  .training-row { height: 42px; margin: 0; }
+  .idle-strip, #recruit-panel details { display: none; }
+  .staffing-controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+  .staffing-controls > div { display: grid; grid-template: 34px 1fr auto / 40px minmax(0, 1fr) 40px; gap: 0; align-items: center; justify-items: center; height: 124px; min-height: 0; margin: 0; padding: 3px 6px 6px; border-radius: 11px; }
+  .staffing-controls .icon { width: 26px; height: 26px; }
+  .staff-label { grid-column: 2 / -1; justify-self: start; margin-left: -3px; font-size: 16px; line-height: 1.05; }
+  .staff-label small { font-size: 12.5px; letter-spacing: -.1px; }
+  .staffing-controls .faces { grid-column: 1 / -1; justify-content: center; max-width: 100%; }
+  .staffing-controls .faces canvas { width: 28px; height: 28px; }
+  .staffing-controls button { width: 40px; height: 40px; }
+  /* Train and the full gear use the room for bigger pictures. */
+  .train-card { grid-template-columns: 32px 1fr auto; row-gap: 5px; padding: 5px 8px 9px; }
+  .train-card canvas { width: 32px; height: 32px; }
+  .train-card h3 { font-size: 16px; }
+  .army-want button { height: 42px; }
+  .train-card.spear-part { grid-template-columns: 32px 1fr auto auto; min-height: 66px; padding-top: 9px; }
+  .train-card.learn [data-learn] { height: 42px; }
+  .slim #spear-plan canvas { width: 84px; height: 84px; }
+  .slim #spear-plan { grid-template-columns: 84px 1fr auto; }
+  .slim .warrior-tabs button { min-height: 34px; }
+  .slim .gear-card { min-height: 133px; padding: 4px 8px 8px; }
+  .slim .gear-name strong { font-size: 15.5px; }
+  .slim .tool-path { margin: 4px 0 5px; padding-bottom: 13px; }
+  .slim .tool-path li { width: 30px; height: 32px; }
+  .slim .tool-path canvas { width: 25px; height: 25px; }
+  .slim .gear-card .button { min-height: 42px; font-size: 14px; }
+  .slim .gear-card .button small { font-size: 12.5px; }
+  .slim #king-effect { font-size: 14px; }
+  .slim #king-stats { grid-template-columns: 58px 1fr; align-content: space-evenly; }
+  .slim #king-stats canvas { width: 58px; height: 58px; }
+  #barracks-empty { min-height: 168px; }
+  .tray-groups h3 { flex-direction: column; margin-bottom: -1px; font-size: 14px; }
+  .tray-groups h3 canvas { width: 30px; height: 30px; }
+  .tray-groups button canvas { width: 34px; height: 34px; }
+  .tray-groups button { grid-template-columns: 34px auto; gap: 2px 4px; }
+}
+@media (max-width: 379px) and (min-height: 471px) {
+  .slim .tool-path li { width: 24px; height: 27px; }
+  .slim .tool-path canvas { width: 20px; height: 20px; }
+  .slim .gear-card .button { padding: 0 4px; font-size: 12px; }
+  .slim .gear-card .button small { font-size: 11.5px; }
+  .slim #king-stats { grid-template-columns: 44px 1fr; }
+  .slim #king-stats canvas { width: 44px; height: 44px; }
+  .slim #king-effect { font-size: 13px; }
+  .staffing-controls > div { grid-template-columns: 34px minmax(0, 1fr) 34px; padding-inline: 4px; }
+  .staffing-controls button { width: 34px; }
+  .staff-label { margin-left: -5px; font-size: 15px; }
+  .staff-label small { font-size: 11px; }
+}
 /* One card at a time on phones. Expanded events temporarily take the goal's place. */
 @media (max-width: 640px), (max-height: 470px) and (pointer: coarse) {
   .hud:has(#quick-assign:not([hidden])) #game-notice:not(.in-fight),
@@ -842,19 +886,6 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   .sheet { bottom: calc(var(--above-nav) - 1px); max-height: calc(100% - var(--above-nav) - var(--top) - 30px); padding: 12px 14px; }
   #placement-panel { bottom: 0; padding-bottom: calc(var(--bottom) + 4px); }
   #help { inset: auto 0 calc(var(--above-nav) - 1px); }
-  .building-options { grid-template-columns: repeat(3, 1fr); }
-  :root { --full-menu: 370px; }
-  .recruit-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin-bottom: 0; }
-  .recruit-row .button { min-height: 48px; padding: 0 8px; font-size: 16px; line-height: 1.15; white-space: normal; }
-  .training-row { height: 48px; margin: 0; }
-  .idle-strip { min-height: 32px; }
-  .idle-strip .faces canvas { width: 30px; height: 30px; }
-  .staffing-controls > div { min-height: 52px; margin-top: 6px; padding-block: 2px; }
-  .staffing-controls > div:first-child { margin-top: 0; }
-  #village-dialog:not(.slim) { padding-bottom: 0; }
-  #village-dialog:not(.slim) .sheet-header { margin-bottom: 6px; }
-  details { margin: 0; }
-  summary { min-height: 40px; padding-top: 9px; }
 }
 @media (max-width: 379px) {
   .minimap-frame { top: calc(var(--top) + 64px); }
@@ -864,9 +895,8 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   .status-panel { width: calc(100vw - var(--edge) * 2); }
   .main-nav button { font-size: min(13px, 3.7vw); }
   .staffing-controls .faces { visibility: hidden; }
-  .build-card-info strong { font-size: 13.5px; }
+  .build-card-info strong { font-size: 13px; }
   .build-description { font-size: min(11.5px, 3.3vw); white-space: nowrap; }
-  .build-card canvas { width: 76px; height: 55px; }
   .build-card .cost { gap: 3px; font-size: 12.5px; }
   .build-card .cost .icon { width: 15px; height: 15px; }
   .warrior-tabs { gap: 4px; }
@@ -911,7 +941,7 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   .main-nav .icon { width: 24px; height: 24px; }
   .sheet { top: var(--top); bottom: auto; width: 620px; padding: 6px 14px 12px; }
   .sheet-header { margin-bottom: 4px; }
-  #build-menu { width: 620px; }
+  #build-menu, #village-dialog:not(.slim) { width: 620px; height: 246px; }
   #placement-panel { top: auto; bottom: var(--bottom); }
   /* Little height to spare, so the resource bar moves into the open menu's header. */
   .game:has(#build-menu:not([hidden]), #village-dialog[open]) .hud { z-index: 6; top: calc(var(--top) + 8px); left: calc(var(--left) + 158px); }
@@ -957,7 +987,7 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   .warrior-tabs button { min-height: 44px; font-size: 14px; }
   .warrior-tabs canvas { display: none; }
   .gear-card { margin-top: 6px; padding: 5px 10px 8px; }
-  :root { --slim-menu: 167px; --full-menu: 246px; }
+  :root { --menu: 167px; }
   .slim #upgrade-view:not([hidden]) { grid-column: 1 / -1; }
   #upgrade-tray { width: 620px; }
   .tool-path { margin: 4px 0; }
