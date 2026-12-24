@@ -341,14 +341,16 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 @media (hover: hover) { .staffing-controls button:hover:enabled { background: #48702f; } }
 .staffing-controls button:disabled { background: none; color: var(--ink); opacity: .35; }
 .staffing-controls output { min-width: 20px; font-size: 19px; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; }
-#home-guard { grid-area: auto; margin: 8px 0; }
-#home-guard > div { display: grid; grid-template-columns: minmax(0, 1fr) 112px 112px; gap: 6px 8px; margin-top: 0; padding: 9px 10px 10px; }
-#home-guard small { font-weight: 700; text-align: center; }
-#home-guard .staff-label { display: flex; align-items: center; gap: 6px; font-size: 16px; }
-#home-guard .icon { flex: none; }
-#home-guard [data-guard] { display: flex; align-items: center; justify-content: space-between; }
-#home-guard button { width: 40px; }
-@media (max-width: 379px) { #home-guard .icon { display: none; } #home-guard > div { grid-template-columns: minmax(0, 1fr) 96px 96px; } #home-guard button { width: 36px; } }
+#home-guard { display: grid; grid-template-columns: 104px minmax(0, 1fr) 104px; align-items: center; gap: 2px 6px; margin-top: 7px; text-align: center; }
+#home-guard[hidden] { display: none; }
+#home-guard > span { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 15px; font-weight: 700; white-space: nowrap; }
+#home-guard .icon { width: 22px; height: 22px; flex: none; }
+#home-guard output { min-width: 18px; font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
+#home-guard [data-marching="swordsman"] { color: var(--red); }
+#home-guard [data-marching="archer"] { color: var(--green); }
+#home-guard .pill { justify-content: space-between; gap: 0; height: 44px; border: 2px solid var(--line); border-radius: 99px; background: var(--card); }
+.pill button { width: 40px; height: 40px; padding: 0 0 2px; border: 0; border-radius: 99px; background: none; color: var(--green); font-size: 23px; font-weight: 800; line-height: 1; }
+.pill button:disabled { color: var(--ink); opacity: .3; }
 .recruit-row { margin-top: 12px; }
 .recruit-row .button { width: 100%; min-height: 52px; border-radius: 12px; font-size: 17px; }
 .recruit-row .cost { gap: 3px; }
@@ -625,8 +627,7 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   .context-actions .button { min-height: 44px; }
   #recruit-panel { display: grid; grid-template-columns: 1fr 330px; grid-template-rows: auto auto 1fr; column-gap: 16px; }
   .staffing-controls { grid-area: 1 / 2 / 4 / 3; }
-  #home-guard { grid-area: auto; grid-column: 1 / -1; margin: 0; }
-  #home-guard > div { grid-template-columns: minmax(0, 1fr) 150px 150px; gap: 3px 24px; padding: 6px 12px; }
+  #home-guard { grid-column: 1 / -1; margin: 0; }
   .king-card canvas { width: 62px; }
   #perk-dialog { width: min(760px, calc(100% - 24px)); }
   #perk-choices { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }

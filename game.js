@@ -4618,12 +4618,11 @@ function changeHomeGuard(job, change) {
   refreshBarracks();
   needsDraw = true;
 }
-// A table of who marches with the King and who stays, in place of the bar that only counts each kind.
+// Who marches with the King and who stays, under the bar that counts each kind: swordsmen on the left, archers on the right.
 function refreshHomeGuard() {
   const panel = document.querySelector("#home-guard");
   panel.hidden = !PLUS || !workers.some(isWarrior);
   if (panel.hidden) return;
-  document.querySelector("#squad-split").hidden = true;
   for (const cell of panel.querySelectorAll("[data-guard]")) {
     const job = cell.dataset.guard, all = workers.filter(fox => fox.assignment === job).length;
     const guards = homeGuard().filter(fox => fox.assignment === job).length, [fewer, more] = cell.querySelectorAll("button");

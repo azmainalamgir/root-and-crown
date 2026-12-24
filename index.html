@@ -220,14 +220,11 @@
               <p><span>Your squad</span><span id="squad-total"></span></p>
               <div><span data-split="swordsman"></span><span data-split="archer"></span></div>
             </div>
-            <p id="barracks-summary"></p>
-            <div id="home-guard" class="staffing-controls" role="group" aria-label="Who follows the King and who guards the village" hidden>
-              <div>
-                <span></span><small>Swordsmen</small><small>Archers</small>
-                <span class="staff-label"><span class="icon crown" aria-hidden="true"></span>With King</span><output data-marching="swordsman"></output><output data-marching="archer"></output>
-                <span class="staff-label"><span class="icon army" aria-hidden="true"></span>Home guard</span><span data-guard="swordsman"><button type="button" data-change="-1" aria-label="One fewer swordsman at home">−</button><output></output><button type="button" data-change="1" aria-label="One more swordsman at home">+</button></span><span data-guard="archer"><button type="button" data-change="-1" aria-label="One fewer archer at home">−</button><output></output><button type="button" data-change="1" aria-label="One more archer at home">+</button></span>
-              </div>
+            <div id="home-guard" role="group" aria-label="Who follows the King and who guards the village" hidden>
+              <output data-marching="swordsman" aria-label="Swordsmen in the King's squad"></output><span><span class="icon crown" aria-hidden="true"></span>King's squad</span><output data-marching="archer" aria-label="Archers in the King's squad"></output>
+              <span class="pill" data-guard="swordsman"><button type="button" data-change="-1" aria-label="One fewer swordsman at home">−</button><output></output><button type="button" data-change="1" aria-label="One more swordsman at home">+</button></span><span><span class="icon army" aria-hidden="true"></span>Home guard</span><span class="pill" data-guard="archer"><button type="button" data-change="-1" aria-label="One fewer archer at home">−</button><output></output><button type="button" data-change="1" aria-label="One more archer at home">+</button></span>
             </div>
+            <p id="barracks-summary"></p>
             <ul id="training-list" aria-label="Training now" hidden></ul>
             <div class="train-card" data-train="swordsman">
               <canvas data-warrior-face="swordsman" aria-hidden="true"></canvas>
