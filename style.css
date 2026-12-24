@@ -154,6 +154,12 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 [aria-expanded="false"] ~ #opening-blocker:not(.urgent), #opening-blocker[hidden] { display: none; }
 #show-goals { width: 100%; margin-bottom: 12px; }
 #opening-details { padding: 0 14px 4px; font-size: 14px; line-height: 1.3; }
+#opening-needs { margin: 0 0 6px; padding: 0; list-style: none; font-weight: 700; }
+#opening-needs[hidden] { display: none; }
+#opening-needs li { display: flex; align-items: center; gap: 7px; padding: 3px 0; }
+#opening-needs li::before { content: ""; flex: none; box-sizing: border-box; width: 15px; height: 15px; border: 2px solid var(--ink); border-radius: 50%; background: var(--card); }
+#opening-needs .met::before { background: var(--green); }
+#opening-needs span { margin-left: auto; font-weight: 600; text-align: right; }
 #show-the-way { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; font-size: 14px; font-weight: 800; text-align: left; }
 #show-the-way[hidden] { display: none; }
 .switch { flex: none; width: 40px; height: 24px; padding: 2px; border: 2px solid var(--ink); border-radius: 99px; background: #cdb891; }
@@ -273,6 +279,7 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 .context-actions #claim-camp { flex-wrap: wrap; column-gap: 10px; row-gap: 0; background: var(--gold); }
 .context-actions #claim-camp .cost { font-size: 15px; }
 .context-actions #fight-boar.primary-action { background: var(--red); }
+.context-actions #fall-back { background: var(--gold); }
 .context-actions #fight-boar.primary-action.dodge {
   background: linear-gradient(to right, #79401c var(--dodge-time-left, 100%), #edba3c 0) left bottom / 100% 5px no-repeat, #f6cf4b;
   color: #3b2a20;

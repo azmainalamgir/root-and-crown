@@ -148,7 +148,7 @@ Notices appear under the resource bar, so they don't cover the action. An open g
 
 Warriors attack about every .75 seconds (`ATTACK_SECONDS`). An enemy's `interval` and `windup` are in `ENEMY_KINDS`. Warnings before a slam are longer, so there is time to tap Dodge.
 
-A red **Danger** sign over an enemy means the King's squad would probably lose to it and everyone fighting beside it. `fightOdds` compares how fast each side wears the other down with how much each can take, and the sign shows below `DANGER_BELOW`. It counts warriors within `SQUAD_RANGE` of the King, shows only when the King is within `SIGN_RANGE` and an enemy or a camp's tent is clearly in the open part of the screen (`signPlace`) or an enemy has noticed the squad, goes just before the enemies leave the screen when he walks away, stays during the fight while the squad is losing, and never prevents a fight. A lone strong animal counts for more than several weak fighters of the same total strength (`lastingPower`). In scripted fights it was right about 9 times in 10.
+A red **Danger** sign over an enemy means the King's squad would probably lose to it and everyone fighting beside it. `fightOdds` compares how fast each side wears the other down with how much each can take, and the sign shows below `DANGER_BELOW`, which is lower for camps than for wild animals because the estimate runs low against camps. It counts warriors within `SQUAD_RANGE` of the King, shows only when the King is within `SIGN_RANGE` and an enemy or a camp's tent is clearly in the open part of the screen (`signPlace`) or an enemy has noticed the squad, goes just before the enemies leave the screen when he walks away, stays during the fight while the squad is losing, and never prevents a fight. A lone strong animal counts for more than several weak fighters of the same total strength (`lastingPower`). In scripted fights it was right about 9 times in 10.
 
 Enemies get stronger with distance from the town hall. Everything within 1,200 pixels (`SAFE_DISTANCE`) is threat 1. Past that, `THREAT_SHARES` sets where threats 2 to 5 begin: 20%, 45%, 70% and 90% of the distance from the town hall to the far corner. An enemy's level is the threat at its home, except that every defender of a settlement has the settlement's level. Each level above 1 adds 5 attack and 5 defense, which matches one full warrior tool. Enemies above level 1 show their level overhead. The boar, wildcat and bear all live within threat 1.
 
@@ -162,7 +162,7 @@ Five settlements can be raided. They are listed in `settlements` in `game.js`. T
 | Rat camp | On the way out, about 15 seconds from home | 2 | 11 rats, 8 of them in tents, 3 of those slingers | 80, 120, 60, 25 |
 | Raccoon village | Toward one side corner, about 28 seconds | 3 | A chieftain and 14 raccoons, 6 of them in tents and one a trapper | 120, 200, 100, 50 |
 | Larger raccoon village | Toward the other side corner, about 28 seconds | 3 | A chieftain and 25 raccoons, 15 of them in tents and 2 of them trappers | 120, 200, 100, 90 |
-| Badger stronghold | Near the opposite corner, about 40 seconds | 4 (chieftain 5) | A chieftain and 23 badgers, 13 of them in tents, 4 on towers and 3 with tall shields, then 4 more from the keep, 2 with tall shields | 120, 350, 180, 60 |
+| Badger stronghold | Near the opposite corner, about 40 seconds | 4 (chieftain 5) | A chieftain and 20 badgers, 10 of them in tents, 4 on towers and 3 with tall shields, then 4 more from the keep, 2 with tall shields | 120, 350, 180, 60 |
 
 Clearing the second rat camp frees 2 villagers, and the raccoon villages free 3 and 4 (`captives` in `settlements`). They walk home on their own and join the village even if it's full.
 
@@ -191,9 +191,15 @@ Chieftains slam the ground and throw back anyone inside the red circle. Tap **Do
 
 The badger chieftain gives 1.7 seconds on the first slam and 1.5 seconds on later slams before half health. The first slam cannot kill. At half health four reinforcements leave the keep one by one. New slams in this phase give 1.6 seconds of warning, cover a 125-pixel radius, and throw warriors back 95 pixels. The chieftain takes longer to attack again after each one. A slam that has already started keeps its original timing and radius.
 
-The scripted squad targets are 4 swordsmen and 3 archers with level-three stone gear, 8 and 8 with level-three bronze, then 11 and 11 with level-three iron weapons. For the stronghold, aim for 15 swordsmen and 15 archers with level-one steel weapons and level-three bronze armor. Higher steel ranks give more room for error.
+The scripted squad targets are 4 swordsmen and 3 archers with level-three stone gear, 8 and 8 with level-three bronze, then 11 and 11 with level-three iron weapons. For the stronghold, aim for 15 swordsmen and 15 archers with level-one steel weapons and level-three iron armor. Armor matters most there: with bronze, the same squad rarely wins from the front. Each camp's `calls` holds the squad and gear that its goal asks for, and the goal shows them beside what the player has (`campNeeds`).
 
-In a raid each warrior keeps one opponent until it falls, then takes the nearest one that isn't crowded, starting with the enemy the player chose. Defenders fight as a group: hurting or alarming one brings the others, and an order to fight one carries on to the rest. Archers shoot from up to 205 pixels and need a clear shot. Beating every defender clears a settlement for good, and its loot goes straight into the village's supplies. If a settlement is left alone for 180 seconds before that, its lost defenders return. At rest, sword-bearers walk a loop around their settlement, archers stay near their posts and the chieftain walks around the campfire. Defenders never leave to attack the village. A saved village keeps its settlements in place; one saved before they existed gets them clear of its buildings.
+A raccoon chieftain takes half damage while three or more of his fighters stand (`isGuarded`), shown by a shield over his head. Warriors leave him for last unless the player orders them to attack him.
+
+A beaten raccoon village keeps its campfire burning (`restFires`), where warriors heal for free until a town hall is built there. Set `restful` on another camp to give it one too.
+
+At a walled camp, **Fall back** appears once a fight has cost half the squad. The King then leads the squad to the nearest campfire until the player steers him, and only the camp he left gives chase. The defenders beaten in such a fight stay beaten. After any other fight each one returns `WALLED_RETURN` seconds after it fell, however often the squad attacks (`reinforceWalled`).
+
+In a raid each warrior keeps one opponent until it falls, then takes the nearest one that isn't crowded, starting with the enemy the player chose. Defenders fight as a group: hurting or alarming one brings the others, and an order to fight one carries on to the rest. Archers shoot from up to 205 pixels and need a clear shot. Beating every defender clears a settlement for good, and its loot goes straight into the village's supplies. If a settlement without walls is left alone for 180 seconds before that, its lost defenders return. At rest, sword-bearers walk a loop around their settlement, archers stay near their posts and the chieftain walks around the campfire. Defenders never leave to attack the village. A saved village keeps its settlements in place; one saved before they existed gets them clear of its buildings.
 
 These numbers are guesses to tune in play. Raccoon and badger art is ready in `settlerLooks` for settlements farther out on a larger map.
 
@@ -235,8 +241,8 @@ The Warriors menu opens on a Train tab with swordsmen and archers and their stat
 | First | Free | 25, 35, 45 wood |
 | Second | 100 wood, 40 stone | 60, 70, 80 wood |
 | Third | 10 iron | 100, 110, 120 wood |
-| Fourth | 20 iron | 140, 155, 170 wood |
-| Fifth | 40 iron | 190, 210, 230 wood |
+| Fourth | 20 iron | 100, 110, 120 wood |
+| Fifth | 40 iron | 100, 120, 140 wood |
 
 The third, fourth and fifth tools cost only iron, so a won raid pays for the next tool on its own. Iron comes only from raiding enemy settlements, so each one pays for the gear the next calls for: the rat camps for bronze, the smaller raccoon village for iron weapons and the larger one for steel weapons, with 30 iron to spare. The resource bar shows iron from the first piece on.
 

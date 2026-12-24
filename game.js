@@ -203,6 +203,25 @@ function squadBlocker(size) {
   const health = squad.reduce((sum, fox) => sum + fox.hp, 0) / squad.reduce((sum, fox) => sum + fox.maxHp, 0);
   return health < .75 ? { text: "Your warriors are hurt. Heal at the campfire first.", urgent: !inFight() } : null;
 }
+// What a camp calls for: a squad, and gear as [tool, level] for swordsmen and archers alike. From scripted fights.
+const openUpgrades = { label: "Open Upgrades", act: () => { barracksTab = "upgrades"; openBarracks(); } };
+const GEAR_TOOLS = ["Starting", "Stone", "Bronze", "Iron", "Steel"];
+const lesserGear = part => ["swordsman", "archer"].map(job => upgrades[job][part]).sort((a, b) => ladderPoints(a) - ladderPoints(b))[0];
+const gearName = ([tool, level], part) => `${GEAR_TOOLS[tool]} ${part === "weapon" ? "weapons" : "armor"}${level ? `, level ${level}` : ""}`;
+function campNeeds({ squad, weapon, armor }) {
+  const warriors = workers.filter(fox => isWarrior(fox) && !fox.guard).length;
+  const gear = (part, need) => {
+    const { tool, level } = lesserGear(part);
+    return { met: ladderPoints({ tool, level }) >= ladderPoints({ tool: need[0], level: need[1] }), text: gearName(need, part),
+      now: `${GEAR_TOOLS[tool].toLowerCase()}${level ? ` ${level}` : ""}`, ...openUpgrades };
+  };
+  return [{ met: warriors >= squad, text: `${squad} warriors`, now: String(warriors), ...openTrainingMenu }, gear("weapon", weapon), gear("armor", armor)];
+}
+function campBlocker(calls) {
+  const need = campNeeds(calls).find(({ met }) => !met);
+  if (need) return { text: `You need ${need.text[0].toLowerCase()}${need.text.slice(1)}.`, label: need.label, act: need.act };
+  return squadBlocker(1);
+}
 let openingAction = null;
 let openingWaypoint = null;
 document.querySelector("#opening-action").addEventListener("click", () => {
@@ -247,14 +266,15 @@ function refreshOpeningGuide() {
       hint: "Rocks run out, but a quarry gives stone for as long as a villager works there." },
     { done: done.bear, waypoint: () => huntWaypoint("bear"), title: "Defeat the bear", blocker: () => squadBlocker(5),
       hint: "Its den is in the northeast. Bring at least five warriors with stone swords and hunting bows, and heal at the campfire first." },
-    ...[["rat", "Clear the second rat camp", "It lies", "More rats wait in its tents, so bring about seven warriors with stone swords and hunting bows at level 3."],
-      ["raccoon", "Clear the raccoon villages", "They lie", "Most raccoons stay in their tents until you attack. Bring sixteen warriors or more with bronze gear at level 3. When a chieftain's red circle appears, tap Dodge."],
-      ["badger", "Clear the badger stronghold", "It lies", "Spend your iron on steel swords and bows, raise them to level 1 and bring about thirty warriors with level-3 bronze armor. Tap Dodge as soon as the red circle appears. More weapon levels can help if the fight is close."]].map(([kind, title, where, advice]) => {
+    ...[["rat", "Clear the second rat camp", "It lies", "More rats wait in its tents."],
+      ["raccoon", "Clear the raccoon villages", "It lies", "The raccoons shield their chieftain, so beat them first. Tap Dodge when a red circle appears."],
+      ["badger", "Clear the badger stronghold", "It lies", "Tap Dodge when a red circle appears."]].map(([kind, title, where, advice]) => {
       const camps = settlements.filter(camp => camp.kind === kind && camp !== settlements[0]), cleared = camps.filter(camp => camp.cleared).length;
-      const left = [...new Set(camps.filter(camp => !camp.cleared).map(compassFromHall))].join(" and ");
-      return { done: cleared === camps.length, passes: kind === "rat",
-        waypoint: () => nearestOf(camps.filter(camp => !camp.cleared), king), title: camps.length > 1 ? `${title} (${cleared} / ${camps.length})` : title,
-        hint: `${where} far to the ${left} of the town hall. ${advice}` };
+      const camp = camps.find(camp => !camp.cleared) ?? camps[0]; // the smaller raccoon village comes first
+      const gate = camp.everHalved && kind === "badger" ? " No towers guard its back gate." : "";
+      return { done: cleared === camps.length, passes: kind === "rat", waypoint: () => camp, needs: () => campNeeds(camp.calls), blocker: () => campBlocker(camp.calls),
+        title: camps.length > 1 ? `${title} (${cleared} / ${camps.length})` : title,
+        hint: `${where} far to the ${compassFromHall(camp)} of the town hall. ${advice}${gate} You can train and upgrade from here, and new warriors run to you.` };
     }),
   ];
   const passed = steps.findLastIndex(step => step.done && step.passes);
@@ -266,9 +286,9 @@ function refreshOpeningGuide() {
   openingWaypoint = waypoint;
   showTheWay.hidden = !waypoint;
   if (openingGuide.hidden) return;
-  const { title, hint } = next, blocker = next.blocker?.() ?? null;
+  const { title, hint } = next, blocker = next.blocker?.() ?? null, needs = next.needs?.() ?? [];
   openingAction = blocker?.act ?? null;
-  const shown = [title, hint, blocker?.text, blocker?.label, blocker?.urgent].join("|");
+  const shown = [title, hint, blocker?.text, blocker?.label, blocker?.urgent, ...needs.flatMap(({ text, now, met }) => [text, now, met])].join("|");
   if (openingShown === shown) return;
   openingShown = shown;
   // The first goal opens with its hint. Later ones arrive as one line that opens on tap.
@@ -278,6 +298,15 @@ function refreshOpeningGuide() {
   const titleText = document.querySelector("#opening-title");
   if (titleText.textContent !== title) titleText.textContent = title; // announced to screen readers when it changes
   document.querySelector("#opening-hint").textContent = hint;
+  const list = document.querySelector("#opening-needs");
+  list.hidden = !needs.length;
+  list.replaceChildren(...needs.map(({ text, now, met }) => {
+    const row = document.createElement("li"), have = document.createElement("span");
+    row.className = met ? "met" : "";
+    have.textContent = met ? "Ready" : `Now ${now}`;
+    row.append(text, have);
+    return row;
+  }));
   const row = document.querySelector("#opening-blocker"), button = document.querySelector("#opening-action");
   row.hidden = !blocker;
   row.classList.toggle("urgent", Boolean(blocker?.urgent));
@@ -483,6 +512,10 @@ const CHIEFTAINS = {
   badger: { health: 10, attack: 8, defense: 5, radius: 145, push: 120, slam: 18, warning: 1.5, first: 1, every: 4.13,
     opening: { slam: 5, warning: 1.7 }, angry: { slam: 16, warning: 1.6, every: 4.6, radius: 125, push: 95, recovery: 1.1 } },
 };
+// While enough of a raccoon chieftain's fighters stand, they shield him, so warriors leave him for last.
+const GUARDS_NEEDED = 3, GUARDED_SHARE = .5;
+const isGuarded = enemy => enemy.role === "chieftain" && enemy.kind === "raccoon" &&
+  groupOf(enemy).filter(other => other !== enemy && other.hp > 0).length >= GUARDS_NEEDED;
 const kindName = enemy => enemy.kind === "beast" ? "giant boar" : enemy.kind;
 const slamBase = enemy => enemy.role === "chieftain" ? CHIEFTAINS[enemy.kind] : ENEMY_KINDS[enemy.kind]?.slam;
 const slamOf = enemy => {
@@ -537,6 +570,9 @@ const SIDE_STEP = .22; // radians around the enemy, about 8 pixels
 const ATTACK_SECONDS = .75, SWING_SECONDS = .22, KNOCK_SECONDS = .18, FIGHT_NOTICE_SECONDS = 4;
 // A settlement left alone this many seconds replaces its lost defenders. A guess, to tune in play.
 const REINFORCE_AFTER = 180;
+// At a walled camp, each lost defender comes back this long after it fell, however often the squad attacks. Once a fight
+// has cost half the squad, those beaten in it stay beaten.
+const WALLED_RETURN = 180, FALL_BACK_AT = .5;
 // The ellipse is both the visible clearing and the exact healing boundary.
 const clearing = { x: townHall.x, y: 719, rx: 126 * Math.SQRT2 * Math.sqrt(1.1 * 1.2), ry: 61 * Math.SQRT2 * Math.sqrt(1.1 * 1.2) };
 const healingDisplay = { fires: [], active: false, initialRemaining: 0, progress: 0, completedAt: -Infinity };
@@ -547,7 +583,10 @@ const finishedBases = () => bases.filter(base => base.progress === 1);
 const halls = () => finishedBases().filter(base => base.kind === "hall");
 const nearestOf = (list, { x, y }) => list.reduce((best, base) =>
   Math.hypot(base.x - x, base.y - y) < Math.hypot(best.x - x, best.y - y) ? base : best);
-const nearestFire = unit => nearestOf(finishedBases(), unit).fire;
+// A beaten camp with `rest` lights a campfire where warriors heal, for free, until the King builds a base there.
+const restFires = () => settlements.filter(camp => camp.rest && camp.cleared && !baseAt(camp)).map(camp => camp.rest);
+const nearestFire = unit => nearestOf([...finishedBases(), ...restFires()], unit).fire;
+const villageFire = unit => nearestOf(finishedBases(), unit).fire; // where villagers wait
 const inClearing = unit => {
   const fire = nearestFire(unit);
   return ((unit.x-fire.x)/fire.rx)**2 + ((unit.y-fire.y)/fire.ry)**2 <= 1;
@@ -570,7 +609,7 @@ const upgrades = {
     emblem: { tool: 0, level: 0, levels: 0, get names() { return ruler.gear; } },
   },
 };
-const upgradeLevelCosts = [[25, 35, 45], [60, 70, 80], [100, 110, 120], [140, 155, 170], [190, 210, 230]]; // wood
+const upgradeLevelCosts = [[25, 35, 45], [60, 70, 80], [100, 110, 120], [100, 110, 120], [100, 120, 140]]; // wood
 const upgradeToolCosts = [null, { wood: 100, stone: 40 }, { iron: 10 }, { iron: 20 }, { iron: 40 }];
 const emblemCosts = [null, { wood: 200, stone: 40 }, { wood: 400, stone: 80 }];
 const toolCost = (job, tool) => (job === "king" ? emblemCosts : upgradeToolCosts)[tool];
@@ -977,26 +1016,26 @@ const BADGER_WALL = { kind: "rampart", half: 402, top: -246, bottom: 228, back: 
 // Towers stand where the wall meets the front gate, and behind each side gate. The back gate has none.
 const GATE_HALF = 92, BACK_GATE_HALF = 76, sideGateOf = ({ bottom }) => [bottom - 176, bottom - 30];
 const towerSpots = wall => [-1, 1].flatMap(side => [[side * GATE_HALF, wall.bottom], [side * wall.half, sideGateOf(wall)[0]]]);
-const raccoonVillage = (spot, outside, trappers, inside, archersInside, iron, captives) => ({ name: "raccoon village", kind: "raccoon", spot, level: 3, radius: 400, base: "hall",
+const raccoonVillage = (spot, outside, trappers, inside, archersInside, iron, captives, calls) => ({ name: "raccoon village", kind: "raccoon", spot, level: 3, radius: 400, base: "hall",
   defenders: [[0, 40, "chieftain"], ...patrol(outside, { wall: RACCOON_WALL }, "trapper", trappers), [-110, 100, "archer"], [110, 100, "archer"], [-200, 110, "archer"], [200, 110, "archer"],
     ...inTents(RACCOON_TENTS, inside, archersInside)],
   hall: { kind: "lodge", y: -46, size: 1, footprint: [[-76, -31], [76, -31], [76, 14], [-76, 14]] },
-  wall: RACCOON_WALL, tents: RACCOON_TENTS, snared: true, loot: { food: 120, wood: 200, stone: 100, iron }, captives });
+  wall: RACCOON_WALL, tents: RACCOON_TENTS, snared: true, restful: true, loot: { food: 120, wood: 200, stone: 100, iron }, captives, calls });
 // New game plus has about a tenth more defenders in every camp, and a camp on each side of home.
 const plusOnly = count => PLUS ? count : 0;
 const settlements = [
   { name: "rat camp", kind: "rat", x: 1120, y: 1345, radius: 150, defenders: [[-62, 12], [58, 22], [0, 62, "slinger"], ...(PLUS ? [[4, -28]] : [])],
     tents: RAT_TENTS, loot: { food: 60, wood: 60, stone: 30, iron: 25 } },
   { name: "rat camp", kind: "rat", spot: [.28, .3], level: 2, radius: 160, base: "outpost", defenders: [...patrol(3, { radius: 160 }), ...inTents(RAT_TENTS, 8 + plusOnly(2), 3, "slinger")],
-    tents: RAT_TENTS, loot: { food: 80, wood: 120, stone: 60, iron: 25 }, captives: 2 },
-  raccoonVillage([.74, .14], 4, 1, 6 + plusOnly(2), 1, 50, 3),
-  raccoonVillage([.3, .8], 6, 2, 15 + plusOnly(3), 5, 90, 4),
+    tents: RAT_TENTS, loot: { food: 80, wood: 120, stone: 60, iron: 25 }, captives: 2, calls: { squad: PLUS ? 10 : 8, weapon: [1, 3], armor: [1, 3] } },
+  raccoonVillage([.74, .14], 4, 1, 6 + plusOnly(2), 1, 50, 3, { squad: PLUS ? 24 : 20, weapon: [2, 3], armor: [2, 3] }),
+  raccoonVillage([.3, .8], 6, 2, 15 + plusOnly(3), 5, 90, 4, { squad: PLUS ? 30 : 26, weapon: [3, 0], armor: [2, 3] }),
   { name: "badger stronghold", kind: "badger", spot: [.87, .81], level: 4, radius: 530,
-    defenders: [[0, 44, "chieftain"], ...patrol(6, { wall: BADGER_WALL }, "shieldbearer", 3), ...inTents(BADGER_TENTS, 13 + plusOnly(3), 4),
+    defenders: [[0, 44, "chieftain"], ...patrol(6, { wall: BADGER_WALL }, "shieldbearer", 3), ...inTents(BADGER_TENTS, 10 + plusOnly(6), PLUS ? 4 : 3),
       ...[-60, -36, 36, 60].map(x => [x, -22, Math.abs(x) === 36 ? "shieldbearer" : undefined, "reserve"]),
       ...towerSpots(BADGER_WALL).map(([x, y]) => [x, y + 9, "archer", undefined, true])],
     hall: { kind: "keep", y: -60, size: 1, footprint: [[-160, -56], [160, -56], [160, 14], [-160, 14]] },
-    wall: BADGER_WALL, tents: BADGER_TENTS, chieftainLevel: 5, loot: { food: 120, wood: 350, stone: 180, iron: 60 } },
+    wall: BADGER_WALL, tents: BADGER_TENTS, chieftainLevel: 5, loot: { food: 120, wood: 350, stone: 180, iron: 60 }, calls: { squad: PLUS ? 36 : 30, weapon: [4, 1], armor: [3, 3] } },
 ].map(camp => ({ ...camp, cleared: false, foughtAt: -Infinity }));
 const CAMP_SPACING = 1100;
 const CAMP_EDGE = 260; // open land between a camp's clearing and the edge of the map
@@ -1370,6 +1409,7 @@ function placementProblem(item) {
     if (kind === "hall" && crowdsTownHall(item, { x, y })) return "Leave space around the town hall.";
     if (circleOverlaps(bounds, { x: door[0], y: door[1] + 12 }, 30)) return `Keep the ${BASES[kind].label} entrance clear.`;
   }
+  if (restFires().some(({ fire }) => crowdsClearing(item, fire))) return "Leave space around the campfire clearing.";
   for (const camp of settlements) {
     if (!camp.base || !camp.cleared || baseAt(camp) || Math.hypot(item.x - camp.x, item.y - camp.y) > 700) continue;
     const plan = planBase(camp);
@@ -2140,7 +2180,7 @@ function assignWorker(fox, assignment, keepTask = false) {
 
 // Idle foxes wait in rings around the campfire, leaving the town hall door clear.
 function campfireSpot(fox) {
-  const fire = nearestFire(fox);
+  const fire = villageFire(fox);
   const taken = workers.filter(other => other !== fox && other.assignment === "idle").map(other => other.parking);
   const spots = [];
   for (const [rx, ry, count] of [[100, 50, 8], [148, 74, 11]]) {
@@ -2325,7 +2365,7 @@ function updateWorkerTask(fox, dt) {
     updateResourceHud();
     needsDraw = true;
   } else if (task.type === "leave") {
-    fox.facing = fox.x <= nearestFire(fox).x ? 1 : -1;
+    fox.facing = fox.x <= villageFire(fox).x ? 1 : -1;
     fox.returnHome = false;
     releaseTask(fox);
   } else if (task.type === "pickup") {
@@ -2787,6 +2827,11 @@ function drawEnemyLevel(paint, enemy) {
   paint.font = "700 13px sans-serif"; paint.textAlign = "center";
   paint.lineWidth = 3; paint.strokeStyle = "#2d211a"; paint.fillStyle = "#fff6e0";
   paint.strokeText(label, 0, y); paint.fillText(label, 0, y);
+  if (!isGuarded(enemy)) return;
+  paint.save(); paint.translate(0, y - 27);
+  smoothOutlined(paint, "#9fb6c4", "M-10 -10 L0 -13 L10 -10 L10 0 C10 7 4 11 0 13 C-4 11 -10 7 -10 0 Z", 2.4);
+  smoothLine(paint, "#f6ead0", 2.4, "M0 -8 L0 7 M-5 -2 L5 -2");
+  paint.restore();
 }
 function windupProgress(enemy) {
   const windup = enemy.windup;
@@ -3161,7 +3206,9 @@ const groupOf = enemy => bandOf(enemy) ? activeEnemies().filter(other => bandOf(
 const groupLabel = enemy => { const group = groupOf(enemy); return group.find(other => other.role === "chieftain") ?? group[0]; };
 // Whether the King's squad would probably lose to an enemy and everyone who fights beside it. It weighs how fast each side
 // wears the other down against how much each can take, so it is a rough guess: the ground and the dodging decide the rest.
-const DANGER_BELOW = .8, DANGER_UNTIL = .85, SQUAD_RANGE = 600;
+// The estimate runs low against a camp, so its sign waits for a lower one. These come from scripted fights.
+const DANGER_BELOW = { wild: .8, rat: .65, raccoon: .65, badger: .58 }, DANGER_LINGERS = .05, SQUAD_RANGE = 600;
+const dangerBelow = enemy => enemy.site.settlement ? DANGER_BELOW[enemy.kind] ?? DANGER_BELOW.wild : DANGER_BELOW.wild;
 // Fighters fall one by one, and each who falls stops hitting. So many small fighters get less out of the same strength
 // than one big animal, which hits as hard as ever until it drops. One fighter gives 1, and a large group nears a half.
 const lastingPower = units => {
@@ -3174,10 +3221,10 @@ function fightOdds(enemy) {
   const squad = workers.filter(fox => isWarrior(fox) && (flight.airborne || Math.hypot(fox.x - king.x, fox.y - king.y) < SQUAD_RANGE));
   if (!squad.length) return 0;
   const sum = (units, value) => units.reduce((total, unit) => total + value(unit), 0);
-  const foeHealth = sum(foes, foe => foe.hp), squadHealth = sum(squad, fox => foes.every(foe => outOfReach(foe, fox)) ? 0 : fox.hp);
+  const foeHealth = sum(foes, foe => foe.hp / (isGuarded(foe) ? GUARDED_SHARE : 1)), squadHealth = sum(squad, fox => foes.every(foe => outOfReach(foe, fox)) ? 0 : fox.hp);
   // Each side spreads its blows over the other, in proportion to health.
   if (!squadHealth) return 0;
-  const squadPower = sum(foes, foe => foe.hp / foeHealth *
+  const squadPower = sum(foes, foe => foe.hp / (isGuarded(foe) ? GUARDED_SHARE : 1) / foeHealth *
     sum(squad, fox => outOfReach(foe, fox) ? 0 : hitDamage(attackOf(fox.assignment), foe.defense) / ATTACK_SECONDS *
       (foe.role === "shieldbearer" && fox.assignment === "archer" ? SHIELD_LETS_THROUGH : 1)));
   const allHealth = sum(squad, fox => fox.hp), foePower = sum(squad, fox => fox.hp / allHealth *
@@ -3282,7 +3329,7 @@ function updateDanger() {
   noticeHeading(new Map([...members].map(([group, [enemy]]) => [group, enemy])));
   for (const [group, all] of members) {
     const last = warned.get(group), room = last ? SIGN_ROOM_KEPT : SIGN_ROOM;
-    if (!signDue(group, all, Boolean(last)) || fightOdds(all[0]) >= (last ? DANGER_UNTIL : DANGER_BELOW)) continue;
+    if (!signDue(group, all, Boolean(last)) || fightOdds(all[0]) >= dangerBelow(all[0]) + (last ? DANGER_LINGERS : 0)) continue;
     // Whoever carries the sign keeps it while clearly in view, so that it doesn't jump about.
     const rank = other => (other === last ? 2 : 0) + (other.role === "chieftain" ? 1 : 0);
     const carrier = all.filter(enemy => signPlace(enemy, room, null)).sort((a, b) => rank(b) - rank(a) || away(a) - away(b))[0];
@@ -3394,11 +3441,31 @@ function updateSnares(fighters) {
     needsDraw = true;
   }
 }
+const campFighters = camp => workers.filter(fox => isWarrior(fox) && !fox.guard && Math.hypot(fox.x - camp.x, fox.y - camp.y) < camp.radius + ALARM_CHASE);
+function reinforceWalled(camp) {
+  if (alarmed(camp)) {
+    // `mustered` is the most warriors seen in this fight, with the `fallen`, so a squad that arrives in parts counts whole.
+    camp.mustered = Math.max(camp.mustered ?? 0, campFighters(camp).length + (camp.fallen ?? 0));
+    if (!camp.halved && camp.mustered >= 4 && camp.fallen >= camp.mustered * FALL_BACK_AT) camp.halved = camp.everHalved = true;
+    if (camp.halved) for (const site of enemySites) if (site.settlement === camp && !site.enemy) site.beaten = true;
+    return;
+  }
+  camp.mustered = camp.fallen = 0;
+  camp.halved = false;
+  if (Math.hypot(king.x - camp.x, king.y - camp.y) < camp.radius + ALARM_CHASE) return; // nobody appears in front of him
+  for (const site of enemySites) {
+    if (site.settlement !== camp || site.enemy || site.beaten || villageTime - (site.fellAt ?? camp.foughtAt) <= WALLED_RETURN) continue;
+    site.respawnAt = Math.min(site.respawnAt, villageTime);
+    camp.snaresLaid = false;
+  }
+}
 function updateSettlements() {
   for (const camp of settlements) {
     if (!camp.cleared) { updateShelters(camp); updatePerches(camp); }
     if (camp.snared && !camp.cleared && !camp.snaresLaid && !alarmed(camp)) { clearSnares(camp); laySnares(camp); }
-    if (camp.cleared || villageTime - camp.foughtAt <= REINFORCE_AFTER) continue;
+    if (camp.cleared) continue;
+    if (camp.wall) { reinforceWalled(camp); continue; }
+    if (villageTime - camp.foughtAt <= REINFORCE_AFTER) continue;
     for (const site of enemySites) if (site.settlement === camp && !site.enemy) {
       site.respawnAt = Math.min(site.respawnAt, villageTime);
       camp.snaresLaid = false;
@@ -3427,11 +3494,13 @@ function settlerDefeated(enemy) {
   updateResourceHud();
   const { captives = 0 } = camp;
   welcomeVillagers(Array.from({ length: captives }, (_, i) => ({ x: camp.x + (i - (captives - 1) / 2) * 26, y: camp.y + 45 })));
+  lightRestFire(camp);
   if (camp === settlements[0]) markOpeningProgress("ratCamp");
   if (camp === stronghold) flyOwnColors();
   refreshOpeningGuide();
   showBanner(`${camp.name[0].toUpperCase()}${camp.name.slice(1)} cleared!`, captives ? `${captives} villagers freed` : "", camp.loot);
-  if (camp.base && !baseBlocked(planBase(camp))) showNotice(`You can build ${BASES[camp.base].article} ${BASES[camp.base].label} here.`);
+  const buildable = camp.base && !baseBlocked(planBase(camp)) ? `You can build ${BASES[camp.base].article} ${BASES[camp.base].label} here.` : "";
+  if (buildable || camp.rest) showNotice([camp.rest && "Your warriors can heal at this campfire.", buildable].filter(Boolean).join(" "));
   return `The ${camp.name} is cleared! You win ${lootLabel(camp.loot)}.` + (captives ? ` The ${captives} villagers held there are on their way to your village.` : "");
 }
 
@@ -3443,6 +3512,11 @@ const BASES = {
 };
 const BASE_SECONDS = 8;
 const baseAt = camp => bases.find(base => base.camp === camp);
+function lightRestFire(camp) {
+  if (!camp.restful || camp.rest) return;
+  camp.rest = { x: camp.x, y: camp.y, fire: { x: camp.x, y: camp.y, rx: 120, ry: 58 } };
+  groundPieces.clear();
+}
 function planBase(camp) {
   const { fire: { down, rx, ry } } = BASES[camp.base], x = camp.x, y = camp.y - 60;
   return { camp, kind: camp.base, x, y, fire: { x, y: y + down, rx, ry }, door: [x, y + 35], progress: 0 };
@@ -3521,7 +3595,12 @@ function refreshClaimAction() {
 function hitEnemy(boar, attack, from, share = 1) { // `share` is how much of the damage gets through
   if (!activeEnemies().includes(boar)) return;
   const shielded = from?.assignment === "archer" && stopsArrows(boar, from);
-  const damage = hitDamage(attack, boar.defense) * (shielded ? SHIELD_LETS_THROUGH : 1) * share;
+  const guarded = isGuarded(boar);
+  const damage = hitDamage(attack, boar.defense) * (shielded ? SHIELD_LETS_THROUGH : 1) * (guarded ? GUARDED_SHARE : 1) * share;
+  if (guarded && !combat.guardNoticed && combat.fightTarget === boar) {
+    combat.guardNoticed = true;
+    showNotice("The chieftain's fighters shield him. Beat them first.");
+  }
   if (shielded && !combat.shieldNoticed) {
     combat.shieldNoticed = true;
     showNotice("Tall shields stop arrows. Leave these badgers to your swordsmen.");
@@ -3867,7 +3946,7 @@ function opponentFor(fox, ordered, fighters) {
       combat.enemies.includes(current) && away(current) < (archer ? ARCHER_RANGE : 90)) return current;
   const cost = enemy => {
     const crowd = fighters.filter(unit => unit !== fox && unit.opponent === enemy && unit.assignment === fox.assignment).length;
-    return away(enemy) + crowd * (archer ? 15 : 45) - (enemy === ordered ? 150 : 0) + (archer && stopsArrows(enemy, fox) ? 250 : 0);
+    return away(enemy) + crowd * (archer ? 15 : 45) - (enemy === ordered ? 150 : 0) + (archer && stopsArrows(enemy, fox) ? 250 : 0) + (enemy !== ordered && isGuarded(enemy) ? 250 : 0);
   };
   let best = outOfReach(ordered, fox) ? null : ordered, least = Infinity;
   for (const enemy of groupOf(ordered)) {
@@ -4160,6 +4239,7 @@ function updateCombat(dt) {
     combat.enemies.splice(combat.enemies.indexOf(boar), 1);
     boar.site.enemy = null;
     boar.site.respawnAt = villageTime + respawnDelay(boar.site);
+    boar.site.fellAt = villageTime;
     if (combat.order === "fight" && combat.fightTarget === boar) {
       combat.fightTarget = next || null;
       if (!next) setSquadOrder("follow");
@@ -4186,7 +4266,8 @@ function updateCombat(dt) {
   const home = boar.home, guarded = guardedSpot(boar), stats = ENEMY_KINDS[boar.kind];
   const targets = flight.airborne || boat.aboard ? [...fighters] : [king,...fighters];
   if (boar.site.raid) targets.push(...militia().filter(fox => fox.hp > 0));
-  const inReach = unit => dist(unit, guarded) <= chaseRange(boar);
+  // Only the camp it fled chases a squad that is falling back, or the hurt ones would never reach the campfire.
+  const inReach = unit => dist(unit, guarded) <= chaseRange(boar) && !(fallingBack && !alarmed(boar.site.settlement));
   // While a warrior is anywhere near, enemies leave the King alone.
   const defender = targets.includes(king) ? fighters.filter(unit => dist(unit, boar) < KING_GUARD_RANGE && inReach(unit))
     .sort((a, b) => dist(a, boar) - dist(b, boar))[0] : null;
@@ -4705,7 +4786,7 @@ function applyEnemyStrike(enemy, target, fighters, attack = enemy.attack) {
   enemy.target = null;
   if (target.militia) { target.hp = 0; target.combatPath = null; return; }
   if (target === king) {
-    king.x = 1210; king.y = 750; king.hp = king.maxHp; boat.walk = null;
+    king.x = 1210; king.y = 750; king.hp = king.maxHp; boat.walk = fallingBack = null;
     if (combat.order !== "defend") {
       for (const fox of fighters) if (!fox.guard) { fox.x = 1190; fox.y = 750; fox.combatPath = null; }
       setSquadOrder("retreat");
@@ -4715,6 +4796,8 @@ function applyEnemyStrike(enemy, target, fighters, attack = enemy.attack) {
     workers.splice(workers.indexOf(target), 1);
     animals.splice(animals.indexOf(target), 1);
     resources.population--;
+    const camp = enemy.site.settlement;
+    if (camp?.wall) camp.fallen = (camp.fallen ?? 0) + 1;
     updateResourceHud();
     villageStatus.textContent = "Warrior died";
   }
@@ -4763,6 +4846,7 @@ function fightBoar(target = null) {
     return;
   }
   combat.fightTarget = enemy;
+  fallingBack = null;
   setSquadOrder("fight");
   showNotice(`Warriors attacking the ${kindName(enemy)}.`);
   // A fresh route lets warriors react immediately to a new command.
@@ -4926,25 +5010,63 @@ function walkToBoat() {
   }
   showNotice("The King can't reach the boat from here.");
 }
+// Falling back: the King leads the squad to the nearest campfire on his own, until the player steers him.
+const fallBackButton = document.querySelector("#fall-back");
+let fallingBack = null;
+const lostFight = () => settlements.find(camp => camp.halved && !camp.cleared && alarmed(camp));
+function fallBack() {
+  const { x, y } = nearestFire(king), path = findFoxPath(king, [x, y + 40]);
+  setSquadOrder("retreat");
+  showNotice("Falling back. The enemies you beat here won't return.");
+  if (!path) return; // the player leads the way
+  boat.walk = null;
+  fallingBack = { path, version: terrainVersion };
+}
+function followFallBack(dt) {
+  if (fallingBack.version !== terrainVersion) {
+    const { x, y } = nearestFire(king), path = findFoxPath(king, [x, y + 40]);
+    if (!path) { fallingBack = null; return; }
+    fallingBack = { path, version: terrainVersion };
+  }
+  walkAlong(fallingBack, dt);
+  if (fallingBack.path.length) return;
+  king.step = 0;
+  fallingBack = null;
+  setSquadOrder("follow");
+}
+fallBackButton.addEventListener("click", fallBack);
+function refreshFallBack() {
+  fallBackButton.hidden = !ruler || flight.airborne || boat.aboard || Boolean(fallingBack) || combat.order === "retreat" || !workers.some(isWarrior) ||
+    !lostFight() || !help.hidden || !buildMenu.hidden || villageDialog.open;
+}
 function followWalkToBoat(dt) {
   const { walk: trip } = boat;
   if (trip.version !== terrainVersion) { walkToBoat(); if (boat.walk === trip) boat.walk = null; return; }
+  walkAlong(trip, dt);
+  if (trip.path.length) return;
+  king.step = 0;
+  trip.arrivedAt ??= villageTime;
+  const late = combat.order !== "defend" && workers.some(fox => isWarrior(fox) && Math.hypot(fox.x - king.x, fox.y - king.y) > BOARDING_REACH / 2);
+  if (!late || villageTime - trip.arrivedAt >= BOARDING_WAIT) boardBoat();
+}
+function walkAlong(trip, dt) {
   straightenPath(king, trip.path);
   let left = WALK_SPEED * dt;
   while (left > 0 && trip.path.length) {
     const [x, y] = trip.path[0], distance = Math.hypot(x - king.x, y - king.y), step = Math.min(left, distance);
     if (distance) {
       kingHeading = { x: (x - king.x) / distance, y: (y - king.y) / distance };
+      const { x: fromX, y: fromY } = king;
       walk(king, kingHeading.x * step, kingHeading.y * step);
+      // A corner of a bank or a rock can stop him on a way that is otherwise open, so he steps past it.
+      if (step > .5 && king.x === fromX && king.y === fromY) {
+        const past = [6, 10, 14, 18].map(far => [fromX + kingHeading.x * far, fromY + kingHeading.y * far]).find(spot => canStand(...spot, king.radius));
+        if (past) [king.x, king.y] = past;
+      }
     }
     if (step === distance) trip.path.shift();
     left -= step || .01;
   }
-  if (trip.path.length) return;
-  king.step = 0;
-  trip.arrivedAt ??= villageTime;
-  const late = combat.order !== "defend" && workers.some(fox => isWarrior(fox) && Math.hypot(fox.x - king.x, fox.y - king.y) > BOARDING_REACH / 2);
-  if (!late || villageTime - trip.arrivedAt >= BOARDING_WAIT) boardBoat();
 }
 
 const leapFrom = (unit, x, y) => { unit.leap = { x, y, at: villageTime }; };
@@ -5174,10 +5296,11 @@ function update(dt) {
   }
   if (x || y) { const d = Math.hypot(x,y); kingHeading = {x:x/d,y:y/d}; }
   const speed = WALK_SPEED * dt / Math.max(1, Math.hypot(x, y));
-  if (x || y) boat.walk = null;
+  if (x || y) boat.walk = fallingBack = null;
   if (flight.airborne) updateFlight(dt, x, y);
   else if (boat.aboard) sailBoat(dt, x, y);
   else if (boat.walk) followWalkToBoat(dt);
+  else if (fallingBack) followFallBack(dt);
   else walk(king, x * speed, y * speed);
   if (Math.hypot(king.x - kingX, king.y - kingY) > .1) king.steppedAt = villageTime;
   refreshResourceAction();
@@ -5209,6 +5332,7 @@ function update(dt) {
   updateDanger();
   updateMeatDrops();
   refreshFightAction();
+  refreshFallBack();
   refreshFlyAction();
   refreshBoatActions();
   refreshClaimAction();
@@ -5612,7 +5736,7 @@ function paintGroundPiece(column, row) {
     }
   }
 
-  const fires = bases.map(base => base.fire).filter(({ x, y, rx, ry }) => x + rx > left && x - rx < right && y + ry > top && y - ry < bottom);
+  const fires = [...bases, ...restFires()].map(({ fire }) => fire).filter(({ x, y, rx, ry }) => x + rx > left && x - rx < right && y + ry > top && y - ry < bottom);
   if (fires.length || right > DIRT.left && left < DIRT.right && bottom > DIRT.top && top < DIRT.bottom) {
     // Draw both dirt shapes into one layer so the soil treatment is identical across them.
     const dirt = document.createElement("canvas");
@@ -7302,7 +7426,7 @@ function draw(now = 0) {
   // Objects lower on the screen appear in front of objects behind them, and whoever flies is above everything.
   const inTheAir = item => item === king ? 2 * flight.airborne : Number(item.kind === "hawk");
   const visible = [...inView(sceneryIndex), ...animals.filter(unit => !isAboard(unit)),
-    ...vessels.filter(vessel => !passing.includes(vessel)), ...finishedBases().map(({ kind, fire }) => ({ kind: "campfire", small: kind === "outpost", x: fire.x, y: fire.y })), ...campFires(), ...activeEnemies(), ...eventFolk()].filter(isVisible)
+    ...vessels.filter(vessel => !passing.includes(vessel)), ...finishedBases().map(({ kind, fire }) => ({ kind: "campfire", small: kind === "outpost", x: fire.x, y: fire.y })), ...restFires().map(({ x, y }) => ({ kind: "campfire", small: true, x, y })), ...campFires(), ...activeEnemies(), ...eventFolk()].filter(isVisible)
     .sort((a, b) => inTheAir(a) - inTheAir(b) || a.y - b.y);
   for (const item of visible) {
     const source = item.source ?? item;
@@ -7573,6 +7697,7 @@ for (const tab of document.querySelectorAll("[data-warrior-tab]")) {
 }
 for (const button of document.querySelectorAll("[data-squad]")) {
   button.addEventListener("click", () => {
+    fallingBack = null;
     setSquadOrder(button.dataset.squad);
     if (button === defendButton) showNotice("Warriors will guard the town hall until you call them.");
   });
@@ -8506,7 +8631,7 @@ function drawMap(target, left, top, scale, mark) {
   }
   for (const site of constructionSites) dot(sx(site.x), sy(site.y), "#806043", 2.5);
   if (boat.dock && !boat.aboard) { dot(sx(boat.x), sy(boat.y), "#493524", 4); dot(sx(boat.x), sy(boat.y), "#f0a848", 2.8); }
-  for (const { x, y } of finishedBases().slice(1)) { dot(sx(x), sy(y), "#493524", 4.5); dot(sx(x), sy(y), "#f5e3a4", 3.5); }
+  for (const { x, y } of [...finishedBases().slice(1), ...restFires()]) { dot(sx(x), sy(y), "#493524", 4.5); dot(sx(x), sy(y), "#f5e3a4", 3.5); }
   // The town hall waits at the rim when it is out of view, to point the way home.
   const rim = 6 * mark, hallX = clamp(sx(townHall.x), rim, target.width - rim), hallY = clamp(sy(townHall.y), rim, target.height - rim);
   dot(hallX, hallY, "#493524", 4.5); dot(hallX, hallY, "#f5e3a4", 3.5);
@@ -8616,7 +8741,7 @@ function frame(now) {
     lastMapDraw = now;
     if (events.active || openingWaypoint) needsDraw = true; // a pointer may have to come or go while all stands still
   }
-  if (bases.some(base => isVisible(base.fire))) needsDraw = true;
+  if ([...bases, ...restFires()].some(({ fire }) => isVisible(fire))) needsDraw = true;
   const riverVisible = [0, .25, .5, .75, 1].some(part =>
     Math.abs(riverX(camera.y + camera.height * part) - camera.x - camera.width / 2) < camera.width / 2 + 220);
   const streamVisible = streams.some(stream => [0, .5, 1].some(part =>
@@ -8830,16 +8955,17 @@ function describeVillage() {
     longerRespawns: true,
     bronzeIron: true, // saved since bronze gear costs iron and camps give more of it
     enemies: Object.fromEntries(enemySites.map(site => [siteName(site), { respawnAt: site.respawnAt, home: site.home,
-      discovered: combat.discovered.has(site), alive: site.enemy && site.enemy.hp > 0 ? pick(site.enemy, ["x", "y", "hp"]) : null }])),
+      discovered: combat.discovered.has(site), beaten: site.beaten, fellAt: site.enemy ? undefined : site.fellAt, alive: site.enemy && site.enemy.hp > 0 ? pick(site.enemy, ["x", "y", "hp"]) : null }])),
     camps: settlements.map(camp => pick(camp, ["x", "y"])),
     bases: bases.slice(1).map(({ camp, progress }) => ({ camp: settlements.indexOf(camp), progress })),
     guard: bases.findIndex(base => base.fire === guardedFire),
+    guardedRest: settlements.findIndex(camp => camp.rest?.fire === guardedFire),
     victorySeen: victory.seen,
     // An attack under way starts over with a new warning.
     raid: PLUS ? { nextAt: raid.coming || raid.party ? villageTime + 10 : raid.nextAt, hinted: raid.hinted } : undefined,
     perks: PLUS ? [...perks] : undefined,
     packs: wildPacks,
-    settlements: Object.fromEntries(settlements.map(camp => [siteName(camp), { cleared: camp.cleared, foughtAt: camp.foughtAt }])),
+    settlements: Object.fromEntries(settlements.map(camp => [siteName(camp), { cleared: camp.cleared, foughtAt: camp.foughtAt, everHalved: camp.everHalved }])),
     veins: oreVeins.map(vein => pick(vein, ["x", "y", "level", "claimed", "found"])),
     events: describeEvents(),
     boat: { ...pick(boat, BOAT_FIELDS), dock: boat.dock && spotName(boat.dock),
@@ -8928,7 +9054,8 @@ function restoreVillage(save) {
 
   for (const camp of settlements) {
     const saved = save.settlements[siteName(camp)];
-    if (saved) Object.assign(camp, { cleared: saved.cleared, foughtAt: saved.foughtAt ?? -Infinity });
+    if (saved) Object.assign(camp, { cleared: saved.cleared, foughtAt: saved.foughtAt ?? -Infinity, everHalved: saved.everHalved });
+    if (camp.cleared) lightRestFire(camp);
   }
   // A village that won before there was a victory screen sees it now.
   victory.seen = save.victorySeen ?? false;
@@ -8952,6 +9079,8 @@ function restoreVillage(save) {
       site.respawnAt = Math.max(site.respawnAt, villageTime + interval[0]);
     }
     if (saved.home) site.home = saved.home;
+    if (saved.beaten) site.beaten = true;
+    if (saved.fellAt !== undefined) site.fellAt = saved.fellAt;
     if (saved.discovered) combat.discovered.add(site);
     if (saved.alive && site.home) {
       site.enemy = addEnemy(site.kind, site.home, site);
@@ -8967,7 +9096,7 @@ function restoreVillage(save) {
     Object.assign(flight, { airborne: true, perch, range: range === 1400 ? null : range, height, landing });
   }
   setSquadOrder(save.order);
-  guardedFire = bases[save.guard]?.fire ?? clearing;
+  guardedFire = bases[save.guard]?.fire ?? settlements[save.guardedRest]?.rest?.fire ?? clearing;
   Object.assign(raid, save.raid);
   for (const perk of save.perks ?? []) if (perk in PERKS) perks.add(perk);
   explored.restore(save.explored);
