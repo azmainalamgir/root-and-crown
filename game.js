@@ -537,10 +537,10 @@ const ENEMY_KINDS = {
     slam: { radius: 125, push: 90, slam: 42, warning: 1.7, first: 1.5, every: 4.5, opening: { slam: 8, warning: 2 }, angry: { every: 3.75 } } },
   // A weasel is weak, but the pack goes straight for the archers. A porcupine is slow and throws its quills all around.
   // A hawk stays in the air, where only arrows reach it, and dives at one spot.
-  weasel: { health: 115, attack: 15, defense: 0, radius: 12, facing: 1, windup: .21, interval: .71, roamSpeed: 70, chaseSpeed: 150, respawn: [480, 720], food: 10, restPerSecond: 6 },
-  porcupine: { health: 750, attack: 18, defense: 2, radius: 20, facing: 1, windup: .38, interval: 1.13, roamSpeed: 30, chaseSpeed: 52, respawn: [480, 720], food: 40, restPerSecond: 10,
+  weasel: { health: 115, attack: 15, defense: 0, radius: 12, facing: 1, windup: .21, interval: .71, roamSpeed: 70, chaseSpeed: 150, respawn: [240, 360], food: 10, restPerSecond: 6 },
+  porcupine: { health: 750, attack: 18, defense: 2, radius: 20, facing: 1, windup: .38, interval: 1.13, roamSpeed: 30, chaseSpeed: 52, respawn: [240, 360], food: 40, restPerSecond: 10,
     slam: { radius: 100, push: 45, slam: 26, warning: 1.6, first: .8, every: 4.13, notice: "Flying quills! Tap Dodge." } },
-  hawk: { health: 190, attack: 36, defense: 0, radius: 16, facing: 1, windup: .56, interval: 1.35, roamSpeed: 90, chaseSpeed: 170, respawn: [480, 720], food: 25, restPerSecond: 8 },
+  hawk: { health: 190, attack: 36, defense: 0, radius: 16, facing: 1, windup: .56, interval: 1.35, roamSpeed: 90, chaseSpeed: 170, respawn: [240, 360], food: 25, restPerSecond: 8 },
   rat: { health: 106, attack: 20, defense: 0, radius: 11, facing: 1, windup: .26, interval: .83, roamSpeed: 48, chaseSpeed: 95, respawn: Infinity, food: 0, restPerSecond: 8 },
   raccoon: { health: 156, attack: 25, defense: 0, radius: 11, facing: 1, windup: .26, interval: .83, roamSpeed: 48, chaseSpeed: 95, respawn: Infinity, food: 0, restPerSecond: 8 },
   badger: { health: 200, attack: 24, defense: 0, radius: 12, facing: 1, windup: .3, interval: .9, roamSpeed: 44, chaseSpeed: 88, respawn: Infinity, food: 0, restPerSecond: 8 },
@@ -3448,7 +3448,7 @@ function packsBesideWays() {
 // The packs share the land out, spots along the ways to the camps first: the kind with the fewest packs so far takes the next spot, until no more fit
 // PACK_SPACING apart. A saved village keeps its packs where they were.
 function placeWildPacks() {
-  if (loadedVillage?.packs) return loadedVillage.packs.filter(pack => WILD_PACKS.some(({ kind }) => kind === pack.kind));
+  if (loadedVillage?.packs) return loadedVillage.packs.filter(pack => (pack.kinds ?? [pack.kind]).every(kind => kind in ENEMY_KINDS));
   let spots = [];
   for (let row = Math.floor(WORLD.top / PACK_SEARCH_STEP); row * PACK_SEARCH_STEP < WORLD.bottom; row++) {
     for (let column = Math.floor(WORLD.left / PACK_SEARCH_STEP); column * PACK_SEARCH_STEP < WORLD.right; column++) {
@@ -3519,7 +3519,7 @@ for (const find of finds) {
 }
 const packSites = pack => Array.from({ length: pack.count }, (_, i) => {
   const angle = i * Math.PI * 2 / pack.count, away = pack.count > 1 ? 30 + pack.count * 5 : 0;
-  return { kind: pack.kind, pack, number: i, x: Math.round(pack.x + Math.cos(angle) * away), y: Math.round(pack.y + Math.sin(angle) * away), reach: 200, step: 20, respawnAt: 0 };
+  return { kind: pack.kinds?.[i] ?? pack.kind, pack, number: i, x: Math.round(pack.x + Math.cos(angle) * away), y: Math.round(pack.y + Math.sin(angle) * away), reach: 200, step: 20, respawnAt: 0 };
 });
 
 // One enemy lives at each site, and a settlement has a site for each defender. The first clear, reachable spot around the site becomes its home.
@@ -3583,58 +3583,80 @@ function awayFromVillageAndView(spot) {
     !constructionSites.some(site => Math.hypot(spot.x - site.x, spot.y - site.y) < 285);
 }
 
-function wildlifeHome(sites) {
-  const first = sites[0], origin = first.pack ?? first;
-  const level = threatAt(origin.x, origin.y), land = landNumber(origin.x, origin.y);
-  const biome = landAt(origin.x, origin.y), turn = Math.random() * Math.PI * 2;
-  const radius = ENEMY_KINDS[first.kind].radius;
-  // Look for another part of the original territory. A pack moves together and keeps its composition.
-  for (let distance = first.pack ? 350 : 190; distance <= (first.pack ? 1250 : first.reach); distance += 65) {
-    for (let i = 0; i < 20; i++) {
-      const angle = turn + i * Math.PI / 10;
-      const x = origin.x + Math.cos(angle) * distance, y = origin.y + Math.sin(angle) * distance;
-      if (landNumber(x, y) !== land || threatAt(x, y) !== level || landAt(x, y) !== biome || !packFits(x, y, constructionSites) ||
-          !awayFromVillageAndView({ x, y })) continue;
-      if (enemySites.some(site => !sites.includes(site) && !site.settlement && site.home &&
-          Math.hypot(site.home.x - x, site.home.y - y) < 300)) continue;
-      const homes = sites.map(site => ({ x: x + site.x - origin.x, y: y + site.y - origin.y }));
-      if (!homes.every((home, index) => {
-        const site = sites[index];
-        return threatAt(home.x, home.y) === threatAt(site.home.x, site.home.y) &&
-          Math.hypot(home.x - site.home.x, home.y - site.home.y) >= (first.pack ? 260 : 150) &&
-          (!site.allows || site.allows(home.x, home.y)) && canStand(home.x, home.y, radius) &&
-          awayFromVillageAndView(home) && (first.pack || findFoxPath({ ...site.home, radius }, [home.x, home.y]));
-      })) continue;
-      return homes;
+// Beaten animals come back as a new group: somewhere else at the same threat level, beside the ways to the camps where it can,
+// as any kind that lives on that land and in a new number. Farther from home some groups are mixed.
+const RETURN_AWAY = 900, RETURN_FROM_KING = 700, MIXED_SHARE = .35, RETURN_TRIES = 400, PACKS_APART = 700;
+const MIXED_PACKS = {
+  3: [["weasel", "porcupine", "weasel", "weasel"], ["porcupine", "hawk", "hawk"]],
+  4: [["weasel", "porcupine", "weasel", "weasel", "porcupine", "weasel", "weasel"], ["porcupine", "hawk", "porcupine", "hawk"]],
+};
+const pickOne = list => list[Math.floor(Math.random() * list.length)];
+function returningPack(old) {
+  const level = threatAt(old.x, old.y), ahead = campWays.filter(({ to }) => !to.cleared);
+  const ways = (ahead.length ? ahead : campWays).flatMap(({ way }) => way).filter(point => threatAt(point.x, point.y) === level);
+  // First beside the ways to the camps still standing, then closer to the other packs there, then anywhere.
+  for (let attempt = 0; attempt < RETURN_TRIES * 3; attempt++) {
+    const point = attempt < RETURN_TRIES * 2 && ways.length ? pickOne(ways) : null;
+    const angle = Math.random() * Math.PI * 2, away = 100 + Math.random() * 200;
+    const x = Math.round(point ? point.x + Math.cos(angle) * away : WORLD.left + Math.random() * WORLD.width);
+    const y = Math.round(point ? point.y + Math.sin(angle) * away : WORLD.top + Math.random() * WORLD.height);
+    const near = (spot, distance) => Math.hypot(spot.x - x, spot.y - y) < distance;
+    if (threatAt(x, y) !== level || near(old, RETURN_AWAY) || near(king, RETURN_FROM_KING) || attempt < RETURN_TRIES * 2 && !nearTrail(x, y) ||
+        wildPacks.some(pack => pack !== old && near(pack, attempt < RETURN_TRIES ? PACK_SPACING : PACKS_APART)) || finds.some(find => !find.claimed && near(find, 450)) ||
+        events.active && near(events.active, 600) || !awayFromVillageAndView({ x, y }) || !packFits(x, y, constructionSites)) continue;
+    const hunters = WILD_PACKS.filter(({ sizes }) => sizes[level]), land = landAt(x, y);
+    const wild = PLUS && level === 4 ? hunters[0] : hunters.find(hunter => hunter.land === land);
+    if (!wild) continue;
+    if (MIXED_PACKS[level] && !(PLUS && level === 4) && Math.random() < MIXED_SHARE) {
+      const kinds = pickOne(MIXED_PACKS[level]);
+      return { kind: kinds[0], kinds, x, y, count: kinds.length };
     }
+    const [least, most] = wild.sizes[level];
+    return { kind: wild.kind, x, y, count: least + Math.floor(Math.random() * (most - least + 1)) };
+  }
+  return null;
+}
+// Near home it is a boar, a wildcat or a few weasels, never far from the village. The first boar and wildcat wait where the goals lead.
+function returningNearHome(old) {
+  for (let attempt = 0; attempt < RETURN_TRIES; attempt++) {
+    const angle = Math.random() * Math.PI * 2, away = 600 + Math.random() * (SAFE_DISTANCE - 650);
+    const x = Math.round(townHall.x + Math.cos(angle) * away), y = Math.round(townHall.y + Math.sin(angle) * away);
+    const near = (spot, distance) => Math.hypot(spot.x - x, spot.y - y) < distance;
+    if (near(old, 400) || near(king, 450) || !canStand(x, y, 50) || !awayFromVillageAndView({ x, y }) ||
+        settlements.some(camp => !camp.cleared && near(camp, camp.radius + 300)) || allBridges.some(bridge => awayFromBounds(x, y, bridge) < 150) ||
+        enemySites.some(site => site.enemy && !site.settlement && near(site.enemy, 450)) ||
+        !findFoxPath({ x: clearing.x, y: clearing.y + 30, radius: 25 }, [x, y])) continue;
+    const kind = pickOne(["boar", "wildcat", "weasel"]);
+    return { kind, x, y, count: kind === "weasel" ? campsCleared() ? 3 : 2 : 1, nearHome: true };
   }
   return null;
 }
 
 function updateEnemySpawns() {
-  const returningPacks = new Set();
+  const beaten = new Set();
   for (const site of enemySites) {
     if (site.enemy || villageTime < site.respawnAt) continue;
-    if (site.settlement || site.respawnAt === 0 || !site.home) {
-      spawnEnemy(site);
+    if (site.settlement || site.respawnAt === 0 || !site.home) spawnEnemy(site);
+    else beaten.add(site.pack ?? site);
+  }
+  for (const old of beaten) {
+    const group = enemySites.filter(site => site === old || site.pack === old);
+    if (group.some(site => site.enemy || villageTime < site.respawnAt)) continue;
+    const pack = old.nearHome || !old.count ? returningNearHome(old.count ? old : old.home) : returningPack(old);
+    if (!pack) {
+      for (const site of group) site.respawnAt = villageTime + RESPAWN_RETRY;
       continue;
     }
-    if (site.pack) {
-      if (returningPacks.has(site.pack)) continue;
-      returningPacks.add(site.pack);
+    for (const site of group) {
+      combat.discovered.delete(site); // the old map dot is no longer a sighting
+      if (site.pack) enemySites.splice(enemySites.indexOf(site), 1);
+      else site.respawnAt = Infinity; // the first boar and wildcat hand over to groups like the others
     }
-    const group = site.pack ? enemySites.filter(other => other.pack === site.pack) : [site];
-    if (group.some(other => other.enemy || villageTime < other.respawnAt || !other.home)) continue;
-    const homes = wildlifeHome(group);
-    group.forEach((other, index) => {
-      if (homes) {
-        other.home = homes[index];
-        combat.discovered.delete(other); // the old map dot is no longer a sighting
-        spawnEnemy(other);
-      } else {
-        other.respawnAt = villageTime + RESPAWN_RETRY;
-      }
-    });
+    if (old.count) wildPacks.splice(wildPacks.indexOf(old), 1);
+    wildPacks.push(pack);
+    const sites = packSites(pack);
+    enemySites.push(...sites);
+    sites.forEach(spawnEnemy);
   }
 }
 function addEnemy(kind, home, site) {
@@ -4943,7 +4965,7 @@ function updateCombat(dt) {
       for (let attempt = 0; attempt < 8; attempt++) {
         const a = Math.random()*Math.PI*2, r = 40 + Math.random()*75;
         const goal = boar.site.inside ? home : settler ? patrolGoal(boar) : {x:home.x+Math.cos(a)*r,y:home.y+Math.sin(a)*r};
-        if (boar.kind === "wildcat" && !boar.site.settlement && goal.x + boar.radius >= riverX(goal.y)-RIVER_HALF_WIDTH) continue;
+        if (boar.kind === "wildcat" && !boar.site.settlement && boar.site.allows && goal.x + boar.radius >= riverX(goal.y)-RIVER_HALF_WIDTH) continue;
         if (canStand(goal.x, goal.y, boar.radius) && findFoxPath(boar, [goal.x, goal.y])) {
           boar.roamGoal = goal; boar.combatPath = null; boar.resting = false; break;
         }
