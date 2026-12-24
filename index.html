@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#6b4a35">
   <link rel="icon" href="data:,">
   <title>Root and Crown</title>
-  <link rel="stylesheet" href="style.css?v=8e3a60fa">
-  <script src="game.js?v=6fd94722" defer></script>
+  <link rel="stylesheet" href="style.css?v=4124edc8">
+  <script src="game.js?v=324360c4" defer></script>
 </head>
 <body>
   <main class="game" aria-label="Root and Crown">
@@ -212,7 +212,12 @@
           <div id="train-view">
             <div id="squad-split" class="squad-split" hidden>
               <p><span>Your squad</span><span id="squad-total"></span></p>
-              <div><span data-split="swordsman"></span><span data-split="archer"></span></div>
+              <div class="squad-switch">
+                <button class="button" type="button" data-switch="swordsman">+</button>
+                <div><span data-split="swordsman"></span><span data-split="archer"></span></div>
+                <button class="button" type="button" data-switch="archer">+</button>
+              </div>
+              <p id="switch-help" hidden></p>
             </div>
             <p id="barracks-summary"></p>
             <ul id="training-list" aria-label="Training now" hidden></ul>

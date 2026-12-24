@@ -511,6 +511,9 @@ function threatAt(x, y) {
 }
 king.hp = king.maxHp = rulers.stag.health;
 const TRAIN_SECONDS = 10, TRAIN_COST = { food: 15 };
+// A warrior switches between swordsman and archer for free, within this distance of the barracks or at the home campfire.
+const SWITCH_SECONDS = 5, SWITCH_RANGE = 420;
+const queueSeconds = entry => entry.switching ? SWITCH_SECONDS : TRAIN_SECONDS;
 const WILDCAT_POUNCE_SECONDS = .36, WILDCAT_SWIPE_SECONDS = .32;
 const FIGHT_COMMAND_RANGE = 320, FIGHT_DISENGAGE_RANGE = 375, TOWN_HEAL_PER_SECOND = 10;
 const AUTO_FIGHT_KING_RANGE = 300, AUTO_FIGHT_WARRIOR_RANGE = 250;
@@ -2485,7 +2488,10 @@ function refreshBarracks() {
     : ready ? `${ready} idle ${ready === 1 ? "villager" : "villagers"} can train.`
     : count("idle") ? "Your idle villagers are building or gathering for you. They can train when they finish."
       : "Training needs an idle villager.") + " Warriors stay warriors for good.";
+  // Small screens leave the summary out while someone trains, unless it explains why a Train button is off.
+  document.querySelector("#barracks-summary").classList.toggle("spare", ready > 0 && !missingSupplies(TRAIN_COST).length);
   refreshSquadSplit(count("swordsman"), count("archer"));
+  refreshSwitching();
   refreshTrainingList();
   for (const tab of barracksPanel.querySelectorAll("[data-barracks-tab]"))
     tab.setAttribute("aria-pressed", String(tab.dataset.barracksTab === barracksTab));
@@ -2526,11 +2532,29 @@ function refreshSquadSplit(swordsman, archer) {
     part.textContent = warriorCount(job, count);
   }
 }
+// The + at each end of the bar moves a warrior to that side. The line below compares the two sides in the same order.
+function refreshSwitching() {
+  const warriors = workers.filter(isWarrior), help = document.querySelector("#switch-help");
+  help.hidden = !selectedBarracks || !warriors.length;
+  if (help.hidden) return;
+  const numbers = job => ({ health: FIGHTERS[job].health, attack: Math.round(attackOf(job)), defense: defenseOf(job) });
+  for (const button of barracksPanel.querySelectorAll("[data-switch]")) {
+    const job = button.dataset.switch, from = otherJob(job), before = numbers(from), after = numbers(job);
+    button.disabled = !pendingSwitch(from) && !warriorToSwitch(job);
+    button.setAttribute("aria-label", `Switch ${from === "archer" ? "an archer" : "a swordsman"} to ${job}: ` +
+      Object.keys(before).map(name => `${name} ${before[name]} to ${after[name]}`).join(", "));
+  }
+  const left = numbers("swordsman"), right = numbers("archer");
+  const text = warriors.some(fox => canSwitch(fox) || isSwitching(fox))
+    ? "Switch: " + Object.keys(left).map(name => `${name} ${left[name]} ⇄ ${right[name]}`).join(", ")
+    : "To switch warriors, bring them to the barracks or the home campfire.";
+  if (help.textContent !== text) help.textContent = text;
+}
 // One card per trainee, in order. The first fills up as it trains and the rest wait their turn.
 function refreshTrainingList() {
   const list = document.querySelector("#training-list"), queue = selectedBarracks?.trainingQueue || [];
   list.hidden = !queue.length;
-  const order = queue.map(({ fox, job }) => fox.name + job).join();
+  const order = queue.map(({ fox, job, switching }) => fox.name + job + Boolean(switching)).join();
   if (list.dataset.order !== order) {
     list.dataset.order = order;
     list.replaceChildren(...queue.map(({ job }) => {
@@ -2547,12 +2571,13 @@ function refreshTrainingList() {
     }));
   }
   let wait = 0;
-  queue.forEach(({ readyAt }, index) => {
-    const left = index ? TRAIN_SECONDS : Math.max(0, (readyAt ?? villageTime + TRAIN_SECONDS) - villageTime);
-    const label = !index ? (left ? `Ready in ${Math.ceil(left)}s` : "Dropping off supplies") : `Starts in ${Math.ceil(wait)}s`;
+  queue.forEach((entry, index) => {
+    const seconds = queueSeconds(entry);
+    const left = index ? seconds : Math.max(0, (entry.readyAt ?? villageTime + seconds) - villageTime);
+    const label = !index ? (left ? `${entry.switching ? "Switching," : "Ready in"} ${Math.ceil(left)}s` : "Dropping off supplies") : `Starts in ${Math.ceil(wait)}s`;
     const card = list.children[index], time = card.querySelector("small");
     if (time.textContent !== label) time.textContent = label;
-    card.querySelector("i > i").style.width = (index ? 0 : (1 - left / TRAIN_SECONDS) * 100) + "%";
+    card.querySelector("i > i").style.width = (index ? 0 : (1 - left / seconds) * 100) + "%";
     wait += left;
   });
 }
@@ -2672,12 +2697,54 @@ function trainWarrior(job) {
   villageStatus.textContent = "Warrior training queued";
   refreshBarracks(); needsDraw = true;
 }
+const otherJob = job => job === "swordsman" ? "archer" : "swordsman";
+const isSwitching = fox => constructionSites.some(site => site.trainingQueue?.some(entry => entry.fox === fox));
+const nearToSwitch = (fox, site) => !isAboard(fox) && (Math.hypot(fox.x - site.x, fox.y - site.y) <= SWITCH_RANGE ||
+  nearestFire(fox) === clearing && inClearing(fox));
+const canSwitch = fox => isWarrior(fox) && nearToSwitch(fox, selectedBarracks) && !isSwitching(fox);
+// The healthiest warrior goes first.
+const warriorToSwitch = job => workers.filter(fox => fox.assignment === otherJob(job) && canSwitch(fox))
+  .sort((a, b) => b.hp / b.maxHp - a.hp / a.maxHp)[0];
+const pendingSwitch = job => selectedBarracks.trainingQueue?.findLast(entry => entry.switching && entry.job === job);
+function switchWarrior(job) {
+  if (!selectedBarracks) return;
+  const queue = selectedBarracks.trainingQueue ||= [], undone = pendingSwitch(otherJob(job));
+  if (undone) queue.splice(queue.indexOf(undone), 1); // tapping the other + takes back a switch that is still waiting
+  else {
+    const fox = warriorToSwitch(job);
+    if (!fox) return;
+    queue.push({ fox, job, switching: true });
+  }
+  document.querySelector("#training-status").textContent = undone ? "Switch called off" : `Switching to ${job}`;
+  refreshBarracks(); needsDraw = true;
+}
+// They pick up the gear of their new job. Wounds carry over as a share of health, so switching never heals.
+function updateSwitch(entry, site) {
+  const { fox, job } = entry, queue = site.trainingQueue;
+  if (!nearToSwitch(fox, site)) {
+    queue.shift();
+    showNotice("A warrior left before switching.");
+    return;
+  }
+  entry.readyAt ??= villageTime + SWITCH_SECONDS;
+  if (villageTime < entry.readyAt) return;
+  queue.shift();
+  const share = fox.hp / fox.maxHp;
+  fox.assignment = job;
+  fox.maxHp = FIGHTERS[job].health; fox.hp = fox.maxHp * share;
+  Object.assign(fox, { attackAt: 0, combatPath: null, opponent: null, positionTarget: null, archerSpot: null, backUntil: 0 });
+  villageStatus.textContent = `Switched to ${job}`;
+  // The open menu already shows it, and a message there would push the + buttons down between taps.
+  if (!villageDialog.open) showNews(fox.x, fox.y - 70, villageStatus.textContent);
+  needsDraw = true;
+}
 function updateTrainingQueues() {
   for (const site of constructionSites) {
     const queue = site.trainingQueue;
     if (!queue?.length || site.progress !== 1) continue;
     const entry = queue[0], fox = entry.fox;
     if (!workers.includes(fox)) { queue.shift(); continue; }
+    if (entry.switching) { updateSwitch(entry, site); continue; }
     entry.readyAt ??= villageTime + TRAIN_SECONDS;
     if (villageTime >= entry.readyAt && !fox.load) {
       if (fox.task) releaseTask(fox);
@@ -6617,7 +6684,7 @@ function drawTrainingIndicator(site) {
   const queue = site.trainingQueue;
   const x = site.x, y = site.y - 145 * (site.size || 1);
   const end = queue[0].readyAt;
-  const progress = end != null ? clamp(1 - (end-villageTime)/TRAIN_SECONDS,0,1) : 0;
+  const progress = end != null ? clamp(1 - (end-villageTime)/queueSeconds(queue[0]),0,1) : 0;
   const groups = trainingQueueGroups(queue);
   ctx.save();
   // The active trainee has its own larger badge and timer.
@@ -6987,7 +7054,7 @@ const buildingInfo = {
   quarry: { description: "+Stone", detail: "Assign stone workers to collect stone at the quarry. A manually set stone-gathering area takes priority over the quarry." },
   cottage: { description: "Room for 4 more", detail: "Adds room for four more villagers when construction is complete." },
   dock: { description: "Boat travel", detail: "Build it on the bank of the river to get a boat. The King steers it along the rivers, and his warriors follow on rafts. You can have one Dock." },
-  barracks: { description: "Train Warriors", detail: "Train available idle villagers as swordsmen or archers. Warriors cannot return to civilian jobs, and each one costs 15 food to train." },
+  barracks: { description: "Train Warriors", detail: "Train available idle villagers as swordsmen or archers. Warriors cannot return to civilian jobs, and each one costs 15 food to train. They can switch between swordsman and archer here for free." },
 };
 function showBuildings() {
   for (const building of buildings) {
@@ -7059,6 +7126,9 @@ for (const button of document.querySelectorAll("[data-upgrade]")) {
 }
 for (const card of document.querySelectorAll("[data-train]")) {
   card.querySelector("button").addEventListener("click", () => trainWarrior(card.dataset.train));
+}
+for (const button of document.querySelectorAll("[data-switch]")) {
+  button.addEventListener("click", () => switchWarrior(button.dataset.switch));
 }
 for (const tab of document.querySelectorAll("[data-barracks-tab]")) {
   tab.addEventListener("click", () => {
@@ -7252,7 +7322,7 @@ window.addEventListener("keydown", event => {
         : barracksPanel.hidden ? villagersPanel : barracksPanel;
       if (panel.hidden) return;
       const selector = selectedFox ? "[data-job]"
-        : barracksPanel.hidden ? "[data-staff] [data-change]" : "[data-barracks-tab], [data-train] button, [data-warrior-tab], [data-upgrade]";
+        : barracksPanel.hidden ? "[data-staff] [data-change]" : "[data-barracks-tab], [data-switch], [data-train] button, [data-warrior-tab], [data-upgrade]";
       const buttons = [...panel.querySelectorAll(selector)].filter(button => !button.disabled && button.offsetParent);
       if (buttons.length) {
         event.preventDefault();
@@ -8256,7 +8326,7 @@ function describeVillage() {
     orders: harvestOrders.map(spotName),
     calledOff: solidLandmarks.filter(item => item.cancelled).map(spotName),
     sites: constructionSites.map(site => ({ ...pick(site, ["kind", "x", "y", "side", "nextHarvestAt"]), built: site.progress === 1,
-      training: (site.trainingQueue || []).map(({ fox, job, readyAt }) => ({ fox: workers.indexOf(fox), job, readyAt })) })),
+      training: (site.trainingQueue || []).map(({ fox, job, readyAt, switching }) => ({ fox: workers.indexOf(fox), job, readyAt, switching })) })),
     upgrades: Object.fromEntries(Object.entries(upgrades).map(([job, parts]) => [job,
       Object.fromEntries(Object.entries(parts).map(([part, ladder]) => [part, pick(ladder, ["tool", "level"])]))])),
     order: combat.order === "fight" ? "follow" : combat.order,
@@ -8346,7 +8416,7 @@ function restoreVillage(save) {
     if (isWarrior(fox)) Object.assign(fox, { attackAt: 0, combatPath: null });
   }
   save.sites.forEach(({ training }, index) => {
-    if (training.length) constructionSites[index].trainingQueue = training.map(({ fox, job, readyAt }) => ({ fox: workers[fox], job, readyAt }));
+    if (training.length) constructionSites[index].trainingQueue = training.map(({ fox, job, readyAt, switching }) => ({ fox: workers[fox], job, readyAt, switching }));
   });
   recruitment.push(...save.recruitment);
   supplyPiles.push(...save.piles.map(pile => ({ x: pile.x, y: pile.y, reserved: 0, ...cargo(pile) })));
