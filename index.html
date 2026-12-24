@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#6b4a35">
   <link rel="icon" href="data:,">
   <title>Root and Crown</title>
-  <link rel="stylesheet" href="style.css?v=8c8fea0d">
-  <script src="game.js?v=493beec2" defer></script>
+  <link rel="stylesheet" href="style.css?v=51b839ac">
+  <script src="game.js?v=1aa0fcda" defer></script>
 </head>
 <body>
   <main class="game" aria-label="Root and Crown">
@@ -103,7 +103,10 @@
         </section>
         <section class="help-section"><h3>Special events</h3>
           <p>Now and then something happens near your village: a golden grove, a traveling trader, stranded villagers or a giant boar. Tap its box and an orange pointer leads you there. Tap your goal to point back to it. Each event lasts about three minutes. Nothing is lost if you let one pass.</p>
-          <p>Ore veins stay on the map until you find them. Beat the animals around one to win its iron.</p>
+        </section>
+        <section class="help-section"><h3>Explore and fight</h3>
+          <p>Every camp and every group of animals you beat earns <strong>Renown</strong>. Each rank makes all your warriors stronger for good, new ones too. See it under <strong>Upgrades</strong> in the Warriors menu.</p>
+          <p>Off the usual paths lie ore veins, abandoned carts and lost villagers. Each shows on your map once you have seen it. Walk up to a cart to take its supplies. Beat the animals around a vein or lost villagers.</p>
         </section>
         <section class="help-section" id="plus-help" hidden><h3>New game plus</h3>
           <p>The nearest camp sends raiders to your village every few minutes, until you clear it. You get a warning, and a blue pointer with crossed swords shows where they are.</p>
@@ -261,6 +264,7 @@
             </div>
           </div>
           <div id="upgrade-view" hidden>
+          <div id="renown" hidden><strong>Renown</strong><span class="pips" aria-hidden="true"></span><small></small><output aria-label="Renown toward the next rank"></output></div>
           <div class="warrior-tabs" role="group" aria-label="Whose gear">
             <button type="button" data-warrior-tab="swordsman" aria-pressed="true"><canvas data-warrior-face="swordsman" aria-hidden="true"></canvas>Swordsmen</button>
             <button type="button" data-warrior-tab="archer" aria-pressed="false"><canvas data-warrior-face="archer" aria-hidden="true"></canvas>Archers</button>
