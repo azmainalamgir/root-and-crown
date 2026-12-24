@@ -300,7 +300,7 @@ document.querySelector("#dismiss-opening-guide").addEventListener("click", () =>
   refreshOpeningGuide();
   showNotice("Goals are hidden. Help (?) can bring them back.");
 });
-// The leaf that points to the goal can be turned off. The choice belongs to the player, not to one village.
+// The flag that points to the goal can be turned off. The choice belongs to the player, not to one village.
 const POINTER_KEY = "root-and-crown-goal-pointer";
 const showTheWay = document.querySelector("#show-the-way");
 let goalPointer = true;
@@ -8300,10 +8300,10 @@ function clearOfLowerBars(x, y, half) {
   return [camera.x + left * unit, camera.y + top * unit];
 }
 // What marks the current goal and a special event, on the ground, on the maps and (as pictures in style.css) in their boxes: a back color, a front color and an icon
-// around the origin, about 24 wide. Every goal has the same leaf, so that nothing gives away what waits there.
+// around the origin, about 24 wide. Every goal has the same flag, so that nothing gives away what waits there.
 const GOAL_SIGN = { strength: 0, drawnAt: 0, back: GOLD, front: "#493524", paint(target) {
-  smoothFill(target, this.front, "M-9 10 C-13 -4 -2 -13 11 -11 C13 2 4 13 -9 10 Z");
-  smoothLine(target, this.back, 2, "M-7 8 C-2 3 2 -1 6 -6");
+  smoothLine(target, this.front, 3, "M-7 -11 L-7 12");
+  smoothFill(target, this.front, "M-7 -11.5 C-2 -14 2 -8.5 9 -11 L9 1 C2 3.5 -2 -2 -7 .5 Z");
 } };
 // An attack on the village: crossed swords on slate blue. Red is kept for Danger.
 const RAID_SIGN = { strength: 0, drawnAt: 0, back: "#51708f", front: "#fff6dc", paint(target) {
