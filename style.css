@@ -66,7 +66,7 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 .icon.iron { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M3 23l5-12h16l5 12z' fill='%237d93a5' stroke='%2343302a' stroke-width='2.6' stroke-linejoin='round'/%3E%3Cpath d='M10 13.500h12l1 3H9z' fill='%23b4c5d1'/%3E%3C/svg%3E"); }
 /* The same drops as GOAL_SIGN and EVENT_SIGN in game.js. */
 .icon.goal { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-24 -24 48 57'%3E%3Cpath transform='rotate(90)' d='M30 0L14-14.5C5-22-9-21-16-12.5-22-5-22 5-16 12.5-9 21 5 22 14 14.5Z' fill='%233b76ad' stroke='%2343302a' stroke-width='3.4' stroke-linejoin='round'/%3E%3Cg transform='translate(0 -2)'%3E%3Cpath d='M-7-11V12' fill='none' stroke='%23fffbf0' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M-7-11.500C-2-14 2-8.500 9-11V1C2 3.500-2-2-7 .5Z' fill='%23fffbf0'/%3E%3C/g%3E%3C/svg%3E"); }
-.icon.event { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-24 -24 48 57'%3E%3Cpath transform='rotate(90)' d='M30 0L14-14.5C5-22-9-21-16-12.5-22-5-22 5-16 12.5-9 21 5 22 14 14.5Z' fill='%23e27a2c' stroke='%2343302a' stroke-width='3.4' stroke-linejoin='round'/%3E%3Cpath d='M0-11V-.5M0 6.4v.1' fill='none' stroke='%23fffbf0' stroke-width='4.6' stroke-linecap='round'/%3E%3C/svg%3E"); }
+.icon.event, .banner.event strong::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-24 -24 48 57'%3E%3Cpath transform='rotate(90)' d='M30 0L14-14.5C5-22-9-21-16-12.5-22-5-22 5-16 12.5-9 21 5 22 14 14.5Z' fill='%23e27a2c' stroke='%2343302a' stroke-width='3.4' stroke-linejoin='round'/%3E%3Cpath d='M0-11V-.5M0 6.4v.1' fill='none' stroke='%23fffbf0' stroke-width='4.6' stroke-linecap='round'/%3E%3C/svg%3E"); }
 .icon.lock { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M10 15v-4a6 6 0 0 1 12 0v4' fill='none' stroke='%2343302a' stroke-width='4'/%3E%3Crect x='6' y='14' width='20' height='14' rx='3' fill='%23f7cf57' stroke='%2343302a' stroke-width='3'/%3E%3C/svg%3E"); }
 .icon.fox { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M5 4l7 5h8l7-5 1 13-12 11L4 17z' fill='%23ef863b' stroke='%2343302a' stroke-width='2.6' stroke-linejoin='round' stroke-linecap='round'/%3E%3Cpath d='M5.500 18L13 18l3 5 3-5 7.500 0L16 27z' fill='%23fff0d2'/%3E%3Ccircle cx='11.500' cy='15' r='1.600' fill='%2343302a'/%3E%3Ccircle cx='20.500' cy='15' r='1.600' fill='%2343302a'/%3E%3Ccircle cx='16' cy='26' r='2' fill='%2343302a'/%3E%3C/svg%3E"); }
 .icon.build { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M14 14l11 13' stroke='%2343302a' stroke-width='7' stroke-linecap='round'/%3E%3Cpath d='M14 14l11 13' stroke='%23d29a5c' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M4 14L15 4l6 5-11 11z' fill='%23b9c6c8' stroke='%2343302a' stroke-width='2.6' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E"); }
@@ -152,6 +152,10 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 #opening-reason { flex: 1 1 100px; }
 #opening-action { flex: none; min-height: 40px; padding: 0 12px; font-size: 13.5px; }
 [aria-expanded="false"] ~ #opening-blocker:not(.urgent), #opening-blocker[hidden] { display: none; }
+/* A finished goal, for a moment before the next one. */
+#opening-guide.done { pointer-events: none; }
+#opening-guide.done .goal-step { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-24 -24 48 57'%3E%3Ccircle cy='4' r='19' fill='%23527a3a' stroke='%2343302a' stroke-width='3.4'/%3E%3Cpath d='M-8 5l6 6L9-3' fill='none' stroke='%23fffbf0' stroke-width='4.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+#opening-guide.done :is(.caret, #opening-blocker, #opening-details) { display: none; }
 #show-goals { width: 100%; margin-bottom: 12px; }
 #opening-details { padding: 0 14px 4px; font-size: 14px; line-height: 1.3; }
 #show-the-way { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; font-size: 14px; font-weight: 800; text-align: left; }
@@ -166,6 +170,8 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 #event-time { margin-left: auto; padding-left: 4px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #event-time + .caret { margin-left: 0; }
 #open-hud-event { display: none; }
+#event-card.unseen .icon, .hud:has(#event-card.unseen) #open-hud-event .icon { animation: event-pulse .7s ease-in-out infinite alternate; }
+@keyframes event-pulse { to { transform: scale(1.22); } }
 #event-details { padding: 0 14px 10px; font-size: 14px; line-height: 1.3; }
 #quick-assign:not([hidden]) ~ #event-card,
 #village-alert:not([hidden]) ~ #event-card,
@@ -192,8 +198,10 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 /* Notices sit in the corner under the resource bar, clear of the action. An open goal folds to its title to make room, and
    during a fight it goes away. */
 .game-notice {
-  max-width: min(290px, calc(100vw - 130px)); padding: 7px 13px; border: var(--outline); border-radius: 12px; background: var(--wood); color: var(--cream);
-  font-size: 14px; font-weight: 800; line-height: 1.25; pointer-events: none !important;
+  max-width: min(290px, calc(100vw - 130px)); padding: 3px 4px; color: #fffbea;
+  font-size: 16px; font-weight: 800; line-height: 1.25; pointer-events: none !important;
+  /* An outline instead of a box, so that the woods stay in view behind it. */
+  text-shadow: 2px 0 var(--ink), -2px 0 var(--ink), 0 2px var(--ink), 0 -2px var(--ink), 1.5px 1.5px var(--ink), -1.5px 1.5px var(--ink), 1.5px -1.5px var(--ink), -1.5px -1.5px var(--ink), 0 0 5px var(--ink);
 }
 .game-notice.event-active { animation: notice 5s linear both; }
 .game:has(#village-dialog[open]) .game-notice { display: none; }
@@ -212,6 +220,9 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 .banner::before { top: 0; }
 .banner::after { bottom: 0; }
 .banner strong { color: var(--gold); font: 800 clamp(24px, 7vw, 36px)/1.1 var(--title); }
+.banner.event { background: linear-gradient(90deg, transparent, #8a3f0de6 22% 78%, transparent); }
+.banner.event strong { color: #fffbf0; }
+.banner.event strong::before { content: ""; display: inline-block; width: 1.05em; height: 1.2em; margin-right: 8px; background-position: center; background-size: contain; background-repeat: no-repeat; vertical-align: -.25em; }
 .banner > span { font-size: clamp(14px, 4vw, 18px); font-weight: 800; line-height: 1.25; white-space: pre-wrap; }
 .banner .loot { display: flex; justify-content: center; gap: 2px 14px; font-size: clamp(17px, 5vw, 22px); }
 .banner .loot .icon { width: 26px; height: 26px; }
@@ -582,7 +593,7 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   .roles button::after, .round-button::after { content: ""; position: absolute; inset: 0 0 -8px; }
   .round-button::after { inset: -4px -8px -8px; }
   /* Goals and messages take one line each. */
-  .note, .game-notice { border-width: 2px; border-radius: 10px; }
+  .note { border-width: 2px; border-radius: 10px; }
   #opening-guide, #event-card { max-width: calc(100vw - var(--edge) * 2 - 44px); }
   :is(#opening-goal, #event-goal) { position: relative; gap: 7px; min-height: 31px; padding: 2px 11px 2px 4px; font-size: 14px; }
   :is(#opening-goal, #event-goal)::after { content: ""; position: absolute; inset: 0 0 -7px; }
@@ -596,7 +607,7 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   #village-alert p { margin: 0; font-size: 13.5px; }
   #village-alert .close-button { position: relative; top: 0; right: 0; width: 34px; height: 30px; font-size: 20px; }
   #village-alert .close-button::after { content: ""; position: absolute; inset: -6px -8px; }
-  .game-notice { max-width: calc(100vw - var(--edge) * 2 - 44px); padding: 4px 11px; font-size: 13px; }
+  .game-notice { max-width: calc(100vw - var(--edge) * 2 - 44px); padding: 2px 4px; font-size: 15px; }
   .banner { top: 180px; }
   /* The buttons sit on a wooden shelf along the bottom edge. */
   :root { --nav-height: 44px; --above-nav: calc(var(--nav-height) + 16px + env(safe-area-inset-bottom)); }

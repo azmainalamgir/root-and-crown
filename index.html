@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#6b4a35">
   <link rel="icon" href="data:,">
   <title>Root and Crown</title>
-  <link rel="stylesheet" href="style.css?v=78a58c36">
-  <script src="game.js?v=ae2ea56d" defer></script>
+  <link rel="stylesheet" href="style.css?v=58882c58">
+  <script src="game.js?v=e2451235" defer></script>
 </head>
 <body>
   <main class="game" aria-label="Root and Crown">
@@ -79,7 +79,7 @@
       <div class="help-content">
         <button id="show-goals" class="button go" type="button" hidden>Show goals again</button>
         <section class="help-section"><h3>Move &amp; explore</h3>
-          <p>Drag on the world to move the King. <span class="keyboard-help">On a keyboard, use <kbd>WASD</kbd> or the arrow keys.</span></p>
+          <p>Drag on the world to move the King. <span class="touch-help">Pinch with two fingers to zoom in or out.</span> <span class="keyboard-help">On a keyboard, use <kbd>WASD</kbd> or the arrow keys.</span></p>
           <p>The minimap shows the land around your King. Tap it<span class="keyboard-help">, or press <kbd>M</kbd>,</span> to see the whole map. Land appears once your King has been near it, and enemies appear as red dots once you have seen them. The game waits while the map is open.</p>
         </section>
         <section class="help-section"><h3>Gather &amp; manage</h3>
@@ -87,11 +87,11 @@
           <p>Open <strong>Villagers</strong> to recruit villagers and give them jobs. The row under your supplies counts workers, warriors and idle villagers. Tap <strong>Idle</strong> there to give one a job right away. Villagers you leave alone find work by themselves, and change jobs when the village needs something else. A job you give stays until you change it or tap <strong>Auto</strong>.</p>
         </section>
         <section class="help-section"><h3>Watch your villagers</h3>
-          <p>The dot above a villager is <strong>green</strong> on the way to work or working, <strong>gold</strong> when carrying supplies and <strong>cream</strong> when waiting. Tap a villager to see what they are doing.</p>
+          <p>A villager with a small <strong>zz</strong> above them has nothing to do. Tap any villager to see what they are doing.</p>
           <p>Each farm needs one villager. Tap a farm or quarry to send someone there. Villagers move on when trees or rocks run out, as long as some stand within reach of a town hall, outpost, lumber camp or quarry.</p>
         </section>
         <section class="help-section"><h3>Build your village</h3>
-          <p>Open <strong>Build</strong> and choose a building, then move the preview to clear land and select <strong>Place</strong>. <span class="touch-help">Tap or drag the preview to move it.</span> <span class="keyboard-help">With a mouse, just click the spot.</span> Tap the circled i for details.</p>
+          <p>Open <strong>Build</strong> and choose a building, then move the preview to clear land and select <strong>Place</strong>. <span class="touch-help">Drag the building, or tap a spot for it. Drag anywhere else to walk.</span> <span class="keyboard-help">With a mouse, just click the spot.</span> Tap the circled i for details.</p>
         </section>
         <section class="help-section"><h3>Come back later</h3>
           <p>Your village saves itself in this browser as you play, and waits for you while you are away. To start over, reload the page and choose <strong>New village</strong>.</p>
@@ -101,7 +101,7 @@
           <p><strong>Step off</strong> at any bank. <strong>Back to boat</strong> walks everyone back to where you left it, and <strong>Dock at village</strong> sails home.</p>
         </section>
         <section class="help-section"><h3>Special events</h3>
-          <p>Now and then something happens near your village: a golden grove, a traveling trader, stranded villagers or a giant boar. A gold arrow points the way, and each one lasts about three minutes. Nothing is lost if you let one pass.</p>
+          <p>Now and then something happens near your village: a golden grove, a traveling trader, stranded villagers or a giant boar. Tap its box and an orange pointer leads you there. Tap your goal to point back to it. Each event lasts about three minutes. Nothing is lost if you let one pass.</p>
           <p>Ore veins stay on the map until you find them. Beat the animals around one to win its iron.</p>
         </section>
         <section class="help-section" id="plus-help" hidden><h3>New game plus</h3>
@@ -115,7 +115,8 @@
           <p>A red <strong>Danger</strong> sign means your squad would probably lose. Train more warriors or upgrade their gear first.</p>
           <p>Tap or click an enemy to send warriors to fight. <strong>Follow</strong> escorts the King; <strong>Retreat</strong> calls the squad back without fighting. Near a town hall or outpost, <strong>Defend</strong> leaves warriors there on guard while you move around.</p>
           <p>The Owl King can <strong>Fly</strong> over trees and water. On the map, the green diamond marks takeoff. A dashed circle shows the range with Downy or Swift feathers. Golden feathers have no range limit. After landing, the Fly button shows any wait before his next flight. Enemies ignore him in the air, and his warriors wait where he took off.</p>
-          <p>Bring injured warriors and the King to the campfire clearing to heal.</p>
+          <p>Bring injured warriors and the King to the campfire clearing to heal. When the squad is badly hurt or retreating, a brown pointer with a house leads to the nearest one.</p>
+          <p>At some beaten camps you can build an outpost or a town hall. Look for the green hammer there and on the map.</p>
           <p>When a slam draws a red circle, tap <strong>Dodge</strong> right away. The bar on the button shows how much time is left for your warriors to move.</p>
         </section>
         <section class="help-section keyboard-help"><h3>Keyboard shortcuts</h3>
@@ -129,7 +130,7 @@
 
     <section id="placement-panel" class="sheet" aria-labelledby="placement-title" tabindex="-1" hidden>
       <div class="sheet-header"><h2 id="placement-title"></h2><span id="placement-cost" class="cost"></span></div>
-      <p class="touch-help">Tap or drag on the ground to move the preview, then tap Place.</p>
+      <p class="touch-help">Drag the building or tap a spot for it. Drag anywhere else to walk.</p>
       <p class="keyboard-help">Click where it should go, or walk the King there and press Enter.</p>
       <p id="placement-status" role="status"></p>
       <div class="button-row">
