@@ -4322,6 +4322,7 @@ function beginEnemyWindup(enemy, target, kind, duration, slam) {
 }
 
 function applyEnemyStrike(enemy, target, fighters, attack = enemy.attack) {
+  if (target !== king && !workers.includes(target)) return; // another blow felled them this same frame
   if (target.assignment === "archer") target.backUntil = villageTime + ARCHER_BACK_SECONDS;
   const damage = hitDamage(attack, target === king ? 0 : defenseOf(target.assignment));
   target.hp -= damage;
