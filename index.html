@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#6b4a35">
   <link rel="icon" href="data:,">
   <title>Root and Crown</title>
-  <link rel="stylesheet" href="style.css?v=feac1f6f">
-  <script src="game.js?v=eb9c56d5" defer></script>
+  <link rel="stylesheet" href="style.css?v=a46da8f3">
+  <script src="game.js?v=fb8845ad" defer></script>
 </head>
 <body>
   <main class="game" aria-label="Root and Crown">
@@ -25,7 +25,7 @@
         <div><span class="icon fox" aria-hidden="true"></span><dt>Villagers / room</dt><dd><span id="population"></span><span id="capacity"></span></dd></div>
       </dl>
       <div class="roles" role="group" aria-label="Villagers by role">
-        <button id="workers-role" type="button" aria-controls="village-dialog">Workers <b data-count="workers">0</b></button>
+        <button id="workers-role" type="button" aria-controls="village-dialog">Workers <b data-count="workers">0</b><small data-count="recruits" hidden></small></button>
         <button id="warriors-role" type="button" aria-controls="village-dialog">Warriors <b data-count="warriors">0</b><small data-count="training" hidden></small></button>
         <button id="idle-role" type="button" aria-controls="quick-assign" aria-expanded="false">Idle <b data-count="idle">0</b><span class="caret" aria-hidden="true"></span></button>
       </div>
@@ -105,17 +105,17 @@
           <p>Now and then something happens near you: a golden grove at your village, a traveling trader at your nearest outpost or town hall, stranded villagers or a giant boar. Tap its box and an orange pointer leads you there. Tap your goal to point back to it. Each event lasts about three minutes. Nothing is lost if you let one pass.</p>
         </section>
         <section class="help-section"><h3>Explore and fight</h3>
-          <p>Beating rats, raccoons or badgers earns <strong>Renown</strong>. Wild animals give food instead. Each rank makes all your warriors stronger for good, new ones too. See it under <strong>Upgrades</strong> in the Warriors menu.</p>
+          <p>Beating rats, raccoons or badgers earns <strong>Renown</strong>. Wild animals give food instead. Each rank makes all your warriors stronger for good, new ones too. See it under <strong>Upgrades</strong>.</p>
           <p>Look for abandoned carts, lost villagers and ore veins. Some lie beside your path, and each camp you beat marks others on your map as diamonds. Walk up to a cart to take its supplies. Beat the enemies around a vein or lost villagers.</p>
         </section>
         <section class="help-section" id="plus-help" hidden><h3>New game plus</h3>
           <p>The nearest camp sends raiders to your village every few minutes, until you clear it. You get a warning, and a blue pointer with crossed swords shows where they are.</p>
           <p>Build a <strong>Tower</strong> to shoot at them, and set a <strong>Home guard</strong> in the Warriors menu. Those warriors stay when you lead the others away.</p>
           <p>A broken building stops working until a villager repairs it for half its wood. Nothing is lost for good. No one can heal at your campfire while raiders are close.</p>
-          <p>Each camp you clear before the stronghold brings a perk of your choice. Yours are listed under <strong>Upgrades</strong> in the Warriors menu.</p>
+          <p>Each camp you clear before the stronghold brings a perk of your choice. Yours are listed under <strong>Upgrades</strong>.</p>
         </section>
         <section class="help-section"><h3>Lead your warriors</h3>
-          <p>Open <strong>Warriors</strong> to train villagers. Anyone without a job you gave them can train at once, even in the middle of work. Its <strong>Upgrades</strong> tab improves their weapons and armor.</p>
+          <p>Open <strong>Warriors</strong> to train villagers. Anyone without a job you gave them can train at once, even in the middle of work. <strong>Upgrades</strong> improves their weapons and armor.</p>
           <p>A red <strong>Danger</strong> sign means your squad would probably lose. Train more warriors or upgrade their gear first.</p>
           <p>Tap or click an enemy to send warriors to fight. <strong>Follow</strong> escorts the King, and the whole squad joins in when one warrior starts to fight. Walk away to break it off; <strong>Retreat</strong> calls the squad back without fighting. Near a town hall or outpost, <strong>Defend</strong> leaves warriors there on guard while you move around.</p>
           <p>The Owl King can <strong>Fly</strong> over trees and water. On the map, the green diamond marks takeoff. A dashed circle shows the range with Downy or Swift feathers. Golden feathers have no range limit. After landing, the Fly button shows any wait before his next flight. Enemies ignore him in the air, and his warriors wait where he took off.</p>
@@ -125,7 +125,7 @@
         </section>
         <section class="help-section keyboard-help"><h3>Keyboard shortcuts</h3>
           <p><kbd>E</kbd> recruits nearby or opens a nearby barracks. <kbd>F</kbd> fights or gathers nearby. <kbd>Q</kbd> makes the Owl King fly or land. <kbd>C</kbd> boards or leaves the boat; <kbd>X</kbd> sails it home.</p>
-          <p><kbd>V</kbd> opens Villagers, <kbd>G</kbd> opens Warriors and <kbd>B</kbd> opens Build. In a menu, use <kbd>↑</kbd> / <kbd>↓</kbd> to move between buttons and <kbd>Enter</kbd> to use one.</p>
+          <p><kbd>V</kbd> opens Villagers, <kbd>G</kbd> opens Warriors, <kbd>U</kbd> opens Upgrades and <kbd>B</kbd> opens Build. In a menu, use <kbd>↑</kbd> / <kbd>↓</kbd> to move between buttons and <kbd>Enter</kbd> to use one.</p>
           <p><kbd>H</kbd> toggles Help; <kbd>Esc</kbd> closes any menu.</p>
         </section>
       </div>
@@ -178,19 +178,25 @@
 
     <dialog id="village-dialog" class="sheet" aria-labelledby="village-title">
       <div class="sheet-header"><h2 id="village-title">Villagers</h2><span id="village-homes"></span><form method="dialog"><button class="close-button" type="submit" aria-label="Close menu">×</button></form></div>
-      <p id="village-notice" class="village-notice" role="status" hidden></p>
+      <p id="village-notice" class="village-notice" role="status" hidden><span></span></p>
       <div id="villagers-panel">
         <p id="village-details" hidden></p>
         <div id="recruit-panel">
+          <div class="recruit-row">
+            <button id="recruit-fox" class="button go" type="button"><span class="recruit-label"></span> <span class="cost"></span></button>
+            <div class="training-row">
+              <p id="recruit-empty">No one on the way</p>
+              <ul id="recruit-list" class="queue" aria-label="On the way, tap to cancel" hidden>
+                <li><button type="button" aria-label="Cancel the next villager"><canvas aria-hidden="true"></canvas><span><small></small><i><i></i></i></span></button></li>
+                <li><button type="button"><canvas aria-hidden="true"></canvas><b></b></button></li>
+              </ul>
+            </div>
+          </div>
           <div class="idle-strip"><span id="idle-faces" class="faces" aria-hidden="true"></span><p id="idle-summary"></p></div>
           <div class="staffing-controls">
             <div data-staff="wood"><span class="icon wood" aria-hidden="true"></span><span class="staff-label">Wood<small></small></span><span class="faces" aria-hidden="true"></span><button type="button" data-change="-1" aria-label="Assign one fewer villager to wood">−</button><output></output><button type="button" data-change="1" aria-label="Assign one more villager to wood">+</button></div>
             <div data-staff="stone"><span class="icon stone" aria-hidden="true"></span><span class="staff-label">Stone<small></small></span><span class="faces" aria-hidden="true"></span><button type="button" data-change="-1" aria-label="Assign one fewer villager to stone">−</button><output></output><button type="button" data-change="1" aria-label="Assign one more villager to stone">+</button></div>
             <div data-staff="food"><span class="icon food" aria-hidden="true"></span><span class="staff-label">Food<small id="farm-staffing"></small></span><span class="faces" aria-hidden="true"></span><button type="button" data-change="-1" aria-label="Assign one fewer villager to food">−</button><output></output><button type="button" data-change="1" aria-label="Assign one more villager to food">+</button></div>
-          </div>
-          <div class="recruit-row">
-            <button id="recruit-fox" class="button go" type="button">Recruit a villager <span class="cost" aria-label="for 10 food"><span class="icon food" aria-hidden="true"></span>10</span></button>
-            <p id="recruit-status"></p>
           </div>
           <details><summary>What is everyone doing?</summary><ul id="staffing-roster"></ul></details>
         </div>
@@ -208,10 +214,6 @@
           <button id="barracks-build" class="button go" type="button">Open Build</button>
         </div>
         <div id="barracks-ready">
-          <div class="barracks-tabs" role="group" aria-label="Train or upgrade">
-            <button type="button" data-barracks-tab="train" aria-pressed="true">Train</button>
-            <button type="button" data-barracks-tab="upgrades" aria-pressed="false">Upgrades</button>
-          </div>
           <div id="train-view">
             <div id="squad-split" class="squad-split">
               <p><span data-split-count="swordsman"></span><span id="squad-total"></span><span data-split-count="archer"></span></p>
@@ -227,7 +229,7 @@
             </div>
             <div class="training-row">
               <p id="training-empty"></p>
-              <ul id="training-list" aria-label="In training, tap to cancel" hidden></ul>
+              <ul id="training-list" class="queue" aria-label="In training, tap to cancel" hidden></ul>
               <p class="train-ready"><span class="icon fox" aria-hidden="true"></span><span id="train-ready"></span></p>
             </div>
             <div class="train-card" data-train="swordsman">
@@ -294,6 +296,7 @@
       <button id="build-toggle" type="button" aria-controls="build-menu" aria-expanded="false"><span class="icon build" aria-hidden="true"></span>Build</button>
       <button id="village-shortcut" type="button" aria-controls="village-dialog" aria-expanded="false"><span class="icon fox" aria-hidden="true"></span>Villagers</button>
       <button id="warriors-shortcut" type="button" aria-controls="village-dialog" aria-expanded="false"><span class="icon army" aria-hidden="true"></span>Warriors</button>
+      <button id="upgrades-shortcut" type="button" aria-controls="village-dialog" aria-expanded="false"><span class="icon upgrade" aria-hidden="true"></span>Upgrades</button>
     </nav>
     <p id="village-status" class="sr-only" role="status"></p>
   </main>

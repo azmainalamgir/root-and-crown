@@ -185,7 +185,7 @@ const isFree = fox => !isWarrior(fox) && fox.assignment !== "training" && (fox.a
 const canTakeJob = job => workers.some(fox => isFree(fox) && fox.assignment !== job);
 const jobAction = (job, label) => ({ label, act: () => changeStaffing(job, 1) });
 const openRecruiting = { label: "Open Villagers", act: () => openVillageDialog() };
-const openTrainingMenu = { label: "Open Warriors", act: () => openTraining() };
+const openTrainingMenu = { label: "Open Warriors", act: () => openBarracks() };
 function supplyBlocker(cost) {
   const missing = missingSupplies(cost);
   if (!missing.length) return null;
@@ -229,7 +229,7 @@ function squadBlocker(size) {
   return health < .75 ? { text: "Your warriors are hurt. Heal at the campfire first.", urgent: !inFight() } : null;
 }
 // What a camp calls for: a squad, and gear as [tool, level] for swordsmen and archers alike. From scripted fights.
-const openUpgrades = { label: "Open Upgrades", act: () => { barracksTab = "upgrades"; openBarracks(); } };
+const openUpgrades = { label: "Open Upgrades", act: () => openBarracks("upgrades") };
 const GEAR_TOOLS = ["Starting", "Stone", "Bronze", "Iron", "Steel"];
 const lesserGear = part => ["swordsman", "archer"].map(job => upgrades[job][part]).sort((a, b) => ladderPoints(a) - ladderPoints(b))[0];
 const gearName = ([tool, level], part) => `${GEAR_TOOLS[tool]} ${part === "weapon" ? "weapons" : "armor"}${level ? `, level ${level}` : ""}`;
@@ -284,7 +284,7 @@ function refreshOpeningGuide() {
     { done: done.wildcat, waypoint: () => huntWaypoint("wildcat"), passes: true, title: "Defeat the wildcat", blocker: () => squadBlocker(2),
       hint: "Cross the bridge to the west. If the fight goes badly, tap Retreat and heal at the campfire." },
     { done: done.newWeapon, title: "Make a better weapon",
-      hint: "Open Warriors and tap Upgrades. Buy all three levels of a sword or bow with wood, then spend wood and stone on the next one." },
+      hint: "Open Upgrades. Buy all three levels of a sword or bow with wood, then spend wood and stone on the next one." },
     { done: done.ratCamp, waypoint: () => settlements[0], passes: true, title: "Clear the rat camp", blocker: () => squadBlocker(4),
       hint: "It lies south of the town hall. Its rats fight together, so bring at least four healthy warriors. Camps give iron, which bronze gear and better need." },
     { done: done.quarry, title: "Build a quarry", blocker: () => buildingBlocker("Quarry", "quarry"),
@@ -424,7 +424,16 @@ function lootChips(loot) {
 }
 const lootLabel = loot => Object.entries(loot).map(([resource, amount]) => `${amount} ${resource}`).join(", ");
 // `loot` is what the player just won, if anything. Its pictures follow the message.
+let waitingOrder = null; // the tree or rock that the notice says is waiting for a villager
+function hideNotice() {
+  clearTimeout(noticeTimeout);
+  notice.hidden = true;
+  document.querySelector("#village-notice").hidden = true;
+  waitingOrder = null;
+  needsDraw = true;
+}
 function showNotice(message, loot) {
+  waitingOrder = null;
   const fill = holder => holder.replaceChildren(message, ...(loot ? [" ", lootChips(loot)] : []));
   fill(notice);
   notice.hidden = false;
@@ -435,14 +444,10 @@ function showNotice(message, loot) {
   notice.style.animationDuration = `${seconds}s`;
   notice.classList.add("event-active");
   const panelNotice = document.querySelector("#village-notice");
-  fill(panelNotice);
+  fill(panelNotice.firstElementChild);
   panelNotice.hidden = !villageDialog.open;
   clearTimeout(noticeTimeout);
-  noticeTimeout = setTimeout(() => {
-    notice.hidden = true;
-    panelNotice.hidden = true;
-    needsDraw = true;
-  }, seconds * 1000);
+  noticeTimeout = setTimeout(hideNotice, seconds * 1000);
 }
 // A pop-up for events that leave foxes without work. It outlasts ordinary notices.
 const villageAlert = document.querySelector("#village-alert");
@@ -1984,7 +1989,7 @@ function orderHarvest(target = null) {
   // One tap sends villagers to the whole golden grove.
   const more = resource.skin === "golden tree" ? events.active.trees.filter(tree => tree !== resource && !tree.queued && !tree.claimed) : [];
   for (const item of [resource, ...more]) {
-    Object.assign(item, { cancelled: false, queued: true, waitNoticed: item !== resource, progress: 0 });
+    Object.assign(item, { cancelled: false, queued: true, waitNoticed: item !== resource, waitingSince: null, progress: 0 });
     harvestOrders.push(item);
   }
   villageStatus.textContent = resource.kind === "tree" ? "Tree chopping ordered" : "Rock mining ordered";
@@ -2514,9 +2519,11 @@ function dispatchWorkOrders(targets, type) {
         !fox.task.target.queued && (building || fox.auto || fox.assignment === resource) && away(fox) < 450)) continue;
     if (!available.length) {
       if (type === "extract") villageStatus.textContent = "Waiting for idle or " + resource + " villager";
-      if (type === "extract" && !target.waitNoticed) {
+      // Someone is often free a moment later, so only a real wait is worth a notice.
+      if (type === "extract" && !target.waitNoticed && villageTime - (target.waitingSince ??= villageTime) > 2) {
         target.waitNoticed = true;
         showNotice(`No villager is free for that ${target.kind} yet. The order will wait.`);
+        waitingOrder = target;
       }
       continue;
     }
@@ -2671,7 +2678,8 @@ function updateWorkers(dt) {
       recruitment.splice(arriving, 1);
       startRecruits();
       updateResourceHud();
-      showNews(recruit.x, recruit.y - 70, "New villager", "New villager arrived");
+      if (villageDialog.open && !villagersPanel.hidden) villageStatus.textContent = "New villager arrived"; // the open menu shows it
+      else showNews(recruit.x, recruit.y - 70, "New villager", "New villager arrived");
       needsDraw = true;
     }
   }
@@ -2681,6 +2689,7 @@ function updateWorkers(dt) {
   dispatchWorkOrders(constructionSites.filter(site => site.progress < 1 && (!site.broken || canBeRepaired(site))), "build");
   if (PLUS) payForRepairs();
   dispatchWorkOrders(harvestOrders, "extract");
+  if (waitingOrder && (waitingOrder.claimed || !harvestOrders.includes(waitingOrder))) hideNotice();
   updateJobs();
   const byHaulPriority = [...workers].sort((a, b) => Number(a.assignment !== "idle") - Number(b.assignment !== "idle"));
   for (const fox of byHaulPriority) {
@@ -2752,12 +2761,15 @@ function refreshBarracksAction() {
   barracksButton.hidden = !ruler || !help.hidden || !buildMenu.hidden || !!placement ||
     villageDialog.open || (villageDialog.open && !barracksPanel.hidden) || !nearBarracks();
 }
+// Shows "villagers", "train" or "upgrades". The last two are the Warriors and Upgrades menus, and share the barracks panel.
+// Upgrades start on swordsmen, whatever was shown last.
 function showVillageTab(tab) {
-  const barracks = tab === "barracks";
+  const barracks = tab !== "villagers";
+  if (barracks) { barracksTab = tab; shownWarrior = "swordsman"; }
   selectedFox = null;
   villagersPanel.hidden = barracks;
   barracksPanel.hidden = !barracks;
-  document.querySelector("#village-title").textContent = barracks ? "Warriors" : "Villagers";
+  document.querySelector("#village-title").textContent = { villagers: "Villagers", train: "Warriors", upgrades: "Upgrades" }[tab];
   document.querySelector("#village-homes").hidden = barracks;
   document.querySelector("#recruit-panel").hidden = false;
   document.querySelector("#village-details").hidden = true;
@@ -2770,11 +2782,13 @@ function showVillageTab(tab) {
   } else { refreshRecruitment(); refreshStaffing(); }
   villageDialog.scrollTop = 0;
 }
-// The Foxes and Warriors buttons share one panel, so light up the one being shown.
+// Three of the main buttons share one dialog, so light up the one being shown.
+const MENU_BUTTONS = { villagers: "#village-shortcut", train: "#warriors-shortcut", upgrades: "#upgrades-shortcut" };
+const shownMenu = () => !villageDialog.open ? null : barracksPanel.hidden ? "villagers" : barracksTab;
 function refreshMenuButtons() {
-  const warriors = !barracksPanel.hidden;
-  document.querySelector("#village-shortcut").setAttribute("aria-expanded", String(villageDialog.open && !warriors));
-  document.querySelector("#warriors-shortcut").setAttribute("aria-expanded", String(villageDialog.open && warriors));
+  const shown = shownMenu();
+  for (const [menu, button] of Object.entries(MENU_BUTTONS))
+    document.querySelector(button).setAttribute("aria-expanded", String(menu === shown));
 }
 function showVillageDialog() {
   if (!villageDialog.open) villageDialog.show();
@@ -2784,9 +2798,9 @@ function closeVillageDialog() {
   if (villageDialog.open) villageDialog.close();
   refreshMenuButtons();
 }
-function openBarracks() {
+function openBarracks(tab = "train") {
   clearInput(); setHelp(false); closeBuild();
-  showVillageTab("barracks");
+  showVillageTab(tab);
   showVillageDialog();
 }
 
@@ -2796,6 +2810,7 @@ function refreshBarracks() {
   document.querySelector("#barracks-empty").hidden = Boolean(selectedBarracks);
   const broken = constructionSites.some(site => site.kind === "barracks" && site.broken);
   document.querySelector("#barracks-empty p").textContent = broken ? "Your barracks is broken. A villager has to repair it before you can train or upgrade warriors."
+    : barracksTab === "upgrades" ? "Build a barracks to upgrade your warriors and your King."
     : "Build a barracks to train villagers as swordsmen and archers.";
   document.querySelector("#barracks-build").hidden = broken;
   document.querySelector("#barracks-ready").hidden = !selectedBarracks;
@@ -2806,8 +2821,6 @@ function refreshBarracks() {
   refreshHomeGuard();
   refreshPerks();
   refreshTrainingList();
-  for (const tab of barracksPanel.querySelectorAll("[data-barracks-tab]"))
-    tab.setAttribute("aria-pressed", String(tab.dataset.barracksTab === barracksTab));
   document.querySelector("#train-view").hidden = barracksTab !== "train";
   document.querySelector("#upgrade-view").hidden = barracksTab !== "upgrades";
   for (const card of barracksPanel.querySelectorAll("[data-train]")) {
@@ -2960,6 +2973,7 @@ function refreshUpgrades() {
       [...pips.children].forEach((pip, index) => pip.classList.toggle("on", index < bought));
     });
     button.classList.toggle("new-tool", newTool);
+    button.classList.toggle("complete", !next);
     setText(button.querySelector("b"), newTool ? next.label.split(" and ")[0] : next ? effect : "Complete");
     setText(button.querySelector("small"), newTool || !next ? effect : "");
     showCost(button.querySelector(".cost"), next ? next.cost : {});
@@ -3092,7 +3106,7 @@ function updateTrainingQueues() {
       fox.maxHp = FIGHTERS[entry.job].health; fox.hp = fox.maxHp;
       fox.attackAt = 0; fox.combatPath = null;
       villageStatus.textContent = (entry.job === "swordsman" ? "Swordsman" : "Archer") + " trained";
-      showNews(fox.x, fox.y - 70, villageStatus.textContent);
+      if (!villageDialog.open || barracksPanel.hidden) showNews(fox.x, fox.y - 70, villageStatus.textContent); // the open menu shows it
       needsDraw = true; continue;
     }
     if (fox.load) continue;
@@ -5171,7 +5185,7 @@ function breakBuilding(site, party) {
   if (site.kind === "cottage") resources.capacity -= COTTAGE_ROOM;
   for (const fox of workers) if (fox.task?.target === site) { releaseTask(fox); fox.retryAt = 0; }
   site.progress = 0;
-  if (villageDialog.open && !barracksPanel.hidden && selectedBarracks === site) showVillageTab("barracks");
+  if (villageDialog.open && !barracksPanel.hidden && selectedBarracks === site) showVillageTab(barracksTab);
   updateResourceHud();
   showNotice(`${site.name} broken! Repairs take ${repairCost(site)} wood and a villager.`);
   needsDraw = true;
@@ -5775,13 +5789,22 @@ const quickAssign = document.querySelector("#quick-assign");
 function refreshRoles(counts) {
   for (const [role, count] of Object.entries(counts)) {
     const element = document.querySelector(`[data-count="${role}"]`);
-    const text = role === "training" ? "+" + count : String(count);
+    const coming = role === "training" || role === "recruits", text = coming ? "+" + count : String(count);
+    if (coming) element.hidden = !count;
     if (element.textContent !== text) element.textContent = text;
   }
-  document.querySelector('[data-count="training"]').hidden = !counts.training;
-  const label = `Warriors ${counts.warriors}` + (counts.training ? `, ${counts.training} in training` : "");
-  const warriorsRole = document.querySelector("#warriors-role");
-  if (warriorsRole.getAttribute("aria-label") !== label) warriorsRole.setAttribute("aria-label", label);
+  const describe = (role, label, progress) => {
+    const button = document.querySelector(role);
+    if (button.getAttribute("aria-label") !== label) button.setAttribute("aria-label", label);
+    // The bar along the bottom of the button fills until the next one is ready.
+    button.classList.toggle("filling", progress !== null);
+    if (progress !== null) button.style.setProperty("--filled", progress);
+  };
+  const ends = Math.min(...constructionSites.map(site => site.trainingQueue?.[0]?.readyAt ?? Infinity));
+  describe("#workers-role", `Workers ${counts.workers}` + (counts.recruits ? `, ${counts.recruits} more on the way` : ""),
+    counts.recruits ? recruitProgress() : null);
+  describe("#warriors-role", `Warriors ${counts.warriors}` + (counts.training ? `, ${counts.training} in training` : ""),
+    counts.training ? clamp(1 - (ends - villageTime) / TRAIN_SECONDS, 0, 1) : null);
   idleRole.disabled = !counts.idle;
   if (!counts.idle) closeQuickAssign();
 }
@@ -5845,7 +5868,7 @@ function update(dt) {
   refreshResourceAction();
   refreshHallAction();
   refreshBarracksAction();
-  const counts = { workers: 0, warriors: 0, idle: 0, training: 0 };
+  const counts = { workers: 0, warriors: 0, idle: 0, training: 0, recruits: recruitment.length };
   for (const fox of workers) {
     if (isWarrior(fox)) counts.warriors++;
     else if (fox.assignment === "training") counts.training++;
@@ -5986,16 +6009,42 @@ function villageRoom() {
 }
 function refreshRecruitment() {
   const full = resources.population + recruitment.length >= resources.capacity;
-  const notes = [];
-  if (recruitment.length) {
-    const remaining = Math.max(0, Math.ceil(nextRecruitAt() - villageTime));
-    notes.push(`${recruitment.length} on the way, ` + (remaining ? `next in ${remaining}s.` : "waiting for space."));
+  const missing = missingSupplies({ food: RECRUIT_COST });
+  // As with Train, the button itself says what is missing, so nothing else in the menu has to move.
+  const label = full ? "No room. Build a cottage" : missing.length ? `Need ${missing[0]}` : "Recruit a villager";
+  const text = recruitButton.querySelector(".recruit-label");
+  if (text.textContent !== label) {
+    text.textContent = label;
+    recruitButton.disabled = full || missing.length > 0;
+    showCost(recruitButton.querySelector(".cost"), recruitButton.disabled ? {} : { food: RECRUIT_COST });
   }
-  if (full) notes.push("Build a cottage for more room.");
-  else if (resources.food < RECRUIT_COST) notes.push("You need 10 food.");
-  document.querySelector("#recruit-status").textContent = notes.join(" ");
   document.querySelector("#village-homes").textContent = villageRoom();
-  // The button stays enabled so that a tap explains why recruiting is unavailable.
+  refreshRecruitQueue();
+}
+// How far along the next villager is, from 0 to 1. One who has nowhere to stand yet waits at 1.
+const recruitProgress = () => clamp(1 - (nextRecruitAt() - villageTime) / RECRUIT_SECONDS, 0, 1);
+// The next villager with their progress, then how many come after, like the line for training. A tap cancels one.
+function refreshRecruitQueue() {
+  const list = document.querySelector("#recruit-list"), more = list.lastElementChild;
+  list.hidden = !recruitment.length;
+  document.querySelector("#recruit-empty").hidden = recruitment.length > 0;
+  if (!recruitment.length) return;
+  const left = Math.ceil(nextRecruitAt() - villageTime), label = left > 0 ? `Ready in ${left}s` : "Arriving";
+  const time = list.querySelector("small");
+  if (time.textContent !== label) time.textContent = label;
+  list.querySelector("i > i").style.width = recruitProgress() * 100 + "%";
+  more.hidden = recruitment.length < 2;
+  more.querySelector("b").textContent = recruitment.length - 1;
+  more.firstElementChild.setAttribute("aria-label", `${recruitment.length - 1} more on the way. Cancel one`);
+}
+function cancelRecruit(recruit) {
+  if (!recruitment.includes(recruit)) return;
+  recruitment.splice(recruitment.indexOf(recruit), 1);
+  resources.food += RECRUIT_COST;
+  startRecruits();
+  villageStatus.textContent = "Recruiting canceled";
+  updateResourceHud();
+  needsDraw = true;
 }
 
 const assignmentNames = { wood: "Wood", stone: "Stone", food: "Food", idle: "Idle", training: "Training", swordsman: "Swordsman", archer: "Archer" };
@@ -7859,7 +7908,7 @@ function drawStuckFoxes() {
 function drawRecruitmentIndicator(hall) {
   const x = hall.x;
   const y = hall.y - 157 * HALL_SCALE;
-  const progress = clamp(1 - (nextRecruitAt() - villageTime) / RECRUIT_SECONDS, 0, 1);
+  const progress = recruitProgress();
   block(ctx, x - 48, y, 96, 17, 8, "#493524", null);
   block(ctx, x - 45, y + 3, 90, 11, 5, "#8c6a46", null);
   if (progress > 0) block(ctx, x - 45, y + 3, 90 * progress, 11, 5, "#f7c962", null);
@@ -8311,22 +8360,23 @@ for (const id of ["#village-shortcut", "#workers-role"]) document.querySelector(
   if (!ruler) return;
   if (villageDialog.open && !villagersPanel.hidden && !selectedFox) closeVillageDialog(); else openVillageDialog();
 });
-for (const id of ["#warriors-shortcut", "#warriors-role"]) document.querySelector(id).addEventListener("click", () => {
-  if (!ruler) return;
-  if (villageDialog.open && !barracksPanel.hidden) closeVillageDialog(); else openBarracks();
-});
+for (const [id, menu] of [["#warriors-shortcut", "train"], ["#warriors-role", "train"], ["#upgrades-shortcut", "upgrades"]])
+  document.querySelector(id).addEventListener("click", () => {
+    if (!ruler) return;
+    if (shownMenu() === menu) closeVillageDialog(); else openBarracks(menu);
+  });
 document.querySelector("#barracks-build").addEventListener("click", toggleBuild);
 hallButton.addEventListener("click", () => {
   if (nearTownHall()) recruitFox();
 });
 orderButton.addEventListener("click", () => orderHarvest());
 recruitButton.addEventListener("click", recruitFox);
-// The action beside a barracks promises training, whichever tab was open last.
-function openTraining() {
-  barracksTab = "train";
-  openBarracks();
-}
-barracksButton.addEventListener("click", openTraining);
+for (const face of document.querySelectorAll("#recruit-list canvas")) drawPortrait(face, "fox", "idle");
+document.querySelector("#recruit-list li:first-child button").addEventListener("click", () =>
+  cancelRecruit(recruitment.find(({ readyAt }) => readyAt === nextRecruitAt())));
+// The last one to join leaves first.
+document.querySelector("#recruit-list li:last-child button").addEventListener("click", () => cancelRecruit(recruitment.at(-1)));
+barracksButton.addEventListener("click", () => openBarracks());
 
 for (const button of document.querySelectorAll("[data-upgrade]")) {
   button.addEventListener("click", () => buyUpgrade(shownWarrior, button.dataset.upgrade));
@@ -8336,13 +8386,6 @@ for (const card of document.querySelectorAll("[data-train]")) {
 }
 for (const button of document.querySelectorAll("[data-switch]")) {
   button.addEventListener("click", () => switchWarrior(button.dataset.switch));
-}
-for (const tab of document.querySelectorAll("[data-barracks-tab]")) {
-  tab.addEventListener("click", () => {
-    barracksTab = tab.dataset.barracksTab;
-    refreshBarracks();
-    villageDialog.scrollTop = 0;
-  });
 }
 for (const tab of document.querySelectorAll("[data-warrior-tab]")) {
   tab.addEventListener("click", () => {
@@ -8536,7 +8579,7 @@ window.addEventListener("keydown", event => {
   if (villageDialog.open) {
     if (key === "escape") {
       event.preventDefault(); 
-      const opener = barracksPanel.hidden ? "#village-shortcut" : "#warriors-shortcut";
+      const opener = MENU_BUTTONS[shownMenu()];
       closeVillageDialog(); document.querySelector(opener).focus(); return;
     }
     if (["arrowup", "arrowdown"].includes(key)) {
@@ -8544,7 +8587,7 @@ window.addEventListener("keydown", event => {
         : barracksPanel.hidden ? villagersPanel : barracksPanel;
       if (panel.hidden) return;
       const selector = selectedFox ? "[data-job]"
-        : barracksPanel.hidden ? "[data-staff] [data-change]" : "[data-barracks-tab], [data-switch], #home-guard button, [data-train] button, [data-warrior-tab], [data-upgrade]";
+        : barracksPanel.hidden ? "[data-staff] [data-change]" : "[data-switch], #home-guard button, [data-train] button, [data-warrior-tab], [data-upgrade]";
       const buttons = [...panel.querySelectorAll(selector)].filter(button => !button.disabled && button.offsetParent);
       if (buttons.length) {
         event.preventDefault();
@@ -8555,11 +8598,11 @@ window.addEventListener("keydown", event => {
       }
       return;
     }
-    if (!event.repeat && (key === "v" || key === "g")) {
+    const menu = { v: "villagers", g: "train", u: "upgrades" }[key];
+    if (!event.repeat && menu) {
       event.preventDefault();
-      if (key === "v" && !selectedFox && !villagersPanel.hidden) closeVillageDialog();
-      else if (key === "g" && !barracksPanel.hidden) closeVillageDialog();
-      else showVillageTab(key === "v" ? "villagers" : "barracks");
+      if (menu === shownMenu() && !selectedFox) closeVillageDialog();
+      else showVillageTab(menu);
     }
     return;
   }
@@ -8590,7 +8633,7 @@ window.addEventListener("keydown", event => {
   if (key === "e") {
     const action = primarySettlementAction();
     if (action === hallButton) recruitFox();
-    else if (action === barracksButton) openTraining();
+    else if (action === barracksButton) openBarracks();
   }
   if (key === "f") {
     if (!fightButton.hidden) useFightButton();
@@ -8603,6 +8646,7 @@ window.addEventListener("keydown", event => {
   if (key === "x" && !sailHomeButton.hidden) sailHomeButton.click();
   if (key === "n" && !claimButton.hidden) claimCamp();
   if (key === "g") openBarracks();
+  if (key === "u") openBarracks("upgrades");
   if (key === "v") openVillageDialog();
   if (key === "b") toggleBuild();
   if (key === "m") openMap();
