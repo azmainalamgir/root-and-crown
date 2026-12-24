@@ -237,34 +237,17 @@ function squadHurt() {
 // Fights ask for a big enough squad in good health.
 function squadBlocker(size) {
   const squad = workers.filter(isWarrior);
-  if (squad.length < size) return { text: `You have ${squad.length} of ${size} warriors.`, ...openTrainingMenu };
+  if (squad.length < size) return { text: size === 1 ? "You have no warriors." : `You have ${squad.length} of ${size} warriors.`, ...openTrainingMenu };
   return squadHurt() ? { text: "Heal at a campfire first.", urgent: !inFight() } : null;
 }
-// What a camp calls for: a squad, and gear as [tool, level] for swordsmen and archers alike. From scripted fights.
 const openUpgrades = { label: "Open Upgrades", act: () => { barracksTab = "upgrades"; openBarracks(); } };
-const GEAR_TOOLS = ["Starting", "Stone", "Bronze", "Iron", "Steel"];
-const lesserGear = part => ["swordsman", "archer"].map(job => upgrades[job][part]).sort((a, b) => ladderPoints(a) - ladderPoints(b))[0];
-const gearName = ([tool, level], part) => `${GEAR_TOOLS[tool]} ${part === "weapon" ? "weapons" : "armor"}${level ? `, level ${level}` : ""}`;
-function campNeeds({ squad, weapon, armor }) {
-  const warriors = workers.filter(fox => isWarrior(fox) && !fox.guard).length;
-  const gear = (part, need) => {
-    const { tool, level } = lesserGear(part);
-    return { met: ladderPoints({ tool, level }) >= ladderPoints({ tool: need[0], level: need[1] }), text: gearName(need, part),
-      now: `${GEAR_TOOLS[tool].toLowerCase()}${level ? ` ${level}` : ""}`, ...openUpgrades };
-  };
-  return [{ met: warriors >= squad, text: `${squad} warriors`, now: String(warriors), ...openTrainingMenu }, gear("weapon", weapon), gear("armor", armor)];
-}
-function campBlocker(calls) {
-  const need = campNeeds(calls).find(({ met }) => !met);
-  if (need) return { text: "Not ready yet.", label: need.label, act: need.act }; // the list says what is missing
-  return squadBlocker(1);
-}
 // The goal to beat a camp. Until the King has seen it, the goal leads to a wide area around it, and says nothing more once he
-// is inside. A full minute of looking around makes the area smaller.
+// is inside. A full minute of looking around makes the area smaller. It never says what squad or gear to bring: that is
+// for the player to judge, with the Danger sign as the warning.
 const SEARCH_RADIUS = 850, SEARCH_NARROW = 420, SEARCH_SECONDS = 60;
 function campGoal(camp, name, hint, count = "") {
   const spotted = camp.spotted || camp.cleared || camp.hall?.kind === "keep", inside = !spotted && inSearchArea(camp);
-  return { waypoint: () => spotted ? camp : searchArea(camp), needs: () => campNeeds(camp.calls), blocker: () => campBlocker(camp.calls),
+  return { waypoint: () => spotted ? camp : searchArea(camp), blocker: () => squadBlocker(1),
     title: (spotted ? `Clear ${name}` : inside ? `Look around for ${name}` : `Find ${name}`) + count, hint: spotted ? hint : inside ? "It is close by." : "It is somewhere in the blue circle." };
 }
 // The camp lies off the middle, toward a side that stays the same in one village.
@@ -367,11 +350,11 @@ function refreshOpeningGuide() {
     setOpeningDetails(false);
     return;
   }
-  const { title, hint } = next, blocker = next.blocker?.() ?? null, needs = next.needs?.() ?? [];
+  const { title, hint } = next, blocker = next.blocker?.() ?? null;
   openingAction = blocker?.act ?? null;
   goalBuilding = blocker?.build ?? null;
   refreshBuildGuide();
-  const shown = [title, hint, blocker?.text, blocker?.label, blocker?.urgent, ...needs.flatMap(({ text, now, met }) => [text, now, met])].join("|");
+  const shown = [title, hint, blocker?.text, blocker?.label, blocker?.urgent].join("|");
   if (openingShown === shown) return;
   openingShown = shown;
   // The first goal opens with its line. Later ones arrive folded and open on tap.
@@ -380,15 +363,6 @@ function refreshOpeningGuide() {
   const titleText = document.querySelector("#opening-title");
   if (titleText.textContent !== title) titleText.textContent = title; // announced to screen readers when it changes
   document.querySelector("#opening-hint").textContent = hint;
-  const list = document.querySelector("#opening-needs");
-  list.hidden = !needs.length;
-  list.replaceChildren(...needs.map(({ text, now, met }) => {
-    const row = document.createElement("li"), have = document.createElement("span");
-    row.className = met ? "met" : "";
-    have.textContent = met ? "Ready" : `Now ${now}`;
-    row.append(text, have);
-    return row;
-  }));
   const row = document.querySelector("#opening-blocker"), button = document.querySelector("#opening-action");
   row.hidden = !blocker;
   row.classList.toggle("urgent", Boolean(blocker?.urgent));
@@ -1122,33 +1096,33 @@ function towerSpots(wall) {
   return [[[-GATE_HALF, bottom], [GATE_HALF, bottom]], [[half, high], [half, low]], [[back - BACK_GATE_HALF, top], [back + BACK_GATE_HALF, top]],
     [[-half, high], [-half, low]]].filter((_, side) => side !== OPEN_GATE).flat();
 }
-const raccoonVillage = (spot, outside, trappers, inside, archersInside, iron, captives, calls) => ({ name: "raccoon village", kind: "raccoon", spot, level: 3, radius: 400, base: "hall",
+const raccoonVillage = (spot, outside, trappers, inside, archersInside, iron, captives) => ({ name: "raccoon village", kind: "raccoon", spot, level: 3, radius: 400, base: "hall",
   defenders: [[0, 40, "chieftain"], ...patrol(outside, { wall: RACCOON_WALL }, "trapper", trappers), [-110, 100, "archer"], [110, 100, "archer"], [-200, 110, "archer"], [200, 110, "archer"],
     ...inTents(RACCOON_TENTS, inside, archersInside)],
   hall: { kind: "lodge", y: -46, size: 1, footprint: [[-76, -31], [76, -31], [76, 14], [-76, 14]] },
-  wall: RACCOON_WALL, tents: RACCOON_TENTS, snared: true, restful: true, loot: { food: 120, wood: 200, stone: 100, iron }, captives, calls });
+  wall: RACCOON_WALL, tents: RACCOON_TENTS, snared: true, restful: true, loot: { food: 120, wood: 200, stone: 100, iron }, captives });
 // New game plus has about a tenth more defenders in every camp but the stronghold, and a camp on each side of home.
 const plusOnly = count => PLUS ? count : 0;
 const settlements = [
   { name: "rat camp", kind: "rat", x: 1120, y: 1345, radius: 150, defenders: [[-62, 12], [58, 22], [0, 62, "slinger"], ...(PLUS ? [[4, -28]] : [])],
     tents: RAT_TENTS, loot: { food: 60, wood: 60, stone: 30, iron: 25 } },
   { name: "rat camp", kind: "rat", spot: [.28, .3], level: 2, radius: 160, base: "outpost", defenders: [...patrol(3, { radius: 160 }), ...inTents(RAT_TENTS, 8 + plusOnly(2), 3, "slinger")],
-    tents: RAT_TENTS, loot: { food: 80, wood: 120, stone: 60, iron: 25 }, captives: 2, calls: { squad: PLUS ? 10 : 8, weapon: [1, 3], armor: [1, 3] } },
-  raccoonVillage([.58, .13], 4, 1, 6 + plusOnly(2), 1, 50, 3, { squad: PLUS ? 24 : 20, weapon: [2, 3], armor: [2, 3] }),
-  raccoonVillage([.42, .84], 6, 2, 15 + plusOnly(3), 5, 100, 4, { squad: PLUS ? 30 : 26, weapon: [3, 0], armor: [2, 3] }),
+    tents: RAT_TENTS, loot: { food: 80, wood: 120, stone: 60, iron: 25 }, captives: 2 },
+  raccoonVillage([.58, .13], 4, 1, 6 + plusOnly(2), 1, 50, 3),
+  raccoonVillage([.42, .84], 6, 2, 15 + plusOnly(3), 5, 100, 4),
   { name: "badger stronghold", kind: "badger", spot: [.87, .81], level: 4, radius: 530,
     defenders: [[...CHIEFTAIN_POST, "chieftain"], ...patrol(6, { wall: BADGER_WALL }, "shieldbearer", 3), ...inTents(BADGER_TENTS, 14, PLUS ? 4 : 3),
       ...[-60, -36, 36, 60].map(x => [x, -22, Math.abs(x) === 36 ? "shieldbearer" : undefined, "reserve"]),
       ...towerSpots(BADGER_WALL).map(([x, y]) => [x, y + 9, "archer", undefined, true])],
     hall: { kind: "keep", y: -60, size: 1, footprint: [[-160, -56], [160, -56], [160, 14], [-160, 14]] },
-    wall: BADGER_WALL, tents: BADGER_TENTS, chieftainLevel: 5, loot: { food: 120, wood: 350, stone: 180, iron: 60 }, calls: { squad: PLUS ? 36 : 30, weapon: [4, 1], armor: [3, 3] } },
+    wall: BADGER_WALL, tents: BADGER_TENTS, chieftainLevel: 5, loot: { food: 120, wood: 350, stone: 180, iron: 60 } },
   // Two small camps lie on the way to the harder ones: raccoons before the smaller village, and badgers before the stronghold. `stop`
   // says which camp they come before, and how near and far from it they may lie.
   ...(PLUS ? [] : [
     { name: "raccoon camp", kind: "raccoon", stop: { before: 2, near: 1250, far: 2300 }, level: 3, radius: 150, defenders: [...patrol(3, { radius: 150 }, "trapper", 1), ...inTents(RAT_TENTS, 4, 1)],
-      tents: RAT_TENTS, loot: { food: 60, wood: 80, stone: 40, iron: 10 }, calls: { squad: 10, weapon: [1, 3], armor: [1, 3] } },
+      tents: RAT_TENTS, loot: { food: 60, wood: 80, stone: 40, iron: 10 } },
     { name: "badger lookout", kind: "badger", stop: { before: 4, near: 1500, far: 2900 }, level: 4, radius: 170, restful: true, defenders: [...patrol(4, { radius: 170 }, "shieldbearer", 2), ...inTents(RAT_TENTS, 6, 3)],
-      tents: RAT_TENTS, loot: { food: 80, wood: 300, stone: 60, iron: 30 }, calls: { squad: 16, weapon: [2, 3], armor: [2, 3] } },
+      tents: RAT_TENTS, loot: { food: 80, wood: 300, stone: 60, iron: 30 } },
   ]),
 ].map(camp => ({ ...camp, cleared: false, foughtAt: -Infinity }));
 const mainCamps = settlements.filter(camp => !camp.stop);
