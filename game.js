@@ -478,6 +478,7 @@ function showNews(x, y, label, message = label) {
 }
 // Why something the player tried didn't work, over the King.
 function refuse(reason) {
+  sound.play("refuse");
   for (const event of floatingEvents) if (event.refusal) event.seconds = 0;
   if (villageDialog.open || !buildMenu.hidden) { showNotice(reason); return; }
   villageStatus.textContent = reason;
@@ -488,7 +489,8 @@ function refuse(reason) {
 const banner = document.querySelector("#banner");
 const BANNER_SECONDS = 5.5;
 let bannerTimeout;
-function showBanner(title, hint, loot, isEvent = false) {
+function showBanner(title, hint, loot, isEvent = false, tune = "event") {
+  sound.play(tune);
   banner.classList.toggle("event", isEvent);
   banner.querySelector("strong").textContent = title;
   banner.querySelector("span").replaceChildren(...(loot ? [lootChips(loot)] : []), hint);
@@ -1839,6 +1841,7 @@ function stepAside() {
 function completeConstruction(site, builder) {
   if (site.broken) { finishRepair(site); return; }
   site.progress = 1;
+  sound.play("built", site);
   const milestone = site.kind === "garden" ? "farm" : site.kind;
   if (milestone in openingProgress) markOpeningProgress(milestone);
   if (!["garden", "dock"].includes(site.kind)) showNews(site.x, site.y - 60, site.name + " built", site.name + " constructed");
@@ -2088,6 +2091,7 @@ function removeWildSource(target) {
 const spotName = ({ x, y }) => Math.round(x) + "," + Math.round(y);
 function clearWildSource(target) {
   removeWildSource(target);
+  sound.play(target.kind === "tree" ? "tree" : "crate", target);
   const orderIndex = harvestOrders.indexOf(target);
   if (orderIndex !== -1) harvestOrders.splice(orderIndex, 1);
   const resource = wildResource(target);
@@ -2632,6 +2636,13 @@ function startDelivery(fox, resource, amount) {
   needsDraw = true;
 }
 
+// One blow every WORK_BEAT seconds, for as long as someone chops, mines or builds in view.
+const WORK_BEAT = .62;
+function hearWork(fox, { type, target }) {
+  if (villageTime < (fox.blowAt ?? 0)) return;
+  fox.blowAt = villageTime + WORK_BEAT * (.92 + Math.random() * .16);
+  sound.play(type === "build" ? "hammer" : target.kind === "tree" ? "chop" : "mine", fox);
+}
 function updateWorkerTask(fox, dt) {
   const task = fox.task;
   if (task.version !== terrainVersion) {
@@ -2652,6 +2663,7 @@ function updateWorkerTask(fox, dt) {
   if (task.path.length) return;
 
   fox.step = 0;
+  if (task.type === "extract" || task.type === "build") hearWork(fox, task);
   if (task.type === "train") {
     // The barracks queue owns the timer, including while this fox is walking.
     return;
@@ -2721,6 +2733,7 @@ function updateWorkers(dt) {
       recruit.parking = campfireSpot(recruit);
       resources.population++;
       markOpeningProgress("recruited");
+      sound.play("villager", recruit);
       recruitment.splice(arriving, 1);
       startRecruits();
       updateResourceHud();
@@ -3118,6 +3131,7 @@ function buyUpgrade(job, part) {
   else { ladder.tool++; ladder.level = 0; }
   if (job !== "king" && part === "weapon" && ladder.tool > 0) markOpeningProgress("newWeapon");
   updateResourceHud(); refreshBarracks();
+  sound.play("upgrade");
   document.querySelector("#training-status").textContent =
     `${gearName(job, part, ladder.tool)}: ${upgradeEffect(job, part)} for ${job === "king" ? "the King" : "every " + job}.`;
   needsDraw = true;
@@ -3219,6 +3233,7 @@ function updateTrainingQueues() {
       fox.maxHp = FIGHTERS[entry.job].health; fox.hp = fox.maxHp;
       fox.attackAt = 0; fox.combatPath = null;
       villageStatus.textContent = capitalized(entry.job) + " trained";
+      sound.play("trained", fox);
       if (!villageDialog.open || barracksPanel.hidden) showNews(fox.x, fox.y - 70, villageStatus.textContent); // the open menu shows it
       needsDraw = true; continue;
     }
@@ -4083,7 +4098,7 @@ function settlerDefeated(enemy) {
   const marked = camp === stronghold ? "" : markFinds(camp);
   const plan = Object.values(plans).find(plan => plan.camp() === camp);
   showBanner(`${camp.name[0].toUpperCase()}${camp.name.slice(1)} cleared!`,
-    [plan && plan.news, captives && `${captives} villagers freed.`, marked && `On your map: ${marked}.`].filter(Boolean).join(" "), camp.loot);
+    [plan && plan.news, captives && `${captives} villagers freed.`, marked && `On your map: ${marked}.`].filter(Boolean).join(" "), camp.loot, false, "camp");
   return `The ${camp.name} is cleared! You win ${lootLabel(camp.loot)}.` + (captives ? ` The ${captives} villagers held there are on their way to your village.` : "");
 }
 
@@ -4245,6 +4260,7 @@ function hitEnemy(boar, attack, from, share = 1) { // `share` is how much of the
     showNotice("Thick hide! Get better weapons.");
   }
   boar.hp -= damage; boar.hurtUntil = villageTime + .18;
+  sound.play(from?.assignment === "archer" || from?.kind === "tower" ? "arrow" : "sword", boar);
   const tower = from?.kind === "tower"; // nobody can hit back at a tower, and its shots don't put the squad in a fight
   if (!tower) combat.lastBlowAt = villageTime;
   knockBack(boar, from || king, 1.5);
@@ -4890,6 +4906,7 @@ function updateCombat(dt) {
         // Varied, so that a squad doesn't swing in step. An archer with an enemy at close quarters shoots more slowly.
         fox.attackAt = villageTime + ATTACK_SECONDS + (Math.random() - .5) * .12 + (archer && distance < ARCHER_CROWDED ? .45 : 0);
         if (archer) {
+          sound.play("bow", fox);
           arrows.push({x:fox.x,y:fox.y,target:boar,from:fox,attack:attackOf("archer"),life:2,share:strikesFirst(fox)});
         } else {
           hitEnemy(boar,attackAgainst(fox.assignment,boar),fox,strikesFirst(fox));
@@ -4923,6 +4940,7 @@ function updateCombat(dt) {
     }
     combat.enemies.splice(combat.enemies.indexOf(boar), 1);
     boar.site.enemy = null;
+    sound.play("fall", boar);
     boar.site.respawnAt = villageTime + respawnDelay(boar.site);
     boar.site.fellAt = villageTime;
     if (combat.order === "fight" && combat.fightTarget === boar) {
@@ -5029,6 +5047,7 @@ function updateCombat(dt) {
     const validTarget = targets.includes(target) && inReach(target) && inReach(boar);
     if (windup.kind === "slam") {
       boar.slammedAt = villageTime;
+      sound.play("slam", boar);
       boar.lastSlam = slam;
       boar.attackUntil = villageTime + SWING_SECONDS;
       boar.attackAt = villageTime + (slam.recovery ?? .6);
@@ -5084,6 +5103,7 @@ function updateCombat(dt) {
     if (near) boar.slamAt ??= villageTime + slam.first;
     if (near && villageTime >= boar.slamAt) {
       beginEnemyWindup(boar, target, "slam", slam.warning, slam);
+      sound.play("warn", boar);
       takeTurns(boar, "slamAt", slam.warning + .9);
       showNotice(slam.notice ?? "Ground slam! Tap Dodge.");
       continue;
@@ -5469,6 +5489,7 @@ function applyEnemyStrike(enemy, target, fighters, attack = enemy.attack) {
   if (target.assignment === "archer") target.backUntil = villageTime + ARCHER_BACK_SECONDS;
   const damage = hitDamage(attack, armorOf(target));
   target.hp -= damage;
+  sound.play("hurt", target);
   target.hurtUntil = villageTime + .18;
   combat.lastBlowAt = villageTime;
   knockBack(target, enemy, 3);
@@ -5944,6 +5965,7 @@ function collectFloats() {
     if (Math.hypot(item.x - boat.x, item.y - boat.y) > FLOAT_REACH) continue;
     resources[item.resource] += item.amount;
     floatLoot(item.x, item.y - 40, item.resource, item.amount);
+    sound.play("pickup", item);
     villageStatus.textContent = `Collected ${item.amount} ${item.resource}`;
     item.turn++;
     item.backAt = villageTime + FLOAT_RETURN;
@@ -6095,6 +6117,7 @@ function update(dt) {
   updatePickups();
   announceRenown();
   updateDanger();
+  sound.fighting(inFight());
   updateWayHome();
   updateHarvestTip();
   updateSearch(dt);
@@ -6136,6 +6159,7 @@ function noticeEnemies() {
 function claimCart(find) {
   find.claimed = find.found = true;
   find.cart.skin = "empty cart";
+  sound.play("crate", find);
   spill(CART_LOADS[find.level], find);
   needsDraw = true;
 }
@@ -6190,6 +6214,7 @@ function breakCrate(crate) {
   crate.broken = true;
   crate.art.skin = "splinters";
   splinters.push({ art: crate.art, until: villageTime + SPLINTERS_LIE });
+  sound.play("crate", crate);
   spill(CRATE_LOOT[crate.loot], crate);
 }
 // Tears down one tent of a beaten camp. Its share of the camp's loot bursts out.
@@ -6203,6 +6228,7 @@ function tearDown(camp, number, burst = false) {
     solidLandmarks.splice(solidLandmarks.indexOf(tent), 1); solidIndex.remove(tent);
     terrainVersion++;
   }
+  if (burst) sound.play("crate", { x, y });
   if (burst && camp.spoils) {
     spill(camp.spoils.parts[number], { x, y });
     camp.spoils.parts[number] = {};
@@ -6231,6 +6257,7 @@ function spill(loot, from) {
   const first = Math.random() * Math.PI * 2;
   pieces.forEach((piece, i) => {
     const angle = first + i * Math.PI * 2 / pieces.length, away = 30 + Math.random() * 26;
+    sound.play("drop", from);
     pickups.push({ ...piece, x: from.x + Math.cos(angle) * away, y: from.y + 6 + Math.sin(angle) * away * .7, from: { x: from.x, y: from.y - 12 }, at: villageTime, flyAt: null });
   });
 }
@@ -6242,6 +6269,7 @@ function updatePickups() {
     if (!arrived && (drop.flyAt !== null || age < PICKUP_WAIT)) continue;
     pickups.splice(i, 1);
     resources[drop.resource] += drop.amount;
+    if (arrived) sound.play("pickup", drop);
     if (arrived) { swept.loot[drop.resource] = (swept.loot[drop.resource] ?? 0) + drop.amount; swept.at = villageTime; }
     else if (isVisible(drop)) floatLoot(drop.x, drop.y - 20, drop.resource, drop.amount);
     updateResourceHud();
@@ -7891,6 +7919,27 @@ function isVisible(item) {
   return item.x > camera.x - margin && item.x < camera.x + camera.width + margin &&
     item.y > camera.y - margin && item.y < camera.y + camera.height + margin;
 }
+
+// Sounds come only from what is in view, softer and to the side the farther they are from the middle.
+sound.hear = spot => {
+  if (!isVisible(spot)) return null;
+  const across = (spot.x - camera.x) / camera.width * 2 - 1, down = (spot.y - camera.y) / camera.height * 2 - 1;
+  return { gain: 1 - .55 * Math.min(1, Math.hypot(across, down) / 1.4), pan: clamp(across * .5, -.5, .5) };
+};
+document.addEventListener("click", event => { if (event.target.closest?.("button")) sound.play("tap"); });
+const soundToggle = document.querySelector("#sound-toggle"), musicToggle = document.querySelector("#music-toggle");
+function refreshSoundButtons() {
+  soundToggle.setAttribute("aria-pressed", String(!sound.settings.on));
+  soundToggle.setAttribute("aria-label", sound.settings.on ? "Mute" : "Turn sound on");
+  musicToggle.setAttribute("aria-checked", String(sound.settings.on && sound.settings.music !== "off"));
+}
+soundToggle.addEventListener("click", () => { sound.set({ on: !sound.settings.on }); refreshSoundButtons(); });
+musicToggle.addEventListener("click", () => {
+  const playing = sound.settings.on && sound.settings.music !== "off";
+  sound.set({ on: true, music: playing ? "off" : sound.settings.lastMusic ?? "woodland", lastMusic: playing ? sound.settings.music : undefined });
+  refreshSoundButtons();
+});
+refreshSoundButtons();
 
 const KEEP_REACH = 330; // the badgers' keep is much the largest drawing
 const inView = index => index.within(camera.x - KEEP_REACH, camera.y - KEEP_REACH,
@@ -9583,7 +9632,7 @@ function drawEventSigns() {
 }
 // Moves a sign out from under whatever covers the top of the screen, below or beside it, whichever is closer. The sign
 // reaches `half` to each side of its spot, `up` above it and `down` below it, in screen pixels.
-const coveringPanels = [statusPanel, openingGuide, eventCard, notice, ...document.querySelectorAll("#open-map, #help-toggle")];
+const coveringPanels = [statusPanel, openingGuide, eventCard, notice, ...document.querySelectorAll("#open-map, #help-toggle, #sound-toggle")];
 function clearOfPanels(x, y, half, up, down) {
   const unit = camera.width / canvas.clientWidth, view = canvas.getBoundingClientRect(), gap = 6;
   let left = (x - camera.x) / unit, top = (y - camera.y) / unit;
@@ -10214,6 +10263,7 @@ function openVictory() {
   clearInput();
   banner.hidden = true;
   dialog.showModal();
+  sound.play("victory");
   paintVictoryScene();
 }
 victory.dialog.addEventListener("close", () => { needsDraw = true; });

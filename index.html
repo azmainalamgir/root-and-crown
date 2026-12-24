@@ -6,8 +6,9 @@
   <meta name="theme-color" content="#6b4a35">
   <link rel="icon" href="data:,">
   <title>Root and Crown</title>
-  <link rel="stylesheet" href="style.css?v=471013c7">
-  <script src="game.js?v=682119dd" defer></script>
+  <link rel="stylesheet" href="style.css?v=e1dfc00c">
+  <script src="sound.js?v=a0e237a3" defer></script>
+  <script src="game.js?v=70f096da" defer></script>
 </head>
 <body>
   <main class="game" aria-label="Root and Crown">
@@ -72,6 +73,7 @@
 
     <p id="banner" class="banner" role="status" hidden><strong></strong><span></span></p>
     <button id="open-map" class="minimap-frame" type="button" aria-label="Open the full map" aria-keyshortcuts="M"><canvas id="minimap" width="300" height="204" aria-hidden="true"></canvas></button>
+    <button id="sound-toggle" class="round-button" type="button" aria-label="Mute" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="horn" d="M3 9h4l6-5v16l-6-5H3z"/><path class="waves" d="M16.5 8.5q3 3.5 0 7M19.5 6q5 6 0 12"/><path class="cross" d="M16.5 9l5 6M21.5 9l-5 6"/></svg></button>
     <div class="help-shell">
     <button id="help-toggle" class="round-button" type="button" aria-label="Help" aria-controls="help" aria-expanded="false">?</button>
 
@@ -79,6 +81,7 @@
       <div class="sheet-header"><h2 id="help-title">How to play</h2><button id="help-close" class="close-button" type="button" aria-label="Close help">×</button></div>
       <div class="help-content">
         <button id="show-goals" class="button go" type="button" hidden>Show goals again</button>
+        <button id="music-toggle" type="button" role="switch" aria-checked="true"><span class="switch" aria-hidden="true"></span>Music</button>
         <section class="help-section"><h3>Your King</h3><ul>
           <li><span class="icon crown" aria-hidden="true"></span><span><strong>Drag</strong> anywhere to walk. <span class="touch-help">Pinch to zoom.</span></span></li>
           <li><span class="icon goal" aria-hidden="true"></span><span><strong>Blue flag:</strong> your goal. A blue circle on the map means look around there.</span></li>
