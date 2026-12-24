@@ -147,6 +147,7 @@ const openingProgress = {
   tappedTree: false, tappedRock: false,
   // The player may leave the hidden places be.
   skippedPlaces: false,
+  skippedDock: false,
   // Whether the player has ever looked at a villager's job. Until then, early on, villagers say which one they picked.
   sawJobs: false,
 };
@@ -264,6 +265,61 @@ function updateSearch(dt) {
     } else if (openingWaypoint?.()?.search && inSearchArea(camp)) camp.searched = (camp.searched ?? 0) + dt;
   }
 }
+// After the first rat camp, a normal game leaves the order to the player: three camps are open at once, and once two of them are
+// beaten all the others are. The goal lists them with their prizes, and leads to the one the player picks. New game plus keeps
+// its order.
+const OPEN_FIRST = 3, OPEN_REST_AFTER = 2;
+const CAMP_CHOICES = [
+  { camp: () => mainCamps[1], name: "larger rat camp", prize: "Spearmen and 25 iron", hint: "More rats wait in its tents." },
+  { camp: () => settlements.find(({ stop }) => stop?.before === 2), name: "raccoon camp", prize: "Hidden places, 10 iron", hint: "Watch out for snares." },
+  { camp: () => mainCamps[2], name: "smaller raccoon village", prize: "Town hall and 50 iron", hint: "Beat the chieftain's guards first." },
+  { camp: () => mainCamps[3], name: "larger raccoon village", prize: "Steel gear, 100 iron", hint: "Beat the chieftain's guards first." },
+  { camp: () => settlements.find(({ stop }) => stop?.before === 4), name: "badger lookout", prize: "Healing fire, 30 iron", hint: "Its campfire heals you afterward." },
+  { camp: () => mainCamps[4], name: "badger stronghold", prize: "Win the game", hint: "" },
+].map(choice => ({ ...choice, get camp() { return choice.camp(); } }));
+let chosenCamp = null; // the camp the player picked from the list
+const beatenChoices = () => CAMP_CHOICES.filter(({ camp }) => camp?.cleared).length;
+function campChoices() {
+  const first = CAMP_CHOICES.slice(0, OPEN_FIRST), open = first.filter(({ camp }) => !camp || camp.cleared).length >= OPEN_REST_AFTER ? CAMP_CHOICES : first;
+  return open.filter(({ camp }) => camp && !camp.cleared);
+}
+function campChoiceGoal(done) {
+  if (chosenCamp?.cleared) chosenCamp = null;
+  // A beaten camp has its own news, so the next choice waits a moment.
+  const beaten = beatenChoices();
+  if (beaten > (beatenBefore ?? beaten)) goalRest = { title: "", startedAt: villageTime };
+  beatenBefore = beaten;
+  const choice = chosenCamp && CAMP_CHOICES.find(({ camp }) => camp === chosenCamp);
+  if (!choice) return { title: "Choose your next camp", hint: "", choices: campChoices(), done };
+  const gate = chosenCamp.everHalved ? `No towers guard its ${SIDE_NAMES[OPEN_GATE]} gate.` : "Look for the gate without towers.";
+  return { ...campGoal(chosenCamp, `the ${choice.name}`, chosenCamp === mainCamps[4] ? gate : choice.hint), changes: true, done };
+}
+const campList = document.querySelector("#camp-choices"), changeCamp = document.querySelector("#change-camp");
+let listedCamps = "", choosing = false, beatenBefore = null;
+function showCampChoices(choices, changes) {
+  const listed = (choices ?? []).map(({ name, camp }) => name + tooStrong(camp)).join("|");
+  changeCamp.hidden = !changes;
+  changeCamp.textContent = chosenCamp ? "Other camps" : "Choose a camp";
+  campList.hidden = !choices;
+  if (listed === listedCamps) return;
+  listedCamps = listed;
+  campList.replaceChildren(...(choices ?? []).map(({ name, prize, camp }) => {
+    const button = document.createElement("button"), title = document.createElement("strong"), text = document.createElement("span");
+    button.type = "button";
+    title.textContent = capitalized(name);
+    text.textContent = prize;
+    if (tooStrong(camp)) { const tag = document.createElement("em"); tag.className = "danger-tag"; tag.textContent = "Danger"; button.append(tag); }
+    button.prepend(title, text);
+    button.addEventListener("click", () => {
+      chosenCamp = camp;
+      setOpeningDetails(false);
+      refreshOpeningGuide();
+      needsDraw = true;
+    });
+    return button;
+  }));
+}
+changeCamp.addEventListener("click", () => { if (!chosenCamp) markOpeningProgress("skippedDock"); chosenCamp = null; refreshOpeningGuide(); setOpeningDetails(true); needsDraw = true; });
 const goalDanger = document.querySelector("#goal-danger");
 let openingAction = null;
 let openingWaypoint = null;
@@ -271,6 +327,29 @@ document.querySelector("#opening-action").addEventListener("click", () => {
   openingAction?.();
   refreshOpeningGuide();
 });
+// The camps after the second one are a long walk. Whoever has beaten one of them anyway doesn't need the advice.
+const dockGoal = () => ({ title: "Build a Dock", waypoint: () => ({ x: riverX(DOCK_GOAL_Y), y: DOCK_GOAL_Y }), blocker: () => buildingBlocker("Dock", "dock"),
+  hint: "Boats are fast. Build it on the riverbank." });
+// Before the badgers there is time to roam. Nobody has to.
+const placesGoal = () => ({ title: `Explore hidden places (${Math.min(wonPlaces(), PLACES_WANTED)} / ${PLACES_WANTED})`, waypoint: placeWaypoint,
+  hint: "Your scouts found places with rewards. They help against the badgers.",
+  blocker: () => ({ text: "Only if you like.", label: "Skip", act: () => markOpeningProgress("skippedPlaces") }) });
+// New game plus names the camps one by one.
+function campsInOrder() {
+  return [["rat", "second rat camp", "More rats wait in its tents."], ["raccoon", "raccoon village", "Beat the chieftain's guards first."],
+    ["badger", "badger stronghold", ""]].flatMap(([kind, name, advice]) => {
+    const camps = mainCamps.filter(camp => camp.kind === kind && camp !== settlements[0]), cleared = camps.filter(camp => camp.cleared).length;
+    const camp = camps.find(camp => !camp.cleared) ?? camps[0]; // the smaller raccoon village comes first
+    const count = camps.length > 1 ? ` (${cleared} / ${camps.length})` : "", the = camps.length > 1 ? "a" : "the";
+    const gate = camp.everHalved ? `No towers guard its ${SIDE_NAMES[OPEN_GATE]} gate.` : "Look for the gate without towers.";
+    const goal = { ...campGoal(camp, `${the} ${name}`, kind === "badger" ? gate : advice, count), done: cleared === camps.length, passes: kind === "rat" };
+    // A small camp on the way comes before them, unless the player has already gone past it.
+    const stop = settlements.find(({ stop }) => stop && camps.includes(mainCamps[stop.before]));
+    const stopGoal = stop && { ...campGoal(stop, `the ${stop.name}`, kind === "badger" ? "Its campfire heals you afterward." : "Watch out for snares."), done: stop.cleared || cleared > 0 };
+    // The camps after the second one are a long walk. Whoever has beaten one of them anyway doesn't need the advice.
+    return kind !== "rat" ? [...(stopGoal ? [stopGoal] : []), goal] : [goal, { ...dockGoal(), done: Boolean(boat.dock) || settlements.slice(2).some(camp => camp.cleared) }];
+    });
+}
 function refreshOpeningGuide() {
   const done = openingProgress;
   if (done.farm && workers.filter(fox => fox.assignment === "food").length >= 2) done.secondFarmer = true;
@@ -299,25 +378,12 @@ function refreshOpeningGuide() {
     { done: done.ratCamp, camp: settlements[0], waypoint: () => settlements[0], passes: true, title: "Clear the rat camp", blocker: () => squadBlocker(4),
       hint: "Bring 4 healthy warriors. Win iron." },
     // From here on the player looks for the camps: a goal knows only roughly where its camp lies until the King has seen it.
-    ...[["rat", "second rat camp", "More rats wait in its tents."], ["raccoon", "raccoon village", "Beat the chieftain's guards first."],
-      ["badger", "badger stronghold", ""]].flatMap(([kind, name, advice]) => {
-      const camps = mainCamps.filter(camp => camp.kind === kind && camp !== settlements[0]), cleared = camps.filter(camp => camp.cleared).length;
-      const camp = camps.find(camp => !camp.cleared) ?? camps[0]; // the smaller raccoon village comes first
-      const count = camps.length > 1 ? ` (${cleared} / ${camps.length})` : "", the = camps.length > 1 ? "a" : "the";
-      const gate = camp.everHalved ? `No towers guard its ${SIDE_NAMES[OPEN_GATE]} gate.` : "Look for the gate without towers.";
-      const goal = { ...campGoal(camp, `${the} ${name}`, kind === "badger" ? gate : advice, count), done: cleared === camps.length, passes: kind === "rat" };
-      // A small camp on the way comes before them, unless the player has already gone past it.
-      const stop = settlements.find(({ stop }) => stop && camps.includes(mainCamps[stop.before]));
-      const stopGoal = stop && { ...campGoal(stop, `the ${stop.name}`, kind === "badger" ? "Its campfire heals you afterward." : "Watch out for snares."), done: stop.cleared || cleared > 0 };
-      // The camps after the second one are a long walk. Whoever has beaten one of them anyway doesn't need the advice.
-      // Between the last village and the badgers there is time to roam. Nobody has to.
-      const placesGoal = kind === "badger" && places().length >= PLACES_WANTED && { title: `Explore hidden places (${Math.min(wonPlaces(), PLACES_WANTED)} / ${PLACES_WANTED})`,
-        done: done.skippedPlaces || wonPlaces() >= PLACES_WANTED || camp.cleared || Boolean(stop?.cleared), waypoint: placeWaypoint, hint: "Their prizes help against the badgers.",
-        blocker: () => ({ text: "Only if you like.", label: "Skip", act: () => markOpeningProgress("skippedPlaces") }) };
-      return kind !== "rat" ? [...(placesGoal ? [placesGoal] : []), ...(stopGoal ? [stopGoal] : []), goal] : [goal, { done: Boolean(boat.dock) || settlements.slice(2).some(camp => camp.cleared), title: "Build a Dock",
-        waypoint: () => ({ x: riverX(DOCK_GOAL_Y), y: DOCK_GOAL_Y }), blocker: () => buildingBlocker("Dock", "dock"),
-        hint: "Boats are fast. Build it on the riverbank." }];
-    }),
+    ...(PLUS ? campsInOrder() : [
+      campChoiceGoal(beatenChoices() > 0),
+      { ...dockGoal(), changes: true, done: Boolean(boat.dock) || done.skippedDock || beatenChoices() > 1 },
+      { ...placesGoal(), done: places().length < PLACES_WANTED || done.skippedPlaces || wonPlaces() >= PLACES_WANTED || Boolean(chosenCamp) || campChoices().some(({ camp }) => camp.kind !== "badger") || !campChoices().length },
+      campChoiceGoal(mainCamps[4].cleared),
+    ]),
   ];
   const passed = steps.findLastIndex(step => step.done && step.passes);
   // The game opens on the woods alone. Goals start once the first wood is home, or with the first step beyond it.
@@ -329,7 +395,7 @@ function refreshOpeningGuide() {
   if (openingDismissed) { openingStep = step; goalRest = null; }
   if (openingStep && openingStep !== step && !goalRest) {
     const last = steps[openingStep - 1];
-    goalRest = { title: last.done ? `Done: ${last.title}` : "", startedAt: villageTime };
+    goalRest = { title: last.done && !last.choices ? `Done: ${last.title}` : "", startedAt: villageTime };
   }
   if (goalRest && villageTime - goalRest.startedAt >= GOAL_REST_SECONDS) {
     goalRest = null;
@@ -343,6 +409,7 @@ function refreshOpeningGuide() {
   openingWaypoint = waypoint;
   showTheWay.hidden = !waypoint;
   // A camp's goal carries the Danger sign from the start, so the player knows before the walk, and loses it once the squad would do.
+  showCampChoices(openingGuide.hidden || goalRest ? null : next.choices, next?.changes);
   goalDanger.hidden = !waypoint || !next.camp || !tooStrong(next.camp);
   if (openingGuide.hidden || goalRest) goalBuilding = null;
   if (openingGuide.hidden) { refreshBuildGuide(); return; }
@@ -356,11 +423,12 @@ function refreshOpeningGuide() {
   openingAction = blocker?.act ?? null;
   goalBuilding = blocker?.build ?? null;
   refreshBuildGuide();
-  const shown = [title, hint, blocker?.text, blocker?.label, blocker?.urgent].join("|");
+  const shown = [title, hint, listedCamps, blocker?.text, blocker?.label, blocker?.urgent].join("|");
   if (openingShown === shown) return;
   openingShown = shown;
-  // The first goal opens with its line. Later ones arrive folded and open on tap.
-  if (openingStep !== step) setOpeningDetails(!openingStep);
+  // The first goal opens with its line, and so does a new choice of camps. Later ones arrive folded and open on tap.
+  if (openingStep !== step || next.choices && !choosing) setOpeningDetails(!openingStep || Boolean(next.choices));
+  choosing = Boolean(next.choices);
   openingStep = step;
   const titleText = document.querySelector("#opening-title");
   if (titleText.textContent !== title) titleText.textContent = title; // announced to screen readers when it changes
@@ -1226,7 +1294,7 @@ const settlements = [
     wall: BADGER_WALL, tents: BADGER_TENTS, chieftainLevel: 5, loot: { food: 120, wood: 350, stone: 180, iron: 60 } },
   // Two small camps lie on the way to the harder ones: raccoons before the smaller village, and badgers before the stronghold. `stop`
   // says which camp they come before, and how near and far from it they may lie. New game plus has less iron elsewhere, so they hold 40 there.
-  { name: "raccoon camp", kind: "raccoon", stop: { before: 2, near: 1250, far: 2300 }, level: 3, radius: 150, defenders: [...patrol(3, { radius: 150 }, "trapper", 1), ...inTents(RAT_TENTS, 4, 1)],
+  { name: "raccoon camp", kind: "raccoon", prize: PLUS ? undefined : "map", stop: { before: 2, near: 1250, far: 2300 }, level: 3, radius: 150, defenders: [...patrol(3, { radius: 150 }, "trapper", 1), ...inTents(RAT_TENTS, 4, 1)],
     tents: RAT_TENTS, loot: { food: 60, wood: 80, stone: 40, iron: PLUS ? 20 : 10 } },
   { name: "badger lookout", kind: "badger", stop: { before: 4, near: 1500, far: 2900 }, level: 4, radius: 170, restful: true, defenders: [...patrol(4, { radius: 170 }, "shieldbearer", 2), ...inTents(RAT_TENTS, 6, 3)],
     tents: RAT_TENTS, loot: { food: 80, wood: 300, stone: 60, iron: PLUS ? 20 : 30 } },
@@ -3729,8 +3797,15 @@ function markFinds(camp) {
   const near = [...finds, ...oreVeins].filter(place => !place.claimed && !place.found && !place.marked && place.level <= (camp.level ?? 1) + 1)
     .sort((a, b) => away(a) - away(b));
   const hidden = near.find(isPlace), marked = [...(hidden ? [hidden] : []), ...near.filter(place => !isPlace(place))].slice(0, MARKED_PER_CAMP);
+  // The raccoon camp's prize is the way to more hidden places, wherever they lie.
+  if (camp.prize === "map") {
+    const more = places().filter(place => !place.claimed && !place.found && !place.marked && !marked.includes(place)).sort((a, b) => a.level - b.level || away(a) - away(b)).slice(0, 2 - (hidden ? 1 : 0));
+    for (const place of [...marked, ...more]) place.marked = true;
+    const count = more.length + (hidden ? 1 : 0);
+    if (count) return `${count === 1 ? "a hidden place" : count + " hidden places"} with rewards`;
+  }
   for (const place of marked) place.marked = true;
-  const names = marked.map(({ kind }) => kind in PLACES ? "a hidden place" : ({ cart: "an abandoned cart", lost: "lost villagers" })[kind] ?? "an ore vein");
+  const names = marked.map(({ kind }) => kind in PLACES ? "a hidden place with rewards" : ({ cart: "an abandoned cart", lost: "lost villagers" })[kind] ?? "an ore vein");
   return names[0] && names[0] === names[1] ? names[0].replace(/^an (.*)$/, "two $1s") : names.join(" and ");
 }
 const WON_SKINS = { forge: "lit forge", cage: "open cage" };
@@ -4259,7 +4334,7 @@ function settlerDefeated(enemy) {
   const marked = camp === stronghold ? "" : markFinds(camp);
   const plan = Object.values(plans).find(plan => plan.camp() === camp);
   showBanner(`${camp.name[0].toUpperCase()}${camp.name.slice(1)} cleared!`,
-    [plan && plan.news, captives && `${captives} villagers freed.`, marked && `On your map: ${marked}.`].filter(Boolean).join(" "), camp.loot);
+    [plan && plan.news, captives && `${captives} villagers freed.`, marked && `Your scouts found ${marked}.`].filter(Boolean).join(" "), camp.loot);
   return `The ${camp.name} is cleared! You win ${lootLabel(camp.loot)}.` + (captives ? ` The ${captives} villagers held there are on their way to your village.` : "");
 }
 
@@ -10204,15 +10279,18 @@ function drawMap(target, left, top, scale, mark, icon) {
     paint.restore();
   };
   const goal = openingWaypoint?.();
-  if (goal?.search) {
+  const searched = goal?.search ? [goal] : goal || openingGuide.hidden || campList.hidden ? [] : campChoices().map(({ camp }) => campGoal(camp, "").waypoint());
+  for (const area of searched) if (area.search) {
+    const goal = area;
     const x = sx(goal.x), y = sy(goal.y), radius = goal.radius * scale;
     paint.beginPath(); paint.arc(x, y, radius, 0, Math.PI * 2);
     paint.fillStyle = GOAL_SIGN.back + "44"; paint.fill();
     paint.setLineDash([5 * mark, 4 * mark]); paint.lineWidth = 2 * mark; paint.strokeStyle = GOAL_SIGN.back; paint.stroke(); paint.setLineDash([]);
     paint.font = `800 ${15 * mark}px Nunito, system-ui`; paint.textAlign = "center"; paint.textBaseline = "middle";
     paint.lineWidth = 3 * mark; paint.strokeText("?", x, y); paint.fillStyle = GOAL_SIGN.front; paint.fillText("?", x, y);
-    if (x < 0 || x > target.width || y < 0 || y > target.height) pin(goal, GOAL_SIGN);
-  } else if (goal) pin(goal, GOAL_SIGN);
+    if (searched.length === 1 && (x < 0 || x > target.width || y < 0 || y > target.height)) pin(goal, GOAL_SIGN);
+  } else pin(area, GOAL_SIGN);
+  if (goal && !goal.search) pin(goal, GOAL_SIGN);
   if (events.active) pin(events.active, EVENT_SIGN);
   for (const camp of openCamps()) {
     const x = sx(camp.x), y = sy(camp.y);
@@ -10571,6 +10649,7 @@ function describeVillage() {
     finds: finds.map(find => pick(find, ["kind", "x", "y", "level", "claimed", "found", "marked"])),
     renown: renown.points,
     learned,
+    chosenCamp: chosenCamp ? siteName(chosenCamp) : undefined,
     crates: crates.map(crate => pick(crate, ["kind", "x", "y", "loot", "broken"])),
     events: describeEvents(),
     floats: floats.map(item => pick(item, ["turn", "backAt"])), floatsNoticed,
@@ -10607,6 +10686,7 @@ function restoreVillage(save) {
   // Older villages also saved the circles around the town hall and lumber camps, which villagers no longer need.
   known(openingProgress, save.openingProgress);
   known(learned, save.learned);
+  chosenCamp = settlements.find(camp => siteName(camp) === save.chosenCamp) ?? null;
   openingDismissed = save.openingDismissed;
   Object.assign(king, save.king);
   kingHeading = save.kingHeading;
