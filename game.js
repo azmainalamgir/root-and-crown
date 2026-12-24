@@ -2201,7 +2201,7 @@ function dispatchWorkOrders(targets, type) {
     const resource = wildResource(target);
     const building = type === "build";
     const available = workers.filter(fox => {
-      if (isWarrior(fox) || fox.assignment === "training") return false;
+      if (isWarrior(fox) || fox.militia || fox.assignment === "training") return false;
       const idle = fox.assignment === "idle";
       if (!building && !idle && fox.assignment !== resource) return false;
       if (fox.pendingOrder && !(building && idle && fox.pendingOrder.type === "extract")) return false;
@@ -2383,7 +2383,7 @@ function updateWorkers(dt) {
   dispatchWorkOrders(harvestOrders, "extract");
   const byHaulPriority = [...workers].sort((a, b) => Number(a.assignment !== "idle") - Number(b.assignment !== "idle"));
   for (const fox of byHaulPriority) {
-    if (isWarrior(fox) || (fox.assignment === "training" && !fox.task)) continue;
+    if (isWarrior(fox) || fox.militia || (fox.assignment === "training" && !fox.task)) continue;
     if (fox.task) {
       updateWorkerTask(fox, dt);
       continue;
@@ -2515,6 +2515,7 @@ function refreshBarracks() {
       : "Training needs an idle villager.") + " Warriors stay warriors for good.";
   refreshSquadSplit(count("swordsman"), count("archer"));
   refreshHomeGuard();
+  refreshPerks();
   refreshTrainingList();
   for (const tab of barracksPanel.querySelectorAll("[data-barracks-tab]"))
     tab.setAttribute("aria-pressed", String(tab.dataset.barracksTab === barracksTab));
@@ -3481,15 +3482,15 @@ function refreshClaimAction() {
   }
   showCost(claimButton.querySelector(".cost"), cost);
 }
-function hitEnemy(boar, attack, from) {
+function hitEnemy(boar, attack, from, share = 1) { // `share` is how much of the damage gets through
   if (!activeEnemies().includes(boar)) return;
   const shielded = from?.assignment === "archer" && stopsArrows(boar, from);
-  const damage = hitDamage(attack, boar.defense) * (shielded ? SHIELD_LETS_THROUGH : 1);
+  const damage = hitDamage(attack, boar.defense) * (shielded ? SHIELD_LETS_THROUGH : 1) * share;
   if (shielded && !combat.shieldNoticed) {
     combat.shieldNoticed = true;
     showNotice("Tall shields stop arrows. Leave these badgers to your swordsmen.");
   }
-  if (boar.kind === "bear" && from && upgrades[from.assignment].weapon.tool === 0 && !boar.hideNoticed) {
+  if (boar.kind === "bear" && from && upgrades[from.assignment]?.weapon.tool === 0 && !boar.hideNoticed) {
     boar.hideNoticed = true;
     showNotice("The bear's thick hide dulls your blows. Better weapons will help.");
   }
@@ -4001,6 +4002,7 @@ function updateCombat(dt) {
   updateEnemySpawns();
   updateRaids();
   updateTowers();
+  updateMilitia(dt);
   const enemies = [...activeEnemies()], leader = squadLeader();
   const nearestEnemy = (unit, range) => enemies.filter(e => e.hp > 0 && !outOfReach(e, unit) && Math.hypot(e.x-unit.x,e.y-unit.y) < range)
     .sort((a,b) => Math.hypot(a.x-unit.x,a.y-unit.y)-Math.hypot(b.x-unit.x,b.y-unit.y))[0] || null;
@@ -4023,7 +4025,10 @@ function updateCombat(dt) {
     if (d <= step + 8) {
       arrows.splice(i,1);
       if (isSettler(a.from)) applyEnemyStrike(a.from, boar, fighters);
-      else hitEnemy(boar,a.attack,a.from);
+      else {
+        if (perks.has("piercing") && a.from.assignment === "archer") pierce(a, boar);
+        hitEnemy(boar,a.attack,a.from,a.share);
+      }
     }
     else { a.x += dx/d*step; a.y += dy/d*step; }
     needsDraw = true;
@@ -4085,9 +4090,9 @@ function updateCombat(dt) {
         // Varied, so that a squad doesn't swing in step. An archer with an enemy at close quarters shoots more slowly.
         fox.attackAt = villageTime + ATTACK_SECONDS + (Math.random() - .5) * .12 + (archer && distance < ARCHER_CROWDED ? .45 : 0);
         if (archer) {
-          arrows.push({x:fox.x,y:fox.y,target:boar,from:fox,attack:attackOf("archer"),life:2});
+          arrows.push({x:fox.x,y:fox.y,target:boar,from:fox,attack:attackOf("archer"),life:2,share:strikesFirst(fox)});
         } else {
-          hitEnemy(boar,attackOf("swordsman"),fox);
+          hitEnemy(boar,attackOf("swordsman"),fox,strikesFirst(fox));
           if (!isSettler(boar)) shiftFeet(fox, boar, fighters, range - 5); // in a crowd everyone holds their place
         }
         needsDraw = true;
@@ -4143,7 +4148,8 @@ function updateCombat(dt) {
     needsDraw = true; continue;
   }
   const home = boar.home, guarded = guardedSpot(boar), stats = ENEMY_KINDS[boar.kind];
-  const targets = flight.airborne || boat.aboard ? fighters : [king,...fighters];
+  const targets = flight.airborne || boat.aboard ? [...fighters] : [king,...fighters];
+  if (boar.site.raid) targets.push(...militia().filter(fox => fox.hp > 0));
   const inReach = unit => dist(unit, guarded) <= chaseRange(boar);
   // While a warrior is anywhere near, enemies leave the King alone.
   const defender = targets.includes(king) ? fighters.filter(unit => dist(unit, boar) < KING_GUARD_RANGE && inReach(unit))
@@ -4221,7 +4227,7 @@ function updateCombat(dt) {
         if (unit === king && defender) continue; // thrown back, but unhurt while his warriors are there
         // The opening slam leaves everyone standing.
         if (opening && unit.hp <= MIN_DAMAGE) continue;
-        const attack = boar.attack + slam.slam, defense = unit === king ? 0 : defenseOf(unit.assignment);
+        const attack = boar.attack + slam.slam, defense = armorOf(unit);
         applyEnemyStrike(boar, unit, fighters, opening ? Math.min(attack, unit.hp - 1 + defense) : attack);
       }
       continue;
@@ -4333,7 +4339,83 @@ const raidersNear = (reach = VILLAGE_REACH) => raid.party !== null && raiders().
 // The home guard meets raiders at any building, but doesn't follow them back toward their camp.
 const atBuildings = enemy => constructionSites.some(site => site.kind !== "dock" && Math.hypot(enemy.x - site.x, enemy.y - site.y) < 170) &&
   !settlements.some(camp => !camp.cleared && Math.hypot(enemy.x - camp.x, enemy.y - camp.y) < camp.radius + 200);
-const repairCost = site => Math.round(buildings.find(({ kind }) => kind === site.kind).cost.wood / 2);
+const repairCost = site => Math.round(buildings.find(({ kind }) => kind === site.kind).cost.wood / (perks.has("walls") ? 4 : 2));
+
+// Perks: after each camp but the stronghold, the player picks one that lasts for this village. Rat camps give one for the
+// village, and raccoon villages one for all warriors of a kind, never for a single warrior.
+const PERKS = {
+  militia: { camp: "rat", name: "Militia", text: "Up to 6 villagers near your hall fight raiders. Beaten ones sit out the attack, and none die." },
+  walls: { camp: "rat", name: "Sturdy walls", text: "Raiders do half the damage to buildings, and repairs cost half the wood." },
+  towers: { camp: "rat", name: "Watchful towers", text: "Your towers shoot 30% farther, and warnings come 15 seconds sooner." },
+  thorns: { camp: "raccoon", name: "Thorned armor", text: "Enemies lose 4 health whenever they hit a warrior up close." },
+  piercing: { camp: "raccoon", name: "Piercing arrows", text: "Your archers' arrows also hit an enemy behind, for half the damage." },
+  strike: { camp: "raccoon", name: "First strike", text: "A warrior's first hit in a fight does double damage. It is ready again after 20 calm seconds." },
+};
+const perks = new Set();
+const MILITIA_MOST = 6, MILITIA_REACH = 450, MILITIA_HEALTH = 60, MILITIA_ATTACK = 10;
+const THORNS = 4, PIERCE_REACH = 90, PIERCE_WIDTH = 28, CALM_SECONDS = 20;
+const raidWarning = () => RAID_WARNING + (perks.has("towers") ? 15 : 0);
+const towerRange = () => TOWER_RANGE * (perks.has("towers") ? 1.3 : 1);
+// The kind of camp a perk is still owed for, if any.
+const owedPerk = () => PLUS ? ["rat", "raccoon"].find(kind => settlements.filter(camp => camp.kind === kind && camp.cleared).length >
+  [...perks].filter(perk => PERKS[perk].camp === kind).length) : undefined;
+// Whether this hit is a warrior's first after a calm spell. Hitting or being hit starts the wait again.
+function strikesFirst(fox) {
+  const first = perks.has("strike") && villageTime - (fox.foughtAt ?? -Infinity) >= CALM_SECONDS;
+  fox.foughtAt = villageTime;
+  return first ? 2 : 1;
+}
+function pierce(arrow, struck) {
+  const dx = struck.x - arrow.from.x, dy = struck.y - arrow.from.y, d = Math.hypot(dx, dy) || 1;
+  const along = enemy => ((enemy.x - struck.x) * dx + (enemy.y - struck.y) * dy) / d;
+  const beside = enemy => Math.abs((enemy.x - struck.x) * dy - (enemy.y - struck.y) * dx) / d;
+  const behind = activeEnemies().filter(enemy => enemy !== struck && enemy.hp > 0 && !outOfReach(enemy, arrow.from) &&
+    along(enemy) > 0 && along(enemy) < PIERCE_REACH && beside(enemy) < PIERCE_WIDTH).sort((a, b) => along(a) - along(b))[0];
+  if (behind) hitEnemy(behind, arrow.attack, arrow.from, .5);
+}
+// The militia: villagers near the hall drop their work while raiders are in the village. Whoever is beaten walks to the
+// campfire and is well again once the attack is over.
+const militia = () => workers.filter(fox => fox.militia);
+function updateMilitia(dt) {
+  const group = militia(), foes = raidersNear() ? raiders().filter(enemy => !enemy.site.raid.leaving) : [];
+  if (!foes.length || !perks.has("militia")) {
+    for (const fox of group) standDown(fox);
+    return;
+  }
+  const toHall = fox => Math.hypot(fox.x - clearing.x, fox.y - clearing.y);
+  const free = workers.filter(fox => !fox.militia && !isWarrior(fox) && fox.assignment !== "training" && toHall(fox) < MILITIA_REACH);
+  for (const fox of free.sort((a, b) => toHall(a) - toHall(b)).slice(0, MILITIA_MOST - group.length)) {
+    if (fox.pendingOrder) { fox.pendingOrder.target.claimed = null; fox.pendingOrder = null; }
+    releaseTask(fox);
+    Object.assign(fox, { militia: true, hp: MILITIA_HEALTH, maxHp: MILITIA_HEALTH, attackAt: 0, combatPath: null });
+    group.push(fox);
+  }
+  const fighting = group.filter(fox => fox.hp > 0);
+  for (const fox of group) {
+    if (fox.assignment === "training") { standDown(fox); continue; }
+    const away = enemy => Math.hypot(enemy.x - fox.x, enemy.y - fox.y);
+    const foe = fox.hp > 0 && foes.filter(enemy => enemy.hp > 0 && toHall(enemy) < MILITIA_REACH + 150).sort((a, b) => away(a) - away(b))[0];
+    if (!foe) {
+      const [x, y] = fox.parking;
+      combatMove(fox, { x, y }, dt, WALK_SPEED, 6);
+      continue;
+    }
+    const range = foe.radius + fox.radius + 8;
+    combatMove(fox, meleePosition(fox, foe, fighting, range - 5), dt, WALK_SPEED * 1.3, 4);
+    if (away(foe) > range || villageTime < fox.attackAt) continue;
+    fox.facing = foe.x >= fox.x ? 1 : -1;
+    fox.attackUntil = villageTime + SWING_SECONDS;
+    fox.attackAt = villageTime + ATTACK_SECONDS + (Math.random() - .5) * .12;
+    hitEnemy(foe, MILITIA_ATTACK + upgradePoints("swordsman", "weapon"), fox);
+  }
+  needsDraw = true;
+}
+function standDown(fox) {
+  for (const field of ["militia", "hp", "maxHp", "combatPath", "attackUntil"]) delete fox[field];
+  fox.step = fox.retryAt = 0;
+  if (fox.load) startDelivery(fox, fox.load.resource, fox.load.amount, fox.load.area);
+  needsDraw = true;
+}
 // The camps attack in order of strength, and the nearer of two alike goes first.
 const raidingCamp = () => settlements.filter(camp => !camp.cleared)
   .sort((a, b) => (a.level ?? 1) - (b.level ?? 1) || Math.hypot(a.x - townHall.x, a.y - townHall.y) - Math.hypot(b.x - townHall.x, b.y - townHall.y))[0];
@@ -4372,9 +4454,9 @@ function announceRaid() {
   raid.nextAt = villageTime + RAID_EVERY;
   if (!start) return;
   const walk = Math.max(0, start.away - VILLAGE_REACH * .6) / ENEMY_KINDS[camp.kind].chaseSpeed;
-  raid.coming = { camp, start, at: villageTime + Math.max(0, RAID_WARNING - walk) };
+  raid.coming = { camp, start, at: villageTime + Math.max(0, raidWarning() - walk) };
   const name = camp.kind[0].toUpperCase() + camp.kind.slice(1) + "s", from = compassFromHall(camp);
-  showBanner(`${name} are coming!`, `They will reach your village from the ${from} in ${RAID_WARNING} seconds.`);
+  showBanner(`${name} are coming!`, `They will reach your village from the ${from} in ${raidWarning()} seconds.`);
   villageStatus.textContent = `${name} are coming from the ${from}.`;
 }
 function startRaid() {
@@ -4476,7 +4558,7 @@ function updateRaider(enemy, dt) {
   enemy.attackUntil = villageTime + SWING_SECONDS;
   enemy.attackAt = villageTime + stats.interval;
   party.arrivedAt ??= villageTime;
-  site.hurt = (site.hurt ?? 0) + RAID_BLOW;
+  site.hurt = (site.hurt ?? 0) + RAID_BLOW * (perks.has("walls") ? .5 : 1);
   site.hurtUntil = villageTime + .12;
   if (site.hurt >= BUILDING_HEALTH) breakBuilding(site, party);
 }
@@ -4518,7 +4600,7 @@ function updateTowers() {
   for (const site of towers()) {
     if (site.progress !== 1 || villageTime < (site.shootAt ?? 0)) continue;
     const far = enemy => Math.hypot(enemy.x - site.x, enemy.y - site.y);
-    const target = targets.filter(enemy => far(enemy) < TOWER_RANGE).sort((a, b) => far(a) - far(b))[0];
+    const target = targets.filter(enemy => far(enemy) < towerRange()).sort((a, b) => far(a) - far(b))[0];
     if (!target) continue;
     site.shootAt = villageTime + TOWER_SECONDS;
     arrows.push({ x: site.x, y: site.y - TOWER_TOP, target, from: site, attack: attackOf("archer"), life: 2 });
@@ -4563,18 +4645,27 @@ function beginEnemyWindup(enemy, target, kind, duration, slam) {
   needsDraw = true;
 }
 
+const armorOf = unit => unit === king || unit.militia ? 0 : defenseOf(unit.assignment);
 function applyEnemyStrike(enemy, target, fighters, attack = enemy.attack) {
   if (target !== king && !workers.includes(target)) return; // another blow felled them this same frame
   if (target.assignment === "archer") target.backUntil = villageTime + ARCHER_BACK_SECONDS;
-  const damage = hitDamage(attack, target === king ? 0 : defenseOf(target.assignment));
+  const damage = hitDamage(attack, armorOf(target));
   target.hp -= damage;
   target.hurtUntil = villageTime + .18;
   combat.lastBlowAt = villageTime;
   knockBack(target, enemy, 3);
   if (target === king) king.struckAt = villageTime;
   floatEvent(target.x, target.y - 70, "−" + Math.round(damage), "#ffe3da");
+  if (isWarrior(target)) {
+    target.foughtAt = villageTime;
+    if (perks.has("thorns") && enemy.hp > 0 && !shootsFrom(enemy)) {
+      enemy.hp -= THORNS; enemy.hurtUntil = villageTime + .18;
+      floatEvent(enemy.x, enemy.y - liftOf(enemy) - 55, "−" + THORNS, "#cfe6a4");
+    }
+  }
   if (target.hp > 0) return;
   enemy.target = null;
+  if (target.militia) { target.hp = 0; target.combatPath = null; return; }
   if (target === king) {
     king.x = 1210; king.y = 750; king.hp = king.maxHp; boat.walk = null;
     if (combat.order !== "defend") {
@@ -6489,9 +6580,18 @@ function drawAnimal(paint, animal) {
     }
     paint.restore();
   }
+  if (animal.militia && animal.hp > 0) {
+    const jab = animal.attackUntil > villageTime ? Math.sin(Math.PI * (animal.attackUntil - villageTime) / SWING_SECONDS) : 0;
+    paint.save();
+    paint.translate(12 + 9 * jab, -14); paint.rotate(1.05);
+    for (const [color, width] of [[ink, 5.6], ["#b98352", 2.6]]) smoothLine(paint, color, width, "M0 14 L0 -17");
+    for (const [color, width] of [[ink, 5], ["#c3cecb", 2.2]]) smoothLine(paint, color, width, "M-6 -27 L-6 -19 C-6 -16 6 -16 6 -19 L6 -27 M0 -17 L0 -28");
+    paint.restore();
+  }
   if (animal.role === "chieftain") drawChieftainHelm(paint, animal.kind);
   if (royal) {
     smoothOutlined(paint, "#f8cf56", "M-8.6 -48 L-11 -57 C-11 -58.6 -9.6 -58.6 -8.8 -57.6 L-4.4 -54.4 L-1 -61 C-.4 -62.4 1 -62.4 1.6 -61 L5.2 -55.4 L10.6 -58.8 C11.8 -59.4 12.6 -58.6 12.2 -57.4 L10 -48 Z", 1.9);
+  } else if (animal.militia) { // both paws are on the pitchfork
   } else if (animal.load?.resource === "food" || (!animal.load && animal.assignment === "food")) {
     block(paint, 7, -17, 17, 12, 5, "#ba7e42");
     if (animal.load) ellipse(paint, 16, -18, 4, 3, "#e5814f");
@@ -6764,7 +6864,7 @@ function getBrokenSprite(item) {
 }
 function drawTowerRange({ x, y }) {
   ctx.save();
-  ctx.beginPath(); ctx.arc(x, y, TOWER_RANGE, 0, Math.PI * 2);
+  ctx.beginPath(); ctx.arc(x, y, towerRange(), 0, Math.PI * 2);
   ctx.fillStyle = "#fffdf522"; ctx.fill();
   ctx.setLineDash([10, 8]); ctx.lineWidth = 3; ctx.strokeStyle = "#fffdf5cc"; ctx.stroke();
   ctx.restore();
@@ -7593,7 +7693,7 @@ document.querySelector("#help-close").addEventListener("click", () => setHelp(fa
 
 window.addEventListener("keydown", event => {
   if (!ruler || kingPicker.open || event.metaKey || event.ctrlKey || event.altKey) return;
-  if (document.querySelector("#building-info-dialog").open || tradeDialog.open || victory.dialog.open) return;
+  if (document.querySelector("#building-info-dialog").open || tradeDialog.open || perkDialog.open || victory.dialog.open) return;
   const key = event.key.toLowerCase();
   if (mapDialog.open) { if (key === "m" && !event.repeat) mapDialog.close(); return; }
   if (villageDialog.open) {
@@ -8447,10 +8547,11 @@ function frame(now) {
   // Limit a long frame so returning to the tab cannot jump through an obstacle.
   const seconds = clamp((now - lastFrame) / 1000, 0, .05);
   lastFrame = now;
-  if (ruler && !mapDialog.open && !tradeDialog.open && !victory.dialog.open) {
+  if (ruler && !mapDialog.open && !tradeDialog.open && !perkDialog.open && !victory.dialog.open) {
     update(seconds);
     if (villageTime - savedAt >= SAVE_SECONDS) saveVillage();
     if (victoryDue()) openVictory();
+    else if (perkDue()) openPerks();
   }
   if (floatingEvents.length) {
     for (let i = floatingEvents.length - 1; i >= 0; i--) {
@@ -8552,6 +8653,46 @@ function recordWin(seconds) {
 }
 const wholeMinutes = seconds => Math.max(1, Math.round(seconds / 60));
 // The land is grown while the page loads, so the switch for New game plus loads it again.
+// The choice of a perk waits until the fight is over, the camp's banner has been read and no menu is open.
+const perkDialog = document.querySelector("#perk-dialog"), PERK_DELAY = 5;
+const perkDue = () => PLUS && owedPerk() && !inFight() && !raid.party && !raid.coming && !placement && !areaPreview && buildMenu.hidden && help.hidden &&
+  !villageDialog.open && banner.hidden && villageTime - Math.max(...settlements.filter(camp => camp.cleared).map(camp => camp.foughtAt ?? -Infinity)) > PERK_DELAY;
+function perkCard(perk, tag) {
+  const card = document.createElement(tag), icon = document.createElement("span"), words = document.createElement("span");
+  const name = document.createElement("strong"), text = document.createElement("small");
+  card.className = "perk";
+  icon.className = "icon perk-" + perk;
+  icon.setAttribute("aria-hidden", "true");
+  name.textContent = PERKS[perk].name;
+  text.textContent = PERKS[perk].text;
+  words.append(name, text);
+  card.append(icon, words);
+  return card;
+}
+function openPerks() {
+  const kind = owedPerk();
+  document.querySelector("#perk-choices").replaceChildren(...Object.keys(PERKS).filter(perk => PERKS[perk].camp === kind && !perks.has(perk)).map(perk => {
+    const card = perkCard(perk, "button");
+    card.type = "button";
+    card.addEventListener("click", () => {
+      perks.add(perk);
+      perkDialog.close();
+      showNotice(`${PERKS[perk].name} is yours for this village.`);
+      saveVillage();
+    });
+    return card;
+  }));
+  clearInput();
+  perkDialog.showModal();
+}
+perkDialog.addEventListener("cancel", event => event.preventDefault());
+perkDialog.addEventListener("close", () => { needsDraw = true; });
+function refreshPerks() {
+  const list = document.querySelector("#perk-list");
+  list.hidden = !perks.size;
+  if (list.childElementCount !== perks.size) list.replaceChildren(...[...perks].map(perk => perkCard(perk, "li")));
+}
+
 const plusSwitch = document.querySelector("#plus-switch");
 plusSwitch.addEventListener("click", () => reloadFor(PLUS ? "new" : "new plus"));
 // Once any King has won, the cards that offer the Kings show each one's record, and New game plus can be chosen.
@@ -8639,6 +8780,7 @@ function describeVillage() {
     victorySeen: victory.seen,
     // An attack under way starts over with a new warning.
     raid: PLUS ? { nextAt: raid.coming || raid.party ? villageTime + 10 : raid.nextAt, hinted: raid.hinted } : undefined,
+    perks: PLUS ? [...perks] : undefined,
     packs: wildPacks,
     settlements: Object.fromEntries(settlements.map(camp => [siteName(camp), { cleared: camp.cleared, foughtAt: camp.foughtAt }])),
     veins: oreVeins.map(vein => pick(vein, ["x", "y", "level", "claimed", "found"])),
@@ -8716,6 +8858,7 @@ function restoreVillage(save) {
     fox.farm = completedFarms().find(farm => spotName(farm) === saved.farm) ?? null;
     fox.raft = boat.rafts[saved.raft] ?? null;
     if (isWarrior(fox)) Object.assign(fox, { attackAt: 0, combatPath: null });
+    else delete fox.hp, delete fox.maxHp; // saved while in the militia
   }
   save.sites.forEach(({ training }, index) => {
     if (training.length) constructionSites[index].trainingQueue = training.map(({ fox, job, readyAt }) => ({ fox: workers[fox], job, readyAt }));
@@ -8769,6 +8912,7 @@ function restoreVillage(save) {
   setSquadOrder(save.order);
   guardedFire = bases[save.guard]?.fire ?? clearing;
   Object.assign(raid, save.raid);
+  for (const perk of save.perks ?? []) if (perk in PERKS) perks.add(perk);
   explored.restore(save.explored);
   terrainVersion++;
   for (const fox of workers) if (fox.load) startDelivery(fox, fox.load.resource, fox.load.amount, fox.load.area);
