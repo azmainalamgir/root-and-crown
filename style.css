@@ -633,18 +633,23 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 .queue { display: flex; gap: 6px; height: 100%; padding: 0; list-style: none; }
 .queue[hidden] { display: none; }
 .queue li { flex: none; }
-.queue button { position: relative; display: flex; align-items: center; gap: 3px; width: 58px; height: 100%; padding: 0 3px; border: 2px solid var(--line); border-radius: 11px; background: none; color: var(--ink); }
-.queue li:first-child { flex: 0 1 158px; min-width: 0; }
+.queue button { position: relative; display: flex; align-items: center; gap: 3px; width: 62px; height: 100%; padding: 0 3px; border: 2px solid var(--line); border-radius: 11px; background: none; color: var(--ink); }
+.queue li:first-child:has(~ li:not([hidden])) button { padding-left: 6px; }
+.queue li:first-child { flex: 0 1 176px; min-width: 0; }
 .queue li:first-child button { width: 100%; border-color: var(--ink); background: var(--card); }
 .queue button:focus-visible { outline-offset: -4px; }
-.queue button::after { content: "×"; position: absolute; top: -1px; right: 4px; font-size: 14px; font-weight: 800; line-height: 1; color: var(--muted); }
+/* The × has a place of its own, so that it never lies over the countdown or a number. */
+.queue button::after { content: "×"; flex: none; width: 13px; font-size: 16px; font-weight: 800; line-height: 1; text-align: center; color: var(--muted); }
 .queue canvas { width: 36px; height: 36px; }
 .queue span { flex: 1; min-width: 0; text-align: left; }
-.queue li:not(:first-child) canvas { width: 30px; height: 30px; }
-.queue li:not(:first-child) button { gap: 1px; padding: 0 2px; }
-.queue b { flex: 1; margin-top: 9px; font-size: 15px; line-height: 1; text-align: center; font-variant-numeric: tabular-nums; }
+/* With more on the way, the faces make room for the words. */
+.queue li:not(:first-child) canvas, .queue li:first-child:has(~ li:not([hidden])) canvas { display: none; }
+.queue li:not(:first-child) button { width: 50px; gap: 1px; padding: 0 2px; }
+.queue li:not(:first-child) b::before { content: "+"; }
+.queue b { flex: 1; font-size: 15px; line-height: 1; text-align: center; font-variant-numeric: tabular-nums; }
 @media (max-width: 380px) { .queue li:first-child canvas { display: none; } .queue li:first-child button { padding: 2px 2px 0 7px; } .queue small { font-size: 14px; } .queue { gap: 4px; } }
 .queue small { display: block; font-size: 15px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+@media (max-width: 380px) { .queue li:first-child:has(~ li:not([hidden])) small { font-size: 13px; } }
 .queue span > i { display: block; height: 9px; margin: 3px 5px 0 0; overflow: hidden; border: 2px solid var(--ink); border-radius: 5px; background: var(--parchment); }
 .queue i > i { display: block; height: 100%; background: var(--gold); }
 
