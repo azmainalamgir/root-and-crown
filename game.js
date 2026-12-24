@@ -515,7 +515,7 @@ let selectedFox = null;
 let areaPreview = null;
 const workAreas = { wood: null, stone: null };
 const recruitment = [];
-const combat = { order: "follow", enemies: [], discovered: new Set(), fightTarget: null, searches: 0, lastBlowAt: -Infinity };
+const combat = { order: "follow", enemies: [], discovered: new Set(), fightTarget: null, skirmish: null, searches: 0, lastBlowAt: -Infinity };
 const inFight = () => combat.order === "fight" || villageTime - combat.lastBlowAt < FIGHT_NOTICE_SECONDS;
 // Settlers resting in a tent or the keep are out of sight and out of reach until their camp is alarmed.
 const activeEnemies = () => combat.enemies.filter(enemy => !enemy.inside);
@@ -4443,22 +4443,37 @@ function guardSpot(fox, fighters, fire) {
   return { x: fire.x + Math.cos(angle) * fire.rx * reach, y: fire.y + Math.sin(angle) * fire.ry * reach };
 }
 
+// Following the King, the whole squad fights as soon as one of its warriors does, and stops once he is FIGHT_DISENGAGE_RANGE
+// away. `combat.skirmish` is one of the enemies in that fight, and the rest of its band belongs to it.
+const isHunted = (enemy, leader) => enemy.hp > 0 && Math.hypot(enemy.x - leader.x, enemy.y - leader.y) < FIGHT_DISENGAGE_RANGE &&
+  Math.hypot(enemy.x - guardedSpot(enemy).x, enemy.y - guardedSpot(enemy).y) < chaseRange(enemy);
+function drawsIn(fox, enemy, leader) {
+  const toLeader = Math.hypot(enemy.x - leader.x, enemy.y - leader.y);
+  return Math.hypot(enemy.x - fox.x, enemy.y - fox.y) < (isSettler(enemy) && !enemy.target ? SETTLER_NOTICE_RANGE : AUTO_FIGHT_WARRIOR_RANGE) &&
+    (toLeader < AUTO_FIGHT_KING_RANGE || enemy.target === fox) && isHunted(enemy, leader);
+}
+function updateSkirmish(squad, enemies, leader) {
+  if (combat.order !== "follow" || inClearing(leader)) { combat.skirmish = null; return; }
+  if (combat.skirmish) combat.skirmish = groupOf(combat.skirmish).find(enemy => enemies.includes(enemy) && isHunted(enemy, leader)) ?? null;
+  combat.skirmish ??= enemies.find(enemy => squad.some(fox => !outOfReach(enemy, fox) && drawsIn(fox, enemy, leader))) ?? null;
+}
+
 // In a raid, each warrior stays with one opponent until it falls, and then takes the nearest that isn't crowded. The enemy
 // the player chose comes first. A whole squad running from one enemy to the next would be a scramble.
-function opponentFor(fox, ordered, fighters) {
-  if (!bandOf(ordered)) return ordered;
+function opponentFor(fox, enemy, fighters, ordered = enemy, allows = () => true) {
+  if (!bandOf(enemy)) return enemy;
   const archer = fox.assignment === "archer", away = enemy => Math.hypot(enemy.x - fox.x, enemy.y - fox.y);
   const current = fox.opponent;
-  if (current?.hp > 0 && !current.inside && bandOf(current) === bandOf(ordered) &&
+  if (current?.hp > 0 && !current.inside && bandOf(current) === bandOf(enemy) && allows(current) &&
       combat.enemies.includes(current) && away(current) < (archer ? ARCHER_RANGE : 90)) return current;
   const cost = enemy => {
     const crowd = fighters.filter(unit => unit !== fox && unit.opponent === enemy && unit.assignment === fox.assignment).length;
     return away(enemy) + crowd * (archer ? 15 : 45) - (enemy === ordered ? 150 : 0) + (archer && stopsArrows(enemy, fox) ? 250 : 0) + (enemy !== ordered && isGuarded(enemy) ? 250 : 0);
   };
-  let best = outOfReach(ordered, fox) ? null : ordered, least = Infinity;
-  for (const enemy of groupOf(ordered)) {
-    const price = enemy.hp > 0 && !outOfReach(enemy, fox) ? cost(enemy) : Infinity;
-    if (price < least) { best = enemy; least = price; }
+  let best = !ordered || outOfReach(ordered, fox) ? null : ordered, least = Infinity;
+  for (const other of groupOf(enemy)) {
+    const price = other.hp > 0 && !outOfReach(other, fox) && allows(other) ? cost(other) : Infinity;
+    if (price < least) { best = other; least = price; }
   }
   return fox.opponent = best;
 }
@@ -4626,8 +4641,6 @@ function updateCombat(dt) {
   updateTowers();
   updateMilitia(dt);
   const enemies = [...activeEnemies()], leader = squadLeader();
-  const nearestEnemy = (unit, range) => enemies.filter(e => e.hp > 0 && !outOfReach(e, unit) && Math.hypot(e.x-unit.x,e.y-unit.y) < range)
-    .sort((a,b) => Math.hypot(a.x-unit.x,a.y-unit.y)-Math.hypot(b.x-unit.x,b.y-unit.y))[0] || null;
   const fighters = workers.filter(fox => isWarrior(fox) && !isAboard(fox));
   const dist = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
   const squad = fighters.filter(fox => !fox.guard), guards = fighters.filter(fox => fox.guard);
@@ -4667,6 +4680,15 @@ function updateCombat(dt) {
     unit.combatPath = null;
     needsDraw = true;
   }
+  updateSkirmish(squad, enemies, leader);
+  // Someone attacked by another group deals with that first. The others join the fight that is on.
+  const joinsAgainst = fox => {
+    const { skirmish } = combat, allows = enemy => isHunted(enemy, leader);
+    if (!skirmish) return null;
+    const own = enemies.filter(e => !outOfReach(e, fox) && drawsIn(fox, e, leader)).sort((a, b) => dist(a, fox) - dist(b, fox))[0];
+    if (own && !groupOf(skirmish).includes(own)) return own;
+    return outOfReach(skirmish, fox) && !bandOf(skirmish) ? null : opponentFor(fox, skirmish, fighters, null, allows);
+  };
   for (const fox of fighters) {
     if (fox.push) continue;
     const onGuard = defending || fox.guard;
@@ -4678,13 +4700,10 @@ function updateCombat(dt) {
       updateHop(fox, false, dt, false);
       continue;
     }
-    const fighting = combat.order === "follow" || combat.order === "fight";
     if (dodge(fox, dt)) continue;
     const ordered = combat.order === "fight" && !fox.guard && enemies.includes(combat.fightTarget) ? combat.fightTarget : null;
-    const boar = ordered ? opponentFor(fox, ordered, fighters) : onGuard ? (fox.guard ? homeIntruders : intruders).filter(e => !outOfReach(e, fox)).sort((a, b) => dist(a, fox) - dist(b, fox))[0] : nearestEnemy(fox, 450);
-    const orderedTarget = Boolean(ordered);
-    const engage = boar && boar.hp > 0 && (onGuard || fighting && (orderedTarget ||
-      (dist(fox,boar) < (isSettler(boar) && !boar.target ? SETTLER_NOTICE_RANGE : AUTO_FIGHT_WARRIOR_RANGE) && dist(leader,boar) < AUTO_FIGHT_KING_RANGE && dist(boar,guardedSpot(boar)) < chaseRange(boar))));
+    const boar = ordered ? opponentFor(fox, ordered, fighters) : onGuard ? (fox.guard ? homeIntruders : intruders).filter(e => !outOfReach(e, fox)).sort((a, b) => dist(a, fox) - dist(b, fox))[0] : joinsAgainst(fox);
+    const engage = boar && boar.hp > 0;
     if (engage) {
       const archer = fox.assignment === "archer", range = archer ? ARCHER_RANGE : boar.radius+fox.radius+8;
       const blocked = () => archer && !clearShot(fox, boar);

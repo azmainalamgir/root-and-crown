@@ -199,6 +199,8 @@ Each kind has a fighter of its own, listed in `SETTLER_ROLES`:
 - **Raccoon trappers** throw rope snares in front of warriors who come closer. A village also has snares on the ground outside three of its four gates, and the free gate differs from game to game. A snare holds every warrior standing in it for 1.9 seconds and hurts a little, but never kills. Held warriors can still fight whoever is in reach, and Dodge frees them. The King steps over snares.
 - **Badger shield bearers** let only a quarter of the harm from arrows through on the side they face. Archers shoot at someone else when they can, so swordsmen should take these on.
 
+The squad fights as one. While it follows the King, every warrior joins as soon as one of them is near enough to an enemy to fight (`updateSkirmish`), archers at the back included; only swordsmen stay out of a fight with a hawk. The squad breaks off and catches up once the King is 375 pixels from every enemy in the fight (`FIGHT_DISENGAGE_RANGE`).
+
 While a warrior is within 480 pixels of an enemy (`KING_GUARD_RANGE`), that enemy leaves the King alone, and a slam only throws him back. Alone, he is attacked.
 
 Rats carry forks, raccoons clubs and badgers axes, and each kind has its own build and walk. The swordsmen's helmet and shield and the archers' hood and bow change with every new tool. Head coverings belong to the armor ladder: warriors with starting armor go bareheaded.
