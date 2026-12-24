@@ -255,6 +255,7 @@ function refreshOpeningGuide() {
   const waypoint = openingGuide.hidden ? null : next.waypoint ?? null;
   if (Boolean(waypoint) !== Boolean(openingWaypoint) || (waypoint && openingStep !== String(steps.indexOf(next) + 1))) needsDraw = true;
   openingWaypoint = waypoint;
+  showTheWay.hidden = !waypoint;
   if (openingGuide.hidden) return;
   const { title, hint } = next, blocker = next.blocker?.() ?? null;
   openingAction = blocker?.act ?? null;
@@ -290,6 +291,18 @@ document.querySelector("#dismiss-opening-guide").addEventListener("click", () =>
   openingDismissed = true;
   refreshOpeningGuide();
   showNotice("Goals are hidden. Help (?) can bring them back.");
+});
+// The leaf that points to the goal can be turned off. The choice belongs to the player, not to one village.
+const POINTER_KEY = "root-and-crown-goal-pointer";
+const showTheWay = document.querySelector("#show-the-way");
+let goalPointer = true;
+try { goalPointer = localStorage.getItem(POINTER_KEY) !== "off"; } catch { /* storage is blocked: it starts on */ }
+showTheWay.setAttribute("aria-checked", String(goalPointer));
+showTheWay.addEventListener("click", () => {
+  goalPointer = !goalPointer;
+  showTheWay.setAttribute("aria-checked", String(goalPointer));
+  try { localStorage.setItem(POINTER_KEY, goalPointer ? "on" : "off"); } catch { /* it holds until the page closes */ }
+  needsDraw = true;
 });
 document.querySelector("#show-goals").addEventListener("click", () => {
   openingDismissed = false;
@@ -6954,9 +6967,9 @@ function draw(now = 0) {
     ctx.drawImage(getPreviewSprite(placement, valid), -art.originX, -art.originY);
     ctx.restore();
   }
-  const eventArrow = drawDirectionArrow(events.active, GOLD, "!");
-  if (!placement && !areaPreview && buildMenu.hidden && help.hidden && !villageDialog.open && !inFight()) {
-    drawDirectionArrow(openingWaypoint?.(), "#b9e4d3", "◆", eventArrow);
+  const eventPointer = drawPointer(events.active, EVENT_SIGN);
+  if (goalPointer && !placement && !areaPreview && buildMenu.hidden && help.hidden && !villageDialog.open && !inFight()) {
+    drawPointer(openingWaypoint?.(), GOAL_SIGN, eventPointer);
   }
   drawDangerSigns();
 
@@ -7759,36 +7772,69 @@ function clearOfPanels(x, y, half, up, down) {
   }
   return [camera.x + left * unit, camera.y + top * unit];
 }
-// A screen-edge arrow points to an event or the current goal while its destination is off screen.
-function drawDirectionArrow(target, color, icon, avoid) {
+// Lifts a pointer off the menu and the warrior counts. Where an open goal leaves no room above them, it goes beside them.
+const lowerBars = document.querySelectorAll(".main-nav, #squad-count");
+function clearOfLowerBars(x, y, half) {
+  const unit = camera.width / canvas.clientWidth, view = canvas.getBoundingClientRect(), gap = 4;
+  let left = (x - camera.x) / unit, top = (y - camera.y) / unit;
+  const touches = ({ box, x: at, y: down }) => box.height && at + half + gap > box.left - view.left && at - half - gap < box.right - view.left &&
+    down + half + gap > box.top - view.top && down - half - gap < box.bottom - view.top;
+  // An open goal on a sideways phone fills the whole side of the screen, which leaves only the space beside it.
+  if (top > view.height - half - gap) {
+    const beside = coveringPanels.map(panel => panel.getBoundingClientRect().right - view.left).filter(right => right < view.width * .7);
+    left = Math.max(...beside) + half + gap + 1;
+    top = view.height / 2;
+  }
+  for (const bar of lowerBars) {
+    const box = bar.getBoundingClientRect();
+    if (!touches({ box, x: left, y: top })) continue;
+    const above = box.top - view.top - half - gap - 1;
+    if (coveringPanels.some(panel => touches({ box: panel.getBoundingClientRect(), x: left, y: above }))) left = box.right - view.left + half + gap + 1;
+    else top = above;
+  }
+  return [camera.x + left * unit, camera.y + top * unit];
+}
+// What marks the current goal and a special event, on the ground and on the maps: a back color, a front color and an icon
+// around the origin, about 24 wide. Every goal has the same leaf, so that nothing gives away what waits there.
+const GOAL_SIGN = { back: GOLD, front: "#493524", paint(target) {
+  smoothFill(target, this.front, "M-9 10 C-13 -4 -2 -13 11 -11 C13 2 4 13 -9 10 Z");
+  smoothLine(target, this.back, 2, "M-7 8 C-2 3 2 -1 6 -6");
+} };
+const EVENT_SIGN = { back: "#8a5f9e", front: "#fff6dc", paint(target) {
+  smoothLine(target, this.front, 4.6, "M0 -9 L0 1.5 M0 8.4 L0 8.5");
+} };
+const POINTER_SIZE = .75; // small, to leave a phone's screen clear: about 40 pixels long
+// A pointer at the edge of the screen leads to an event or the current goal while its destination is off screen.
+function drawPointer(target, sign, avoid) {
   if (!target) return;
   const unit = camera.width / canvas.clientWidth, upright = canvas.clientHeight > canvas.clientWidth;
   const topInset = Math.min(upright ? 215 : 80, canvas.clientHeight * .32) * unit;
   const bottomInset = Math.min(upright ? 235 : 100, canvas.clientHeight * .33) * unit;
-  const left = camera.x + 34 * unit, right = camera.x + camera.width - 34 * unit;
+  const left = camera.x + 29 * unit, right = camera.x + camera.width - 29 * unit;
   const top = camera.y + topInset, bottom = camera.y + camera.height - bottomInset;
   if (target.x >= camera.x && target.x <= camera.x + camera.width &&
       target.y >= camera.y && target.y <= camera.y + camera.height) return;
   const middleX = clamp(king.x, left + 1, right - 1), middleY = clamp(king.y - 25, top + 1, bottom - 1);
   const dx = target.x - middleX, dy = target.y - middleY;
   const share = Math.min(dx > 0 ? (right - middleX) / dx : dx < 0 ? (left - middleX) / dx : Infinity, dy > 0 ? (bottom - middleY) / dy : dy < 0 ? (top - middleY) / dy : Infinity);
-  let [x, y] = clearOfPanels(middleX + dx * share, middleY + dy * share, 26, 26, 26);
-  if (avoid && Math.hypot(avoid[0] - x, avoid[1] - y) < 56 * unit) {
+  let [x, y] = clearOfPanels(middleX + dx * share, middleY + dy * share, 24, 24, 24);
+  if (avoid && Math.hypot(avoid[0] - x, avoid[1] - y) < 48 * unit) {
     if (Math.abs(dx * share) / (right - left) > Math.abs(dy * share) / (bottom - top)) {
-      y = avoid[1] + (avoid[1] + 56 * unit <= bottom ? 56 : -56) * unit;
+      y = avoid[1] + (avoid[1] + 48 * unit <= bottom ? 48 : -48) * unit;
     } else {
-      x = avoid[0] + (avoid[0] + 56 * unit <= right ? 56 : -56) * unit;
+      x = avoid[0] + (avoid[0] + 48 * unit <= right ? 48 : -48) * unit;
     }
   }
+  [x, y] = clearOfLowerBars(x, y, 20);
   const heading = Math.atan2(target.y - y, target.x - x);
   ctx.save();
   ctx.translate(x, y);
-  ctx.scale(unit, unit);
+  ctx.scale(unit * POINTER_SIZE, unit * POINTER_SIZE);
   ctx.rotate(heading);
-  smoothOutlined(ctx, color, "M28 0 L13 -13 C5 -20 -8 -19 -14 -11 C-20 -4 -20 4 -14 11 C-8 19 5 20 13 13 Z", 2.4);
+  smoothOutlined(ctx, sign.back, "M30 0 L14 -14.5 C5 -22 -9 -21 -16 -12.5 C-22 -5 -22 5 -16 12.5 C-9 21 5 22 14 14.5 Z", 2.8);
+  ctx.translate(-2, 0);
   ctx.rotate(-heading);
-  ctx.font = "800 22px Nunito, system-ui"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = "#493524";
-  ctx.fillText(icon, 0, 1);
+  sign.paint(ctx);
   ctx.restore();
   return [x, y];
 }
@@ -7947,16 +7993,19 @@ function drawMap(target, left, top, scale, mark) {
     paint.fillStyle = "#f08a3c"; paint.fillRect(-2.7 * mark, -2.7 * mark, 5.4 * mark, 5.4 * mark);
     paint.restore();
   }
-  if (events.active) {
-    const [x, y] = onLineTo(events.active, 8 * mark);
-    dot(x, y, "#493524", 6.5); dot(x, y, GOLD, 5);
-    paint.fillStyle = "#493524"; paint.fillRect(x - .9 * mark, y - 3.2 * mark, 1.8 * mark, 3.8 * mark); dot(x, y + 2.3 * mark, "#493524", 1);
-  }
   for (const enemy of activeEnemies()) {
     if (enemy.hp > 0 && combat.discovered.has(enemy.site)) dot(sx(enemy.x), sy(enemy.y), "#e0241b", ["bear", "beast"].includes(enemy.kind) ? 2.8 : 2.1);
   }
   paint.strokeStyle = "#fff9dd"; paint.lineWidth = mark;
   paint.strokeRect(sx(camera.x), sy(camera.y), camera.width * scale, camera.height * scale);
+  const pin = (place, sign) => {
+    const [x, y] = onLineTo(place, 8 * mark);
+    dot(x, y, "#493524", 6.7); dot(x, y, sign.back, 5.4);
+    paint.save(); paint.translate(x, y); paint.scale(mark * .36, mark * .36); sign.paint(paint); paint.restore();
+  };
+  const goal = openingWaypoint?.();
+  if (goal) pin(goal, GOAL_SIGN);
+  if (events.active) pin(events.active, EVENT_SIGN);
   dot(sx(king.x), sy(king.y), "#fff8d9", 3.5); dot(sx(king.x), sy(king.y), "#344d35", 1.5);
   if (ruler && flight.airborne) {
     const [x, y] = onLineTo(flight.perch, 7 * mark);
@@ -7998,6 +8047,9 @@ function openMap() {
     mapLabel += flight.range === null ? " Golden feathers have no flight range limit." : " The dashed circle shows flight range.";
   }
   fullMap.setAttribute("aria-label", mapLabel);
+  const mapGoal = document.querySelector("#map-goal");
+  mapGoal.hidden = !openingWaypoint;
+  mapGoal.querySelector("strong").textContent = document.querySelector("#opening-title").textContent;
   drawMap(fullMap, WORLD.left, WORLD.top, fullMap.width / WORLD.width, density * 1.3);
 }
 document.querySelector("#open-map").addEventListener("click", openMap);
