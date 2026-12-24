@@ -205,7 +205,9 @@ Wins and the best time are recorded for each King in this browser under `root-an
 
 Any recorded win opens **New game plus**, a switch in the choice of King. The village then stands in the middle of autumn woods (`PLUS`, saved as `layout: "middle"`) with the five settlements in the corners around it, each about a tenth larger. Wins are recorded apart from the normal game. For testing, add `&plus=1` to a `?map=` address.
 
-The nearest standing camp attacks the village, first at about 8 minutes and then every 4 (`RAID_FIRST`, `RAID_EVERY`), with a 15-second warning and never more than 6 raiders. Clearing a camp brings a 3-minute lull. Raiders hit buildings for a flat 5. A broken building stops working until a villager repairs it for half its wood, which happens by itself after the attack. Nothing is lost for good, and docks are left alone. **Towers** (4 at most) shoot raiders. Warriors on **home guard**, set in Warriors > Train, stay behind to defend.
+The nearest standing camp attacks the village, first at about 8 minutes and then every 4 (`RAID_FIRST`, `RAID_EVERY`), with a 15-second warning and never more than 6 raiders. Clearing a camp brings a 3-minute lull. Raiders hit buildings for a flat 5. A broken building stops working until a villager repairs it for half its wood, which happens by itself after the attack. Nothing is lost for good, and docks are left alone. **Towers** (4 at most) shoot raiders. Warriors on **home guard**, set for each kind in Warriors > Train, stay behind to defend.
+
+Each camp cleared before the stronghold gives a **perk** for this village only (`PERKS`): rat camps offer militia, sturdy walls or watchful towers, and raccoon villages offer thorned armor, piercing arrows or first strike. The choice waits until the fight is over.
 
 ### Special events
 
