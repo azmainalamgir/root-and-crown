@@ -6331,7 +6331,6 @@ function paintLand(paint, left, top, right, bottom, step) {
   paint.drawImage(small, column * step, row * step, across * step, down * step);
 }
 
-const SOIL = "#e2bd7a", SOIL_EDGE = "#c79d5c";
 // The village path and the clearing, with room for the path's width.
 const DIRT = { left: 180, right: 1500, top: 580, bottom: 900 };
 
@@ -6366,7 +6365,7 @@ function paintGroundPiece(column, row) {
     const bottom = noise(ix, iy + 1, channel) * (1 - fx) + noise(ix + 1, iy + 1, channel) * fx;
     return top * (1 - fy) + bottom * fy;
   };
-  // Short tufts appear more often in the darker layers, with open gaps.
+  // Short, stepped tufts appear more often in the darker layers, with open gaps.
   for (let y = from(top, 28); y < bottom + 28; y += 28) {
     for (let x = from(left, 28); x < right + 28; x += 28) {
       const px = Math.floor(x + noise(x, y, 1) * 28);
@@ -6377,18 +6376,19 @@ function paintGroundPiece(column, row) {
       const tall = noise(x, y, 14) > .58;
       if (PLUS && noise(x, y, 15) < .3) { // a fallen leaf instead of a tuft
         paint.fillStyle = AUTUMN_LEAVES[Math.floor(noise(x, y, 16) * 3)][0] + "99";
-        paint.beginPath(); paint.ellipse(px + 2, py + 1, 3.6, 2.1, noise(x, y, 17) * Math.PI, 0, Math.PI * 2); paint.fill();
+        paint.fillRect(px, py, 5, 3); paint.fillRect(px + 1, py - 1, 3, 5);
         continue;
       }
-      // Three curved blades from one root.
-      const blade = tall ? 9 : 6.5;
-      paint.strokeStyle = PLUS ? "rgba(70,86,40,.36)" : "rgba(61,105,38,.34)";
-      paint.lineWidth = 2.2; paint.lineCap = "round";
-      paint.beginPath();
-      paint.moveTo(px - 1.5, py); paint.quadraticCurveTo(px - 2, py - blade * .5, px - 5, py - blade * .7);
-      paint.moveTo(px, py); paint.lineTo(px + .3, py - blade);
-      paint.moveTo(px + 1.5, py); paint.quadraticCurveTo(px + 2, py - blade * .5, px + 5, py - blade * .65);
-      paint.stroke();
+      paint.fillStyle = PLUS ? "rgba(70,86,40,.3)" : "rgba(61,105,38,.28)";
+      paint.fillRect(px - 4, py - 4, 2, 3);
+      paint.fillRect(px - 2, py - 2, 2, 3);
+      paint.fillRect(px + 1, py - (tall ? 7 : 5), 2, tall ? 8 : 6);
+      if (tall) {
+        paint.fillRect(px + 4, py - 3, 2, 4);
+        paint.fillRect(px + 6, py - 5, 2, 3);
+      }
+      paint.fillStyle = "rgba(211,219,111,.24)";
+      paint.fillRect(px + 1, py - (tall ? 7 : 5), 1, 3);
     }
   }
 
@@ -6399,36 +6399,24 @@ function paintGroundPiece(column, row) {
     dirt.width = dirt.height = side;
     const soil = dirt.getContext("2d");
     soil.translate(-left, -top);
-    // A darker rim, then the soil itself. The clearing's edge wavers a little.
-    for (const [color, rim] of [[SOIL_EDGE, 3], [SOIL, 0]]) {
-      soil.strokeStyle = soil.fillStyle = color;
-      soil.lineWidth = 42 + rim * 2;
-      soil.lineCap = soil.lineJoin = "round";
-      soil.beginPath();
-      soil.moveTo(230, 850);
-      soil.lineTo(bridges[0].left - 30, BRIDGE.y);
-      soil.lineTo(850, BRIDGE.y);
-      soil.bezierCurveTo(980, BRIDGE.y, 1010, 800, 1115, 765);
-      soil.stroke();
-      for (const { x, y, rx, ry } of fires) {
-        soil.beginPath();
-        for (let step = 0; step < 72; step++) {
-          const turn = step * Math.PI / 36, waver = 1 + (Math.sin(turn * 5 + x) + Math.sin(turn * 3 + y)) * .012;
-          soil.lineTo(x + Math.cos(turn) * (rx * waver + rim), y + Math.sin(turn) * (ry * waver + rim));
-        }
-        soil.closePath();
-        soil.fill();
-      }
-    }
-    // Source-atop keeps the soil's marks on the path and the clearing: a few worn patches and pebbles.
+    line(soil, "#e2bd7a", 42, [[230, 850], [bridges[0].left - 30, BRIDGE.y], [bridges[0].right + 30, BRIDGE.y],
+      [905, BRIDGE.y], [1035, BRIDGE.y], [1115, 765]]);
+    for (const { x, y, rx, ry } of fires) ellipse(soil, x, y, rx, ry, "#e2bd7a");
+    // Source-atop clips all soil marks to the path and the clearing, including their joined edge.
     soil.globalCompositeOperation = "source-atop";
-    for (let y = from(top, 44); y < bottom + 44; y += 44) {
-      for (let x = from(left, 44); x < right + 44; x += 44) {
-        const px = x + noise(x, y, 21) * 44, py = y + noise(x, y, 22) * 44, mark = noise(x, y, 23);
-        if (mark < .4) ellipse(soil, px, py, 5 + mark * 14, 2 + mark * 4, "#d3aa66");
-        else if (mark > .84) {
-          ellipse(soil, px, py, 3.6, 2.7, "#b08a58");
-          ellipse(soil, px - .5, py - .8, 2.7, 1.8, "#d9c5a0");
+    for (let y = from(top, 18); y < bottom + 18; y += 18) {
+      for (let x = from(left, 18); x < right + 18; x += 18) {
+        const px = x + noise(x,y,21)*18, py = y + noise(x,y,22)*18;
+        const shade = noise(x,y,23);
+        if (shade < .42) {
+          soil.fillStyle = shade < .18 ? "rgba(139,91,48,.20)" : "rgba(255,239,190,.25)";
+          soil.fillRect(px,py,2 + noise(x,y,24)*3,2);
+        }
+        if (noise(x,y,25) > .97) {
+          soil.fillStyle = "rgba(113,96,75,.30)";
+          soil.fillRect(px+4,py+3,3,2);
+          soil.fillStyle = "rgba(255,239,200,.38)";
+          soil.fillRect(px+4,py+2,2,1);
         }
       }
     }
@@ -6440,8 +6428,11 @@ function paintGroundPiece(column, row) {
   const across = [from(left, 4) - 4, Math.ceil(right / 4) * 4 + 4];
   const nearStreams = streams.filter(stream => stream.top < bottom && stream.bottom > top &&
     (stream.side > 0 ? stream.start < right : stream.start > left));
+  paint.fillStyle = "#e5c48d";
+  for (const stream of nearStreams) paint.fill(streamPath(stream, RIVER_BANK_WIDTH, ...across));
+  paint.fill(riverPath(RIVER_BANK_WIDTH, ...bends));
   // Each layer covers the river and its streams together, so that they run into each other without a seam.
-  for (const [color, inset] of [[SOIL_EDGE, RIVER_BANK_WIDTH + 3], [SOIL, RIVER_BANK_WIDTH], ["#3b8198", 1.5], ["#7cc4cb", -1], ["#4a9db4", -7]]) {
+  for (const [color, inset] of [["#69b6bd", 0], ["#51a4ba", -5], ["#4a9db4", -16]]) {
     paint.fillStyle = color;
     for (const stream of nearStreams) paint.fill(streamPath(stream, inset, ...across));
     paint.fill(riverPath(inset, ...bends));
@@ -6579,12 +6570,15 @@ function drawTree(paint, [leaf, light] = ["#56a34d", "#6cb851"]) {
   smoothFill(paint, light, "M-23 -43 C-27 -54 -20 -63 -11 -64 C-4 -70 9 -69 13 -62 C8 -60 6 -53 -2 -52 C-10 -53 -13 -44 -23 -43 Z");
 }
 
-// The outline keeps its thickness whatever the size of the rock.
+// Broken stone keeps its angles and facets, with only the sharpest corners taken off. The outline keeps its thickness
+// whatever the size of the rock.
 function drawRock(paint, size = 1) {
   paint.save();
   paint.scale(size, size);
-  smoothOutlined(paint, "#8d9996", "M-22 6 C-27 -4 -21 -15 -13 -17 C-7 -24 9 -23 14 -17 C23 -14 27 0 20 7 C10 11 -14 11 -22 6 Z", .6 + 1.3 / size);
-  smoothFill(paint, "#b8c1ad", "M-18 -5 C-19 -11 -14 -14 -10 -14 C-5 -20 7 -19 11 -14 C5 -13 3 -8 -4 -8 C-9 -9 -13 -8 -18 -5 Z");
+  outlined(paint, "#8d9996", [[-23, 5], [-19, -14], [-5, -22], [14, -19], [24, -7], [19, 7], [-10, 10]], SCENERY_LINE / size, 2);
+  polygon(paint, "#b8c1ad", [[-17, -12], [-5, -20], [13, -17], [19, -10], [-1, -7]], .8);
+  polygon(paint, "#a1aca3", [[-16, -10], [-6, -13], [1, -9], [-3, -6], [-13, -7]], .8);
+  polygon(paint, "#7f8c88", [[7, 3], [14, 1], [18, 3], [12, 5]], .8);
   paint.restore();
 }
 
