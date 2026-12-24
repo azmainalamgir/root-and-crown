@@ -115,14 +115,15 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 .status-panel { overflow: hidden; border: var(--outline); border-radius: 14px; background: var(--wood); color: var(--cream); }
 .supplies { display: flex; align-items: center; justify-content: space-between; margin: 0; height: 44px; padding: 0 5px; }
 .roles { display: flex; border-top: var(--outline); background: var(--wood-light); }
-.roles button { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 42px; padding: 0 9px; border: 0; background: none; font-size: 14px; font-weight: 700; white-space: nowrap; }
+.roles button { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 42px; padding: 0 9px; border: 0; background-color: transparent; font-size: 14px; font-weight: 700; white-space: nowrap; }
 .roles button + button { border-left: 2px solid #43302a66; }
 .roles b { font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .roles small { color: var(--gold); font-weight: 800; }
+.roles .filling { background-image: linear-gradient(var(--gold) 0 0), linear-gradient(#43302a99 0 0); background-position: 0 100%; background-size: calc(var(--filled) * 100%) 5px, 100% 5px; background-repeat: no-repeat; }
 .roles .caret { width: 7px; height: 7px; margin: -4px 1px 0 3px; border-width: 0 2.5px 2.5px 0; }
 .roles [aria-expanded="true"] > .caret { margin-top: 4px; }
 .roles button:focus-visible { outline-offset: -4px; }
-@media (hover: hover) { .roles button:hover:enabled { background: #966c4e; } }
+@media (hover: hover) { .roles button:hover:enabled { background-color: #966c4e; } }
 /* Idle turns gold whenever a fox could be given a job. */
 .roles #idle-role:enabled { background: var(--gold); color: var(--ink); }
 .roles #idle-role:focus-visible { outline-color: var(--green); }
@@ -380,11 +381,11 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 @media (max-width: 379px) { #home-guard .icon { display: none; } }
 .pill button { width: 40px; height: 40px; padding: 0 0 2px; border: 0; border-radius: 99px; background: none; color: var(--green); font-size: 23px; font-weight: 800; line-height: 1; }
 .pill button:disabled { color: var(--ink); opacity: .3; }
-.recruit-row { margin-top: 12px; }
-.recruit-row .button { width: 100%; min-height: 52px; border-radius: 12px; font-size: 17px; }
+.recruit-row { margin-bottom: 8px; }
+.recruit-row .button { width: 100%; min-height: 50px; border-radius: 12px; font-size: 17px; }
+.recruit-row .button:disabled { opacity: 1; border-color: var(--line); background: none; color: var(--ink); }
 .recruit-row .cost { gap: 3px; }
-#recruit-status { margin-top: 6px; color: var(--muted); font-size: 14px; text-align: center; }
-#recruit-status:empty { display: none; }
+.recruit-row .cost:empty { display: none; }
 details { margin-top: 4px; }
 summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weight: 800; cursor: pointer; }
 #staffing-roster { margin: 0; padding: 0 4px; list-style: none; font-size: 14px; }
@@ -393,7 +394,9 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 #village-details { margin-bottom: 12px; }
 #fox-jobs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 #fox-jobs [aria-pressed="true"] { background: var(--green); color: #fffbea; }
-.village-notice { position: sticky; z-index: 2; top: 0; margin-bottom: 8px; padding: 9px 14px; border-radius: 12px; background: var(--wood); color: var(--cream); text-align: center; }
+/* Lies over the menu's title, so that nothing below moves when a message comes or goes. */
+.village-notice { position: sticky; z-index: 2; top: 52px; height: 0; pointer-events: none; }
+.village-notice span { position: absolute; top: -52px; left: 0; right: 52px; display: grid; align-content: center; min-height: 44px; padding: 4px 12px; border-radius: 12px; background: var(--wood); color: var(--cream); font-size: 15px; line-height: 1.2; text-align: center; }
 
 #barracks-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 0 12px 6px; text-align: center; }
 #barracks-empty canvas { width: 150px; height: 108px; }
@@ -451,6 +454,9 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 @media (hover: hover) { .gear-card .new-tool:hover:enabled { background: #ffdf78; } }
 .gear-card .button:disabled, .train-card .button:disabled { opacity: 1; border-color: var(--line); background: none; color: var(--ink); }
 .gear-card .button:disabled > span:first-child { opacity: .65; }
+.gear-card .button.complete { justify-content: center; border: var(--outline); background: var(--green); color: #fffbea; text-align: center; }
+.gear-card .button.complete > span:first-child { opacity: 1; }
+.gear-card .button.complete b::before { content: "✓ "; }
 .gear-card .cost { flex: none; }
 .gear-card .cost:empty { display: none; }
 .iron-note { margin-top: 6px; color: var(--muted); font-size: 13px; text-align: center; }
@@ -467,27 +473,27 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 .train-card .cost:empty { display: none; }
 /* One row of fixed height for the line of trainees, so the buttons below never move. */
 .training-row { display: flex; align-items: center; gap: 8px; height: 50px; margin-top: 8px; }
-#training-empty, #training-list { flex: 1; min-width: 0; margin: 0; }
-#training-empty { color: var(--muted); font-size: 14px; }
+#training-empty, #recruit-empty, .queue { flex: 1; min-width: 0; margin: 0; }
+#training-empty, #recruit-empty { color: var(--muted); font-size: 14px; }
 .train-ready { display: flex; align-items: center; gap: 5px; flex: none; margin: 0; font-size: 15px; font-weight: 800; }
 .train-ready .icon { width: 22px; height: 22px; }
-#training-list { display: flex; gap: 6px; height: 100%; padding: 0; list-style: none; }
-#training-list[hidden] { display: none; }
-#training-list li { flex: none; }
-#training-list button { position: relative; display: flex; align-items: center; gap: 3px; width: 58px; height: 100%; padding: 0 3px; border: 2px solid var(--line); border-radius: 11px; background: none; color: var(--ink); }
-#training-list li:first-child { flex: 0 1 140px; min-width: 0; }
-#training-list li:first-child button { width: 100%; border-color: var(--ink); background: var(--card); }
-#training-list button:focus-visible { outline-offset: -4px; }
-#training-list button::after { content: "×"; position: absolute; top: -1px; right: 4px; font-size: 14px; font-weight: 800; line-height: 1; color: var(--muted); }
-#training-list canvas { width: 36px; height: 36px; }
-#training-list span { flex: 1; min-width: 0; text-align: left; }
-#training-list li:not(:first-child) canvas { width: 30px; height: 30px; }
-#training-list li:not(:first-child) button { gap: 1px; padding: 0 2px; }
-#training-list b { flex: 1; margin-top: 9px; font-size: 15px; line-height: 1; text-align: center; font-variant-numeric: tabular-nums; }
-@media (max-width: 380px) { .train-ready .icon, #training-list li:first-child canvas { display: none; } #training-list li:first-child button { padding: 6px 2px 0 7px; } #training-list small { font-size: 12px; } #training-list { gap: 4px; } }
-#training-list small { display: block; font-size: 12.5px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
-#training-list span > i { display: block; height: 9px; margin: 3px 5px 0 0; overflow: hidden; border: 2px solid var(--ink); border-radius: 5px; background: var(--parchment); }
-#training-list i > i { display: block; height: 100%; background: var(--gold); }
+.queue { display: flex; gap: 6px; height: 100%; padding: 0; list-style: none; }
+.queue[hidden] { display: none; }
+.queue li { flex: none; }
+.queue button { position: relative; display: flex; align-items: center; gap: 3px; width: 58px; height: 100%; padding: 0 3px; border: 2px solid var(--line); border-radius: 11px; background: none; color: var(--ink); }
+.queue li:first-child { flex: 0 1 140px; min-width: 0; }
+.queue li:first-child button { width: 100%; border-color: var(--ink); background: var(--card); }
+.queue button:focus-visible { outline-offset: -4px; }
+.queue button::after { content: "×"; position: absolute; top: -1px; right: 4px; font-size: 14px; font-weight: 800; line-height: 1; color: var(--muted); }
+.queue canvas { width: 36px; height: 36px; }
+.queue span { flex: 1; min-width: 0; text-align: left; }
+.queue li:not(:first-child) canvas { width: 30px; height: 30px; }
+.queue li:not(:first-child) button { gap: 1px; padding: 0 2px; }
+.queue b { flex: 1; margin-top: 9px; font-size: 15px; line-height: 1; text-align: center; font-variant-numeric: tabular-nums; }
+@media (max-width: 380px) { .train-ready .icon, .queue li:first-child canvas { display: none; } .queue li:first-child button { padding: 6px 2px 0 7px; } .queue small { font-size: 12px; } .queue { gap: 4px; } }
+.queue small { display: block; font-size: 12.5px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.queue span > i { display: block; height: 9px; margin: 3px 5px 0 0; overflow: hidden; border: 2px solid var(--ink); border-radius: 5px; background: var(--parchment); }
+.queue i > i { display: block; height: 100%; background: var(--gold); }
 
 #placement-panel, #area-panel { bottom: var(--bottom); width: 360px; }
 :is(#placement-panel, #area-panel) p { font-size: 14px; }
@@ -619,6 +625,7 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   .supplies:not(:has([hidden])) dd { font-size: 13px; }
   .roles { border-radius: 0 0 11px 11px; }
   .roles button { position: relative; min-height: 32px; padding: 0 5px; gap: 4px; font-size: 13px; }
+  .roles button:first-child { border-radius: 0 0 0 11px; }
   .roles button:last-child { border-radius: 0 0 11px; }
   .roles b { font-size: 15px; }
   /* These look slim, but a thumb can land a little outside them. */
@@ -723,6 +730,8 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   .staffing-controls > div { min-height: 54px; margin-top: 6px; }
   .staffing-controls > div:first-child { margin-top: 0; }
   .idle-strip { align-items: flex-start; flex-wrap: wrap; }
+  .village-notice { top: 0; } /* the resource bar covers the title here */
+  .village-notice span { top: 0; right: 0; min-height: 40px; }
   #barracks-empty { flex-direction: row; text-align: left; }
   #barracks-ready { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 0 10px; }
   #train-view, #upgrade-view { display: contents; }

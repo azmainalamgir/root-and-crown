@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#6b4a35">
   <link rel="icon" href="data:,">
   <title>Root and Crown</title>
-  <link rel="stylesheet" href="style.css?v=51b839ac">
-  <script src="game.js?v=01f71d2b" defer></script>
+  <link rel="stylesheet" href="style.css?v=13becae0">
+  <script src="game.js?v=bac4ce6e" defer></script>
 </head>
 <body>
   <main class="game" aria-label="Root and Crown">
@@ -25,7 +25,7 @@
         <div><span class="icon fox" aria-hidden="true"></span><dt>Villagers / room</dt><dd><span id="population"></span><span id="capacity"></span></dd></div>
       </dl>
       <div class="roles" role="group" aria-label="Villagers by role">
-        <button id="workers-role" type="button" aria-controls="village-dialog">Workers <b data-count="workers">0</b></button>
+        <button id="workers-role" type="button" aria-controls="village-dialog">Workers <b data-count="workers">0</b><small data-count="recruits" hidden></small></button>
         <button id="warriors-role" type="button" aria-controls="village-dialog">Warriors <b data-count="warriors">0</b><small data-count="training" hidden></small></button>
         <button id="idle-role" type="button" aria-controls="quick-assign" aria-expanded="false">Idle <b data-count="idle">0</b><span class="caret" aria-hidden="true"></span></button>
       </div>
@@ -190,19 +190,25 @@
 
     <dialog id="village-dialog" class="sheet" aria-labelledby="village-title">
       <div class="sheet-header"><h2 id="village-title">Villagers</h2><span id="village-homes"></span><form method="dialog"><button class="close-button" type="submit" aria-label="Close menu">×</button></form></div>
-      <p id="village-notice" class="village-notice" role="status" hidden></p>
+      <p id="village-notice" class="village-notice" role="status" hidden><span></span></p>
       <div id="villagers-panel">
         <p id="village-details" hidden></p>
         <div id="recruit-panel">
+          <div class="recruit-row">
+            <button id="recruit-fox" class="button go" type="button"><span class="recruit-label"></span> <span class="cost"></span></button>
+            <div class="training-row">
+              <p id="recruit-empty">No one on the way</p>
+              <ul id="recruit-list" class="queue" aria-label="On the way, tap to cancel" hidden>
+                <li><button type="button" aria-label="Cancel the next villager"><canvas aria-hidden="true"></canvas><span><small></small><i><i></i></i></span></button></li>
+                <li><button type="button"><canvas aria-hidden="true"></canvas><b></b></button></li>
+              </ul>
+            </div>
+          </div>
           <div class="idle-strip"><span id="idle-faces" class="faces" aria-hidden="true"></span><p id="idle-summary"></p></div>
           <div class="staffing-controls">
             <div data-staff="wood"><span class="icon wood" aria-hidden="true"></span><span class="staff-label">Wood<small></small></span><span class="faces" aria-hidden="true"></span><button type="button" data-change="-1" aria-label="Assign one fewer villager to wood">−</button><output></output><button type="button" data-change="1" aria-label="Assign one more villager to wood">+</button></div>
             <div data-staff="stone"><span class="icon stone" aria-hidden="true"></span><span class="staff-label">Stone<small></small></span><span class="faces" aria-hidden="true"></span><button type="button" data-change="-1" aria-label="Assign one fewer villager to stone">−</button><output></output><button type="button" data-change="1" aria-label="Assign one more villager to stone">+</button></div>
             <div data-staff="food"><span class="icon food" aria-hidden="true"></span><span class="staff-label">Food<small id="farm-staffing"></small></span><span class="faces" aria-hidden="true"></span><button type="button" data-change="-1" aria-label="Assign one fewer villager to food">−</button><output></output><button type="button" data-change="1" aria-label="Assign one more villager to food">+</button></div>
-          </div>
-          <div class="recruit-row">
-            <button id="recruit-fox" class="button go" type="button">Recruit a villager <span class="cost" aria-label="for 10 food"><span class="icon food" aria-hidden="true"></span>10</span></button>
-            <p id="recruit-status"></p>
           </div>
           <details><summary>What is everyone doing?</summary><ul id="staffing-roster"></ul></details>
         </div>
@@ -239,7 +245,7 @@
             </div>
             <div class="training-row">
               <p id="training-empty"></p>
-              <ul id="training-list" aria-label="In training, tap to cancel" hidden></ul>
+              <ul id="training-list" class="queue" aria-label="In training, tap to cancel" hidden></ul>
               <p class="train-ready"><span class="icon fox" aria-hidden="true"></span><span id="train-ready"></span></p>
             </div>
             <div class="train-card" data-train="swordsman">
