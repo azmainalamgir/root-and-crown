@@ -1871,9 +1871,11 @@ function easeView(dt) {
   needsDraw = true;
 }
 
+const measured = { width: 0, height: 0 }; // the canvas size the picture was last fitted to
 function resize() {
   const width = canvas.clientWidth;
   const height = canvas.clientHeight;
+  Object.assign(measured, { width, height });
   // Keep curves crisp on Retina screens while limiting the drawing buffer on phones.
   const density = Math.min(window.devicePixelRatio || 1, 2);
   canvas.width = Math.max(1, Math.round(width * density));
@@ -8876,6 +8878,13 @@ document.addEventListener("visibilitychange", clearInput);
 window.addEventListener("resize", () => {
   resize();
 });
+// Phone browsers can change the page's size without a resize event, or send it before the page has its new size. The
+// picture would then stay stretched, so watch the canvas itself. This runs after the frame's drawing, so draw again at once.
+new ResizeObserver(() => {
+  if (canvas.clientWidth === measured.width && canvas.clientHeight === measured.height) return;
+  resize();
+  draw(performance.now());
+}).observe(canvas);
 
 // Special events. Once the wildcat is beaten, one is announced about every five minutes and stays for three. Only one
 // runs at a time, none starts during a fight or beside a camp, and letting one pass costs nothing. `events.active` holds
@@ -9776,7 +9785,8 @@ document.querySelector("#victory-new").addEventListener("click", () => {
   saveVillage(); // the next page offers the way back to this village
   reloadFor("new");
 });
-window.addEventListener("resize", () => { if (victory.dialog.open) paintVictoryScene(); });
+// Watched for the same reason as the world's canvas.
+new ResizeObserver(() => { if (victory.dialog.open) paintVictoryScene(); }).observe(victory.scene);
 
 // Saving. The village is written to this browser every few seconds of play and whenever the game goes out of view, and
 // time stands still while the player is away. Everything is stored by what it is and where it stands, never by its place
