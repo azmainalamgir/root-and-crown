@@ -3374,20 +3374,21 @@ const FINDS = [
 ];
 const CART_LOADS = { 2: { wood: 80, stone: 40 }, 3: { wood: 120, stone: 60 }, 4: { wood: 160, stone: 80 } };
 const LOST_VILLAGERS = 2, CART_REACH = 105, FIND_SPACING = 900;
-function findFits(kind, x, y, level, finds) {
+function findFits(kind, x, y, level, finds, fromPacks) {
   const near = (spot, distance) => Math.hypot(spot.x - x, spot.y - y) < distance;
   return threatAt(x, y) === level && !nearTrail(x, y) && packFits(x, y) && !finds.some(find => near(find, FIND_SPACING)) &&
-    !wildPacks.some(pack => near(pack, kind === "lost" ? 650 : 400)) && (kind === "cart" || canStand(x, y, 110)) &&
+    !wildPacks.some(pack => near(pack, fromPacks)) && (kind === "cart" || canStand(x, y, 110)) &&
     Boolean(findFoxPath({ x: clearing.x, y: clearing.y + 30, radius: 14 }, [x, y]));
 }
 function placeFinds() {
   if (loadedVillage?.finds) return loadedVillage.finds.map(find => ({ ...find, radius: 150 }));
   const finds = [];
   FINDS.forEach(({ kind, level }, number) => {
-    for (let attempt = 0; attempt < 1500; attempt++) {
+    // Lost villagers keep their distance from the packs, or settle closer where no spot is left.
+    for (let attempt = 0; attempt < 3000; attempt++) {
       const x = Math.round(WORLD.left + 300 + chance(attempt, number, 110) * (WORLD.width - 600));
       const y = Math.round(WORLD.top + 300 + chance(attempt, number, 111) * (WORLD.height - 600));
-      if (!findFits(kind, x, y, level, finds)) continue;
+      if (!findFits(kind, x, y, level, finds, kind === "lost" && attempt < 1500 ? 650 : 450)) continue;
       finds.push({ kind, x, y, level, claimed: false, found: false, radius: 150 });
       break;
     }
