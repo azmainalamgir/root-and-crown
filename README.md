@@ -147,7 +147,7 @@ Near the boar, tap **Fight boar** or press F to send the squad in, including fro
 
 The boar has an elongated, rounded woodland silhouette with a dark mane and pale tusks. It wanders to reachable points 40–115 pixels from its territory center.
 
-The enlarged dirt clearing in front of the Town Hall is the campfire healing area. Enter it with the King to gather warriors around the fire; the King and warriors inside recover 10 HP per second. The clearing shows group healing progress, then briefly turns green when everyone present is fully healed. Leaving interrupts recovery. Beaten raccoon villages and the badger lookout have a smaller campfire that heals for free, before anything is built there.
+The enlarged dirt clearing in front of the Town Hall is the campfire healing area. Enter it with the King to gather warriors around the fire; the King and warriors inside recover 10 HP per second. A resting squad fights off raiders and enemies that have followed it, within `GUARD_RANGE` of the fire, even on Retreat. The clearing shows group healing progress, then briefly turns green when everyone present is fully healed. Leaving interrupts recovery. Beaten raccoon villages and the badger lookout have a smaller campfire that heals for free, before anything is built there.
 
 ### Attack, defense and threat
 
