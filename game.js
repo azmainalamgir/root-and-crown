@@ -145,6 +145,8 @@ const openingProgress = {
   wildcat: false, newWeapon: false, bear: false, ratCamp: false,
   // Not goals: whether the player has ever ordered one by hand. Until then a tree and a rock say that they can be tapped.
   tappedTree: false, tappedRock: false,
+  // The player may leave the hidden places be.
+  skippedPlaces: false,
   // Whether the player has ever looked at a villager's job. Until then, early on, villagers say which one they picked.
   sawJobs: false,
 };
@@ -308,7 +310,11 @@ function refreshOpeningGuide() {
       const stop = settlements.find(({ stop }) => stop && camps.includes(mainCamps[stop.before]));
       const stopGoal = stop && { ...campGoal(stop, `the ${stop.name}`, kind === "badger" ? "Its campfire heals you afterward." : "Watch out for snares."), done: stop.cleared || cleared > 0 };
       // The camps after the second one are a long walk. Whoever has beaten one of them anyway doesn't need the advice.
-      return kind !== "rat" ? [...(stopGoal ? [stopGoal] : []), goal] : [goal, { done: Boolean(boat.dock) || settlements.slice(2).some(camp => camp.cleared), title: "Build a Dock",
+      // Between the last village and the badgers there is time to roam. Nobody has to.
+      const placesGoal = kind === "badger" && places().length >= PLACES_WANTED && { title: `Explore hidden places (${Math.min(wonPlaces(), PLACES_WANTED)} / ${PLACES_WANTED})`,
+        done: done.skippedPlaces || wonPlaces() >= PLACES_WANTED || camp.cleared || Boolean(stop?.cleared), waypoint: placeWaypoint, hint: "Their prizes help against the badgers.",
+        blocker: () => ({ text: "Only if you like.", label: "Skip", act: () => markOpeningProgress("skippedPlaces") }) };
+      return kind !== "rat" ? [...(placesGoal ? [placesGoal] : []), ...(stopGoal ? [stopGoal] : []), goal] : [goal, { done: Boolean(boat.dock) || settlements.slice(2).some(camp => camp.cleared), title: "Build a Dock",
         waypoint: () => ({ x: riverX(DOCK_GOAL_Y), y: DOCK_GOAL_Y }), blocker: () => buildingBlocker("Dock", "dock"),
         hint: "Boats are fast. Build it on the riverbank." }];
     }),
@@ -721,7 +727,10 @@ const boostText = tier => {
   return `+${Math.round((steps[tier] - 1) * 100)}%`;
 };
 const upgradePoints = (job, part) => upgrades[job] ? ladderPoints(upgrades[job][part]) : 0;
-const attackOf = (job, extra = 0) => (FIGHTERS[job].attack + upgradePoints(job, "weapon") + renownBonus("attack") + extra) * rulerBoost("might");
+// What hidden places have given all warriors for the rest of the game: see PLACES.
+const trophies = { attack: 0, health: 0 };
+const healthOf = job => Math.round(FIGHTERS[job].health * (1 + trophies.health));
+const attackOf = (job, extra = 0) => (FIGHTERS[job].attack + trophies.attack + upgradePoints(job, "weapon") + renownBonus("attack") + extra) * rulerBoost("might");
 const attackAgainst = (job, enemy) => attackOf(job, job === "spearman" && isBig(enemy) ? BIG_BONUS : 0);
 const defenseOf = (job, extra = 0) => FIGHTERS[job].defense + upgradePoints(job, "armor") + renownBonus("defense") + extra;
 // Renown: every camp or band of rats, raccoons or badgers beaten counts, and wild animals don't. Each rank strengthens all warriors for the
@@ -2981,7 +2990,7 @@ function refreshBarracks() {
   document.querySelector("#upgrade-view").hidden = barracksTab !== "upgrades";
   for (const card of barracksPanel.querySelectorAll("[data-train]")) {
     const job = card.dataset.train, train = card.querySelector("button"), waiting = queued(job);
-    const stats = { health: FIGHTERS[job].health, attack: Math.round(attackOf(job)), defense: defenseOf(job) };
+    const stats = { health: healthOf(job), attack: Math.round(attackOf(job)), defense: defenseOf(job) };
     for (const [name, amount] of Object.entries(stats)) card.querySelector(`[data-stat="${name}"]`).textContent = amount;
     // The button itself says what a tap does or what is missing, so nothing else in the menu has to move.
     const label = offer.full ? "No room. Build a cottage" : missing.length ? `Need ${missing.join(" and ")}` : offer.label;
@@ -3059,7 +3068,7 @@ function refreshSquadSplit(counts) {
 }
 function refreshSwitching() {
   if (!selectedBarracks) return;
-  const numbers = job => ({ health: FIGHTERS[job].health, attack: Math.round(attackOf(job)), defense: defenseOf(job) });
+  const numbers = job => ({ health: healthOf(job), attack: Math.round(attackOf(job)), defense: defenseOf(job) });
   for (const button of barracksPanel.querySelectorAll("[data-switch]")) {
     const job = button.dataset.switch, from = giverTo(job), before = numbers(from), after = numbers(job);
     button.disabled = !spare[job] && !warriorToSwitch(job);
@@ -3308,7 +3317,7 @@ function switchWarrior(job) {
   if (spare[fox.assignment]) spare[fox.assignment]--;
   const share = fox.hp / fox.maxHp;
   fox.assignment = job;
-  fox.maxHp = FIGHTERS[job].health; fox.hp = fox.maxHp * share;
+  fox.maxHp = healthOf(job); fox.hp = fox.maxHp * share;
   Object.assign(fox, { combatPath: null, opponent: null, positionTarget: null, archerSpot: null, backUntil: 0 });
   document.querySelector("#training-status").textContent = `Switched to ${job}`;
   updateResourceHud(); refreshBarracks(); needsDraw = true;
@@ -3327,7 +3336,7 @@ function updateTrainingQueues() {
       queue.shift(); fox.assignment = entry.job;
       if (workers.filter(isWarrior).length >= 2) markOpeningProgress("twoWarriors");
       refreshOpeningGuide();
-      fox.maxHp = FIGHTERS[entry.job].health; fox.hp = fox.maxHp;
+      fox.maxHp = healthOf(entry.job); fox.hp = fox.maxHp;
       fox.attackAt = 0; fox.combatPath = null;
       villageStatus.textContent = capitalized(entry.job) + " trained";
       if (!villageDialog.open || barracksPanel.hidden) showNews(fox.x, fox.y - 70, villageStatus.textContent); // the open menu shows it
@@ -3600,6 +3609,34 @@ const FINDS = [
   { kind: "lost", level: 3, guards: ["raccoon", "raccoon archer", "raccoon", "raccoon", "raccoon archer", "raccoon"] },
   ...[2, 2, 3, 3, 4, 4].map((level, index) => ({ kind: "cart", level, beside: index % 2 === 0 })),
 ];
+// Hidden places lie farther off the way, each with its guards and a prize that lasts. Finding them is up to the player, though each
+// beaten camp marks one. Only a normal game has them: New game plus has perks. Guards, prizes and numbers are guesses, to tune in play.
+const PLACES = {
+  hoard: { title: "The hoard is yours!", found: "A guarded hoard!", text: "Smash the crates." },
+  den: { title: "The bear's den is yours!", found: "A bear's den! Its trophy makes warriors tougher.", text: "All your warriors gain 8% health.", art: "den", health: .08 },
+  forge: { title: "The old forge is yours!", found: "An old forge! Win it for sharper weapons.", text: "All your warriors gain +1 attack.", art: "forge", attack: 1 },
+  captured: { title: "The warriors are free!", found: "Captured warriors! Beat their guards.", text: "Three warriors join your squad.", art: "cage" },
+};
+if (!PLUS) FINDS.push(
+  { kind: "hoard", level: 2, guards: ["weasel", "porcupine", "weasel", "weasel"] },
+  { kind: "den", level: 2, guards: ["bear"] },
+  { kind: "captured", level: 2, guards: ["rat", "rat slinger", "rat", "rat", "rat slinger", "rat"] },
+  { kind: "hoard", level: 3, guards: ["weasel", "porcupine", "weasel", "weasel", "porcupine", "weasel"] },
+  { kind: "forge", level: 3, guards: ["raccoon", "raccoon archer", "raccoon", "raccoon slinger", "raccoon", "raccoon", "raccoon archer", "raccoon"] },
+  { kind: "den", level: 3, guards: ["bear", "bear"] },
+  { kind: "captured", level: 4, guards: ["badger", "badger archer", "badger shieldbearer", "badger", "badger archer", "badger", "badger", "badger shieldbearer", "badger archer", "badger"] },
+  { kind: "forge", level: 4, guards: ["badger", "badger archer", "badger shieldbearer", "badger", "badger archer", "badger", "badger", "badger shieldbearer", "badger archer", "badger"] },
+);
+const isPlace = find => find.kind in PLACES, places = () => finds.filter(isPlace), wonPlaces = () => places().filter(place => place.claimed).length;
+const PLACE_REACH = 1800; // how far off the way from camp to camp they lie at most, where there is room
+const PLACES_WANTED = 2; // before the stronghold, if the player likes
+// Leads to the nearest place that is known, or else to one that a scout then puts on the map.
+function placeWaypoint() {
+  const open = places().filter(place => !place.claimed), known = open.filter(place => place.found || place.marked);
+  const next = known.length ? nearestOf(known, king) : open.length ? nearestOf(open, king) : null;
+  if (next && !known.length) next.marked = true;
+  return next;
+}
 const CART_LOADS = { 2: { wood: 80, stone: 40 }, 3: { wood: 120, stone: 60 }, 4: { wood: 160, stone: 80 } };
 const LOST_VILLAGERS = 2, CART_REACH = 105, FIND_SPACING = 900;
 // The way from home to each camp in turn, as points. The camps come in the order the goals name them, small ones before theirs.
@@ -3633,8 +3670,9 @@ function placeFinds() {
         x = Math.round(point.x + Math.cos(angle) * away); y = Math.round(point.y + Math.sin(angle) * away);
       }
       if (threatAt(x, y) !== level) continue;
+      if (kind in PLACES && attempt < 3000 && !passed.some(point => Math.hypot(point.x - x, point.y - y) < PLACE_REACH)) continue;
       const close = beside && attempt >= 1000, fromPacks = close ? 300 : kind === "lost" && attempt < 1500 ? 650 : 450;
-      if (!findFits(kind, x, y, { beside, close, fromPacks, apart: close ? 500 : FIND_SPACING }, finds)) continue;
+      if (!findFits(kind, x, y, { beside, close, fromPacks, apart: close ? 500 : kind in PLACES && attempt > 1500 ? 700 : FIND_SPACING }, finds)) continue;
       finds.push({ kind, x, y, level, claimed: false, found: false, radius: 150 });
       break;
     }
@@ -3675,7 +3713,12 @@ function placeCrates() {
   return heaps.flatMap(({ x, y, count, number }) => places.slice(0, count).map(([dx, dy], i) =>
     ({ kind: (i + number) % 3 === 1 ? "barrel" : "crate", x: x + dx, y: y + dy, loot: i === 0 && (number < IRON_HEAPS || number >= CRATE_HEAPS.length) ? 2 : (i + number) % 2 })));
 }
+// A hoard is a half circle of crates and barrels behind its guards.
+const HOARD = [[-104, -38], [-70, -66], [-26, -82], [22, -84], [66, -70], [102, -42], [-58, -28], [-14, -44], [32, -46], [66, -30]];
 const crates = placeCrates();
+if (!loadedVillage?.crates) for (const { x, y } of finds.filter(({ kind }) => kind === "hoard")) {
+  crates.push(...HOARD.map(([dx, dy], i) => ({ kind: i % 3 === 1 ? "barrel" : "crate", x: x + dx, y: y + dy, loot: i % 3 === 0 ? 2 : i % 2 })));
+}
 // Nothing walks around them, so they never block a way.
 for (const crate of crates) if (!crate.broken) landmarks.push(crate.art = { kind: crate.kind, x: crate.x, y: crate.y, size: 1 });
 // A beaten camp marks the nearest places worth a visit that the player hasn't seen, as long as they aren't much more dangerous
@@ -3683,17 +3726,30 @@ for (const crate of crates) if (!crate.broken) landmarks.push(crate.art = { kind
 const MARKED_PER_CAMP = 2;
 function markFinds(camp) {
   const away = place => Math.hypot(place.x - camp.x, place.y - camp.y);
-  const marked = [...finds, ...oreVeins].filter(place => !place.claimed && !place.found && !place.marked && place.level <= (camp.level ?? 1) + 1)
-    .sort((a, b) => away(a) - away(b)).slice(0, MARKED_PER_CAMP);
+  const near = [...finds, ...oreVeins].filter(place => !place.claimed && !place.found && !place.marked && place.level <= (camp.level ?? 1) + 1)
+    .sort((a, b) => away(a) - away(b));
+  const hidden = near.find(isPlace), marked = [...(hidden ? [hidden] : []), ...near.filter(place => !isPlace(place))].slice(0, MARKED_PER_CAMP);
   for (const place of marked) place.marked = true;
-  const names = marked.map(({ kind }) => ({ cart: "an abandoned cart", lost: "lost villagers" })[kind] ?? "an ore vein");
+  const names = marked.map(({ kind }) => kind in PLACES ? "a hidden place" : ({ cart: "an abandoned cart", lost: "lost villagers" })[kind] ?? "an ore vein");
   return names[0] && names[0] === names[1] ? names[0].replace(/^an (.*)$/, "two $1s") : names.join(" and ");
 }
+const WON_SKINS = { forge: "lit forge", cage: "open cage" };
 for (const find of finds) {
   if (find.kind === "lost") {
     find.guards = FINDS.find(({ kind, level }) => kind === "lost" && level === find.level).guards;
     find.folk = [-24, 22].slice(0, LOST_VILLAGERS).map((dx, i) =>
       ({ kind: "fox", assignment: "stranded", x: find.x + dx, y: find.y - 4, radius: 11, facing: i ? -1 : 1, step: 0 }));
+    continue;
+  }
+  if (isPlace(find)) {
+    const { art, health = 0, attack = 0 } = PLACES[find.kind];
+    find.guards = FINDS.find(({ kind, level }) => kind === find.kind && level === find.level).guards;
+    if (find.claimed) { trophies.health += health; trophies.attack += attack; }
+    if (find.kind === "captured") find.folk = ["swordsman", "archer", "swordsman"].map((assignment, i) =>
+      ({ kind: "fox", assignment, x: find.x - 30 + i * 30, y: find.y - 12, radius: 11, facing: i ? -1 : 1, step: 0 }));
+    if (!art) continue;
+    find.art = { kind: art, x: find.x, y: find.y - 38, size: 1, footprint: [[-58, -30], [58, -30], [58, 4], [-58, 4]], skin: find.claimed ? WON_SKINS[art] : undefined };
+    landmarks.push(find.art); solidLandmarks.push(find.art); solidIndex.add(find.art);
     continue;
   }
   find.cart = { kind: "cart", x: find.x, y: find.y, size: 1, footprint: [[-40, -20], [40, -20], [40, 6], [-40, 6]], skin: find.claimed ? "empty cart" : undefined };
@@ -5054,7 +5110,8 @@ function updateCombat(dt) {
       if (!next) setSquadOrder("follow");
     }
     const band = bandOf(boar);
-    if (isSettler(boar) && !boar.site.raid && !(band && enemySites.some(site => (site.settlement ?? site.pack) === band && site.enemy)))
+    // Hidden places give prizes of their own instead of Renown.
+    if (isSettler(boar) && !boar.site.raid && !isPlace(band ?? {}) && !(band && enemySites.some(site => (site.settlement ?? site.pack) === band && site.enemy)))
       gainRenown(finds.includes(band) ? BAND_RENOWN : CAMP_RENOWN, boar);
     let message, loot;
     if (isSettler(boar) && !finds.includes(band)) message = settlerDefeated(boar);
@@ -6267,7 +6324,7 @@ function noticeEnemies() {
   for (const find of finds) {
     if (find.found || find.x < camera.x || find.x > camera.x + camera.width || find.y < camera.y || find.y > camera.y + camera.height) continue;
     find.found = true;
-    showNotice(find.kind === "cart" ? "Abandoned cart! Walk up to it."
+    showNotice(isPlace(find) ? PLACES[find.kind].found : find.kind === "cart" ? "Abandoned cart! Walk up to it."
       : `Lost villagers! Beat the ${find.guards[0]}s to free them.`);
   }
 }
@@ -7105,6 +7162,32 @@ function drawTornTent(paint) {
   smoothOutlined(paint, "#a98d62", "M-36 3 C-30 -6 -18 -9 -8 -7 C2 -12 18 -9 34 2 C22 9 -20 9 -36 3 Z", 2);
   smoothFill(paint, "#8d7350", "M-4 -6 C6 -9 20 -6 30 1.6 C20 6 10 6 2 5 Z");
   for (const pole of ["M-27 -7 L6 6", "M24 -9 L-8 5"]) { smoothLine(paint, ink, 6.4, pole); smoothLine(paint, "#8a5f3c", 2.8, pole); }
+}
+// An old stone forge with an anvil in front. Its fire burns again once the King has won it.
+function drawForge(paint, lit) {
+  ellipse(paint, 0, 3, 78, 14, groundShade);
+  smoothOutlined(paint, "#7f8a86", "M14 -70 L16 -122 L44 -122 L46 -70 Z", 3);
+  smoothOutlined(paint, "#a9b3ac", "M10 -122 L50 -122 L50 -132 L10 -132 Z", 2.6);
+  smoothOutlined(paint, "#97a39c", "M-50 2 L-50 -46 C-48 -76 -18 -84 6 -84 C34 -84 56 -74 58 -46 L58 2 Z", 3.4);
+  smoothFill(paint, "#7f8a86", "M36 0 L36 -66 C48 -62 55 -56 56 -46 L56 0 Z");
+  smoothLine(paint, "#6f7a76", 2.4, "M-46 -50 L-28 -50 M-28 -50 L-28 -66 M-46 -26 L-32 -26 M30 -72 L30 -62 M44 -44 L56 -44 M40 -20 L56 -20 M40 -20 L40 -32 M-14 -80 L-14 -70");
+  smoothOutlined(paint, "#3b2f2c", "M-24 2 L-24 -30 C-22 -50 30 -50 32 -30 L32 2 Z", 3);
+  if (lit) {
+    smoothFill(paint, "#e2702d", "M-16 0 C-20 -16 -8 -20 -8 -34 C0 -28 2 -24 4 -18 C8 -24 10 -28 10 -36 C22 -24 28 -12 24 0 Z");
+    smoothFill(paint, "#ffce54", "M-6 0 C-8 -10 0 -12 2 -20 C8 -14 14 -8 12 0 Z");
+  } else smoothFill(paint, "#5d4b45", "M-20 0 C-14 -10 -6 -8 0 -11 C10 -13 20 -8 28 0 Z");
+  smoothOutlined(paint, "#8f5b34", "M-82 8 L-82 -8 L-58 -8 L-58 8 Z", 2.8);
+  smoothOutlined(paint, "#5d6b72", "M-94 -26 L-54 -26 L-54 -18 C-62 -17 -63 -13 -62 -8 L-78 -8 C-78 -14 -84 -17 -94 -24 Z", 2.8);
+  smoothLine(paint, "#93a2a8", 2.4, "M-88 -23.5 L-57 -23.5");
+}
+// A pen of stakes. The front row falls once its captives are free.
+function drawCage(paint, open) {
+  ellipse(paint, 0, 3, 76, 14, groundShade);
+  const stake = (x, y, high) => smoothOutlined(paint, "#a8703f", `M${x - 6} ${y} L${x - 6} ${y - high} L${x} ${y - high - 10} L${x + 6} ${y - high} L${x + 6} ${y} Z`, 2.8);
+  for (let x = -56; x <= 56; x += 16) stake(x, -28, 50);
+  smoothLine(paint, ink, 9, "M-62 -62 L62 -62"); smoothLine(paint, "#d3a261", 4.6, "M-62 -62 L62 -62");
+  for (const x of [-64, 64]) { stake(x, -12, 52); stake(x, 4, 52); }
+  if (open) for (const path of ["M-44 8 L-8 -2", "M4 2 L44 8"]) { smoothLine(paint, ink, 13, path); smoothLine(paint, "#a8703f", 7.6, path); }
 }
 function drawCart(paint, empty) {
   ellipse(paint, 2, 5, 60, 12, groundShade);
@@ -8044,7 +8127,7 @@ const inView = index => index.within(camera.x - KEEP_REACH, camera.y - KEEP_REAC
 
 // Share drawings between props of the same kind and palette.
 const scenerySprites = new Map();
-const COUNTRY_ART = new Set(["tree", "crate", "barrel", "cart", "empty cart", "ore vein", "mined vein"]); // drawn anew in each country
+const COUNTRY_ART = new Set(["tree", "crate", "barrel", "cart", "empty cart", "ore vein", "mined vein", "forge", "lit forge", "cage", "open cage"]); // drawn anew in each country
 function artKey(item) {
   if (!COUNTRY_ART.has(item.kind)) return item.kind + (item.side < 0 ? " mirrored" : ""); // a Dock faces either bank
   const country = countryOf(item);
@@ -8251,6 +8334,8 @@ function paintScenery(paint, item) {
     case "barrel": drawBarrel(paint); break;
     case "splinters": drawSplinters(paint); break;
     case "torn tent": drawTornTent(paint); break;
+    case "forge": case "lit forge": drawForge(paint, item.kind === "lit forge"); break;
+    case "cage": case "open cage": drawCage(paint, item.kind === "open cage"); break;
     case "cart": case "empty cart": drawCart(paint, item.kind === "empty cart"); break;
     case "ore vein": case "mined vein": drawOreVein(paint, item.kind === "mined vein"); break;
     case "hall": drawBuilding(paint, "hall"); break;
@@ -9602,6 +9687,7 @@ function guardDefeated(enemy) {
     win(loot, guarded);
     return { message: "The ore vein is yours!", loot };
   }
+  if (isPlace(guarded)) return winPlace(guarded);
   if (finds.includes(guarded)) {
     guarded.claimed = true;
     welcomeVillagers(guarded.folk);
@@ -9620,6 +9706,30 @@ function guardDefeated(enemy) {
   }
   endEvent();
   return { message, loot };
+}
+
+function winPlace(place) {
+  const { title, text, art, health = 0, attack = 0 } = PLACES[place.kind];
+  place.claimed = place.found = place.cleared = true; // the banner tells it, so no notice does
+  if (WON_SKINS[art]) place.art.skin = WON_SKINS[art];
+  if (health) {
+    const before = Object.fromEntries(WARRIOR_JOBS.map(job => [job, healthOf(job)]));
+    trophies.health += health;
+    for (const fox of workers.filter(isWarrior)) { const more = healthOf(fox.assignment) - before[fox.assignment]; fox.maxHp += more; fox.hp += more; }
+  }
+  trophies.attack += attack;
+  if (place.folk) {
+    // They join even a full village, as freed villagers do.
+    for (const { x, y, assignment } of place.folk) {
+      const fox = createWorker(x, y + 30, assignment);
+      fox.maxHp = fox.hp = healthOf(assignment); fox.attackAt = 0; fox.combatPath = null;
+    }
+    resources.population += place.folk.length;
+    updateResourceHud();
+  }
+  refreshOpeningGuide();
+  showBanner(title, text);
+  return { message: title };
 }
 
 function updateEvents(dt) {
@@ -9734,7 +9844,7 @@ tradeButton.addEventListener("click", openTrade);
 const lostFolk = () => finds.filter(find => find.folk && !find.claimed).flatMap(find => find.folk);
 const eventFolk = () => [...(events.active?.folk ?? []), ...lostFolk(), events.active?.trader, events.leaving].filter(Boolean);
 function drawEventSigns() {
-  for (const find of finds) if (find.folk && !find.claimed && isVisible(find)) drawPill(find.x, find.y - 96, "Help!");
+  for (const find of finds) if (find.folk && !find.claimed && isVisible(find)) drawPill(find.x, find.y - (find.art ? 122 : 96), "Help!");
   const event = events.active;
   if (!event) return;
   if (event.folk && isVisible(event)) drawPill(event.x, event.y - 96, "Help!");
@@ -10022,6 +10132,15 @@ function drawMapIcon(paint, kind, x, y, size) {
   paint.restore();
 }
 
+// A hidden place: a gold coin with a question mark.
+function drawPlaceMark(paint, x, y, size) {
+  paint.beginPath(); paint.arc(x, y, 6.4 * size, 0, Math.PI * 2);
+  paint.fillStyle = "#f7cf57"; paint.fill();
+  paint.strokeStyle = "#493524"; paint.lineWidth = 1.6 * size; paint.stroke();
+  paint.fillStyle = "#493524"; paint.font = `800 ${9.5 * size}px Nunito, system-ui`; paint.textAlign = "center"; paint.textBaseline = "middle";
+  paint.fillText("?", x, y + .6 * size);
+}
+
 // Draw the part of the world that starts at (left, top) into a map. `scale` is pixels of screen per pixel of world. `mark` sizes
 // the dots and pins, and `icon` is how many of the map's own pixels make one on the page, so that icons look as large on any map.
 function drawMap(target, left, top, scale, mark, icon) {
@@ -10057,6 +10176,10 @@ function drawMap(target, left, top, scale, mark, icon) {
   if (!stronghold.cleared) drawTowerMark(paint, ...onLineTo(stronghold, 14 * mark), mark);
   for (const place of [...oreVeins, ...finds]) {
     if (!(place.found || place.marked) || place.claimed) continue;
+    if (isPlace(place)) {
+      drawPlaceMark(paint, ...(place.found ? [sx(place.x), sy(place.y)] : onLineTo(place, 8 * mark)), mark);
+      continue;
+    }
     // Places a camp marked wait at the rim until they have been seen, to point the way there.
     paint.save(); paint.translate(...(place.found ? [sx(place.x), sy(place.y)] : onLineTo(place, 7 * mark))); paint.rotate(Math.PI / 4);
     paint.fillStyle = "#493524"; paint.fillRect(-4 * mark, -4 * mark, 8 * mark, 8 * mark);
@@ -10155,6 +10278,7 @@ function showMapKey(density) {
     [oreVeins.some(vein => (vein.found || vein.marked) && !vein.claimed), "Iron ore", diamond("#f08a3c")],
     [found("cart"), "Abandoned cart", diamond("#f7cf57")],
     [found("lost"), "Lost villagers", diamond("#8fd3f0")],
+    [places().some(place => (place.found || place.marked) && !place.claimed), "Hidden place", paint => drawPlaceMark(paint, 0, 0, 1.2)],
     [flight.airborne, "Takeoff spot", paint => { paint.rotate(Math.PI / 4); paint.fillStyle = "#344d35"; paint.fillRect(-5, -5, 10, 10); paint.fillStyle = "#b9e4d3"; paint.fillRect(-3.4, -3.4, 6.8, 6.8); }],
   ];
   mapKey.replaceChildren(...entries.filter(([shown]) => shown).map(([, label, draw]) => {
