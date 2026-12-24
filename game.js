@@ -6209,14 +6209,23 @@ function ellipse(paint, x, y, rx, ry, color) {
   paint.fill();
 }
 
-function polygon(paint, color, points) {
-  paint.fillStyle = color;
+// Every shape has rounded corners, so that scenery matches the smooth curves of the characters.
+function roundedPath(paint, points, radius) {
+  const midpoint = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
   paint.beginPath();
-  points.forEach(([x, y], index) => {
-    if (index === 0) paint.moveTo(x, y);
-    else paint.lineTo(x, y);
+  paint.moveTo(...midpoint(points.at(-1), points[0]));
+  points.forEach((corner, index) => {
+    const before = points.at(index - 1), after = points[(index + 1) % points.length];
+    const room = Math.min(distance(corner, before), distance(corner, after)) / 2;
+    // A small part with few corners would lose its shape if they were rounded fully.
+    paint.arcTo(...corner, ...after, Math.min(radius, points.length < 6 && room < 8 ? room * .35 : room));
   });
   paint.closePath();
+}
+
+function polygon(paint, color, points, radius = 3) {
+  roundedPath(paint, points, radius);
+  paint.fillStyle = color;
   paint.fill();
 }
 
@@ -6245,9 +6254,19 @@ function block(paint, x, y, width, height, radius, color, border = ink, weight =
   }
 }
 
-function outlined(paint, color, points, weight = 3) {
-  polygon(paint, color, points);
-  line(paint, ink, weight, [...points, points[0]]);
+// Buildings are drawn larger than characters, so a thinner line here comes out about as thick as theirs.
+const SCENERY_LINE = 2.7;
+function outlined(paint, color, points, weight = SCENERY_LINE, radius = weight <= 2 ? 1.5 : points.length === 3 ? 2.5 : 6) {
+  polygon(paint, color, points, radius);
+  paint.strokeStyle = ink;
+  paint.lineWidth = weight;
+  paint.lineJoin = "round";
+  paint.stroke();
+}
+
+// A wall, door, sign or other flat part of a building.
+function panel(paint, x, y, width, height, radius, color, weight = SCENERY_LINE) {
+  block(paint, x, y, width, height, Math.min(width, height) > 12 ? radius + 3 : radius, color, ink, weight);
 }
 
 // The stretch of river between two heights, which must be multiples of 4 so that neighboring stretches share their bends.
@@ -6290,6 +6309,7 @@ function paintLand(paint, left, top, right, bottom, step) {
   paint.drawImage(small, column * step, row * step, across * step, down * step);
 }
 
+const SOIL = "#e2bd7a", SOIL_EDGE = "#c79d5c";
 // The village path and the clearing, with room for the path's width.
 const DIRT = { left: 180, right: 1500, top: 580, bottom: 900 };
 
@@ -6324,7 +6344,7 @@ function paintGroundPiece(column, row) {
     const bottom = noise(ix, iy + 1, channel) * (1 - fx) + noise(ix + 1, iy + 1, channel) * fx;
     return top * (1 - fy) + bottom * fy;
   };
-  // Short, stepped tufts appear more often in the darker layers, with open gaps.
+  // Short tufts appear more often in the darker layers, with open gaps.
   for (let y = from(top, 28); y < bottom + 28; y += 28) {
     for (let x = from(left, 28); x < right + 28; x += 28) {
       const px = Math.floor(x + noise(x, y, 1) * 28);
@@ -6335,19 +6355,18 @@ function paintGroundPiece(column, row) {
       const tall = noise(x, y, 14) > .58;
       if (PLUS && noise(x, y, 15) < .3) { // a fallen leaf instead of a tuft
         paint.fillStyle = AUTUMN_LEAVES[Math.floor(noise(x, y, 16) * 3)][0] + "99";
-        paint.fillRect(px, py, 5, 3); paint.fillRect(px + 1, py - 1, 3, 5);
+        paint.beginPath(); paint.ellipse(px + 2, py + 1, 3.6, 2.1, noise(x, y, 17) * Math.PI, 0, Math.PI * 2); paint.fill();
         continue;
       }
-      paint.fillStyle = PLUS ? "rgba(70,86,40,.3)" : "rgba(61,105,38,.28)";
-      paint.fillRect(px - 4, py - 4, 2, 3);
-      paint.fillRect(px - 2, py - 2, 2, 3);
-      paint.fillRect(px + 1, py - (tall ? 7 : 5), 2, tall ? 8 : 6);
-      if (tall) {
-        paint.fillRect(px + 4, py - 3, 2, 4);
-        paint.fillRect(px + 6, py - 5, 2, 3);
-      }
-      paint.fillStyle = "rgba(211,219,111,.24)";
-      paint.fillRect(px + 1, py - (tall ? 7 : 5), 1, 3);
+      // Three curved blades from one root.
+      const blade = tall ? 9 : 6.5;
+      paint.strokeStyle = PLUS ? "rgba(70,86,40,.36)" : "rgba(61,105,38,.34)";
+      paint.lineWidth = 2.2; paint.lineCap = "round";
+      paint.beginPath();
+      paint.moveTo(px - 1.5, py); paint.quadraticCurveTo(px - 2, py - blade * .5, px - 5, py - blade * .7);
+      paint.moveTo(px, py); paint.lineTo(px + .3, py - blade);
+      paint.moveTo(px + 1.5, py); paint.quadraticCurveTo(px + 2, py - blade * .5, px + 5, py - blade * .65);
+      paint.stroke();
     }
   }
 
@@ -6358,24 +6377,36 @@ function paintGroundPiece(column, row) {
     dirt.width = dirt.height = side;
     const soil = dirt.getContext("2d");
     soil.translate(-left, -top);
-    line(soil, "#e2bd7a", 42, [[230, 850], [bridges[0].left - 30, BRIDGE.y], [bridges[0].right + 30, BRIDGE.y],
-      [905, BRIDGE.y], [1035, BRIDGE.y], [1115, 765]]);
-    for (const { x, y, rx, ry } of fires) ellipse(soil, x, y, rx, ry, "#e2bd7a");
-    // Source-atop clips all soil marks to the path and the clearing, including their joined edge.
-    soil.globalCompositeOperation = "source-atop";
-    for (let y = from(top, 18); y < bottom + 18; y += 18) {
-      for (let x = from(left, 18); x < right + 18; x += 18) {
-        const px = x + noise(x,y,21)*18, py = y + noise(x,y,22)*18;
-        const shade = noise(x,y,23);
-        if (shade < .42) {
-          soil.fillStyle = shade < .18 ? "rgba(139,91,48,.20)" : "rgba(255,239,190,.25)";
-          soil.fillRect(px,py,2 + noise(x,y,24)*3,2);
+    // A darker rim, then the soil itself. The clearing's edge wavers a little.
+    for (const [color, rim] of [[SOIL_EDGE, 3], [SOIL, 0]]) {
+      soil.strokeStyle = soil.fillStyle = color;
+      soil.lineWidth = 42 + rim * 2;
+      soil.lineCap = soil.lineJoin = "round";
+      soil.beginPath();
+      soil.moveTo(230, 850);
+      soil.lineTo(bridges[0].left - 30, BRIDGE.y);
+      soil.lineTo(850, BRIDGE.y);
+      soil.bezierCurveTo(980, BRIDGE.y, 1010, 800, 1115, 765);
+      soil.stroke();
+      for (const { x, y, rx, ry } of fires) {
+        soil.beginPath();
+        for (let step = 0; step < 72; step++) {
+          const turn = step * Math.PI / 36, waver = 1 + (Math.sin(turn * 5 + x) + Math.sin(turn * 3 + y)) * .012;
+          soil.lineTo(x + Math.cos(turn) * (rx * waver + rim), y + Math.sin(turn) * (ry * waver + rim));
         }
-        if (noise(x,y,25) > .97) {
-          soil.fillStyle = "rgba(113,96,75,.30)";
-          soil.fillRect(px+4,py+3,3,2);
-          soil.fillStyle = "rgba(255,239,200,.38)";
-          soil.fillRect(px+4,py+2,2,1);
+        soil.closePath();
+        soil.fill();
+      }
+    }
+    // Source-atop keeps the soil's marks on the path and the clearing: a few worn patches and pebbles.
+    soil.globalCompositeOperation = "source-atop";
+    for (let y = from(top, 44); y < bottom + 44; y += 44) {
+      for (let x = from(left, 44); x < right + 44; x += 44) {
+        const px = x + noise(x, y, 21) * 44, py = y + noise(x, y, 22) * 44, mark = noise(x, y, 23);
+        if (mark < .4) ellipse(soil, px, py, 5 + mark * 14, 2 + mark * 4, "#d3aa66");
+        else if (mark > .84) {
+          ellipse(soil, px, py, 3.6, 2.7, "#b08a58");
+          ellipse(soil, px - .5, py - .8, 2.7, 1.8, "#d9c5a0");
         }
       }
     }
@@ -6387,11 +6418,8 @@ function paintGroundPiece(column, row) {
   const across = [from(left, 4) - 4, Math.ceil(right / 4) * 4 + 4];
   const nearStreams = streams.filter(stream => stream.top < bottom && stream.bottom > top &&
     (stream.side > 0 ? stream.start < right : stream.start > left));
-  paint.fillStyle = "#e5c48d";
-  for (const stream of nearStreams) paint.fill(streamPath(stream, RIVER_BANK_WIDTH, ...across));
-  paint.fill(riverPath(RIVER_BANK_WIDTH, ...bends));
   // Each layer covers the river and its streams together, so that they run into each other without a seam.
-  for (const [color, inset] of [["#69b6bd", 0], ["#51a4ba", -5], ["#4a9db4", -16]]) {
+  for (const [color, inset] of [[SOIL_EDGE, RIVER_BANK_WIDTH + 3], [SOIL, RIVER_BANK_WIDTH], ["#3b8198", 1.5], ["#7cc4cb", -1], ["#4a9db4", -7]]) {
     paint.fillStyle = color;
     for (const stream of nearStreams) paint.fill(streamPath(stream, inset, ...across));
     paint.fill(riverPath(inset, ...bends));
@@ -6518,27 +6546,24 @@ function drawStreamRipples(now) {
 }
 
 // Autumn leaves: orange, red, rust and the last of the green. Yellow is left to the golden grove, so that it still stands out.
-const AUTUMN_LEAVES = [["#d9742f", "#e98f3f", "#f5b265"], ["#b9432f", "#d25a3c", "#e68059"], ["#a8592c", "#c27338", "#d99555"], ["#6f9a4a", "#86ae56", "#a3c26c"]];
+const AUTUMN_LEAVES = [["#d9742f", "#e98f3f"], ["#b9432f", "#d25a3c"], ["#a8592c", "#c27338"], ["#6f9a4a", "#86ae56"]];
 const autumnLeaf = item => Math.floor(chance(Math.round(item.x), Math.round(item.y), 95) * AUTUMN_LEAVES.length);
-function drawTree(paint, colors = ["#56a34d", "#6cb851", "#82bf61"]) {
-  const [leaf, light, lightest] = colors;
-  ellipse(paint, 0, 2, 29, 11, GRASS_SHADE);
-  block(paint, -8, -29, 16, 34, 4, "#a2683b");
-  outlined(paint, leaf, [[-31,-46],[-30,-61],[-22,-71],[-9,-75],[5,-74],
-    [17,-69],[27,-59],[32,-45],[29,-29],[19,-16],[7,-12],[-11,-13],[-24,-22],[-31,-33]], 4);
-  polygon(paint, light, [[-25,-51],[-21,-63],[-11,-69],[1,-67],[9,-60],
-    [7,-51],[-2,-46],[-12,-44],[-21,-46]]);
-  polygon(paint, lightest, [[8,-60],[13,-63],[17,-61],[15,-57],[10,-57]]);
-  polygon(paint, lightest, [[-18,-35],[-13,-38],[-9,-36],[-11,-33],[-16,-32]]);
+const TREE_LEAVES = "M-29 -38 C-34 -52 -27 -65 -15 -69 C-6 -77 12 -76 18 -67 C29 -62 34 -48 29 -37 C29 -22 14 -13 2 -16 C-12 -11 -29 -21 -29 -38 Z";
+const TREE_TRUNK = "M-6 -24 L-6.5 -4 C-7 0 -10 2 -8 3.6 C-4 5 4 5 8 3.6 C10 2 7 0 6.5 -4 L6 -24 Z";
+function drawTree(paint, [leaf, light] = ["#56a34d", "#6cb851"]) {
+  ellipse(paint, 0, 2, 27, 9, GRASS_SHADE);
+  smoothOutlined(paint, "#a2683b", TREE_TRUNK);
+  smoothOutlined(paint, leaf, TREE_LEAVES, 2.8);
+  smoothFill(paint, light, "M-23 -43 C-27 -54 -20 -63 -11 -64 C-4 -70 9 -69 13 -62 C8 -60 6 -53 -2 -52 C-10 -53 -13 -44 -23 -43 Z");
 }
 
-function drawRock(paint, size = 1, weight = 3) {
-  const scale = points => points.map(([x, y]) => [x * size, y * size]);
-  outlined(paint, "#8d9996", scale([[-23, 5], [-19, -14], [-5, -22], [14, -19],
-    [24, -7], [19, 7], [-10, 10]]), weight);
-  polygon(paint, "#b8c1ad", scale([[-17, -12], [-5, -20], [13, -17], [19, -10], [-1, -7]]));
-  polygon(paint, "#a1aca3", scale([[-16,-10],[-6,-13],[1,-9],[-3,-6],[-13,-7]]));
-  polygon(paint, "#7f8c88", scale([[7,3],[14,1],[18,3],[12,5]]));
+// The outline keeps its thickness whatever the size of the rock.
+function drawRock(paint, size = 1) {
+  paint.save();
+  paint.scale(size, size);
+  smoothOutlined(paint, "#8d9996", "M-22 6 C-27 -4 -21 -15 -13 -17 C-7 -24 9 -23 14 -17 C23 -14 27 0 20 7 C10 11 -14 11 -22 6 Z", .6 + 1.3 / size);
+  smoothFill(paint, "#b8c1ad", "M-18 -5 C-19 -11 -14 -14 -10 -14 C-5 -20 7 -19 11 -14 C5 -13 3 -8 -4 -8 C-9 -9 -13 -8 -18 -5 Z");
+  paint.restore();
 }
 
 // A bank of rock with rust-colored iron ore showing through. Once mined, only the rock is left.
@@ -6580,16 +6605,23 @@ function drawCart(paint, empty) {
   ellipse(paint, -14, -5, 3.6, 3.6, ink);
 }
 
+// Two broad planes with rounded corners, a little wider at the eaves.
 function drawRoof(paint, half, top, eave, light, shaded) {
-  const ridge = top + (eave - top) * .32;
-  outlined(paint, light, [[-half + 15, top], [half - 15, top], [half, ridge],
-    [half, eave], [-half, eave], [-half, ridge]], 5);
-  outlined(paint, shaded, [[-half, ridge], [half, ridge], [half, eave], [-half, eave]], 4);
-  for (const x of [-half * .5, 0, half * .5]) {
-    line(paint, ink + "55", 2, [[x, ridge + 3], [x, eave - 2]]);
-  }
+  const ridge = top + (eave - top) * .32, middle = (ridge + eave) / 2;
+  const outline = `M${20 - half} ${top} L${half - 20} ${top} C${half - 11} ${top} ${half - 9} ${top + 6} ${half - 6} ${ridge} ` +
+    `C${half - 4} ${middle} ${half + 1} ${eave - 8} ${half + 3} ${eave - 5} C${half + 5} ${eave} ${half + 1} ${eave + 2} ${half - 3} ${eave + 2} ` +
+    `L${3 - half} ${eave + 2} C${-half - 1} ${eave + 2} ${-half - 5} ${eave} ${-half - 3} ${eave - 5} ` +
+    `C${-half - 1} ${eave - 8} ${4 - half} ${middle} ${6 - half} ${ridge} C${9 - half} ${top + 6} ${11 - half} ${top} ${20 - half} ${top} Z`;
+  smoothOutlined(paint, shaded, outline, 2.5);
+  paint.save();
+  paint.clip(smoothPath(outline));
+  paint.fillStyle = light;
+  paint.fillRect(-half, top, half * 2, ridge - top);
+  for (const x of [-half * .5, 0, half * .5]) line(paint, ink + "40", 2, [[x, ridge + 7], [x * 1.03, eave - 6]]);
+  paint.restore();
 }
 
+const FOOT_SHADE = "#34432844"; // the soft shadow a building stands in
 function drawBuilding(paint, kind) {
   const hall = kind === "hall";
   const barracks = kind === "barracks";
@@ -6597,26 +6629,27 @@ function drawBuilding(paint, kind) {
   const left = -width / 2;
   const roof = barracks ? ["#e5ae50", "#bc7c36"] : ["#ec8053", "#c8523e"];
 
+  ellipse(paint, 0, 14, width / 2 + 12, 9, FOOT_SHADE);
   // The ridge runs horizontally across the screen. Two broad roof planes
   // project above the short south wall without rotating the map grid.
-  block(paint, left, -29, width, 48, 6, "#edb96d", ink, 4);
-  block(paint, left, 8, width, 11, 3, barracks ? "#a5aba3" : "#a86a3f");
+  panel(paint, left, -29, width, 48, 6, "#edb96d");
+  panel(paint, left, 8, width, 11, 3, barracks ? "#a5aba3" : "#a86a3f");
   drawRoof(paint, -left + 7, hall || barracks ? -89 : -76, -26, ...roof);
-  block(paint, -12, -20, 24, 39, 5, "#885034", ink, 4);
+  panel(paint, -12, -20, 24, 39, 5, "#885034");
   ellipse(paint, 6, 1, 2, 2, "#edbd71");
-  block(paint, -16, 16, 32, 6, 3, barracks ? "#9ea59d" : "#c67e49");
+  panel(paint, -16, 16, 32, 6, 3, barracks ? "#9ea59d" : "#c67e49");
   for (const x of [-width / 3, width / 3]) {
-    block(paint, x - 9, -16, 18, 18, 4, "#a5d9df");
+    panel(paint, x - 9, -16, 18, 18, 4, "#a5d9df");
     line(paint, "#628b99", 2, [[x, -14], [x, 0]]);
   }
   if (hall || barracks) {
     // A compact raised central gable makes the civic buildings distinct from cottages.
-    outlined(paint, "#eec98a", [[-30, -22], [-30, -49], [0, -71], [30, -49], [30, -22]], 4);
+    outlined(paint, "#eec98a", [[-30, -22], [-30, -49], [0, -71], [30, -49], [30, -22]]);
     line(paint, "#a13f32", 9, [[-34, -46], [0, -72], [34, -46]]);
     line(paint, "#f39465", 3, [[-33, -49], [0, -74], [33, -49]]);
-    block(paint, -11, -19, 22, 38, 9, "#885034", ink, 3);
+    panel(paint, -11, -19, 22, 38, 9, "#885034");
     if (hall) {
-      block(paint, -18, -94, 36, 32, 4, "#f0d29a");
+      panel(paint, -18, -94, 36, 32, 4, "#f0d29a");
       ellipse(paint, 0, -78, 9, 9, ink);
       ellipse(paint, 0, -78, 7, 7, "#fff2cf");
       line(paint, "#795039", 2, [[0, -84], [0, -78], [4, -75]]);
@@ -6633,15 +6666,15 @@ function drawBuilding(paint, kind) {
       ellipse(paint, 62, -23, 3, 3, "#f5dfb3");
       for (const x of [-55, 55]) {
         line(paint, ink, 3, [[x, -85], [x, -112]]);
-        polygon(paint, "#d95840", [[x, -111], [x + 15, -108], [x, -101]]);
+        polygon(paint, "#d95840", [[x, -111], [x + 15, -108], [x, -101]], 1);
       }
     }
     for (const x of [-42, 42]) {
       outlined(paint, "#b95038", [[x - 6, -23], [x + 6, -23], [x + 6, -7], [x, -3], [x - 6, -7]], 2);
     }
   } else {
-    block(paint, -42, -79, 14, 31, 3, "#b87e59");
-    block(paint, -45, -82, 20, 8, 3, "#e6a474");
+    panel(paint, -42, -79, 14, 31, 3, "#b87e59");
+    panel(paint, -45, -82, 20, 8, 3, "#e6a474");
   }
 }
 
@@ -6668,31 +6701,32 @@ function drawTent(paint) {
 }
 
 function drawFountain(paint) {
-  block(paint, -21, -22, 42, 35, 15, "#dfcfaa");
-  block(paint, -15, -17, 30, 23, 11, "#6bb7cf", "#667971", 2);
+  panel(paint, -21, -22, 42, 35, 15, "#dfcfaa");
+  panel(paint, -15, -17, 30, 23, 11, "#6bb7cf", "#667971", 2);
 }
 
 function drawGarden(paint) {
+  ellipse(paint, 4, 14, 72, 9, FOOT_SHADE);
   // Gold gambrel roof and a compact, fenced strip of carrots beside the barn.
-  block(paint, 5, -36, 62, 47, 6, "#9b633b", ink, 4);
+  panel(paint, 5, -36, 62, 47, 6, "#9b633b");
   for (const x of [17, 35, 53]) {
-    block(paint, x - 5, -18, 10, 12, 5, "#ee9943", ink, 2);
+    panel(paint, x - 5, -18, 10, 12, 5, "#ee9943", 2);
     line(paint, "#609643", 4, [[x, -17], [x - 4, -24]]);
     line(paint, "#609643", 4, [[x, -17], [x + 4, -24]]);
   }
   for (const y of [-32, 9]) {
     line(paint, ink, 7, [[7, y], [65, y]]);
     line(paint, "#c58c51", 3, [[7, y], [65, y]]);
-    for (const x of [7, 36, 65]) block(paint, x - 2, y - 6, 5, 12, 2, "#e2ae67", ink, 2);
+    for (const x of [7, 36, 65]) panel(paint, x - 2, y - 6, 5, 12, 2, "#e2ae67", 2);
   }
   paint.save();
   paint.translate(-26, 0);
-  block(paint, -28, -37, 56, 47, 5, "#e9ad65", ink, 4);
+  panel(paint, -28, -37, 56, 47, 5, "#e9ad65");
   outlined(paint, "#ffcf58", [[-32, -31], [-27, -52], [-16, -67], [0, -73],
     [16, -67], [27, -52], [32, -31], [24, -27], [18, -44], [0, -53], [-18, -44], [-24, -27]], 4);
   line(paint, "#ffe38d", 3, [[-23, -53], [-14, -64], [0, -69], [14, -64], [23, -53]]);
-  block(paint, -6, -38, 12, 9, 3, "#9dc8d3", ink, 2);
-  block(paint, -20, -23, 40, 33, 3, "#9c643b");
+  panel(paint, -6, -38, 12, 9, 3, "#9dc8d3", 2);
+  panel(paint, -20, -23, 40, 33, 3, "#9c643b");
   line(paint, ink, 2, [[0, -22], [0, 9]]);
   for (const center of [-10, 10]) {
     line(paint, "#e4b279", 2.5, [[center - 6, -18], [center + 6, 5]]);
@@ -6702,6 +6736,7 @@ function drawGarden(paint) {
   // Farm C's windmill rises from the roof; the blades are kept simple and static.
   line(paint, ink, 4, [[-25, -66], [-25, -99]]);
   for (const [dx, dy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    line(paint, ink, 3, [[-25, -99], [-25 + dx * 14, -99 + dy * 12]]);
     outlined(paint, "#f8e7b6", [[-25, -99], [-25 + dx * 17, -99 + dy * 20],
       [-25 + dx * 23, -99 + dy * 14]], 2);
   }
@@ -6709,49 +6744,51 @@ function drawGarden(paint) {
 }
 
 function drawLumberCamp(paint) {
-  block(paint, -55, -36, 104, 49, 6, "#775038", ink, 4);
+  ellipse(paint, 0, 14, 65, 9, FOOT_SHADE);
+  panel(paint, -55, -36, 104, 49, 6, "#775038");
   drawRoof(paint, 57, -67, -25, "#ec8053", "#c95036");
-  block(paint, -54, -26, 9, 38, 3, "#dfaa68");
-  block(paint, 39, -26, 9, 38, 3, "#dfaa68");
+  panel(paint, -54, -26, 9, 38, 3, "#dfaa68");
+  panel(paint, 39, -26, 9, 38, 3, "#dfaa68");
   for (const [x, y] of [[-36, 1], [-1, 1], [-17, -11]]) {
-    block(paint, x, y - 7, 35, 15, 7, "#bb7d46");
+    panel(paint, x, y - 7, 35, 15, 7, "#bb7d46");
     ellipse(paint, x + 28, y, 5, 5, "#f4ca86");
   }
-  block(paint, -13, -46, 26, 19, 4, "#fff1c7");
-  block(paint, -7, -41, 14, 7, 3, "#b47a45", ink, 2);
+  panel(paint, -13, -46, 26, 19, 4, "#fff1c7");
+  panel(paint, -7, -41, 14, 7, 3, "#b47a45", 2);
   ellipse(paint, 4, -38, 2.5, 2, "#edc88b");
 }
 
 function drawQuarry(paint) {
+  ellipse(paint, 0, 14, 62, 9, FOOT_SHADE);
   outlined(paint, "#8f9897", [[-48, 11], [-43, -24], [-30, -47], [0, -56],
     [29, -47], [47, -24], [51, 11]], 3 / BUILDING_SCALE);
-  block(paint, -27, -27, 53, 40, 7, "#5d4537");
+  panel(paint, -27, -27, 53, 40, 7, "#5d4537");
   drawRoof(paint, 33, -45, -25, "#dcab65", "#b57b45");
-  block(paint, -11, -37, 22, 13, 3, "#f5d8a3", ink, 2);
+  panel(paint, -11, -37, 22, 13, 3, "#f5d8a3", 2);
   polygon(paint, "#8e9993", [[-6, -28], [-4, -33], [3, -34], [7, -30], [4, -27]]);
   for (const [x, y, scale] of [[-40, 4, .48], [29, 2, .65], [43, 8, .36]]) {
     paint.save();
     paint.translate(x, y);
-    drawRock(paint, scale, 3 / BUILDING_SCALE);
+    drawRock(paint, scale);
     paint.restore();
   }
 }
 
 function drawDock(paint) {
   // The deck, on posts that stand in the water.
-  for (const x of [-76, -50, -28]) block(paint, x - 3, 0, 7, 17, 3, "#7d5534", ink, 2);
-  block(paint, -84, -15, 82, 22, 4, "#c4915a", ink, 3);
+  for (const x of [-76, -50, -28]) panel(paint, x - 3, 0, 7, 17, 3, "#7d5534", 2);
+  panel(paint, -84, -15, 82, 22, 4, "#c4915a");
   for (let x = -74; x < -8; x += 11) line(paint, "#a37348", 1.4, [[x, -12], [x, 4]]);
-  for (const x of [-81, -52]) block(paint, x - 3.5, -25, 8, 15, 3, "#8a5f3c", ink, 2);
+  for (const x of [-81, -52]) panel(paint, x - 3.5, -25, 8, 15, 3, "#8a5f3c", 2);
   smoothLine(paint, "#e8d6a8", 2.4, "M-77 -20 C-70 -13 -62 -13 -56 -20");
   // The hut on the bank.
-  block(paint, -20, -26, 50, 40, 5, "#edb96d", ink, 3.5);
+  panel(paint, -20, -26, 50, 40, 5, "#edb96d");
   drawRoof(paint, 32, -66, -24, "#6fb0b8", "#4a8b9c");
-  block(paint, -3, -15, 18, 29, 5, "#885034", ink, 3);
+  panel(paint, -3, -15, 18, 29, 5, "#885034");
   ellipse(paint, 11, 1, 1.7, 1.7, "#edbd71");
   // A lantern to find it by, and an oar against the wall.
   line(paint, ink, 3.5, [[-16, 12], [-16, -34]]);
-  block(paint, -21, -44, 10, 12, 3, "#ffd879", ink, 2);
+  panel(paint, -21, -44, 10, 12, 3, "#ffd879", 2);
   line(paint, "#a4703f", 3, [[24, 12], [27, -16]]);
   ellipse(paint, 27.4, -18, 3.4, 6, "#a4703f");
 }
@@ -7457,10 +7494,10 @@ function drawLodge(paint) {
   line(paint, ink, 5, [[0, -112], [0, -140]]);
   polygon(paint, "#5d7f86", [[1, -141], [28, -134], [1, -124]]);
   smoothLine(paint, ink, 2.5, "M1 -141 L28 -134 L1 -124");
-  block(paint, -70, -42, 140, 56, 6, "#8b7a68", ink, 4);
+  panel(paint, -70, -42, 140, 56, 6, "#8b7a68");
   for (const y of [-28, -14, 0]) line(paint, "#6d5e50", 2, [[-66, y], [66, y]]);
   drawRoof(paint, 80, -86, -36, "#6d8f95", "#4d6b72");
-  outlined(paint, "#a08d78", [[-34, -40], [-34, -78], [0, -112], [34, -78], [34, -40]], 4);
+  outlined(paint, "#a08d78", [[-34, -40], [-34, -78], [0, -112], [34, -78], [34, -40]]);
   smoothLine(paint, ink, 9, "M-40 -72 L0 -112 L40 -72");
   smoothLine(paint, "#4d6b72", 4.5, "M-40 -72 L0 -112 L40 -72");
   // The mask.
@@ -7472,14 +7509,14 @@ function drawLodge(paint) {
   smoothOutlined(paint, "#3d2f27", "M-15 14 L-15 -18 C-13 -32 13 -32 15 -18 L15 14 Z", 3);
   line(paint, "#5b4638", 2, [[0, -26], [0, 13]]);
   for (const x of [-50, 34]) {
-    block(paint, x, -26, 17, 18, 3, "#ffd879", ink, 3);
+    panel(paint, x, -26, 17, 18, 3, "#ffd879");
     line(paint, ink, 2.2, [[x + 8.5, -25], [x + 8.5, -9]]);
   }
 }
 // The raccoons' fence of sharpened logs, and the badgers' stone rampart. Pieces overlap, so a run of them has no gaps.
 function drawFence(paint, part) {
   const log = (x, y, height, color = "#a57a50") => {
-    outlined(paint, color, [[x - 6, y], [x - 6, y - height + 9], [x, y - height], [x + 6, y - height + 9], [x + 6, y]], 3);
+    outlined(paint, color, [[x - 6, y], [x - 6, y - height + 9], [x, y - height], [x + 6, y - height + 9], [x + 6, y]]);
     line(paint, "#7b5637", 1.8, [[x + 2.5, y - 3], [x + 2.5, y - height + 14]]);
   };
   if (part === "across") {
@@ -7490,42 +7527,42 @@ function drawFence(paint, part) {
     for (const [y, height] of [[-37, 42], [-23, 45], [-9, 41], [5, 45]]) log(0, y, height);
   } else {
     ellipse(paint, 0, 7, 17, 6, "#34432855");
-    block(paint, -10, -62, 20, 70, 4, "#8a6240", ink, 3.5);
-    block(paint, -14, -69, 28, 11, 4, "#5d7f86", ink, 3);
-    block(paint, -5, -50, 10, 14, 3, "#ffd879", ink, 2.5);
+    panel(paint, -10, -62, 20, 70, 4, "#8a6240");
+    panel(paint, -14, -69, 28, 11, 4, "#5d7f86");
+    panel(paint, -5, -50, 10, 14, 3, "#ffd879", 2.5);
   }
 }
 // The front edge of a tower's platform. It is drawn again over an archer standing there.
 function drawBattlement(paint) {
-  block(paint, -29, -TOWER_LIFT + 3, 58, 15, 2, "#4d4a52", ink, 3.5);
-  for (const x of [-29, -8, 13]) block(paint, x, -TOWER_LIFT - 7, 16, 13, 2, "#8b878e", ink, 3);
+  panel(paint, -29, -TOWER_LIFT + 3, 58, 15, 2, "#4d4a52");
+  for (const x of [-29, -8, 13]) panel(paint, x, -TOWER_LIFT - 7, 16, 13, 2, "#8b878e");
   for (const side of [-1, 1]) smoothOutlined(paint, "#efe6d2", `M${side * 27} ${-TOWER_LIFT + 15} C${side * 38} ${-TOWER_LIFT + 14} ${side * 42} ${-TOWER_LIFT + 5} ${side * 38} ${-TOWER_LIFT - 6} C${side * 34} ${-TOWER_LIFT + 3} ${side * 30} ${-TOWER_LIFT + 5} ${side * 25} ${-TOWER_LIFT + 6} Z`, 2.2);
 }
 function drawRampart(paint, part) {
   const face = "#6b676d", top = "#8b878e", shade = "#4d4a52";
   if (part === "across") {
     ellipse(paint, 0, 5, 27, 5, "#28222c55");
-    block(paint, -25, -40, 50, 46, 1, face, ink, 3.5);
-    for (const x of [-25, 5]) block(paint, x, -53, 20, 16, 2, top, ink, 3);
+    panel(paint, -25, -40, 50, 46, 1, face);
+    for (const x of [-25, 5]) panel(paint, x, -53, 20, 16, 2, top);
     for (const [x, y] of [[-17, -24], [6, -16], [-10, -5]]) line(paint, shade, 2.5, [[x, y], [x + 11, y]]);
   } else if (part === "down") {
-    block(paint, -13, -92, 26, 98, 1, face, ink, 3.5);
+    panel(paint, -13, -92, 26, 98, 1, face);
     paint.fillStyle = top; paint.fillRect(-11.5, -92, 23, 54);
     for (const x of [-13, 13]) line(paint, ink, 3.5, [[x, -92], [x, -38]]);
     line(paint, ink, 3, [[-13, -38], [13, -38]]);
     for (const y of [-80, -54]) line(paint, shade, 2.5, [[-5, y], [6, y]]);
   } else if (part === "tower") {
     ellipse(paint, 0, 8, 29, 7, "#28222c66");
-    outlined(paint, face, [[-24, 9], [-21, -TOWER_LIFT], [21, -TOWER_LIFT], [24, 9]], 4);
+    outlined(paint, face, [[-24, 9], [-21, -TOWER_LIFT], [21, -TOWER_LIFT], [24, 9]]);
     polygon(paint, shade, [[11, 7], [10, -TOWER_LIFT + 2], [19, -TOWER_LIFT + 2], [22, 7]]);
     for (const [x, y] of [[-14, -44], [-4, -28], [-16, -12]]) line(paint, shade, 2.5, [[x, y], [x + 11, y]]);
     drawBattlement(paint);
   } else {
     ellipse(paint, 0, 7, 22, 6, "#28222c66");
-    outlined(paint, face, [[-18, 8], [-16, -74], [16, -74], [18, 8]], 4);
+    outlined(paint, face, [[-18, 8], [-16, -74], [16, -74], [18, 8]]);
     polygon(paint, shade, [[7, 6], [6, -72], [14, -72], [16, 6]]);
-    block(paint, -21, -86, 42, 15, 2, shade, ink, 3.5);
-    outlined(paint, "#7a2f2c", [[-20, -86], [0, -118], [20, -86]], 3.5);
+    panel(paint, -21, -86, 42, 15, 2, shade);
+    outlined(paint, "#7a2f2c", [[-20, -86], [0, -118], [20, -86]]);
     for (const side of [-1, 1]) smoothOutlined(paint, "#efe6d2", `M${side * 15} -87 C${side * 26} -88 ${side * 30} -96 ${side * 26} -106 C${side * 22} -98 ${side * 17} -96 ${side * 10} -95 Z`, 2.2);
     smoothOutlined(paint, "#ffb13d", "M-5 -44 L-5 -56 L0 -64 L5 -56 L5 -44 Z", 2.5);
   }
@@ -7540,7 +7577,7 @@ function drawKeep(paint, taken = false) {
       const y = i % 2 ? top + 12 : top;
       points.push([left + i * step, y], [left + (i + 1) * step, y]);
     }
-    outlined(paint, color, [...points, [left + width, bottom]], 4);
+    outlined(paint, color, [...points, [left + width, bottom]], SCENERY_LINE, 2);
   };
   const bricks = (left, top, width, height) => {
     for (let y = top, row = 0; y < top + height; y += 19, row++) {
@@ -7553,12 +7590,12 @@ function drawKeep(paint, taken = false) {
   };
   const spire = (x, base, half, height) => {
     line(paint, ink, 5, [[x, base - height + 6], [x, base - height - 22]]);
-    outlined(paint, roof, [[x - half, base], [x, base - height], [x + half, base]], 4);
+    outlined(paint, roof, [[x - half, base], [x, base - height], [x + half, base]]);
     polygon(paint, roofShade, [[x + 2, base - 2], [x + 1, base - height + 8], [x + half - 5, base - 2]]);
     for (const side of [-1, 1]) smoothOutlined(paint, bone, `M${x + side * (half - 6)} ${base - 2} C${x + side * (half + 9)} ${base - 5} ${x + side * (half + 13)} ${base - 16} ${x + side * (half + 9)} ${base - 27} C${x + side * (half + 4)} ${base - 17} ${x + side * (half - 2)} ${base - 14} ${x + side * (half - 10)} ${base - 12} Z`, 2.5);
   };
   const tower = (x, half, top, spireHeight) => {
-    outlined(paint, stone, [[x - half, 12], [x - half + 4, top], [x + half - 4, top], [x + half, 12]], 4);
+    outlined(paint, stone, [[x - half, 12], [x - half + 4, top], [x + half - 4, top], [x + half, 12]]);
     polygon(paint, shade, [[x + half * .45, 10], [x + half * .4, top + 2], [x + half - 6, top + 2], [x + half - 2, 10]]);
     bricks(x - half + 9, top + 34, half * 1.3, -top - 40);
     wall(x - half - 5, top - 14, half * 2 + 10, top + 12, shade, 4);
@@ -7566,7 +7603,7 @@ function drawKeep(paint, taken = false) {
   };
   const banner = (x, y, height) => {
     line(paint, ink, 5, [[x - 14, y], [x + 14, y]]);
-    outlined(paint, taken ? "#527a3a" : "#9c2f2b", [[x - 11, y + 1], [x + 11, y + 1], [x + 11, y + height], [x + 5, y + height - 9], [x, y + height + 3], [x - 5, y + height - 9], [x - 11, y + height]], 3);
+    outlined(paint, taken ? "#527a3a" : "#9c2f2b", [[x - 11, y + 1], [x + 11, y + 1], [x + 11, y + height], [x + 5, y + height - 9], [x, y + height + 3], [x - 5, y + height - 9], [x - 11, y + height]], SCENERY_LINE, 2);
     if (taken) smoothFill(paint, GOLD, `M${x - 7} ${y + 27} L${x - 8} ${y + 14} L${x - 3.5} ${y + 19} L${x} ${y + 11} L${x + 3.5} ${y + 19} L${x + 8} ${y + 14} L${x + 7} ${y + 27} Z`);
     else line(paint, bone, 5, [[x, y + 5], [x, y + height - 12]]);
   };
@@ -7602,11 +7639,11 @@ function drawKeep(paint, taken = false) {
   for (const [x, length] of [[-28, 26], [-10, 13], [10, 13], [28, 26]]) smoothOutlined(paint, bone, `M${x - 7} -46 L${x + 7} -46 L${x} ${length - 46} Z`, 2.5);
   // Braziers and sharpened stakes along the foot of the wall.
   for (const side of [-1, 1]) {
-    for (const x of [92, 106, 120]) outlined(paint, "#8a6240", [[side * x - 5, 16], [side * x - 4, -12], [side * (x + 5), -27], [side * x + 5, -12], [side * x + 5, 16]], 3);
+    for (const x of [92, 106, 120]) outlined(paint, "#8a6240", [[side * x - 5, 16], [side * x - 4, -12], [side * (x + 5), -27], [side * x + 5, -12], [side * x + 5, 16]]);
     line(paint, ink, 7, [[side * 66, 14], [side * 66, -14]]);
     smoothOutlined(paint, "#e8542a", `M${side * 66 - 10} -20 C${side * 66 - 14} -34 ${side * 66 - 3} -38 ${side * 66 - 2} -50 C${side * 66 + 8} -42 ${side * 66 + 14} -32 ${side * 66 + 10} -20 Z`, 2.5);
     smoothFill(paint, "#ffd257", `M${side * 66 - 5} -20 C${side * 66 - 7} -29 ${side * 66} -31 ${side * 66 + 1} -38 C${side * 66 + 6} -31 ${side * 66 + 7} -26 ${side * 66 + 5} -20 Z`);
-    outlined(paint, deep, [[side * 66 - 14, -21], [side * 66 + 14, -21], [side * 66 + 8, -9], [side * 66 - 8, -9]], 3);
+    outlined(paint, deep, [[side * 66 - 14, -21], [side * 66 + 14, -21], [side * 66 + 8, -9], [side * 66 - 8, -9]]);
   }
 }
 function getScenerySprite(item) {
@@ -7623,7 +7660,7 @@ function getScenerySprite(item) {
   switch (item.kind) {
     case "dock": drawDock(paint); break;
     case "tree": drawTree(paint, PLUS ? AUTUMN_LEAVES[autumnLeaf(item)] : undefined); break;
-    case "golden tree": drawTree(paint, ["#e8b02f", "#f7cf57", "#ffeaa0"]); break;
+    case "golden tree": drawTree(paint, ["#e8b02f", "#f7cf57"]); break;
     case "cart": case "empty cart": drawCart(paint, item.kind === "empty cart"); break;
     case "ore vein": case "mined vein": drawOreVein(paint, item.kind === "mined vein"); break;
     case "hall": drawBuilding(paint, "hall"); break;
@@ -7652,19 +7689,19 @@ function getScenerySprite(item) {
 // The village's own tower: a stone foot, a boarded platform and a green roof, with an archer looking out.
 function drawTower(paint) {
   ellipse(paint, 0, 8, 38, 9, "#34432844");
-  outlined(paint, "#a5aba3", [[-27, 8], [-22, -34], [22, -34], [27, 8]], 4);
+  outlined(paint, "#a5aba3", [[-27, 8], [-22, -34], [22, -34], [27, 8]]);
   polygon(paint, "#8d9996", [[-24, 5], [-22, -9], [22, -9], [24, 5]]);
-  for (const [x, y] of [[-12, -22], [10, -26], [-15, -2], [15, -4], [13, -15]]) block(paint, x - 5, y - 3, 10, 6, 2.5, "#c3c9bd");
-  block(paint, -8, -17, 16, 25, 6, "#885034", ink, 3);
-  outlined(paint, "#edb96d", [[-18, -32], [-20, -66], [20, -66], [18, -32]], 4);
+  for (const [x, y] of [[-12, -22], [10, -26], [-15, -2], [15, -4], [13, -15]]) panel(paint, x - 5, y - 3, 10, 6, 2.5, "#c3c9bd");
+  panel(paint, -8, -17, 16, 25, 6, "#885034");
+  outlined(paint, "#edb96d", [[-18, -32], [-20, -66], [20, -66], [18, -32]]);
   for (const x of [-7, 7]) line(paint, "#c4915a", 2, [[x, -63], [x, -36]]);
   for (const side of [-1, 1]) { line(paint, ink, 8, [[side * 25, -66], [side * 25, -112]]); line(paint, "#a86a3f", 3.5, [[side * 25, -66], [side * 25, -112]]); }
   paint.save(); paint.translate(0, -58); paint.scale(.7, .7);
   drawAnimal(paint, { kind: "fox", assignment: "archer", facing: 1, step: 0 });
   paint.restore();
-  block(paint, -32, -77, 64, 19, 4, "#c98f50", ink, 4);
+  panel(paint, -32, -77, 64, 19, 4, "#c98f50");
   for (const x of [-16, 0, 16]) line(paint, "#8f5a35", 2, [[x, -74], [x, -61]]);
-  outlined(paint, "#5d8a4a", [[-40, -112], [0, -140], [40, -112]], 4);
+  outlined(paint, "#5d8a4a", [[-40, -112], [0, -140], [40, -112]]);
   polygon(paint, "#446c39", [[2, -135], [35, -114], [2, -114]]);
 }
 // A building beaten down by raiders: darkened, with cracks across it.
@@ -7712,11 +7749,11 @@ function drawOutpost(paint) {
     line(paint, ink, 8, [from, to]);
     line(paint, "#c67e49", 3.5, [from, to]);
   }
-  block(paint, -9, -26, 18, 34, 3, "#885034", ink, 3);
-  block(paint, -31, -86, 62, 26, 4, "#edb96d", ink, 4);
+  panel(paint, -9, -26, 18, 34, 3, "#885034");
+  panel(paint, -31, -86, 62, 26, 4, "#edb96d");
   for (const x of [-14, 0, 14]) line(paint, "#a86a3f", 2, [[x, -83], [x, -63]]);
   for (const side of [-1, 1]) { line(paint, ink, 8, [[side * 24, -86], [side * 24, -104]]); line(paint, "#a86a3f", 3.5, [[side * 24, -86], [side * 24, -104]]); }
-  outlined(paint, "#ec8053", [[-38, -102], [0, -130], [38, -102]], 4);
+  outlined(paint, "#ec8053", [[-38, -102], [0, -130], [38, -102]]);
   polygon(paint, "#c8523e", [[3, -126], [34, -104], [3, -104]]);
   line(paint, ink, 3, [[0, -130], [0, -148]]);
   outlined(paint, "#f7cf57", [[1, -148], [18, -142], [1, -136]], 2);
@@ -7731,9 +7768,8 @@ function getResourceHighlight(kind) {
   paint.translate(104, 152);
   if (kind === "tree") {
     // Trace the canopy and trunk, leaving out the painted ground shadow.
-    block(paint, -8, -29, 16, 34, 4, "#fff");
-    outlined(paint, "#fff", [[-31,-46],[-30,-61],[-22,-71],[-9,-75],[5,-74],
-      [17,-69],[27,-59],[32,-45],[29,-29],[19,-16],[7,-12],[-11,-13],[-24,-22],[-31,-33]], 4);
+    smoothOutlined(paint, "#fff", TREE_TRUNK);
+    smoothOutlined(paint, "#fff", TREE_LEAVES, 2.8);
   } else drawRock(paint, 1);
   paint.setTransform(1, 0, 0, 1, 0, 0);
   paint.globalCompositeOperation = "source-in";
@@ -7752,11 +7788,16 @@ function getResourceHighlight(kind) {
 const buildingHighlights = new Map();
 function getBuildingHighlight(item) {
   if (buildingHighlights.has(artKey(item))) return buildingHighlights.get(artKey(item));
-  const { sprite } = getScenerySprite(item);
-  const outline = document.createElement("canvas");
+  const { sprite, opacity } = getScenerySprite(item);
+  // The outline follows the building itself, without the faint shadow at its foot.
+  const solid = document.createElement("canvas"), outline = document.createElement("canvas");
+  solid.width = sprite.width; solid.height = sprite.height;
+  const shape = new ImageData(sprite.width, sprite.height);
+  opacity.forEach((value, index) => { shape.data[index * 4 + 3] = value > 80 ? value : 0; });
+  solid.getContext("2d").putImageData(shape, 0, 0);
   outline.width = sprite.width; outline.height = sprite.height;
   const paint = outline.getContext("2d");
-  for (let i = 0; i < 8; i++) paint.drawImage(sprite, Math.cos(i * Math.PI / 4) * 3, Math.sin(i * Math.PI / 4) * 3);
+  for (let i = 0; i < 8; i++) paint.drawImage(solid, Math.cos(i * Math.PI / 4) * 3, Math.sin(i * Math.PI / 4) * 3);
   paint.globalCompositeOperation = "source-in";
   paint.fillStyle = "#fffdf5"; paint.fillRect(0, 0, outline.width, outline.height);
   buildingHighlights.set(artKey(item), outline);
