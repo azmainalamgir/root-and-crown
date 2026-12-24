@@ -7834,9 +7834,10 @@ function draw(now = 0) {
   const raidSpot = raid.coming?.start ?? (raid.party && raiders().reduce((best, enemy) =>
     !best || Math.hypot(enemy.x - clearing.x, enemy.y - clearing.y) < Math.hypot(best.x - clearing.x, best.y - clearing.y) ? enemy : best, null));
   const raidPointer = PLUS ? showPointer(RAID_SIGN, raidSpot, true) : undefined;
-  // One of these at a time, so that it is always clear where to go: home, then a special event, then the goal.
+  // One of these at a time, so that it is always clear where to go: home, then a special event, then the goal. Only on the boat
+  // does the way to a town hall show beside the others, as the rivers wind and the land slides by quickly.
   const calm = !raidSpot && !wayHome && !inFight(), goalSpot = goalPointer ? openingWaypoint?.() : null, toEvent = eventLeads() || !goalSpot;
-  const homePointer = showPointer(HOME_SIGN, wayHome, !raidSpot, raidPointer);
+  const homePointer = showPointer(HOME_SIGN, wayHome ?? hallFromBoat(), !raidSpot, raidPointer);
   const eventPointer = showPointer(EVENT_SIGN, events.active, calm && toEvent, raidPointer ?? homePointer);
   showPointer(GOAL_SIGN, goalSpot, calm && !toEvent && !placement && !areaPreview && buildMenu.hidden && help.hidden && !villageDialog.open,
     eventPointer ?? homePointer);
@@ -8737,8 +8738,8 @@ function clearOfPanels(x, y, half, up, down) {
   }
   return [camera.x + left * unit, camera.y + top * unit];
 }
-// Lifts a pointer off the menu and the warrior counts. Where an open goal leaves no room above them, it goes beside them.
-const lowerBars = document.querySelectorAll(".main-nav, #squad-count");
+// Lifts a pointer off the menu, the warrior counts and the action buttons. Where an open goal leaves no room above them, it goes beside them.
+const lowerBars = [".main-nav", "#squad-count", ".context-actions"].map(name => document.querySelector(name)); // from the bottom up
 function clearOfLowerBars(x, y, half) {
   const unit = camera.width / canvas.clientWidth, view = canvas.getBoundingClientRect(), gap = 4;
   let left = (x - camera.x) / unit, top = (y - camera.y) / unit;
@@ -8800,6 +8801,7 @@ function updateWayHome() {
   if (fire !== wayHome) needsDraw = true;
   wayHome = fire;
 }
+const hallFromBoat = () => boat.aboard ? nearestOf(halls(), king).fire : null;
 // A special event leads the way while its box is open, and for as long as it lasts once the player has tapped it. Tapping the
 // goal's box gives the pointer back to the goal.
 const eventLeads = () => Boolean(events.active) && (events.followed ?? eventGoal.getAttribute("aria-expanded") === "true");

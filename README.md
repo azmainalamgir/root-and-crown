@@ -108,6 +108,7 @@ Three narrower rivers join the main one, two on the way to the far corner and on
 A **Dock** (120 wood, 30 stone) goes on the bank of the river and comes with a boat. A settlement has one Dock. The King steers the boat with the usual controls, at 2.5 times walking speed, along the river, under the bridges, and up the narrower rivers. Warriors within 260 pixels board with him and ride on rafts of four. Nobody can fight or be attacked on the water.
 
 - **Board boat** or **Back to boat** (`C`) walks the King to the boat, with his warriors, and boards after waiting a moment for them. Warriors who come later climb aboard while the boat is near them. Those told to Defend stay ashore until the order is Follow. Steering the King stops the walk.
+- While the King is aboard, the brown house pointer leads to the nearest town hall, next to the goal's or event's pointer.
 - **Step off** (`C`) lands everyone on the closest bank, preferring the direction the King is heading. The boat stays there.
 - **Dock at village** (`X`) sails back to the Dock and steps off. Steering takes over again.
 
