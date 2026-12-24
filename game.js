@@ -6559,15 +6559,17 @@ function drawStreamRipples(now) {
 }
 
 // Autumn leaves: orange, red, rust and the last of the green. Yellow is left to the golden grove, so that it still stands out.
-const AUTUMN_LEAVES = [["#d9742f", "#e98f3f"], ["#b9432f", "#d25a3c"], ["#a8592c", "#c27338"], ["#6f9a4a", "#86ae56"]];
+const AUTUMN_LEAVES = [["#d9742f", "#e98f3f", "#f5b265"], ["#b9432f", "#d25a3c", "#e68059"], ["#a8592c", "#c27338", "#d99555"], ["#6f9a4a", "#86ae56", "#a3c26c"]];
 const autumnLeaf = item => Math.floor(chance(Math.round(item.x), Math.round(item.y), 95) * AUTUMN_LEAVES.length);
 const TREE_LEAVES = "M-29 -38 C-34 -52 -27 -65 -15 -69 C-6 -77 12 -76 18 -67 C29 -62 34 -48 29 -37 C29 -22 14 -13 2 -16 C-12 -11 -29 -21 -29 -38 Z";
 const TREE_TRUNK = "M-6 -24 L-6.5 -4 C-7 0 -10 2 -8 3.6 C-4 5 4 5 8 3.6 C10 2 7 0 6.5 -4 L6 -24 Z";
-function drawTree(paint, [leaf, light] = ["#56a34d", "#6cb851"]) {
+function drawTree(paint, [leaf, light, lightest] = ["#56a34d", "#6cb851", "#82bf61"]) {
   ellipse(paint, 0, 2, 27, 9, GRASS_SHADE);
   smoothOutlined(paint, "#a2683b", TREE_TRUNK);
   smoothOutlined(paint, leaf, TREE_LEAVES, 2.8);
   smoothFill(paint, light, "M-23 -43 C-27 -54 -20 -63 -11 -64 C-4 -70 9 -69 13 -62 C8 -60 6 -53 -2 -52 C-10 -53 -13 -44 -23 -43 Z");
+  smoothFill(paint, lightest, "M10 -57 C11 -61 14 -63 17 -61 C20 -59 19 -55 16 -54 C13 -53 9 -54 10 -57 Z " +
+    "M-18 -34 C-17 -38 -11 -39 -9 -36 C-8 -33 -12 -31 -15 -31 C-17 -31 -19 -32 -18 -34 Z M15 -38 C16 -41 20 -41 21 -39 C21 -36 18 -35 16 -36 C15 -36 14 -37 15 -38 Z");
 }
 
 // Broken stone keeps its angles and facets, with only the sharpest corners taken off. The outline keeps its thickness
@@ -7676,7 +7678,7 @@ function getScenerySprite(item) {
   switch (item.kind) {
     case "dock": drawDock(paint); break;
     case "tree": drawTree(paint, PLUS ? AUTUMN_LEAVES[autumnLeaf(item)] : undefined); break;
-    case "golden tree": drawTree(paint, ["#e8b02f", "#f7cf57"]); break;
+    case "golden tree": drawTree(paint, ["#e8b02f", "#f7cf57", "#ffeaa0"]); break;
     case "cart": case "empty cart": drawCart(paint, item.kind === "empty cart"); break;
     case "ore vein": case "mined vein": drawOreVein(paint, item.kind === "mined vein"); break;
     case "hall": drawBuilding(paint, "hall"); break;
