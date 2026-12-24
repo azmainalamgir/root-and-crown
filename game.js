@@ -300,10 +300,10 @@ function refreshOpeningGuide() {
       hint: "Its den is in the northeast. Bring at least five warriors with stone swords and hunting bows, and heal at the campfire first." },
     ...[["rat", "Clear the second rat camp", "It lies", "More rats wait in its tents."],
       ["raccoon", "Clear the raccoon villages", "It lies", "The raccoons shield their chieftain, so beat them first. Tap Dodge when a red circle appears."],
-      ["badger", "Clear the badger stronghold", "It lies", "Tap Dodge when a red circle appears."]].flatMap(([kind, title, where, advice]) => {
+      ["badger", "Clear the badger stronghold", "It lies", "The chieftain guards one side of the keep, so look around the walls for a weaker gate. Tap Dodge when a red circle appears."]].flatMap(([kind, title, where, advice]) => {
       const camps = settlements.filter(camp => camp.kind === kind && camp !== settlements[0]), cleared = camps.filter(camp => camp.cleared).length;
       const camp = camps.find(camp => !camp.cleared) ?? camps[0]; // the smaller raccoon village comes first
-      const gate = camp.everHalved && kind === "badger" ? " No towers guard its back gate." : "";
+      const gate = camp.everHalved && kind === "badger" ? ` No towers guard its ${SIDE_NAMES[OPEN_GATE]} gate.` : "";
       const goal = { done: cleared === camps.length, passes: kind === "rat", waypoint: () => camp, needs: () => campNeeds(camp.calls), blocker: () => campBlocker(camp.calls),
         title: camps.length > 1 ? `${title} (${cleared} / ${camps.length})` : title,
         hint: `${where} far to the ${compassFromHall(camp)} of the town hall. ${advice}${gate} You can train and upgrade from here, and new warriors run to you.` };
@@ -1069,15 +1069,22 @@ const inTents = (tents, count, some, role = "archer") => Array.from({ length: co
 const RACCOON_WALL = { kind: "fence", half: 288, top: -200, bottom: 180, back: 0 };
 // The keep would hide a gate in the middle of the back wall, so it is to one side.
 const BADGER_WALL = { kind: "rampart", half: 402, top: -246, bottom: 228, back: 296, towers: true };
-// Towers stand where the wall meets the front gate, and behind each side gate. The back gate has none.
 const GATE_HALF = 92, BACK_GATE_HALF = 76, sideGateOf = ({ bottom }) => [bottom - 176, bottom - 30];
-const towerSpots = wall => [-1, 1].flatMap(side => [[side * GATE_HALF, wall.bottom], [side * wall.half, sideGateOf(wall)[0]]]);
+// The badgers' chieftain keeps to one side of the keep, a different one from game to game, and the gate across from him has no
+// towers. The other three have two each. Sides go front, right, back, left, which is also how the map lies.
+const HELD_SIDE = Math.floor(chance(0, 0, 97) * 4), OPEN_GATE = (HELD_SIDE + 2) % 4, SIDE_NAMES = ["south", "east", "north", "west"];
+const CHIEFTAIN_POST = [[0, 44], [225, -20], [150, -165], [-225, -20]][HELD_SIDE];
+function towerSpots(wall) {
+  const [high, low] = sideGateOf(wall), { half, top, bottom, back } = wall;
+  return [[[-GATE_HALF, bottom], [GATE_HALF, bottom]], [[half, high], [half, low]], [[back - BACK_GATE_HALF, top], [back + BACK_GATE_HALF, top]],
+    [[-half, high], [-half, low]]].filter((_, side) => side !== OPEN_GATE).flat();
+}
 const raccoonVillage = (spot, outside, trappers, inside, archersInside, iron, captives, calls) => ({ name: "raccoon village", kind: "raccoon", spot, level: 3, radius: 400, base: "hall",
   defenders: [[0, 40, "chieftain"], ...patrol(outside, { wall: RACCOON_WALL }, "trapper", trappers), [-110, 100, "archer"], [110, 100, "archer"], [-200, 110, "archer"], [200, 110, "archer"],
     ...inTents(RACCOON_TENTS, inside, archersInside)],
   hall: { kind: "lodge", y: -46, size: 1, footprint: [[-76, -31], [76, -31], [76, 14], [-76, 14]] },
   wall: RACCOON_WALL, tents: RACCOON_TENTS, snared: true, restful: true, loot: { food: 120, wood: 200, stone: 100, iron }, captives, calls });
-// New game plus has about a tenth more defenders in every camp, and a camp on each side of home.
+// New game plus has about a tenth more defenders in every camp but the stronghold, and a camp on each side of home.
 const plusOnly = count => PLUS ? count : 0;
 const settlements = [
   { name: "rat camp", kind: "rat", x: 1120, y: 1345, radius: 150, defenders: [[-62, 12], [58, 22], [0, 62, "slinger"], ...(PLUS ? [[4, -28]] : [])],
@@ -1087,7 +1094,7 @@ const settlements = [
   raccoonVillage([.74, .14], 4, 1, 6 + plusOnly(2), 1, 50, 3, { squad: PLUS ? 24 : 20, weapon: [2, 3], armor: [2, 3] }),
   raccoonVillage([.3, .8], 6, 2, 15 + plusOnly(3), 5, 100, 4, { squad: PLUS ? 30 : 26, weapon: [3, 0], armor: [2, 3] }),
   { name: "badger stronghold", kind: "badger", spot: [.87, .81], level: 4, radius: 530,
-    defenders: [[0, 44, "chieftain"], ...patrol(6, { wall: BADGER_WALL }, "shieldbearer", 3), ...inTents(BADGER_TENTS, 10 + plusOnly(6), PLUS ? 4 : 3),
+    defenders: [[...CHIEFTAIN_POST, "chieftain"], ...patrol(6, { wall: BADGER_WALL }, "shieldbearer", 3), ...inTents(BADGER_TENTS, 14, PLUS ? 4 : 3),
       ...[-60, -36, 36, 60].map(x => [x, -22, Math.abs(x) === 36 ? "shieldbearer" : undefined, "reserve"]),
       ...towerSpots(BADGER_WALL).map(([x, y]) => [x, y + 9, "archer", undefined, true])],
     hall: { kind: "keep", y: -60, size: 1, footprint: [[-160, -56], [160, -56], [160, 14], [-160, 14]] },
@@ -1110,9 +1117,8 @@ function wallPieces({ x, y, wall }) {
   for (const side of [-1, 1]) {
     run(GATE_HALF, half, dx => add("across", side * dx, bottom, across));
     run(top, sideGate[0], dy => add("down", side * half, dy + 24, down));
-    add("post", back + side * BACK_GATE_HALF, top, post);
-    for (const [dx, dy] of [[half, top], [half, sideGate[0]], [half, sideGate[1]], [half, bottom], [GATE_HALF, bottom]]) {
-      add(towers.some(([tx, ty]) => tx === side * dx && ty === dy) ? "tower" : "post", side * dx, dy, post);
+    for (const [dx, dy] of [[back + side * BACK_GATE_HALF, top], ...[[half, top], [half, sideGate[0]], [half, sideGate[1]], [half, bottom], [GATE_HALF, bottom]].map(([dx, dy]) => [side * dx, dy])]) {
+      add(towers.some(([tx, ty]) => tx === dx && ty === dy) ? "tower" : "post", dx, dy, post);
     }
   }
   return pieces;
@@ -3492,7 +3498,7 @@ const groupLabel = enemy => { const group = groupOf(enemy); return group.find(ot
 // Whether the King's squad would probably lose to an enemy and everyone who fights beside it. It weighs how fast each side
 // wears the other down against how much each can take, so it is a rough guess: the ground and the dodging decide the rest.
 // The estimate runs low against a camp, so its sign waits for a lower one. These come from scripted fights.
-const DANGER_BELOW = { wild: .8, rat: .65, raccoon: .65, badger: .58 }, DANGER_LINGERS = .05, SQUAD_RANGE = 600;
+const DANGER_BELOW = { wild: .8, rat: .65, raccoon: .65, badger: .45 }, DANGER_LINGERS = .05, SQUAD_RANGE = 600;
 const dangerBelow = enemy => enemy.site.settlement ? DANGER_BELOW[enemy.kind] ?? DANGER_BELOW.wild : DANGER_BELOW.wild;
 // Fighters fall one by one, and each who falls stops hitting. So many small fighters get less out of the same strength
 // than one big animal, which hits as hard as ever until it drops. One fighter gives 1, and a large group nears a half.

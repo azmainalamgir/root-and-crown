@@ -174,7 +174,7 @@ Five settlements can be raided. They are listed in `settlements` in `game.js`. T
 | Rat camp | On the way out, about 15 seconds from home | 2 | 11 rats, 8 of them in tents, 3 of those slingers | 80, 120, 60, 25 |
 | Raccoon village | Toward one side corner, about 28 seconds | 3 | A chieftain and 14 raccoons, 6 of them in tents and one a trapper | 120, 200, 100, 50 |
 | Larger raccoon village | Toward the other side corner, about 28 seconds | 3 | A chieftain and 25 raccoons, 15 of them in tents and 2 of them trappers | 120, 200, 100, 100 |
-| Badger stronghold | Near the opposite corner, about 40 seconds | 4 (chieftain 5) | A chieftain and 20 badgers, 10 of them in tents, 4 on towers and 3 with tall shields, then 4 more from the keep, 2 with tall shields | 120, 350, 180, 60 |
+| Badger stronghold | Near the opposite corner, about 40 seconds | 4 (chieftain 5) | A chieftain and 26 badgers, 14 of them in tents, 6 on towers and 3 with tall shields, then 4 more from the keep, 2 with tall shields | 120, 350, 180, 60 |
 
 Clearing the second rat camp frees 2 villagers, and the raccoon villages free 3 and 4 (`captives` in `settlements`). They walk home on their own and join the village even if it's full.
 
@@ -187,7 +187,7 @@ Once a camp is cleared, the King can build on some of them. A green hammer marks
 
 Every town hall shares one recruiting queue, and villagers arrive at the hall nearest the King. Costs and effects are in `BASES` in `game.js`.
 
-Rats live in tents, raccoons around a timber hall inside a log fence, and badgers around a stone keep inside a rampart. Walled camps have an open gate on each of their four sides; the back one at the stronghold is beside the keep, which would hide it. Four of the stronghold's archers stand on towers, two at the front gate and one at each side gate. They shoot from up to 250 pixels, over walls, and only arrows can reach them. When nobody else is left they climb down to fight. Near one, the view draws back and leans toward its hall. A few defenders patrol outside; the ones in the tents come out when the camp is alarmed and go back in once it has been quiet for 5 seconds. An alarmed camp attacks all at once, chieftain included, however far apart its defenders are, and gives up 450 pixels outside its clearing. Settlers and warriors who haven't met notice each other from 135 pixels.
+Rats live in tents, raccoons around a timber hall inside a log fence, and badgers around a stone keep inside a rampart. Walled camps have an open gate on each of their four sides; the back one at the stronghold is beside the keep, which would hide it. The badger chieftain keeps to one side of the keep, a different one from game to game (`HELD_SIDE`). Six of the stronghold's archers stand on towers, two at each gate except the one across from him (`OPEN_GATE`). They shoot from up to 250 pixels, over walls, and only arrows can reach them. When nobody else is left they climb down to fight. Near one, the view draws back and leans toward its hall. A few defenders patrol outside; the ones in the tents come out when the camp is alarmed and go back in once it has been quiet for 5 seconds. An alarmed camp attacks all at once, chieftain included, however far apart its defenders are, and gives up 450 pixels outside its clearing. Settlers and warriors who haven't met notice each other from 135 pixels.
 
 Each kind has a fighter of its own, listed in `SETTLER_ROLES`:
 
@@ -203,7 +203,7 @@ Chieftains slam the ground and throw back anyone inside the red circle. Tap **Do
 
 The badger chieftain gives 1.7 seconds on the first slam and 1.5 seconds on later slams before half health. The first slam cannot kill. At half health four reinforcements leave the keep one by one. New slams in this phase give 1.6 seconds of warning, cover a 125-pixel radius, and throw warriors back 95 pixels. The chieftain takes longer to attack again after each one. A slam that has already started keeps its original timing and radius.
 
-The scripted squad targets are 4 swordsmen and 3 archers with level-three stone gear, 8 and 8 with level-three bronze, then 11 and 11 with level-three iron weapons. For the stronghold, aim for 15 swordsmen and 15 archers with level-one steel weapons and level-three iron armor. Armor matters most there: with bronze, the same squad rarely wins from the front. Each camp's `calls` holds the squad and gear that its goal asks for, and the goal shows them beside what the player has (`campNeeds`).
+The scripted squad targets are 4 swordsmen and 3 archers with level-three stone gear, 8 and 8 with level-three bronze, then 11 and 11 with level-three iron weapons. For the stronghold, aim for 15 swordsmen and 15 archers with level-one steel weapons and level-three iron armor. Armor matters most there: with bronze, the same squad lost all 12 scripted fights from the front. With the full gear it won 10 of 14 at the chieftain's own gate and 71 of 74 at the others. Each camp's `calls` holds the squad and gear that its goal asks for, and the goal shows them beside what the player has (`campNeeds`).
 
 A raccoon chieftain takes half damage while three or more of his fighters stand (`isGuarded`), shown by a shield over his head. Warriors leave him for last unless the player orders them to attack him.
 
