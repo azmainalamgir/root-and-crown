@@ -5250,8 +5250,8 @@ const PERKS = PLUS ? {
 } : {
   march: { camp: "smaller", name: "Swift march", text: "The King and his squad walk 15% faster." },
   rations: { camp: "smaller", name: "Trail rations", text: "The squad heals slowly between fights, anywhere." },
-  wall: { camp: "larger", name: "Shield wall", text: "Swordsmen take 15% less damage." },
-  volley: { camp: "larger", name: "Quick arrows", text: "Archers shoot 20% faster." },
+  wall: { camp: "larger", name: "Shield wall", text: "Swordsmen take 10% less damage." },
+  volley: { camp: "larger", name: "Quick arrows", text: "Archers shoot 25% faster." },
 };
 const perks = new Set();
 const MILITIA_MOST = 6, MILITIA_REACH = 450, MILITIA_HEALTH = 60, MILITIA_ATTACK = 10;
@@ -5260,8 +5260,8 @@ const raidWarning = () => RAID_WARNING + (perks.has("towers") ? 15 : 0);
 const towerRange = () => TOWER_RANGE * (perks.has("towers") ? 1.3 : 1);
 const marchBoost = () => perks.has("march") ? 1.15 : 1;
 const RATIONS_PER_SECOND = 2, RATIONS_AFTER = 5; // healing on the way, once this long has passed since the last blow
-const wallShare = job => job === "swordsman" && perks.has("wall") ? .85 : 1;
-const shotSeconds = job => ATTACK_SECONDS / (job === "archer" && perks.has("volley") ? 1.2 : 1);
+const wallShare = job => job === "swordsman" && perks.has("wall") ? .9 : 1;
+const shotSeconds = job => ATTACK_SECONDS / (job === "archer" && perks.has("volley") ? 1.25 : 1);
 // The kind of camp a perk is still owed for, if any. A game that is already won owes no more gifts.
 const giftCamps = { smaller: () => mainCamps[2], larger: () => mainCamps[3] };
 const owedPerk = () => PLUS ? ["rat", "raccoon"].find(kind => settlements.filter(camp => camp.kind === kind && camp.cleared).length >
