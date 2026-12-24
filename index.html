@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#6b4a35">
   <link rel="icon" href="data:,">
   <title>Root and Crown</title>
-  <link rel="stylesheet" href="style.css?v=94364937">
-  <script src="game.js?v=9211f1ee" defer></script>
+  <link rel="stylesheet" href="style.css?v=3de469ba">
+  <script src="game.js?v=62980ac9" defer></script>
 </head>
 <body>
   <main class="game" aria-label="Root and Crown">
@@ -134,7 +134,6 @@
 
     <div class="action-stack" aria-label="Nearby actions and squad orders">
       <div class="context-actions" aria-label="Nearby actions">
-        <button id="fight-boar" class="button" type="button" aria-keyshortcuts="F" aria-pressed="false" hidden>Fight boar <kbd>F</kbd></button>
         <button id="fall-back" class="button" type="button" hidden>Fall back</button>
         <button id="fly-action" class="button" type="button" aria-keyshortcuts="Q" aria-pressed="false" hidden>Fly <kbd>Q</kbd></button>
         <button id="boat-action" class="button" type="button" aria-keyshortcuts="C" hidden></button>
@@ -144,6 +143,9 @@
         <button id="claim-camp" class="button" type="button" aria-keyshortcuts="N" hidden></button>
         <button id="barracks-action" class="button" type="button" aria-keyshortcuts="E" hidden>Train warriors <kbd>E</kbd></button>
         <button id="town-hall-action" class="button" type="button" aria-keyshortcuts="E" hidden>Recruit villager <kbd>E</kbd></button>
+      </div>
+      <div class="fight-slot">
+        <button id="fight-boar" class="button" type="button" aria-keyshortcuts="F" aria-pressed="false" hidden>Fight boar <kbd>F</kbd></button>
       </div>
       <div class="squad-actions" role="group" aria-label="Squad orders" hidden>
         <button class="button" type="button" data-squad="follow" aria-pressed="true">Follow</button>

@@ -294,9 +294,13 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 @media (hover: hover) { .context-actions .button.primary-action:hover { background: #48702f; } }
 .context-actions #claim-camp { flex-wrap: wrap; column-gap: 10px; row-gap: 0; background: var(--gold); }
 .context-actions #claim-camp .cost { font-size: 15px; }
-.context-actions #fight-boar.primary-action { background: var(--red); }
+/* Fight and Dodge have the place right above the orders to themselves. Other actions stand to its left, above the counts. */
+.fight-slot { display: flex; flex-direction: column; justify-content: flex-end; }
+.action-stack:has(.squad-actions:not([hidden])) .context-actions { position: absolute; right: calc(100% + 8px); bottom: 56px; }
+.fight-slot #fight-boar { background: var(--parchment); }
+.fight-slot #fight-boar.primary-action { background: var(--red); color: #fffbea; }
 .context-actions #fall-back { background: var(--gold); }
-.context-actions #fight-boar.primary-action.dodge {
+.fight-slot #fight-boar.primary-action.dodge {
   background: linear-gradient(to right, #79401c var(--dodge-time-left, 100%), #edba3c 0) left bottom / 100% 5px no-repeat, #f6cf4b;
   color: #3b2a20;
   min-height: 60px;
@@ -316,7 +320,7 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 .squad-count canvas { width: 34px; height: 34px; margin-top: -4px; }
 .squad-count b { font-size: 17px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
 .squad-count .none { opacity: .5; }
-@media (max-width: 760px) { .squad-count { bottom: calc(var(--nav-height) + 24px); } } /* clear of the main buttons */
+@media (max-width: 760px) { .squad-count { bottom: calc(var(--nav-height) + 24px); } .action-stack:has(.squad-actions:not([hidden])) .context-actions { bottom: calc(var(--nav-height) + 80px); } } /* clear of the main buttons */
 .game:has(#help:not([hidden]), #build-menu:not([hidden]), #village-dialog[open]) .action-stack { visibility: hidden; }
 
 .movement-hint { position: absolute; z-index: 1; left: 50%; bottom: calc(var(--bottom) + 8px); padding: 7px 14px; border-radius: 12px; background: #43302ab8; color: var(--cream); font-size: 13px; transform: translateX(-50%); pointer-events: none; }
@@ -573,13 +577,11 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   .thumbstick.active { display: grid; }
 }
 @media (hover: none) and (pointer: coarse) {
-  .keyboard-help, .context-actions kbd { display: none; }
+  .keyboard-help, .action-stack kbd { display: none; }
   .touch-help { display: block; }
   .help-section li .touch-help { display: inline; }
   /* On touch screens, tapping the tree, rock or enemy itself does this. Dodge has no such tap, so it stays. */
   #resource-order, #fight-boar:not(.dodge) { display: none; }
-  /* The stack is anchored at the bottom, so its last nearby action sits right above the squad orders. */
-  .context-actions #fight-boar.dodge { order: 1; }
 }
 
 /* One card at a time on phones. Expanded events temporarily take the goal's place. */
@@ -658,7 +660,9 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   .main-nav button { flex: 1; min-width: 0; width: auto; font-size: 13px; }
   .main-nav .icon { width: 21px; height: 21px; }
   .action-stack { bottom: calc(var(--above-nav) + 8px); width: 182px; gap: 8px; }
-  .context-actions .button:not(.dodge) { min-height: 42px; font-size: 14px; }
+  .context-actions .button { min-height: 42px; padding: 0 10px; font-size: 14px; }
+  /* As wide as the space left of the orders, whatever the screen's width. */
+  .action-stack:has(.squad-actions:not([hidden])) .context-actions { bottom: 46px; width: calc(100vw - var(--left) - var(--right) - 190px); }
   .squad-actions .button { position: relative; min-height: 38px; padding: 0 3px; font-size: 13.5px; }
   /* Compact enough that both Train buttons stay in view while warriors train. */
   .train-card { grid-template-columns: 62px 1fr; margin-top: 6px; padding: 5px 11px 9px; }
