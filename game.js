@@ -2519,7 +2519,7 @@ function refreshBarracks() {
   refreshUpgrades();
 }
 const warriorCount = (job, count) => `${count} ${job === "swordsman" ? (count === 1 ? "swordsman" : "swordsmen") : (count === 1 ? "archer" : "archers")}`;
-// A bar split between swordsmen and archers in proportion, so the balance shows at a glance.
+// A bar split between swordsmen and archers in exact proportion. The counts stand above it, so a small share can be a sliver.
 function refreshSquadSplit(swordsman, archer) {
   const total = swordsman + archer, split = document.querySelector("#squad-split");
   split.hidden = !total;
@@ -2528,7 +2528,7 @@ function refreshSquadSplit(swordsman, archer) {
     const part = split.querySelector(`[data-split="${job}"]`);
     part.hidden = !count;
     part.style.flexGrow = count;
-    part.textContent = warriorCount(job, count);
+    split.querySelector(`[data-split-count="${job}"]`).textContent = warriorCount(job, count);
   }
 }
 // The + at each end of the bar moves a warrior to that side. The line below compares the two sides in the same order.
