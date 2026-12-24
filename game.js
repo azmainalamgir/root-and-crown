@@ -4608,30 +4608,33 @@ function updateTowers() {
 }
 // The home guard: warriors who stay by the home campfire, whatever the squad is told, and take on raiders in the village.
 const homeGuard = () => workers.filter(fox => isWarrior(fox) && fox.guard);
-function changeHomeGuard(change) {
-  const group = workers.filter(fox => isWarrior(fox) && Boolean(fox.guard) === change < 0 && !isAboard(fox));
-  // Take from whichever kind there is more of, so that both groups stay mixed, and the nearest to home first.
-  const many = job => group.filter(fox => fox.assignment === job).length;
-  const job = many("swordsman") >= many("archer") ? "swordsman" : "archer";
+function changeHomeGuard(job, change) {
+  // The nearest to home first.
   const home = fox => Math.hypot(fox.x - clearing.x, fox.y - clearing.y);
-  const fox = group.filter(fox => fox.assignment === job).sort((a, b) => home(a) - home(b))[0];
+  const fox = workers.filter(fox => fox.assignment === job && Boolean(fox.guard) === change < 0 && !isAboard(fox)).sort((a, b) => home(a) - home(b))[0];
   if (!fox) return;
   fox.guard = change > 0;
   fox.combatPath = fox.opponent = null;
   refreshBarracks();
   needsDraw = true;
 }
+// A table of who marches with the King and who stays, in place of the bar that only counts each kind.
 function refreshHomeGuard() {
-  const panel = document.querySelector("#home-guard"), warriors = workers.filter(isWarrior).length, guards = homeGuard().length;
-  panel.hidden = !PLUS || !warriors;
+  const panel = document.querySelector("#home-guard");
+  panel.hidden = !PLUS || !workers.some(isWarrior);
   if (panel.hidden) return;
-  panel.querySelector("output").textContent = guards;
-  const [fewer, more] = panel.querySelectorAll("button");
-  fewer.disabled = !guards;
-  more.disabled = guards === warriors;
+  document.querySelector("#squad-split").hidden = true;
+  for (const cell of panel.querySelectorAll("[data-guard]")) {
+    const job = cell.dataset.guard, all = workers.filter(fox => fox.assignment === job).length;
+    const guards = homeGuard().filter(fox => fox.assignment === job).length, [fewer, more] = cell.querySelectorAll("button");
+    cell.querySelector("output").textContent = guards;
+    fewer.disabled = !guards;
+    more.disabled = guards === all;
+    panel.querySelector(`[data-marching="${job}"]`).textContent = all - guards;
+  }
 }
 for (const button of document.querySelectorAll("#home-guard button")) {
-  button.addEventListener("click", () => changeHomeGuard(Number(button.dataset.change)));
+  button.addEventListener("click", () => changeHomeGuard(button.parentElement.dataset.guard, Number(button.dataset.change)));
 }
 
 function enemyName(enemy) {
@@ -5084,6 +5087,7 @@ const squadCount = document.querySelector("#squad-count");
 function refreshSquadCount(swordsman, archer) {
   squadCount.hidden = !swordsman && !archer;
   if (squadCount.hidden) return;
+  squadCount.classList.toggle("kings", homeGuard().length > 0); // a crown, as these are only the ones who follow the King
   const gear = ["swordsman", "archer"].flatMap(job => Object.values(upgrades[job]).map(ladder => ladder.tool)).join();
   if (squadCount.dataset.gear !== gear) {
     squadCount.dataset.gear = gear;

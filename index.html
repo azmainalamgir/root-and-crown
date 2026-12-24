@@ -221,8 +221,12 @@
               <div><span data-split="swordsman"></span><span data-split="archer"></span></div>
             </div>
             <p id="barracks-summary"></p>
-            <div id="home-guard" class="staffing-controls" hidden>
-              <div><span class="icon army" aria-hidden="true"></span><span class="staff-label">Home guard<small>Protects the village</small></span><button type="button" data-change="-1" aria-label="One fewer warrior on home guard">−</button><output></output><button type="button" data-change="1" aria-label="One more warrior on home guard">+</button></div>
+            <div id="home-guard" class="staffing-controls" role="group" aria-label="Who follows the King and who guards the village" hidden>
+              <div>
+                <span></span><small>Swordsmen</small><small>Archers</small>
+                <span class="staff-label"><span class="icon crown" aria-hidden="true"></span>With King</span><output data-marching="swordsman"></output><output data-marching="archer"></output>
+                <span class="staff-label"><span class="icon army" aria-hidden="true"></span>Home guard</span><span data-guard="swordsman"><button type="button" data-change="-1" aria-label="One fewer swordsman at home">−</button><output></output><button type="button" data-change="1" aria-label="One more swordsman at home">+</button></span><span data-guard="archer"><button type="button" data-change="-1" aria-label="One fewer archer at home">−</button><output></output><button type="button" data-change="1" aria-label="One more archer at home">+</button></span>
+              </div>
             </div>
             <ul id="training-list" aria-label="Training now" hidden></ul>
             <div class="train-card" data-train="swordsman">
