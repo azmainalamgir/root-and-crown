@@ -18,7 +18,7 @@ python3 -m http.server 8000
 | Settlement action | Press E near the hall to recruit, or near a barracks to manage training |
 | Field action | Click or tap a visible enemy, tree or rock to order warriors or workers there; or press F for the nearest action (fighting takes priority) |
 | See the whole map | Tap the minimap, or press M; the game waits while the map is open |
-| Main menus | Tap Build, Villagers, Warriors or Upgrades along the bottom, or press B, V, G or U from anywhere |
+| Main menus | Tap Build, Villagers, Train or Upgrades along the bottom, or press B, V, G or U from anywhere |
 | Recruit an idle villager | Click or tap the town hall, then Recruit villager |
 | Open town hall by keyboard | Approach the town hall and press T |
 | Queue a villager | Press E near the hall, or use the Villagers menu from anywhere |
@@ -141,9 +141,9 @@ Keep them few. A popup has about five words, a goal's line about eight, and a ro
 
 ## Combat test
 
-Build a barracks and approach it, then tap **Train warriors** (or press G anywhere). Pick Swordsmen or Archers and tap **Train** to queue a villager without a job or one who picked their own, even in the middle of work. Training takes 10 seconds after the villager reaches the barracks; queued villagers train one at a time per barracks. When everyone has a job the player gave them, the order claims the next villager on the way, or the button becomes **Recruit and train** and recruits one for it, for 25 food in all (`trainingOffer`). A waiting order goes to whoever is free first (`enlistTrainees`). The line shows who is training now, then how many swordsmen and archers wait. Tapping one of these cancels a warrior and returns the 15 food. The buttons themselves say what is missing, and the line has a fixed height, so the menu never moves under a finger. The timer and queue count appear over the barracks. Training costs 15 food and becoming a warrior is permanent.
+Build a barracks, open **Train** (or press G anywhere) and set how many swordsmen, archers and, once learned, spearmen you want. The village works toward that plan by itself (`armyPlan`, `updateArmy`): it recruits while there is food and room, and trains whoever has no job from the player, even in the middle of work. A few villagers always stay at work (`WORKERS_KEPT`), and warriors lost in a fight are replaced. Training costs 15 food and takes 10 seconds after the villager reaches the barracks, one at a time per barracks, with at most two in a line so that food isn't tied up. Each card shows how many are ready out of how many are wanted and, while one trains, a strip along its edge with the seconds left. The line beside the title says what the army is waiting for, if anything (`armyStatus`). Lowering the plan cancels whoever is still in line, for a full refund. While the army is short, the bar under the resources shows "4 / 8".
 
-Each kind has a **−** and a **+** under the squad bar of the Warriors menu. A **−** moves a warrior to the gray part of the bar (`freeWarrior`), and a **+** gives a gray one its kind, or takes one from the largest other kind when none is gray (`giverTo`). Gray warriors keep their kind until a **+** changes them, and closing the menu clears the marks. It is free and instant. It works anywhere except during a fight. Upgrades belong to the job, so a switched warrior uses the new job's gear at once. They keep the same share of health, so switching never heals (`switchWarrior`). The town hall shows the number of workers, idle villagers, warriors, and trainees. Under the resource bar, a bar splits the King's squad by kind, each part with its weapon and count (`refreshSquadCount`); a tap on it opens Warriors.
+A lower plan sends nobody away. Extra warriors switch to a kind that is short, for free, at once and anywhere, except during a fight (`switchWarrior`). They use the new kind's gear at once and keep their share of health. The town hall shows the number of workers, idle villagers, warriors, and trainees. Under the resource bar, a bar splits the King's squad by kind, each part with its weapon and count (`refreshSquadCount`); a tap on it opens Train.
 
 Follow makes warriors escort the King and fight nearby enemies; Retreat immediately stops squad attacks and keeps them following without re-engaging. Select Follow to fight again. Near a town hall or outpost, Defend posts the warriors around its campfire clearing: they stay when the King leaves, heal there, and fight only enemies that come within `GUARD_RANGE` of it. Follow, Retreat or an order to fight calls them away. A boar roams a territory southeast of town. Defeating it adds 15 food at once; after it or the wildcat falls, a boar, a wildcat or two or three weasels appear somewhere else near home after 3–5 minutes of active play, out of view (`returningNearHome`). The first boar and wildcat always wait where the goals lead. Villager warriors die permanently; the King returns to town with surviving warriors and no resource penalty for this test. Refreshing resets the settlement.
 
@@ -202,7 +202,7 @@ Once a camp is cleared, the King can build on some of them. A green hammer marks
 | Built at | Building | Cost | What it does |
 | --- | --- | --- | --- |
 | Second rat camp | Outpost | 100 wood, 30 stone | Campfire that heals, drop-off for every supply, view of the land around it |
-| Raccoon villages | Town hall | 400 wood, 100 stone | All of that, room for 5 more villagers, and one more villager recruited at a time |
+| Raccoon villages | Town hall | 300 wood, 100 stone | All of that, room for 5 more villagers, and one more villager recruited at a time |
 
 Every town hall shares one recruiting queue, and villagers arrive at the hall nearest the King. Costs and effects are in `BASES` in `game.js`.
 
@@ -270,8 +270,8 @@ Once the wildcat is beaten, a special event is announced about every 5 minutes, 
 | Event | What happens | Reward |
 | --- | --- | --- |
 | Golden grove | Six trees near home turn gold; tapping one sends the villagers to chop them all | 100 wood each |
-| Traveling trader | An otter waits by the campfire for one swap | Takes whichever of food, wood and stone there is most of, for one of the other two (`TRADES`). Never iron |
-| Stranded villagers | Wild animals have three villagers cornered; needs 2 warriors | All three join, even past the population limit |
+| Traveling trader | An otter waits by the campfire for up to two swaps, one by one or both at once | Takes whichever of food, wood and stone there is most of, for one of the other two (`TRADES`). Never iron |
+| Stranded villagers | Wild animals have three villagers cornered; needs 2 warriors | All three join, and bring their own room (`newcomers`) |
 | Giant boar | One huge boar with a ground slam to dodge; needs 5 warriors and a cleared settlement | Wood and stone (`BEAST_LOOT`) |
 
 Three **ore veins** also lie on the map from the start of a game, unannounced, until the King finds them. Wild animals guard each one, and beating them wins 10 iron. Hawks guard one of the veins, so it takes archers. They show on the maps as orange diamonds once found.
@@ -296,7 +296,7 @@ Two plans are won at camps (`plans`). The larger rat camp has the one for spearm
 
 ### Upgrades and the bear
 
-The Warriors menu trains swordsmen, archers and, once learned, spearmen, and shows their stats. The Upgrades menu, with its own main button (or press U), shows the gear of swordsmen, spearmen, archers or the King, starting with swordsmen each time. Swordsmen and archers each have a weapon ladder and an armor ladder, and an upgrade applies to every warrior of that kind. A ladder has five tools with three small levels each: buy all three levels, then the next tool. Each level adds 1 point and each new tool starts 5 points above the last one's start. Weapons add attack; armor adds defense. Each King instead has three levels of his own gear: antlers for the Stag, a war banner for the Wolf, flight feathers for the Owl. The second costs 200 wood and 40 stone, the third 400 wood and 80 stone, and each raises his boost.
+The Train menu sets the size of the army. Spearmen are learned there too, once their plan is found; until then their row shows an outline. All main menus share one height (`--menu`), except on a sideways phone. The Upgrades button (or U) opens a low tray over the running game with the next upgrade of every kind of gear, under the warrior it is for and always in the same place (`traySpots`, `trayOffer`); the shield lies under both swordsmen and spearmen, who share it. A tap buys it. A number on the button counts what the village can pay for now. The tray closes when a fight starts. The full Upgrades menu, behind **All gear**, shows the gear of swordsmen, spearmen, archers or the King, starting with swordsmen each time. Swordsmen and archers each have a weapon ladder and an armor ladder, and an upgrade applies to every warrior of that kind. A ladder has five tools with three small levels each: buy all three levels, then the next tool. Each level adds 1 point and each new tool starts 5 points above the last one's start. Weapons add attack; armor adds defense. Each King instead has three levels of his own gear: antlers for the Stag, a war banner for the Wolf, flight feathers for the Owl. The second costs 200 wood and 40 stone, the third 400 wood and 80 stone, and each raises his boost.
 
 | Tool | Buying the tool | Its three levels |
 | --- | --- | --- |

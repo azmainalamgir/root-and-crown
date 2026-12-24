@@ -70,8 +70,8 @@ const BUILDING_SCALE = 1.2;
 // Gathering speed, warrior attack or flight range is multiplied by it. The King himself doesn't fight, so health is his only stat.
 // These are balance guesses, to tune in play.
 const rulers = {
-  stag: { name: "Stag King", boost: "Gathering speed", gear: ["Mossy antlers", "Leafy antlers", "Golden antlers"], effect: "Villagers chop, mine, farm and walk faster.", gathering: [1.05, 1.08, 1.1], health: 200 },
-  wolf: { name: "Wolf King", boost: "Warrior attack", gear: ["Tattered banner", "Pack banner", "Royal banner"], effect: "Swordsmen and archers hit harder.", might: [1.05, 1.08, 1.1], health: 220 },
+  stag: { name: "Stag King", boost: "Gathering speed", shortBoost: "speed", gear: ["Mossy antlers", "Leafy antlers", "Golden antlers"], effect: "Villagers chop, mine, farm and walk faster.", gathering: [1.05, 1.08, 1.1], health: 200 },
+  wolf: { name: "Wolf King", boost: "Warrior attack", shortBoost: "attack", gear: ["Tattered banner", "Pack banner", "Royal banner"], effect: "Swordsmen and archers hit harder.", might: [1.05, 1.08, 1.1], health: 220 },
   owl: { name: "Owl King", boost: "Flight range", gear: ["Downy feathers", "Swift feathers", "Golden feathers"], effect: "Range is how far he can fly from takeoff. Better feathers shorten or remove the wait after landing.", range: [850, 1100, null], cooldown: [10, 5, 0], health: 160 },
 };
 const deliveryPoint = [townHall.x, townHall.y + 35];
@@ -127,7 +127,7 @@ const barracksButton = document.querySelector("#barracks-action");
 const barracksPanel = document.querySelector("#barracks-panel");
 const villagersPanel = document.querySelector("#villagers-panel");
 let selectedBarracks = null;
-// The Warriors menu shows one kind of warrior at a time.
+// The Upgrades menu shows one kind of warrior at a time.
 let shownWarrior = "swordsman", barracksTab = "train";
 const arrows = [];
 const snares = [];
@@ -190,10 +190,12 @@ let goalPath = null; // { menu, target() } or { menu: "build", building }, and `
 let goalMarks = [];
 const guideTo = (menu, target) => ({ menu, target });
 function goalMark() {
-  const { menu, target, building, short } = goalPath;
+  const path = goalPath, { menu, target, building, short } = path;
   if (short?.length) return null;
   if (placement) return placement.name === building && !placeButton.disabled ? placeButton : null;
   const open = buildMenu.hidden ? shownMenu() : "build";
+  const tile = !upgradeTray.hidden && upgradeTray.querySelector(`[data-offer="${path.offer}"]`);
+  if (tile) return tile.disabled ? null : tile;
   if (open !== menu) return document.querySelector(menu === "build" ? "#build-toggle" : MENU_BUTTONS[menu]);
   const button = target?.();
   return button && !button.disabled ? button : null;
@@ -227,10 +229,7 @@ const jobAction = (job, label) => ({ label, act: () => changeStaffing(job, 1) })
 const staffButton = job => document.querySelector(`[data-staff="${job}"] [data-change="1"]`);
 const recruitPath = guideTo("villagers", () => recruitButton);
 const openRecruiting = { label: "Open Villagers", act: () => openVillageDialog(), path: recruitPath };
-const trainPath = job => guideTo("train", () => document.querySelector(`[data-train="${job}"] .button`));
-// Swordsmen and archers in turn, so that a new squad has both.
-const nextRecruitKind = () => workers.filter(fox => fox.assignment === "archer").length < workers.filter(fox => fox.assignment === "swordsman").length ? "archer" : "swordsman";
-const openTrainingMenu = { label: "Open Warriors", act: () => openBarracks(), get path() { return trainPath(nextRecruitKind()); } };
+const openTrain = job => ({ label: "Open Train", act: () => openBarracks(), path: guideTo("train", () => barracksPanel.querySelector(`[data-train="${job}"] [data-plan="1"]`)) });
 function supplyBlocker(cost) {
   const missing = missingSupplies(cost);
   if (!missing.length) return null;
@@ -263,12 +262,15 @@ function jobBlocker() {
   const job = ["wood", "stone", "food"].find(name => canTakeJob(name) && hasWork(name));
   return job ? { text: "Tap + beside a job.", label: "Open Villagers", act: () => openVillageDialog(), path: guideTo("villagers", () => staffButton(job)) } : null;
 }
-function trainingBlocker() {
-  if (workers.some(fox => fox.assignment === "training")) return { text: "In training." };
-  if (waitingTrainees()) return { text: "Waiting for a villager." };
-  const offer = trainingOffer();
-  if (offer.full) return { text: "No room. Build a cottage." };
-  return supplyBlocker(offer.cost) ?? { text: offer.recruit ? "Recruit one to train." : "A villager is ready.", ...openTrainingMenu };
+// What holds back an army of `size`, or of one kind: the player hasn't asked for that many yet, or the village is still at it.
+function armyBlocker(size, kind = null) {
+  const asked = kind ? armyPlan[kind] : WARRIOR_JOBS.reduce((sum, job) => sum + armyPlan[job], 0);
+  // Swordsmen and archers in turn, so that a new squad has both.
+  if (asked < size) return { text: kind ? "Tap + beside them." : `Ask for ${size} warriors.`, ...openTrain(kind ?? (armyPlan.archer < armyPlan.swordsman ? "archer" : "swordsman")) };
+  if (trainingLine().length) return { text: "In training." };
+  const text = (armyStatus() || "Training soon") + ".";
+  if (text.startsWith("No room") && !constructionSites.some(site => site.kind === "cottage" && site.progress < 1)) return { ...buildingBlocker("Cottage", "cottage", Infinity), text };
+  return text === "Waiting for food." ? { text, path: { short: ["food"] } } : { text };
 }
 const isHurt = unit => unit.hp < unit.maxHp;
 function squadHurt() {
@@ -279,7 +281,7 @@ function squadHurt() {
 function squadBlocker(size) {
   if (!tutorial) return null;
   const squad = workers.filter(isWarrior);
-  return squad.length < size ? { text: size === 1 ? "You have no warriors." : `You have ${squad.length} of ${size} warriors.`, ...openTrainingMenu } : null;
+  return squad.length < size ? armyBlocker(size) : null;
 }
 // A goal to fight gives way to a goal to heal while the squad is badly hurt, until it is nearly well again.
 const HEALED_ENOUGH = .95;
@@ -293,25 +295,14 @@ const HEAL_GOAL = { title: "Heal at a campfire", waypoint: () => nearestFire(kin
 function weaponBlocker() {
   const progress = ({ weapon: { tool, level } }) => tool * 10 + level;
   const job = progress(upgrades.archer) > progress(upgrades.swordsman) ? "archer" : "swordsman", next = nextUpgrade(job, "weapon");
-  return supplyBlocker(next.cost) ?? { text: next.label === "Improve" ? "You can buy a level now." : "You can buy it now.", label: "Open Upgrades", act: () => openBarracks("upgrades"),
-    path: guideTo("upgrades", () => shownWarrior === job ? barracksPanel.querySelector('[data-upgrade="weapon"]') : warriorTab(job)) };
+  return supplyBlocker(next.cost) ?? { text: next.label === "Improve" ? "You can buy a level now." : "You can buy it now.", label: "Open Upgrades", act: openUpgradeTray,
+    path: { offer: `${job}-weapon`, ...guideTo("upgrades", () => shownWarrior === job ? barracksPanel.querySelector('[data-upgrade="weapon"]') : warriorTab(job)) } };
 }
 const warriorTab = job => barracksPanel.querySelector(`[data-warrior-tab="${job}"]`);
-// Where spearmen are learned.
-const spearLesson = guideTo("upgrades", () => shownWarrior === "spearman" ? document.querySelector("#learn-spearman") : warriorTab("spearman"));
-function openSpearLesson() {
-  openBarracks("upgrades");
-  shownWarrior = "spearman";
-  refreshBarracks();
-  refreshGoalPath();
-}
+const spearLesson = { offer: "spearman-weapon", ...guideTo("train", () => barracksPanel.querySelector('[data-train="spearman"] [data-learn]')) };
 function spearmanBlocker() {
-  if (!learned.spearman) return supplyBlocker(SPEAR_COST) ?? { text: "You can learn it now.", label: "Learn", act: openSpearLesson, path: spearLesson };
-  if (workers.some(fox => fox.assignment === "training")) return { text: "In training." };
-  // In a full village, a warrior can change weapons instead.
-  if (trainingOffer().full) return { text: "No room. Tap + to switch a warrior.", ...openTrainingMenu, path: guideTo("train", () => document.querySelector('[data-switch="spearman"]')) };
-  const blocker = trainingBlocker();
-  return blocker.act === openTrainingMenu.act ? { ...blocker, path: trainPath("spearman") } : blocker;
+  if (!learned.spearman) return supplyBlocker(SPEAR_COST) ?? { text: "You can learn it now.", label: "Open Train", act: () => openBarracks(), path: spearLesson };
+  return armyBlocker(1, "spearman");
 }
 // The goal to beat a camp. Until the King has seen it, the goal leads to a wide area around it, and says nothing more once he
 // is inside. A full minute of looking around makes the area smaller. It never says what squad or gear to bring: that is
@@ -454,7 +445,7 @@ function refreshOpeningGuide() {
       hint: "Build it by trees, far from home." },
     { basic: true, done: done.barracks, passes: true, title: "Build a barracks", blocker: () => buildingBlocker("Barracks", "barracks"),
       hint: "It turns villagers into warriors." },
-    { basic: true, done: done.twoWarriors, passes: true, title: `Train 2 warriors (${fighters} / 2)`, blocker: trainingBlocker,
+    { basic: true, done: done.twoWarriors, passes: true, title: `Train 2 warriors (${fighters} / 2)`, blocker: () => armyBlocker(2),
       hint: "They stay warriors for good." },
     { basic: true, done: done.boar, fights: true, waypoint: () => huntWaypoint("boar"), passes: true, title: "Defeat the boar", blocker: () => squadBlocker(2),
       hint: TOUCH ? "Walk up to it. Your warriors attack by themselves." : "Walk up to it, then press Fight." },
@@ -685,14 +676,14 @@ function closeUnlock() { unlocked = unlockShownAt = null; unlockCard.hidden = tr
 function updateUnlock() {
   if (!unlocked) return;
   if (unlockShownAt === null) {
-    if (!banner.hidden || inFight() || placement || villageDialog.open || !buildMenu.hidden || !help.hidden) return;
+    if (!banner.hidden || inFight() || placement || villageDialog.open || !buildMenu.hidden || !upgradeTray.hidden || !help.hidden) return;
     unlockShownAt = villageTime;
     unlockCard.querySelector("strong").textContent = unlocked.title;
     unlockCard.querySelector("p").textContent = unlocked.text;
     unlocked.draw(unlockCard.querySelector("canvas"));
   }
   if (villageTime - unlockShownAt > UNLOCK_SECONDS || villageDialog.open) { closeUnlock(); return; }
-  unlockCard.hidden = inFight() || Boolean(placement) || !buildMenu.hidden || !help.hidden;
+  unlockCard.hidden = inFight() || Boolean(placement) || !buildMenu.hidden || !upgradeTray.hidden || !help.hidden;
 }
 unlockCard.querySelector(".button").addEventListener("click", () => { const { open } = unlocked; closeUnlock(); open(); });
 unlockCard.querySelector(".close-button").addEventListener("click", closeUnlock);
@@ -895,7 +886,7 @@ const emblemCosts = [null, { wood: 200, stone: 40 }, { wood: 400, stone: 80 }];
 const STEEL = 4, SPEAR_COST = { wood: 100, iron: 10 };
 const plans = {
   spearman: { camp: () => mainCamps[1], title: "Spearmen unlocked!", text: "Strong against boars, bears and chieftains.",
-    draw: canvas => drawPortrait(canvas, "fox", "spearman"), open: () => openSpearLesson(), from: "The larger rat camp has the plan." },
+    draw: canvas => drawPortrait(canvas, "fox", "spearman"), open: () => { openBarracks(); refreshGoalPath(); }, from: "The larger rat camp has the plan." },
   steel: { camp: () => mainCamps[3], title: "Steel gear unlocked!", text: "The best weapons and armor.",
     draw: canvas => drawTool(canvas, "swordsman", "weapon", STEEL), open: () => openBarracks("upgrades"), from: "The larger raccoon village has the plan" },
 };
@@ -2772,11 +2763,18 @@ function hasWork(job) {
 // Villagers left without a job pick one themselves, and may change it as the village's needs change. A job from the player
 // stays as it is. The first few seconds are the player's, and so is the first order of a new game.
 const JOB_WAIT = 5, FIRST_ORDER_WAIT = 30;
-const PLENTY = { food: 300, stone: 200 }, TOO_MUCH = 1.4;
+// Wood is what buildings and gear mostly cost, so food and stone only get villagers while they run short. An army that is still
+// growing needs more food.
+const PLENTY = { get food() { return WARRIOR_JOBS.some(job => armyShort(job) > 0) ? 300 : 150; }, stone: 120 }, TOO_MUCH = 1.4;
 // How well a supply is doing, counting who works on it. The village uses at least four times as much wood as stone.
 const supplyLevel = job => (resources[job] + 40 * workers.filter(fox => fox.assignment === job).length) / (job === "wood" ? 4 : 1);
+// Training takes woodcutters before farmers, so without this a small village can end up with farmers alone, and no wood for a
+// cottage. One villager stays on wood while it is scarce, unless there is hardly any food. `least` is the food that allows it.
+const SCARCE_WOOD = 150; // enough for a cottage or a quarry
+const needsWoodcutter = (least, others = workers) => resources.wood < SCARCE_WOOD && resources.food >= least && hasWork("wood") && !others.some(fox => fox.assignment === "wood");
 function pickJob(fox) {
   const open = ["food", "stone", "wood"].filter(job => hasWork(job) && !(fox.avoid?.job === job && villageTime < fox.avoid.until));
+  if (open.includes("wood") && needsWoodcutter(3 * TRAIN_COST.food)) return "wood";
   if (open.includes("food") && resources.food < PLENTY.food) return "food";
   if (open.includes("wood") && open.includes("stone")) {
     const spare = finishedQuarries().some(site => !staffOf(site));
@@ -2821,13 +2819,15 @@ function updateJobs() {
     if (fox) takeJob(fox, job);
     return Boolean(fox);
   };
+  if (needsWoodcutter(3 * TRAIN_COST.food) && move(picked.filter(fox => fox.assignment === "food"), "wood")) return;
+  const lastWoodcutter = fox => fox.assignment === "wood" && needsWoodcutter(TRAIN_COST.food, workers.filter(other => other !== fox));
   const farm = resources.food < PLENTY.food && completedFarms().find(farm => !staffOf(farm));
-  if (farm && move(gatherers(), "food", farm)) return;
+  if (farm && move(gatherers().filter(fox => !lastWoodcutter(fox)), "food", farm)) return;
   const stone = supplyLevel("stone"), wood = supplyLevel("wood"), chop = hasWork("wood");
   const quarry = resources.stone < PLENTY.stone && stone < 2 * wood && finishedQuarries().find(site => !staffOf(site));
   if (quarry && move(on("wood"), "stone", quarry)) return;
   if (resources.food > PLENTY.food * TOO_MUCH && chop && move(picked.filter(fox => fox.assignment === "food"), "wood")) return;
-  if (chop && (resources.stone > PLENTY.stone * TOO_MUCH || stone > 4 * wood + 60) &&
+  if (chop && (resources.stone > PLENTY.stone * TOO_MUCH || stone > 2 * wood + 60) &&
       move(picked.filter(fox => fox.assignment === "stone"), "wood")) return;
   if (chop && stone > 2 * wood + 40 && move(on("stone"), "wood")) return;
   if (resources.stone < PLENTY.stone && wood > 2 * stone + 40 && hasWork("stone")) move(on("wood"), "stone");
@@ -3115,17 +3115,18 @@ function refreshBarracksAction() {
   barracksButton.hidden = !ruler || !help.hidden || !buildMenu.hidden || !!placement ||
     villageDialog.open || (villageDialog.open && !barracksPanel.hidden) || !nearBarracks();
 }
-// Shows "villagers", "train" or "upgrades". The last two are the Warriors and Upgrades menus, and share the barracks panel.
+// Shows "villagers", "train" or "upgrades". The last two share the barracks panel.
 // Upgrades start on swordsmen, whatever was shown last.
 function showVillageTab(tab) {
   const barracks = tab !== "villagers";
-  clearSpare();
   if (barracks) { barracksTab = tab; shownWarrior = "swordsman"; }
   selectedFox = null;
   villagersPanel.hidden = barracks;
   barracksPanel.hidden = !barracks;
-  document.querySelector("#village-title").textContent = { villagers: "Villagers", train: "Warriors", upgrades: "Upgrades" }[tab];
+  document.querySelector("#village-title").textContent = { villagers: "Villagers", train: "Train", upgrades: "Upgrades" }[tab];
   document.querySelector("#village-homes").hidden = barracks;
+  villageDialog.classList.toggle("slim", barracks);
+  document.querySelector("#army-line").hidden = document.querySelector("#renown").hidden = true;
   document.querySelector("#recruit-panel").hidden = false;
   document.querySelector("#village-details").hidden = true;
   document.querySelector("#fox-jobs").hidden = true;
@@ -3143,7 +3144,7 @@ const shownMenu = () => !villageDialog.open ? null : barracksPanel.hidden ? "vil
 function refreshMenuButtons() {
   const shown = shownMenu();
   for (const [menu, button] of Object.entries(MENU_BUTTONS))
-    document.querySelector(button).setAttribute("aria-expanded", String(menu === shown));
+    document.querySelector(button).setAttribute("aria-expanded", String(menu === shown || menu === "upgrades" && !upgradeTray.hidden));
 }
 function showVillageDialog() {
   if (!villageDialog.open) villageDialog.show();
@@ -3151,7 +3152,6 @@ function showVillageDialog() {
 }
 function closeVillageDialog() {
   if (villageDialog.open) villageDialog.close();
-  clearSpare();
   refreshMenuButtons();
 }
 function openBarracks(tab = "train") {
@@ -3161,36 +3161,30 @@ function openBarracks(tab = "train") {
 }
 
 function refreshBarracks() {
-  const count = job => workers.filter(f => f.assignment === job).length;
-  const queued = job => (selectedBarracks?.trainingQueue || []).filter(t => t.job === job).length;
   document.querySelector("#barracks-empty").hidden = Boolean(selectedBarracks);
   const broken = constructionSites.some(site => site.kind === "barracks" && site.broken);
   document.querySelector("#barracks-empty p").textContent = broken ? "Broken. Waiting for repairs."
     : barracksTab === "upgrades" ? "Build a barracks to unlock upgrades." : "Build a barracks to train warriors.";
   document.querySelector("#barracks-build").hidden = broken;
   document.querySelector("#barracks-ready").hidden = !selectedBarracks;
-  const ready = workers.filter(isFree).length, offer = trainingOffer(), missing = missingSupplies(offer.cost);
-  document.querySelector("#train-ready").textContent = `${ready} can train`;
   refreshSpearmen();
-  refreshSquadSplit(Object.fromEntries(WARRIOR_JOBS.map(job => [job, count(job)])));
-  refreshSwitching();
   refreshHomeGuard();
   refreshPerks();
-  refreshTrainingList();
   document.querySelector("#train-view").hidden = barracksTab !== "train";
   document.querySelector("#upgrade-view").hidden = barracksTab !== "upgrades";
+  document.querySelector("#army-line").hidden = barracksTab !== "train" || !selectedBarracks;
+  document.querySelector("#army-status").textContent = armyStatus();
   for (const card of barracksPanel.querySelectorAll("[data-train]")) {
-    const job = card.dataset.train, train = card.querySelector("button"), waiting = queued(job);
-    const stats = { health: healthOf(job), attack: Math.round(attackOf(job)), defense: defenseOf(job) };
-    for (const [name, amount] of Object.entries(stats)) card.querySelector(`[data-stat="${name}"]`).textContent = amount;
-    // The button itself says what a tap does or what is missing, so nothing else in the menu has to move.
-    const label = offer.full ? "No room. Build a cottage" : missing.length ? `Need ${missing.join(" and ")}` : offer.label;
-    const blocked = offer.full || missing.length > 0;
-    train.querySelector(".train-label").textContent = label;
-    showCost(train.querySelector(".cost"), blocked ? {} : offer.cost);
-    train.disabled = !selectedBarracks || blocked;
-    train.setAttribute("aria-label", `${capitalized(job)}: ${label}` + (blocked ? "" : ` for ${costLabel(offer.cost)}`) +
-      (waiting ? `. ${waiting} in training` : ""));
+    const job = card.dataset.train, count = countOf(job), wanted = armyPlan[job];
+    // The strip along the card and the seconds show how far along the next one of this kind is.
+    const ends = Math.min(...trainingLine().filter(entry => entry.job === job).map(({ readyAt }) => readyAt ?? Infinity)), left = Math.max(0, ends - villageTime);
+    card.querySelector(".army-bar").style.width = ends < Infinity ? (1 - left / TRAIN_SECONDS) * 100 + "%" : 0;
+    card.querySelector(".army-time").textContent = ends < Infinity ? `${Math.ceil(left)}s` : "";
+    const output = card.querySelector("output");
+    output.textContent = `${count} / ${wanted}`;
+    output.setAttribute("aria-label", `${count} ready, ${wanted} wanted`);
+    card.querySelector('[data-plan="-1"]').disabled = !wanted;
+    card.querySelector('[data-plan="1"]').disabled = wanted >= ARMY_MOST;
   }
   for (const tab of barracksPanel.querySelectorAll("[data-warrior-tab]"))
     tab.setAttribute("aria-pressed", String(tab.dataset.warriorTab === shownWarrior));
@@ -3206,12 +3200,18 @@ function refreshBarracks() {
   refreshUpgrades();
 }
 const warriorCount = (job, count) => `${count} ${JOB_NAMES[job][count === 1 ? 0 : 1]}`;
-// Once spearmen are learned, the Warriors menu makes room for them. Until then the Upgrades menu shows their outline, and then
-// what it costs to learn them.
+// Spearmen always have a row in the Train menu, so its height never changes: an outline, then a gold button to learn them, then
+// their count. The Upgrades menu shows
+// their outline until then, and offers the same.
 function refreshSpearmen() {
   const known = learned.spearman, found = hasPlan("spearman"), waiting = found && !known;
   document.querySelector("#train-view").classList.toggle("three", known);
-  for (const part of document.querySelectorAll("#train-view .spear-part")) part.hidden = !known;
+  for (const part of document.querySelectorAll("#train-view .spear-part")) {
+    if (!part.matches("[data-train]")) part.hidden = !known;
+  }
+  const row = barracksPanel.querySelector('[data-train="spearman"]');
+  row.classList.toggle("learn", waiting);
+  row.classList.toggle("unknown", !found && !known);
   document.querySelector("#upgrade-view").classList.toggle("unlearned", shownWarrior === "spearman" && !known);
   const tab = barracksPanel.querySelector('[data-warrior-tab="spearman"]'), card = document.querySelector("#spear-plan");
   tab.classList.toggle("unknown", !found);
@@ -3219,105 +3219,26 @@ function refreshSpearmen() {
   card.classList.toggle("unknown", !found);
   card.querySelector("h3").textContent = found ? "Spearmen" : "Not learned yet";
   card.querySelector("p").textContent = found ? "Strong against boars, bears, porcupines and chieftains." : plans.spearman.from;
-  const button = card.querySelector("button"), missing = missingSupplies(SPEAR_COST);
-  button.hidden = !waiting;
-  button.disabled = !selectedBarracks || missing.length > 0;
-  button.querySelector("b").textContent = missing.length ? `Need ${missing.join(" and ")}` : "Learn to train spearmen";
-  showCost(button.querySelector(".cost"), missing.length ? {} : SPEAR_COST);
+  const missing = missingSupplies(SPEAR_COST);
+  for (const button of barracksPanel.querySelectorAll("[data-learn]")) {
+    button.hidden = !waiting;
+    button.disabled = !hasBarracks() || missing.length > 0;
+    button.querySelector("b").textContent = missing.length ? `Need ${missing.join(" and ")}` : button.closest("[data-train]") ? "Learn" : "Learn to train spearmen";
+    showCost(button.querySelector(".cost"), missing.length ? {} : SPEAR_COST);
+  }
 }
 function learnSpearmen() {
-  if (learned.spearman || !hasPlan("spearman") || !selectedBarracks || missingSupplies(SPEAR_COST).length) return;
+  if (learned.spearman || !hasPlan("spearman") || !hasBarracks() || missingSupplies(SPEAR_COST).length) return;
   for (const [name, amount] of Object.entries(SPEAR_COST)) resources[name] -= amount;
   learned.spearman = true;
   // Their first spear is as good as the swordsmen's swords, so that they don't start far behind.
   const { tool, level } = upgrades.swordsman.weapon;
   Object.assign(upgrades.spearman.weapon, { tool, level });
   updateResourceHud(); refreshBarracks();
-  showNotice("Spearmen can join you now.");
+  showNotice("Spearmen can join you. Set how many under Train.");
   needsDraw = true;
 }
-document.querySelector("#learn-spearman").addEventListener("click", learnSpearmen);
-// A bar split between the kinds of warriors in exact proportion, with a − and a + for each kind below it. A − moves a warrior to the
-// gray part of the bar, and a + gives a gray one its kind, or takes one from the largest other kind when none is gray. Gray is
-// only a mark in this menu: until a + changes them, warriors keep their kind, and closing the menu clears the marks.
-const spare = Object.fromEntries(WARRIOR_JOBS.map(job => [job, 0]));
-const spareCount = () => Object.values(spare).reduce((sum, count) => sum + count, 0);
-const clearSpare = () => { for (const job of WARRIOR_JOBS) spare[job] = 0; };
-function refreshSquadSplit(counts) {
-  const total = Object.values(counts).reduce((sum, count) => sum + count, 0), split = document.querySelector("#squad-split");
-  for (const job of WARRIOR_JOBS) spare[job] = inFight() ? 0 : Math.min(spare[job], counts[job]); // some may have fallen
-  const free = spareCount();
-  document.querySelector("#squad-total").textContent = total && inFight() ? "No switching in a fight" : `${total} ${total === 1 ? "warrior" : "warriors"}`;
-  document.querySelector("#squad-free").textContent = free ? `${free} to place` : "";
-  for (const [job, count] of [...Object.entries(counts), ["free", free]]) {
-    const part = split.querySelector(`[data-split="${job}"]`), shown = count - (spare[job] ?? 0);
-    part.hidden = !shown;
-    part.style.flexGrow = shown;
-    if (job === "free") continue;
-    split.querySelector(`[data-split-count="${job}"]`).textContent = shown;
-  }
-}
-function refreshSwitching() {
-  if (!selectedBarracks) return;
-  const numbers = job => ({ health: healthOf(job), attack: Math.round(attackOf(job)), defense: defenseOf(job) });
-  for (const button of barracksPanel.querySelectorAll("[data-switch]")) {
-    const job = button.dataset.switch, from = giverTo(job), before = numbers(from), after = numbers(job);
-    button.disabled = !spare[job] && !warriorToSwitch(job);
-    button.setAttribute("aria-label", spare[job] ? `Keep one more ${job}` : `Switch ${from === "archer" ? "an archer" : "a " + from} to ${job}: ` +
-      Object.keys(before).map(name => `${name} ${before[name]} to ${after[name]}`).join(", "));
-  }
-  for (const button of barracksPanel.querySelectorAll("[data-free]")) {
-    const job = button.dataset.free;
-    button.disabled = inFight() || workers.filter(fox => fox.assignment === job).length <= spare[job];
-  }
-}
-function freeWarrior(job) {
-  if (!selectedBarracks || inFight() || workers.filter(fox => fox.assignment === job).length <= spare[job]) return;
-  spare[job]++;
-  document.querySelector("#training-status").textContent = `One ${job} fewer, ${spareCount()} to place`;
-  refreshBarracks();
-}
-// Whoever is training now with their progress, then how many swordsmen and archers wait. A tap takes one out again.
-function refreshTrainingList() {
-  const list = document.querySelector("#training-list"), queue = selectedBarracks?.trainingQueue || [];
-  const empty = document.querySelector("#training-empty");
-  list.hidden = !queue.length;
-  empty.hidden = queue.length > 0;
-  empty.textContent = workers.some(isWarrior) ? "No one in training" : "Warriors stay warriors for good";
-  const waiting = WARRIOR_JOBS.map(job => ({ job, count: queue.slice(1).filter(entry => entry.job === job).length })).filter(({ count }) => count);
-  const order = queue.length ? [queue[0].job, ...waiting.map(({ job, count }) => job + count)].join() : "";
-  if (list.dataset.order !== order) {
-    list.dataset.order = order;
-    list.replaceChildren(...(queue.length ? [{ job: queue[0].job }, ...waiting] : []).map(({ job, count }) => {
-      const item = document.createElement("li"), button = document.createElement("button"), face = document.createElement("canvas");
-      drawPortrait(face, "fox", job);
-      button.type = "button";
-      button.setAttribute("aria-label", count ? `${warriorCount(job, count)} waiting. Cancel one` : `Cancel the ${job} in training`);
-      // The last one to join leaves first.
-      button.addEventListener("click", () => {
-        const line = selectedBarracks?.trainingQueue ?? [];
-        cancelTraining(count ? line.slice(1).findLast(entry => entry.job === job) : line[0]);
-      });
-      const text = document.createElement(count ? "b" : "span");
-      if (count) text.textContent = count;
-      else {
-        const bar = document.createElement("i");
-        bar.append(document.createElement("i"));
-        text.append(document.createElement("small"), bar);
-      }
-      button.append(face, text);
-      item.append(button);
-      return item;
-    }));
-  }
-  if (!queue.length) return;
-  const [{ fox, readyAt }] = queue, first = list.firstElementChild;
-  const left = Math.max(0, (readyAt ?? villageTime + TRAIN_SECONDS) - villageTime), arrival = Math.ceil(nextRecruitAt() - villageTime);
-  const label = fox ? left ? `Ready in ${Math.ceil(left)}s` : "Dropping off" : arrival > 0 && arrival < Infinity ? `Arrives in ${arrival}s` : "Waiting";
-  const time = first.querySelector("small");
-  if (time.textContent !== label) time.textContent = label;
-  first.querySelector("i > i").style.width = (fox ? (1 - left / TRAIN_SECONDS) * 100 : 0) + "%";
-}
+for (const button of barracksPanel.querySelectorAll("[data-learn]")) button.addEventListener("click", learnSpearmen);
 function nextUpgrade(job, part) {
   const { tool, level, levels = UPGRADE_LEVELS, names } = upgrades[job][part];
   if (level < levels) return { cost: { wood: upgradeLevelCosts[tool][level] }, label: "Improve" };
@@ -3338,9 +3259,10 @@ function missingSupplies(cost) {
     .map(([name, amount]) => `${amount - resources[name]} more ${name}`);
 }
 // Stars for the ranks reached, what they add, and how far the next one is.
+const shownTab = () => barracksPanel.hidden ? "villagers" : barracksTab;
 function refreshRenown() {
   const row = document.querySelector("#renown"), rank = renownRank(), next = RENOWN_RANKS[rank];
-  row.hidden = !renown.points;
+  row.hidden = !renown.points || shownTab() !== "upgrades" || !selectedBarracks;
   row.querySelector(".pips").replaceChildren(...RENOWN_RANKS.map((_, index) => {
     const pip = document.createElement("i");
     pip.classList.toggle("on", index < rank);
@@ -3374,7 +3296,7 @@ function refreshUpgrades() {
     const after = part === "emblem" ? boostText(Math.min(ladder.tool + 1, ladder.names.length - 1))
       : Math.round((part === "weapon" ? attackOf : defenseOf)(job, upgradeGain(ladder)));
     const effect = next ? `${upgradeEffect(job, part).replace(" steps", "")}\u00a0→\u00a0${after}` : upgradeEffect(job, part);
-    setText(card.querySelector("strong"), gearName(job, part, ladder.tool));
+    setText(card.querySelector("strong"), gearName(job, part, ladder.tool).split(" and ")[0]);
     const shared = card.querySelector(".shared");
     if (shared) shared.hidden = job !== "spearman";
     card.querySelectorAll(".pips").forEach((pips, tool) => {
@@ -3383,8 +3305,9 @@ function refreshUpgrades() {
     });
     button.classList.toggle("new-tool", newTool && !next.locked);
     button.classList.toggle("complete", !next);
-    setText(button.querySelector("b"), newTool ? next.label.split(" and ")[0] : next ? effect : "Complete");
-    setText(button.querySelector("small"), next?.locked ? plans.steel.from : newTool || !next ? effect : "");
+    const shownEffect = part === "emblem" ? effect.replace(ruler.boost, "").trim() : effect;
+    setText(button.querySelector("b"), next?.locked ? "" : newTool ? next.label.split(" and ")[0] : next ? shownEffect : "Complete");
+    setText(button.querySelector("small"), next?.locked ? plans.steel.from : newTool || !next ? shownEffect : "");
     showCost(button.querySelector(".cost"), next ? next.cost : {});
     button.disabled = !selectedBarracks || !next || next.locked || missing.length > 0;
     const ironNote = card.querySelector(".iron-note");
@@ -3423,7 +3346,7 @@ function drawToolPath(path, job, part) {
 }
 function buyUpgrade(job, part) {
   const ladder = upgrades[job][part], next = nextUpgrade(job, part);
-  if (!selectedBarracks || !next || next.locked || missingSupplies(next.cost).length) return;
+  if (!hasBarracks() || !next || next.locked || missingSupplies(next.cost).length) return;
   for (const [name, amount] of Object.entries(next.cost)) resources[name] -= amount;
   if (ladder.level < (ladder.levels ?? UPGRADE_LEVELS)) ladder.level++;
   else { ladder.tool++; ladder.level = 0; }
@@ -3433,25 +3356,148 @@ function buyUpgrade(job, part) {
     `${gearName(job, part, ladder.tool)}: ${upgradeEffect(job, part)} for ${job === "king" ? "the King" : "every " + job}.`;
   needsDraw = true;
 }
-const waitingTrainees = () => constructionSites.reduce((sum, site) => sum + (site.trainingQueue || []).filter(entry => !entry.fox).length, 0);
-// What a tap on Train does now: train someone free, or claim the next villager on the way, or recruit one for it.
-function trainingOffer() {
-  if (workers.some(isFree)) return { label: "Train", cost: TRAIN_COST };
-  if (recruitment.length > waitingTrainees()) return { label: "Train next villager", cost: TRAIN_COST };
-  return { label: "Recruit and train", cost: { food: TRAIN_COST.food + RECRUIT_COST }, recruit: true,
-    full: resources.population + recruitment.length >= resources.capacity };
+// The army the player asked for, by kind. The village works toward it without being told again: it recruits while there is food and
+// room, and trains whoever is free. A few villagers always stay at work. Warriors above the plan switch to a kind that is short,
+// and those lost in a fight are replaced.
+const armyPlan = Object.fromEntries(WARRIOR_JOBS.map(job => [job, 0]));
+const ARMY_MOST = 40, WORKERS_KEPT = [4, 8], LINE_AT_ONCE = 2, RECRUIT_PAUSE = 60, ROOM_NOTICE_EVERY = 180;
+const army = { nextCheck: 0, recruitAt: 0, roomNoticeAt: 0 };
+const finishedBarracks = () => constructionSites.filter(site => site.kind === "barracks" && site.progress === 1);
+const hasBarracks = () => finishedBarracks().length > 0;
+const countOf = job => workers.filter(fox => fox.assignment === job).length;
+const trainingLine = () => constructionSites.flatMap(site => site.trainingQueue ?? []);
+const armyShort = job => armyPlan[job] - countOf(job) - trainingLine().filter(entry => entry.job === job).length;
+const hasRoom = () => resources.population + recruitment.length < resources.capacity;
+// Whether someone can leave their work to train, with enough villagers left to feed and supply the rest.
+function canSpareVillager() {
+  const working = workers.filter(fox => !isWarrior(fox) && fox.assignment !== "training" && !fox.militia).length;
+  return working > clamp(Math.ceil(resources.population / 4), ...WORKERS_KEPT) && workers.some(isFree);
 }
-function trainWarrior(job) {
-  const offer = trainingOffer();
-  if (!selectedBarracks || !WARRIOR_JOBS.includes(job) || job === "spearman" && !learned.spearman || offer.full || missingSupplies(offer.cost).length) return;
-  if (offer.recruit && !recruitFox()) return;
-  (selectedBarracks.trainingQueue ||= []).push({ fox: null, job });
-  for (const [name, amount] of Object.entries(TRAIN_COST)) resources[name] -= amount;
-  enlistTrainees(selectedBarracks);
-  updateResourceHud();
-  villageStatus.textContent = "Warrior training queued";
+// What the army waits for, or nothing while it simply grows.
+function armyStatus() {
+  if (!WARRIOR_JOBS.some(job => armyPlan[job])) return "Tap + to ask for warriors";
+  if (!WARRIOR_JOBS.some(job => armyShort(job) > 0)) return trainingLine().length ? "The last ones are training" : "Your army is complete";
+  if (!canSpareVillager()) return recruitment.length ? "A villager is on the way" : !hasRoom() ? "No room. Build a cottage" : resources.food < RECRUIT_COST ? "Waiting for food" : "Waiting for villagers";
+  return resources.food < TRAIN_COST.food ? "Waiting for food" : "";
+}
+// When the plan shrinks below what is on the way, the last trainee of that kind leaves the line, with a full refund.
+function changeArmyPlan(job, change) {
+  if (job === "spearman" && !learned.spearman) return;
+  armyPlan[job] = clamp(armyPlan[job] + change, 0, ARMY_MOST);
+  if (change < 0 && armyShort(job) < 0) cancelTraining(trainingLine().findLast(entry => entry.job === job));
+  army.nextCheck = 0;
+  document.querySelector("#training-status").textContent = `${armyPlan[job]} ${JOB_NAMES[job][1]} wanted`;
   refreshBarracks(); needsDraw = true;
 }
+function updateArmy() {
+  if (villageTime < army.nextCheck) return;
+  army.nextCheck = villageTime + 1;
+  if (!hasBarracks() || !WARRIOR_JOBS.some(job => armyPlan[job])) return;
+  const mostShort = () => WARRIOR_JOBS.filter(job => armyShort(job) > 0).sort((a, b) => armyShort(b) - armyShort(a))[0];
+  if (!inFight()) for (let job = mostShort(); job && switchWarrior(job);) job = mostShort();
+  const job = mostShort();
+  if (job && canSpareVillager()) trainWarrior(job);
+  // A full village keeps growing its workforce too, so the plan never waits for the player to recruit.
+  // Only the first two warriors come before more villagers, or they would wait a long time for food.
+  const firstWarriors = job && canSpareVillager() && workers.filter(isWarrior).length < 2;
+  if (!firstWarriors && hasRoom() && recruitment.length < halls().length && resources.food >= RECRUIT_COST && villageTime >= army.recruitAt) recruitFox();
+  if (job && !hasRoom() && !recruitment.length && !canSpareVillager() && !inFight() && villageTime >= army.roomNoticeAt) {
+    army.roomNoticeAt = villageTime + ROOM_NOTICE_EVERY;
+    showNotice("No room for more warriors. Build a cottage.");
+  }
+}
+// Joins the shortest line. Only a few wait at once, so that food isn't tied up.
+function trainWarrior(job) {
+  const site = finishedBarracks().sort((a, b) => (a.trainingQueue?.length ?? 0) - (b.trainingQueue?.length ?? 0))[0];
+  if (!site || (site.trainingQueue?.length ?? 0) >= LINE_AT_ONCE || missingSupplies(TRAIN_COST).length) return;
+  (site.trainingQueue ||= []).push({ fox: null, job });
+  for (const [name, amount] of Object.entries(TRAIN_COST)) resources[name] -= amount;
+  enlistTrainees(site);
+  updateResourceHud();
+  villageStatus.textContent = "Warrior training queued";
+  needsDraw = true;
+}
+// The Upgrades button opens a low tray over the running game, with the next upgrade of every kind of gear under the warrior it is
+// for, each always in the same place. The shield lies under swordsmen and spearmen, who share it. A tap buys it and shows the one after. The button carries the number the village can pay for now. The full ladders
+// are behind "All gear".
+const upgradeTray = document.querySelector("#upgrade-tray"), traySpots = [["swordsman", "weapon", "Sword"], ["swordsman", "armor", "Shield"],
+  ["archer", "weapon", "Bow"], ["archer", "armor", "Archer armor"], ["spearman", "weapon", "Spear"], ["king", "emblem", "King"]];
+let trayCheckAt = 0;
+const trayTiles = traySpots.map(([job, part]) => {
+  const tile = document.createElement("button");
+  tile.type = "button";
+  tile.dataset.offer = `${job}-${part}`;
+  tile.innerHTML = '<canvas width="96" height="96" aria-hidden="true"></canvas><span class="cost"></span><small></small>';
+  tile.addEventListener("click", () => {
+    if (job === "spearman" && !learned.spearman) learnSpearmen(); else buyUpgrade(job, part);
+    trayCheckAt = 0;
+    refreshUpgradeTray();
+  });
+  return tile;
+});
+upgradeTray.querySelector(".tray-groups").append(...trayTiles);
+// What a tile offers now: its name, what it adds, its price, and whether it can be bought.
+function trayOffer(job, part, name) {
+  if (job === "spearman" && !learned.spearman) return hasPlan("spearman")
+    ? { tool: 0, title: "Spearmen", gain: "Learn", cost: SPEAR_COST, fresh: true, open: !missingSupplies(SPEAR_COST).length }
+    : { tool: 0, title: "Spearmen", gain: "Not found", cost: {}, unknown: true };
+  const ladder = upgrades[job][part], next = nextUpgrade(job, part), fresh = ladder.level === (ladder.levels ?? UPGRADE_LEVELS);
+  if (!next) return { tool: ladder.tool, title: gearName(job, part, ladder.tool), gain: "Complete", cost: {} };
+  if (next.locked) return { tool: ladder.tool + 1, title: "Steel", gain: "Not found", cost: {}, unknown: true };
+  const gain = part === "emblem" ? `${boostText(ladder.tool + 1)} ${ruler.shortBoost ?? ""}`.trim() : `+${upgradeGain(ladder)} ${part === "weapon" ? "attack" : "defense"}`;
+  return { tool: ladder.tool + fresh, title: fresh ? gearName(job, part, ladder.tool + 1).split(" and ")[0] : name, gain, cost: next.cost, fresh, open: !missingSupplies(next.cost).length };
+}
+function refreshUpgradeTray() {
+  if (!upgradeTray.hidden && (inFight() || placement || villageDialog.open || !help.hidden || !buildMenu.hidden)) closeUpgradeTray();
+  if (villageTime < trayCheckAt) return;
+  trayCheckAt = villageTime + .25;
+  let ready = 0;
+  const faces = king.kind + Object.values(upgrades).flatMap(ladders => Object.values(ladders).map(ladder => ladder.tool)).join() + hasPlan("spearman");
+  if (!upgradeTray.hidden && upgradeTray.dataset.faces !== faces) {
+    upgradeTray.dataset.faces = faces;
+    for (const heading of upgradeTray.querySelectorAll("[data-group]")) {
+      const { group } = heading.dataset;
+      drawPortrait(heading.querySelector("canvas"), group === "king" ? king.kind : "fox", group);
+      heading.classList.toggle("unknown", group === "spearman" && !hasPlan("spearman") && !learned.spearman);
+    }
+  }
+  traySpots.forEach(([job, part, name], index) => {
+    const { tool, title, gain, cost, fresh = false, open = false, unknown = false } = trayOffer(job, part, name), tile = trayTiles[index];
+    if (open) ready++;
+    if (upgradeTray.hidden) return;
+    const shown = [tool, title, gain, costLabel(cost), fresh, open].join();
+    if (tile.dataset.shown === shown) return;
+    tile.dataset.shown = shown;
+    drawTool(tile.querySelector("canvas"), job, part, tool);
+    tile.querySelector("small").textContent = gain;
+    showCost(tile.querySelector(".cost"), cost);
+    tile.classList.toggle("new-tool", fresh && open);
+    tile.classList.toggle("unknown", unknown);
+    tile.disabled = !open;
+    const missing = missingSupplies(cost);
+    tile.setAttribute("aria-label", `${title}, ${gain}` + (Object.keys(cost).length ? `, ${costLabel(cost)}` : "") + (missing.length ? `. Needs ${missing.join(", ")}` : ""));
+  });
+  const badge = document.querySelector("#upgrades-ready"), count = hasBarracks() ? ready : 0;
+  badge.hidden = !count;
+  if (badge.textContent !== String(count)) badge.textContent = count;
+}
+function openUpgradeTray() {
+  if (!hasBarracks()) { openBarracks("upgrades"); return; }
+  if (inFight()) { refuse("Finish the fight first"); return; }
+  clearInput(); setHelp(false); closeBuild(); closeVillageDialog(); closeQuickAssign();
+  upgradeTray.hidden = false;
+  trayCheckAt = 0;
+  refreshUpgradeTray();
+  refreshMenuButtons();
+}
+function closeUpgradeTray() {
+  upgradeTray.hidden = true;
+  refreshMenuButtons();
+}
+const toggleUpgradeTray = () => upgradeTray.hidden ? openUpgradeTray() : closeUpgradeTray();
+document.querySelector("#tray-close").addEventListener("click", closeUpgradeTray);
+document.querySelector("#tray-all").addEventListener("click", () => { closeUpgradeTray(); openBarracks("upgrades"); });
+
 // Gives the orders in line a villager each, as long as anyone is free. The rest wait for the next one.
 function enlistTrainees(site) {
   for (const entry of site.trainingQueue) {
@@ -3482,36 +3528,18 @@ function cancelTraining(entry) {
   document.querySelector("#training-status").textContent = "Training canceled";
   refreshBarracks(); needsDraw = true;
 }
-// Who gives up a warrior when one switches to this job: the largest of the other kinds.
-const otherJob = job => {
-  const count = other => workers.filter(fox => fox.assignment === other).length;
-  return WARRIOR_JOBS.filter(other => other !== job).sort((a, b) => count(b) - count(a))[0];
-};
-// Gray ones go first, from the kind with the most of them.
-const giverTo = job => WARRIOR_JOBS.filter(other => other !== job && spare[other]).sort((a, b) => spare[b] - spare[a])[0] ?? otherJob(job);
-// Anywhere, for free, but not in the middle of a fight.
-const canSwitch = fox => isWarrior(fox) && !inFight();
-// The healthiest warrior goes first.
-const warriorToSwitch = job => {
-  const from = giverTo(job);
-  return workers.filter(fox => fox.assignment === from && canSwitch(fox)).sort((a, b) => b.hp / b.maxHp - a.hp / a.maxHp)[0];
-};
-// They pick up the gear of their new job at once. Wounds carry over as a share of health, so switching never heals.
+// Turns a warrior the plan no longer asks for into another kind, for free but never in the middle of a fight. The healthiest goes
+// first. They pick up the gear of their new job at once. Wounds carry over as a share of health, so switching never heals.
 function switchWarrior(job) {
-  if (selectedBarracks && spare[job]) { // a gray one of this very kind just stays what it is
-    spare[job]--;
-    refreshBarracks();
-    return;
-  }
-  const fox = selectedBarracks && warriorToSwitch(job);
-  if (!fox) return;
-  if (spare[fox.assignment]) spare[fox.assignment]--;
+  const from = WARRIOR_JOBS.filter(other => armyShort(other) < 0).sort((a, b) => armyShort(a) - armyShort(b))[0];
+  const fox = workers.filter(fox => fox.assignment === from).sort((a, b) => b.hp / b.maxHp - a.hp / a.maxHp)[0];
+  if (!fox) return false;
   const share = fox.hp / fox.maxHp;
   fox.assignment = job;
   fox.maxHp = healthOf(job); fox.hp = fox.maxHp * share;
   Object.assign(fox, { combatPath: null, opponent: null, positionTarget: null, archerSpot: null, backUntil: 0 });
-  document.querySelector("#training-status").textContent = `Switched to ${job}`;
-  updateResourceHud(); refreshBarracks(); needsDraw = true;
+  updateResourceHud(); needsDraw = true;
+  return true;
 }
 function updateTrainingQueues() {
   for (const site of constructionSites) {
@@ -4429,6 +4457,7 @@ function updateSettlements() {
   }
 }
 // Freed villagers join the village even if it's full, and walk home on their own.
+let newcomers = 0; // rescued villagers so far
 function welcomeVillagers(spots) {
   for (const { x, y } of spots) {
     const fox = createWorker(x, y);
@@ -4436,6 +4465,8 @@ function welcomeVillagers(spots) {
     fox.returnHome = true;
   }
   resources.population += spots.length;
+  resources.capacity += spots.length; // they bring their own room, so a rescue never keeps anyone else out
+  newcomers += spots.length;
   updateResourceHud();
 }
 function settlerDefeated(enemy) {
@@ -4466,7 +4497,7 @@ function settlerDefeated(enemy) {
 // there. Prices and time are guesses, to tune in play.
 const BASES = {
   outpost: { name: "Outpost", label: "outpost", article: "an", cost: { wood: 100, stone: 30 }, size: 1.1, footprint: [[-30, -16], [30, -16], [30, 8], [-30, 8]], fire: { down: 84, rx: 104, ry: 50 }, plot: [66, 32], sign: 112, sight: 1700 },
-  hall: { name: "Town Hall", label: "town hall", article: "a", cost: { wood: 400, stone: 100 }, size: HALL_SCALE, footprint: cottageFootprint, fire: { down: clearing.y - townHall.y, rx: clearing.rx, ry: clearing.ry }, plot: [118, 46], sign: 168, sight: 1300 },
+  hall: { name: "Town Hall", label: "town hall", article: "a", cost: { wood: 300, stone: 100 }, size: HALL_SCALE, footprint: cottageFootprint, fire: { down: clearing.y - townHall.y, rx: clearing.rx, ry: clearing.ry }, plot: [118, 46], sign: 168, sight: 1300 },
 };
 const BASE_SECONDS = 8;
 const baseAt = camp => bases.find(base => base.camp === camp);
@@ -6409,21 +6440,22 @@ function refreshRoles(counts) {
   idleRole.disabled = !counts.idle;
   if (!counts.idle) closeQuickAssign();
 }
-// The bar under the roles splits the squad by kind, each part with its count and the weapon it carries now. A tap opens Warriors.
+// The bar under the roles splits the squad by kind, each part with its count and the weapon it carries now. A tap opens Train.
+// While the army is short of its plan, a part shows how many it should have: "4 / 8".
 // These are only the ones who follow the King. The home guard has its own part at the end, with a house.
 const squadCount = document.querySelector("#squad-count");
 function refreshSquadCount(counts) {
   const home = homeGuard().length, homePart = squadCount.querySelector('[data-part="home"]');
-  squadCount.hidden = !home && !Object.values(counts).some(Boolean);
+  squadCount.hidden = !home && !Object.values(counts).some(Boolean) && !WARRIOR_JOBS.some(job => armyPlan[job]);
   if (squadCount.hidden) return;
   homePart.hidden = !home;
   if (homePart.textContent !== String(home)) homePart.querySelector("b").textContent = home;
   for (const [job, count] of Object.entries(counts)) {
     const part = squadCount.querySelector(`[data-part="${job}"]`), number = part.querySelector("b"), icon = part.querySelector("canvas");
-    const tool = String(upgrades[job].weapon.tool);
-    part.hidden = !count;
-    part.style.flexGrow = count;
-    if (number.textContent !== String(count)) number.textContent = count;
+    const tool = String(upgrades[job].weapon.tool), wanted = armyPlan[job], all = countOf(job), text = all < wanted ? `${count} / ${wanted - all + count}` : String(count);
+    part.hidden = !count && all >= wanted;
+    part.style.flexGrow = Math.max(count, 1);
+    if (number.textContent !== text) number.textContent = text;
     if (icon.dataset.tool !== tool) { icon.dataset.tool = tool; drawTool(icon, job, "weapon", Number(tool)); }
   }
   const label = "Warriors: " + WARRIOR_JOBS.filter(job => counts[job]).map(job => warriorCount(job, counts[job])).concat(home ? home + " at home" : []).join(", ");
@@ -6488,6 +6520,7 @@ function update(dt) {
   defendButton.hidden = combat.order !== "defend" && Math.hypot(king.x - nearestFire(king).x, king.y - nearestFire(king).y) > GUARD_RANGE;
 
   updateWorkers(dt);
+  updateArmy();
   updateTrainingQueues();
   healWarriorsAtTownHall(dt);
   updateCombat(dt);
@@ -6505,6 +6538,7 @@ function update(dt) {
   refreshFlyAction();
   refreshBoatActions();
   refreshClaimAction();
+  refreshUpgradeTray();
   refreshActionPresentation();
   easeView(dt);
   updateRaidView(dt);
@@ -6766,7 +6800,7 @@ function refreshRecruitment() {
   const full = resources.population + recruitment.length >= resources.capacity;
   const missing = missingSupplies({ food: RECRUIT_COST });
   // As with Train, the button itself says what is missing, so nothing else in the menu has to move.
-  const label = full ? "No room. Build a cottage" : missing.length ? `Need ${missing[0]}` : "Recruit a villager";
+  const label = full ? "No room. Build a cottage" : missing.length ? `Need ${missing[0]}` : "Recruit";
   const text = recruitButton.querySelector(".recruit-label");
   if (text.textContent !== label) {
     text.textContent = label;
@@ -6796,6 +6830,7 @@ function cancelRecruit(recruit) {
   if (!recruitment.includes(recruit)) return;
   recruitment.splice(recruitment.indexOf(recruit), 1);
   resources.food += RECRUIT_COST;
+  army.recruitAt = villageTime + RECRUIT_PAUSE; // the village won't call one right back
   startRecruits();
   villageStatus.textContent = "Recruiting canceled";
   updateResourceHud();
@@ -7857,7 +7892,7 @@ function drawHead(paint, kind) {
     smoothFill(paint, "#33251d", "M21 -33.8 C23 -34.6 26 -33.4 25.4 -31.4 C24 -30.2 21.2 -31 21 -33.8 Z");
   }
 }
-// Gear colors by tool, shared by the warriors on the map and the pictures in the Warriors menu.
+// Gear colors by tool, shared by the warriors on the map and the pictures in the Upgrades menu.
 const SWORD_COLORS = ["#c9b594", "#a9b1ae", "#e0a050", "#7d93a5", "#5d6b7c"];
 const SWORD_SHADES = ["#a58d69", "#7f8886", "#b0742f", "#5c7182", "#8fa1b3"];
 const HILT_COLORS = ["#8a6240", "#6e7674", "#8a5a2c", "#4f5f6c", "#e9b949"];
@@ -7947,7 +7982,7 @@ function drawFoldedWing(paint, tier) {
   }
   smoothOutlined(paint, "#a66d4f", "M-17 -24 C-17 -29 -10 -30 -7 -26 C-5 -21 -7 -15 -11 -13 C-15 -13 -17.6 -19 -17 -24 Z", 1.8);
 }
-// A King's own gear by itself, for the Warriors menu. Drawn around the middle of a 40 by 40 picture.
+// A King's own gear by itself, for the Upgrades menu. Drawn around the middle of a 40 by 40 picture.
 function drawEmblem(paint, kind, tier) {
   if (kind === "stag") {
     paint.translate(-11, 16);
@@ -7965,7 +8000,7 @@ function drawEmblem(paint, kind, tier) {
     ellipse(paint, 0, 13, 2.4, 2.4, "#a66d4f");
   }
 }
-// One piece of gear on its own, for the Warriors menu.
+// One piece of gear on its own, for the Upgrades menu.
 function drawTool(icon, job, part, tool) {
   icon.width = icon.height = Math.round(40 * Math.min(window.devicePixelRatio || 1, 3));
   const paint = icon.getContext("2d");
@@ -8831,10 +8866,11 @@ function drawTrainingIndicator(site) {
   block(ctx,x-17,y-31,34,30,6,"#f5d79c",null);
   ctx.textAlign="center"; ctx.textBaseline="middle";
   drawJobIcon(queue[0].job,x,y-16,22);
-  block(ctx,x-27,y+5,54,7,3,"#493524",null);
-  if (progress) block(ctx,x-25,y+7,50*progress,3,1,"#f7c962",null);
-  ctx.font="bold 10px Nunito, system-ui"; ctx.fillStyle="#fff1c7";
-  ctx.fillText(end != null ? `${Math.max(0,Math.ceil(end-villageTime))}s` : "Queued",x,y+20);
+  block(ctx,x-32,y+5,64,31,8,"#493524",null);
+  block(ctx,x-27,y+9,54,6,3,"#8c6a46",null);
+  if (progress) block(ctx,x-27,y+9,54*progress,6,3,"#f7c962",null);
+  ctx.font="800 16px Nunito, system-ui"; ctx.fillStyle="#fff1c7";
+  ctx.fillText(end != null ? `${Math.max(0,Math.ceil(end-villageTime))}s` : "Next",x,y+26);
   // Consecutive waiting orders retain their order; the active unit is excluded.
   groups.forEach((group,i) => {
     const bx=x+36+i*40;
@@ -8842,8 +8878,8 @@ function drawTrainingIndicator(site) {
     block(ctx,bx-11,y-28,22,20,4,"#f5d79c",null);
     drawJobIcon(group.job,bx,y-18,15);
     block(ctx,bx+7,y-18,22,16,5,"#493524",null);
-    ctx.font="bold 10px Nunito, system-ui"; ctx.fillStyle="#fff1c7";
-    ctx.fillText(`×${group.count}`,bx+18,y-10);
+    ctx.font="800 13px Nunito, system-ui"; ctx.fillStyle="#fff1c7";
+    ctx.fillText(`×${group.count}`,bx+18,y-9);
   });
   ctx.restore();
 }
@@ -9230,7 +9266,7 @@ const buildingInfo = {
   cottage: { description: "Room for 4 more", detail: "Room for four more villagers." },
   tower: { description: "Shoots raiders", detail: "Shoots raiders inside its circle. Better bows help it too. You can have four." },
   dock: { description: "Boat travel", detail: "Gives you a boat, and rafts for your warriors. Build it on a riverbank." },
-  barracks: { description: "Train Warriors", detail: "Turns villagers into warriors for good, for 15 food each. They can switch between sword and bow for free." },
+  barracks: { description: "Train Warriors", detail: "Turns villagers into warriors for good, for 15 food each. Set how many you want, and the village trains them." },
 };
 // A building's artwork in a menu, without the empty strips above and below it.
 function drawBuildingPicture(picture, building) {
@@ -9279,11 +9315,15 @@ for (const id of ["#village-shortcut", "#workers-role"]) document.querySelector(
   if (!ruler) return;
   if (villageDialog.open && !villagersPanel.hidden && !selectedFox) closeVillageDialog(); else openVillageDialog();
 });
-for (const [id, menu] of [["#warriors-shortcut", "train"], ["#warriors-role", "train"], ["#squad-count", "train"], ["#upgrades-shortcut", "upgrades"]])
+for (const [id, menu] of [["#warriors-shortcut", "train"], ["#warriors-role", "train"], ["#squad-count", "train"]])
   document.querySelector(id).addEventListener("click", () => {
     if (!ruler) return;
     if (shownMenu() === menu) closeVillageDialog(); else openBarracks(menu);
   });
+document.querySelector("#upgrades-shortcut").addEventListener("click", () => {
+  if (!ruler) return;
+  if (shownMenu() === "upgrades") closeVillageDialog(); else toggleUpgradeTray();
+});
 document.querySelector("#barracks-build").addEventListener("click", toggleBuild);
 hallButton.addEventListener("click", () => {
   if (nearTownHall()) recruitFox();
@@ -9300,13 +9340,9 @@ barracksButton.addEventListener("click", () => openBarracks());
 for (const button of document.querySelectorAll("[data-upgrade]")) {
   button.addEventListener("click", () => buyUpgrade(shownWarrior, button.dataset.upgrade));
 }
-for (const card of document.querySelectorAll("[data-train]")) {
-  card.querySelector("button").addEventListener("click", () => trainWarrior(card.dataset.train));
+for (const button of document.querySelectorAll("[data-plan]")) {
+  button.addEventListener("click", () => changeArmyPlan(button.closest("[data-train]").dataset.train, Number(button.dataset.plan)));
 }
-for (const button of document.querySelectorAll("[data-switch]")) {
-  button.addEventListener("click", () => switchWarrior(button.dataset.switch));
-}
-for (const button of document.querySelectorAll("[data-free]")) button.addEventListener("click", () => freeWarrior(button.dataset.free));
 for (const tab of document.querySelectorAll("[data-warrior-tab]")) {
   tab.addEventListener("click", () => {
     shownWarrior = tab.dataset.warriorTab;
@@ -9507,7 +9543,7 @@ window.addEventListener("keydown", event => {
         : barracksPanel.hidden ? villagersPanel : barracksPanel;
       if (panel.hidden) return;
       const selector = selectedFox ? "[data-job]"
-        : barracksPanel.hidden ? "[data-staff] [data-change]" : "[data-free], [data-switch], #home-guard button, [data-train] button, [data-warrior-tab], #learn-spearman, [data-upgrade]";
+        : barracksPanel.hidden ? "[data-staff] [data-change]" : "#home-guard button, [data-train] button, [data-warrior-tab], #learn-spearman, [data-upgrade]";
       const buttons = [...panel.querySelectorAll(selector)].filter(button => !button.disabled && button.offsetParent);
       if (buttons.length) {
         event.preventDefault();
@@ -9566,12 +9602,13 @@ window.addEventListener("keydown", event => {
   if (key === "x" && !sailHomeButton.hidden) sailHomeButton.click();
   if (key === "n" && !claimButton.hidden) claimCamp();
   if (key === "g") openBarracks();
-  if (key === "u") openBarracks("upgrades");
+  if (key === "u") toggleUpgradeTray();
   if (key === "v") openVillageDialog();
   if (key === "b") toggleBuild();
   if (key === "m") openMap();
   if (key === "h") setHelp(help.hidden);
   if (key === "escape") {
+    if (!upgradeTray.hidden) { closeUpgradeTray(); document.querySelector("#upgrades-shortcut").focus(); return; }
     if (!quickAssign.hidden) { closeQuickAssign(); idleRole.focus(); }
     else if (placement || !buildMenu.hidden) closeBuild(true);
     else setHelp(false);
@@ -10062,30 +10099,41 @@ function openTrade() {
   face.clearRect(0, 0, 192, 168);
   face.setTransform(2.4, 0, 0, 2.4, 106, 142);
   drawTrader(face, { ...trader, facing: 1, step: 0 });
-  // The trader takes whichever supply there is most of, and offers the other two. Never iron, which has to be won.
-  const [food, wood, stone] = events.active.food, worth = { food, wood, stone }, holder = document.querySelector("#trade-offers");
-  const taken = Object.keys(worth).reduce((most, resource) => resources[resource] > resources[most] ? resource : most), price = worth[taken];
-  holder.replaceChildren(...Object.entries(worth).filter(([resource]) => resource !== taken).map(([resource, amount]) => {
-    const offer = document.createElement("div"), button = document.createElement("button");
+  showOffers();
+  tradeDialog.showModal();
+}
+// The trader takes whichever supply there is most of, and offers the other two, one at a time or both at once. Never iron, which
+// has to be won. After the first swap the trader waits for the second one, for as long as the visit lasts.
+function showOffers() {
+  const event = events.active, [food, wood, stone] = event.food, worth = { food, wood, stone }, holder = document.querySelector("#trade-offers");
+  const taken = event.takes ?? Object.keys(worth).reduce((most, resource) => resources[resource] > resources[most] ? resource : most), price = worth[taken];
+  const offered = Object.keys(worth).filter(resource => resource !== taken), left = offered.filter(resource => !event.sold?.[resource]);
+  const icon = name => `<span class="icon ${name}" aria-hidden="true"></span>`;
+  const swap = bought => {
+    const cost = price * bought.length, loot = Object.fromEntries(bought.map(resource => [resource, worth[resource]]));
+    if (resources[taken] < cost || events.active !== event) return;
+    resources[taken] -= cost;
+    event.takes = taken;
+    event.sold = { ...event.sold, ...loot };
+    win(loot, event.trader);
+    if (offered.every(resource => event.sold[resource])) endEvent(`You swapped ${price * offered.length} ${taken} for`, event.sold);
+    else showOffers();
+  };
+  const offer = (bought, sold = false) => {
+    const button = document.createElement("button"), cost = price * bought.length;
     button.type = "button"; button.className = "button go";
-    button.setAttribute("aria-label", `Give ${price} ${taken} for ${amount} ${resource}`);
-    button.innerHTML = `Give <span class="icon ${taken}" aria-hidden="true"></span>${price} for <span class="icon ${resource}" aria-hidden="true"></span>${amount}`;
-    button.disabled = resources[taken] < price;
-    button.addEventListener("click", () => {
-      if (resources[taken] < price || !events.active?.trader) return;
-      resources[taken] -= price;
-      win({ [resource]: amount }, trader);
-      endEvent(`You swapped ${price} ${taken} for`, { [resource]: amount });
-    });
-    offer.append(button);
-    return offer;
-  }));
+    button.setAttribute("aria-label", sold ? `${worth[bought[0]]} ${bought[0]}, swapped` : `Give ${cost} ${taken} for ${bought.map(resource => `${worth[resource]} ${resource}`).join(" and ")}`);
+    button.innerHTML = (sold ? "Swapped " : `Give ${icon(taken)}${cost} for `) + bought.map(resource => icon(resource) + worth[resource]).join(" ");
+    button.disabled = sold || resources[taken] < cost;
+    button.addEventListener("click", () => swap(bought));
+    return button;
+  };
+  holder.replaceChildren(...offered.map(resource => offer([resource], !left.includes(resource))), ...(left.length > 1 ? [offer(left)] : []));
   if (resources[taken] < price) {
     const note = document.createElement("small");
     note.textContent = `You need ${price} ${taken} and have ${Math.floor(resources[taken])}.`;
     holder.append(note);
   }
-  tradeDialog.showModal();
 }
 tradeButton.addEventListener("click", openTrade);
 
@@ -10840,7 +10888,7 @@ function describeVillage() {
     veins: oreVeins.map(vein => pick(vein, ["x", "y", "level", "claimed", "found", "marked"])),
     finds: finds.map(find => pick(find, ["kind", "x", "y", "level", "claimed", "found", "marked"])),
     renown: renown.points,
-    learned,
+    learned, armyPlan, newcomers,
     chosenCamp: chosenCamp ? siteName(chosenCamp) : undefined,
     crates: crates.map(crate => pick(crate, ["kind", "x", "y", "loot", "broken"])),
     events: describeEvents(),
@@ -10871,6 +10919,9 @@ function restoreVillage(save) {
   villageTime = savedAt = save.villageTime;
   known(resources, save.resources);
   resources.capacity = HALL_ROOM + save.sites.filter(site => site.built && site.kind === "cottage").length * COTTAGE_ROOM;
+  // Villages saved before the rescued brought their own room get as much as they need.
+  newcomers = save.newcomers ?? Math.max(0, save.resources.population - resources.capacity - (save.bases ?? []).filter(({ camp, progress }) => progress === 1 && settlements[camp].base === "hall").length * HALL_ROOM);
+  resources.capacity += newcomers;
   for (const { camp, progress } of save.bases ?? []) {
     addBase(settlements[camp], progress);
     if (progress === 1 && settlements[camp].base === "hall") resources.capacity += HALL_ROOM;
@@ -10929,6 +10980,8 @@ function restoreVillage(save) {
   save.sites.forEach(({ training }, index) => {
     if (training.length) constructionSites[index].trainingQueue = training.map(({ fox, job, readyAt }) => ({ fox: workers[fox] ?? null, job, readyAt }));
   });
+  // Villages saved before there was a plan keep the army they have.
+  for (const job of WARRIOR_JOBS) armyPlan[job] = save.armyPlan?.[job] ?? countOf(job) + trainingLine().filter(entry => entry.job === job).length;
   recruitment.push(...save.recruitment);
   supplyPiles.push(...save.piles.map(pile => ({ x: pile.x, y: pile.y, reserved: 0, ...cargo(pile) })));
   for (const [job, parts] of Object.entries(save.upgrades)) {

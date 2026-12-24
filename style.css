@@ -33,10 +33,11 @@
   --top: calc(var(--edge) + env(safe-area-inset-top));
   --bottom: calc(var(--edge) + env(safe-area-inset-bottom));
   --above-nav: calc(var(--bottom) + var(--nav-height) + 27px);
+  --menu: 220px; /* the height every main menu shares */
 }
 
 /* Menus and pop-ups are a darker parchment than the small boxes over the woods, as they fill the screen. */
-.sheet, .popup, .victory-panel {
+.sheet, .popup, .victory-panel, #upgrade-tray {
   --parchment: #dfc391;
   --card: #f5e5bd;
   --line: #b8925c;
@@ -139,6 +140,8 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 #squad-count { position: relative; display: flex; width: 100%; height: 30px; padding: 0; border: 0; border-top: var(--outline); border-radius: 0 0 11px 11px; background: none; color: #fffbea; overflow: hidden; }
 #squad-count[hidden], #squad-count [hidden] { display: none; }
 #squad-count span { display: flex; flex: 1 1 0; align-items: center; justify-content: center; gap: 4px; min-width: 46px; transition: flex-grow .25s; }
+#squad-count [data-part]:not([data-part="home"]) { min-width: fit-content; padding: 0 5px; }
+#squad-count b { white-space: nowrap; }
 #squad-count canvas { width: 21px; height: 21px; }
 #squad-count b { font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; }
 #squad-count [data-part="swordsman"] { background: var(--red); }
@@ -339,7 +342,8 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 .context-actions #claim-camp .cost { font-size: 15px; }
 /* Fight and Dodge have the place right above the orders to themselves. Other actions stand to its left, above the counts. */
 .fight-slot { display: flex; flex-direction: column; justify-content: flex-end; }
-.action-stack:has(.squad-actions:not([hidden])) .context-actions { position: absolute; right: calc(100% + 8px); bottom: 56px; }
+/* They keep this place without warriors too. */
+.context-actions { position: absolute; right: calc(100% + 8px); bottom: 56px; width: 100%; }
 .fight-slot #fight-boar { background: var(--parchment); }
 .fight-slot #fight-boar.primary-action { background: var(--red); color: #fffbea; }
 .context-actions #fall-back { background: var(--gold); }
@@ -357,7 +361,7 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 @media (hover: hover) { .squad-actions .button:hover:enabled:not([aria-pressed="true"]) { background: var(--wood-light); } }
 .squad-actions .button[aria-pressed="true"] { background: var(--gold); color: var(--ink); }
 /* Beside the orders, level with them. Taps and drags pass through it to the world. */
-@media (max-width: 760px) { .action-stack:has(.squad-actions:not([hidden])) .context-actions { bottom: calc(var(--nav-height) + 24px); } } /* clear of the main buttons */
+@media (max-width: 760px) { .context-actions { bottom: calc(var(--nav-height) + 24px); } } /* clear of the main buttons */
 .game:has(#help:not([hidden]), #build-menu:not([hidden]), #village-dialog[open]) .action-stack { visibility: hidden; }
 
 .movement-hint { position: absolute; z-index: 1; left: 50%; bottom: calc(var(--bottom) + 8px); padding: 7px 14px; border-radius: 12px; background: #43302ab8; color: var(--cream); font-size: 13px; transform: translateX(-50%); pointer-events: none; }
@@ -376,7 +380,6 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 #village-homes { color: var(--muted); }
 
 .building-options { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
-#build-menu { width: 780px; }
 .build-card-wrap { position: relative; min-width: 0; }
 .build-card { display: flex; flex-direction: column; align-items: center; width: 100%; height: 100%; padding: 8px 2px 10px; border: 2px solid var(--line); border-radius: 12px; background: var(--card); }
 @media (hover: hover) { .build-card:hover { background: #ffeec2; } }
@@ -446,33 +449,17 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 .village-notice { position: sticky; z-index: 2; top: 52px; height: 0; pointer-events: none; }
 .village-notice span { position: absolute; top: -52px; left: 0; right: 52px; display: grid; align-content: center; min-height: 44px; padding: 4px 12px; border-radius: 12px; background: var(--wood); color: var(--cream); font-size: 15px; line-height: 1.2; text-align: center; }
 
-#barracks-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 0 12px 6px; text-align: center; }
+#barracks-empty { display: flex; align-items: center; justify-content: center; gap: 16px; min-height: 128px; }
 #barracks-empty canvas { width: 150px; height: 108px; }
+#barracks-empty > div { max-width: 190px; }
+#barracks-empty p { margin-bottom: 9px; line-height: 1.25; }
 .warrior-tabs { display: grid; grid-template-columns: repeat(4, auto); gap: 6px; margin-top: 9px; }
 .warrior-tabs button { display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 48px; padding: 0 6px; border: 2px solid var(--line); border-radius: 12px; background: none; color: var(--muted); font: 700 15px var(--title); white-space: nowrap; }
 @media (hover: hover) { .warrior-tabs button:hover { background: var(--card); } }
 .warrior-tabs [aria-pressed="true"] { border: var(--outline); background: var(--green); color: #fffbea; }
 @media (hover: hover) { .warrior-tabs [aria-pressed="true"]:hover { background: var(--green); } }
 .warrior-tabs canvas { width: 32px; height: 32px; margin-top: -2px; }
-.squad-split { margin-top: 9px; }
-.squad-split p { display: flex; justify-content: space-between; margin: 0 0 4px; color: var(--muted); font-size: 14px; font-weight: 700; line-height: 1.2; }
-.split-bar { display: flex; height: 26px; border: var(--outline); border-radius: 10px; overflow: hidden; background: var(--line); }
-.split-bar span { flex: 1 1 0; min-width: 0; transition: flex-grow .25s; }
-.split-bar [hidden] { display: none; }
-.split-bar [data-split="swordsman"] { background: var(--red); }
-.split-bar [data-split="spearman"] { background: #4d86a8; }
-.split-bar [data-split="archer"] { background: var(--green); }
-.split-bar [data-split="free"] { background: repeating-linear-gradient(-45deg, #b9ad97 0 7px, #a99c85 7px 14px); }
-.split-bar span:not([hidden]) ~ span:not([hidden]) { box-shadow: inset 2px 0 var(--ink); }
-.squad-switch { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin-top: 7px; }
-.kind { text-align: center; font-size: 14px; font-weight: 700; line-height: 1.3; }
-.kind[hidden] { display: none; }
-.kind .pill { display: flex; align-items: center; justify-content: space-between; height: 44px; border: 2px solid var(--line); border-radius: 99px; background: var(--card); }
-.kind output { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; }
-.kind[data-kind="swordsman"] { color: var(--red); }
-.kind[data-kind="spearman"] { color: #235069; }
-.kind[data-kind="archer"] { color: #38591f; }
-/* With spearmen, the bar gets a third part and each kind has its + in a row below. */
+/* With spearmen, the home guard gets a third column. */
 .three #home-guard { grid-template-columns: repeat(3, minmax(0, 104px)); justify-content: space-between; }
 .three #home-guard > span:not(.pill) { grid-column: 1 / -1; grid-row: 3; }
 .three #home-guard > output { grid-row: 2; }
@@ -492,10 +479,68 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 #spear-plan p { line-height: 1.25; }
 #spear-plan .button { grid-column: 1 / -1; }
 .gear-name .shared { color: var(--muted); font-size: 13px; }
-.train-card { display: grid; grid-template-columns: 78px 1fr; align-items: center; gap: 2px 10px; margin-top: 8px; padding: 9px 11px 11px; border: 2px solid var(--line); border-radius: 12px; background: var(--card); }
-.train-card canvas { grid-row: 1 / 3; width: 78px; height: 78px; }
-.train-card h3 { font-size: 18px; line-height: 1.2; }
-.train-card .button { grid-column: 1 / -1; min-height: 48px; margin-top: 5px; font-size: 17px; }
+/* Swordsmen and archers side by side, spearmen under them. The rows keep their height, so nothing moves as numbers change. */
+#army-line { display: flex; flex: 1; align-items: center; justify-content: space-between; gap: 10px; color: var(--muted); font-size: 14px; font-weight: 700; line-height: 1.15; }
+#army-line[hidden] { display: none; }
+.train-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.train-card { position: relative; display: grid; grid-template-columns: 24px 1fr auto; align-items: center; gap: 1px 5px; padding: 3px 7px 7px; overflow: hidden; border: 2px solid var(--line); border-radius: 11px; background: var(--card); }
+.train-card[hidden] { display: none; }
+.train-card canvas { width: 24px; height: 24px; }
+.train-card h3 { font-size: 15.5px; line-height: 1.2; }
+.army-time { min-width: 27px; font-size: 15px; font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; }
+.army-bar { position: absolute; left: 0; bottom: 0; height: 4px; background: #d99a1c; }
+.army-want { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; }
+/* Taps just above and below the buttons count too. */
+.army-want button::after { content: ""; position: absolute; inset: -6px -4px; }
+.army-want button { position: relative; display: grid; place-items: center; width: 50px; height: 36px; padding: 0 0 2px; border: var(--outline); border-radius: 11px; background: var(--green); color: #fffbea; font-size: 25px; font-weight: 800; line-height: 1; }
+@media (hover: hover) { .army-want button:hover:enabled { background: #48702f; } }
+.army-want button:disabled { background: none; color: var(--ink); opacity: .35; }
+.army-want output { min-width: 58px; font-size: 19px; font-weight: 800; text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.train-card.spear-part { grid-column: 1 / -1; grid-template-columns: 24px 1fr auto auto; min-height: 52px; padding-top: 5px; }
+.train-card.spear-part .army-want { grid-column: 4; gap: 6px; }
+.learn-note, .train-card [data-learn] { display: none; }
+.train-card.learn { border-color: var(--ink); background: #fff1bd; }
+.train-card:is(.learn, .unknown) :is(.army-time, .army-want) { display: none; }
+.train-card.learn [data-learn] { display: flex; grid-column: 3 / -1; gap: 12px; height: 36px; min-height: 0; padding: 0 12px; }
+.train-card.unknown { background: none; }
+.train-card.unknown canvas { filter: brightness(0); opacity: .5; }
+.train-card.unknown .learn-note { display: block; grid-column: 3 / -1; padding-right: 6px; color: var(--muted); font-size: 14px; font-weight: 700; }
+.train-card .new-tool { background: var(--gold); color: var(--ink); }
+#king-stats { grid-template-columns: 78px 1fr; gap: 0 8px; margin-top: 8px; }
+#king-stats canvas { grid-row: 1 / 3; width: 78px; height: 78px; }
+#king-stats .stats { grid-column: 2; display: flex; justify-content: start; }
+#king-stats .stats > div { flex-direction: row-reverse; align-items: baseline; gap: 4px; }
+.train-price { display: flex; align-items: center; gap: 4px; flex: none; color: var(--muted); font-size: 14px; font-weight: 700; }
+.train-price .icon { width: 19px; height: 19px; }
+/* Every next upgrade in a low tray, under the warrior it is for, with the game running above it. */
+#upgrade-tray { position: absolute; z-index: 4; left: var(--left); bottom: var(--above-nav); width: 430px; height: var(--menu); padding: 6px 12px 9px; border: var(--outline); border-radius: 18px; background: var(--parchment); }
+#upgrade-tray[hidden] { display: none; }
+/* The close button is a tab on top of the tray, so it takes no room inside. */
+#tray-close { position: absolute; top: -36px; right: 14px; width: 46px; height: 34px; border: var(--outline); border-bottom: 0; border-radius: 11px 11px 0 0; background: var(--parchment); }
+#tray-close::after { content: ""; position: absolute; inset: -5px; }
+.tray-groups { display: grid; grid-template: auto repeat(2, minmax(0, 1fr)) / repeat(4, minmax(0, 1fr)); gap: 6px; height: 100%; }
+.tray-groups h3 { grid-row: 1; display: flex; align-items: center; justify-content: center; gap: 1px; margin-bottom: -2px; font-size: 13px; line-height: 1.15; }
+.tray-groups h3 canvas { flex: none; width: 20px; height: 20px; }
+.tray-groups button { display: grid; grid-template-columns: 30px auto; align-content: center; align-items: center; justify-content: center; gap: 1px 5px; padding: 1px 3px 2px; border: var(--outline); border-radius: 11px; background: var(--card); color: var(--ink); }
+.tray-groups button canvas { width: 30px; height: 30px; }
+.tray-groups small { grid-column: 1 / -1; font-size: 14px; font-weight: 700; line-height: 1.15; }
+.tray-groups .cost { flex-direction: column; align-items: flex-start; gap: 0; font-size: 14.5px; line-height: 1.1; }
+.tray-groups .cost .icon { width: 16px; height: 16px; }
+[data-offer="swordsman-weapon"] { grid-area: 2 / 1; }
+[data-offer="spearman-weapon"] { grid-area: 2 / 2; }
+[data-offer="swordsman-armor"] { grid-area: 3 / 1 / auto / 3; }
+[data-offer="archer-weapon"] { grid-area: 2 / 3; }
+[data-offer="archer-armor"] { grid-area: 3 / 3; }
+[data-offer="king-emblem"] { grid-area: 2 / 4; }
+.tray-groups #tray-all { grid-area: 3 / 4; display: block; border: 0; background: none; color: var(--green); font-weight: 800; text-decoration: underline; text-underline-offset: 3px; }
+.tray-groups .new-tool { background: var(--gold); }
+.tray-groups button:disabled { border-color: var(--line); background: none; }
+.tray-groups button:disabled canvas { opacity: .6; }
+.tray-groups .unknown canvas { filter: brightness(0); opacity: .5; }
+.tray-groups h3.unknown canvas { filter: brightness(0); opacity: .5; }
+.main-nav #upgrades-shortcut { position: relative; }
+#upgrades-ready { position: absolute; top: -7px; right: -5px; display: grid; place-items: center; min-width: 22px; height: 22px; padding: 0 4px; border: 2px solid var(--ink); border-radius: 11px; background: var(--gold); color: var(--ink); font: 800 13px/1 Nunito, system-ui, sans-serif; }
+#upgrades-ready[hidden] { display: none; }
 .stats { display: flex; flex-wrap: wrap; gap: 0 14px; margin: 0; }
 .stats > div { display: flex; flex-direction: row-reverse; align-items: baseline; gap: 4px; }
 .stats dt { color: var(--muted); font-size: 13px; }
@@ -532,24 +577,64 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 .pips i { width: 10px; height: 10px; border: 2px solid var(--ink); border-radius: 50%; }
 .pips i.on { background: var(--gold); }
 .ahead .pips { opacity: .4; }
-#renown { display: flex; align-items: center; gap: 8px; grid-column: 1 / -1; min-height: 34px; margin-top: 8px; font-size: 15px; }
+#renown { display: flex; flex: 1; align-items: center; justify-content: flex-end; gap: 7px; font-size: 14px; }
 #renown[hidden] { display: none; }
 #renown strong { font-family: var(--title); }
 #renown .pips { display: flex; gap: 3px; }
-#renown small { flex: 1; min-width: 0; color: var(--muted); font-size: 14px; line-height: 1.2; }
+#renown small { display: none; }
 #renown output { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.train-card .cost:empty { display: none; }
+/* The full gear in the same low menu: whose gear in one row, then the two ladders side by side. */
+.slim .warrior-tabs { grid-column: 1 / -1; gap: 5px; margin: 0; }
+.slim .warrior-tabs button { min-height: 30px; padding: 0 4px; border-radius: 10px; font-size: 14px; }
+.slim .warrior-tabs canvas { display: none; }
+.slim .warrior-tabs .lock { top: -5px; right: -3px; width: 16px; height: 16px; }
+.slim #upgrade-view:not([hidden]) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 6px; }
+.slim .gear-card { min-width: 0; min-height: 93px; margin: 0; padding: 1px 7px 5px; border-radius: 11px; }
+.slim .gear-name strong { font-size: 14.5px; line-height: 1.15; }
+.slim .tool-path { margin: 1px 0 2px; padding: 0 0 10px; background-position: 0 calc(50% - 5px); background-size: 100% 3px; }
+.slim .tool-path li { width: 28px; height: 25px; border-width: 2px; border-radius: 8px; }
+.slim .tool-path canvas { width: 22px; height: 22px; }
+.slim .tool-path .lock { right: -5px; bottom: -4px; width: 13px; height: 13px; }
+.slim .tool-path .pips { top: calc(100% + 3px); gap: 2px; }
+.slim .tool-path .pips i { width: 7px; height: 7px; border-width: 1.5px; }
+.slim .tool-path small { top: calc(100% + 1px); font-size: 11.5px; line-height: 1; }
+.slim .gear-card .button { min-height: 33px; padding: 0 7px; gap: 4px; border-radius: 10px; font-size: 13.5px; line-height: 1.1; }
+.slim .gear-card .button small { font-size: 12px; }
+.slim .gear-card .cost { flex-direction: column; align-items: flex-start; gap: 0; font-size: 13px; line-height: 1.1; }
+.slim .gear-card .cost .icon { width: 14px; height: 14px; }
+.slim .iron-note { display: none; }
+.slim [data-ladder="emblem"] .tool-path { margin-inline: 8px; }
+.slim #spear-plan { grid-column: 1 / -1; grid-template-columns: 64px 1fr auto; gap: 10px; }
+.slim #spear-plan canvas { width: 64px; height: 64px; }
+.slim #spear-plan .button { grid-column: auto; width: auto; min-height: 44px; padding: 0 12px; gap: 10px; }
+.slim #king-stats { grid-template-columns: 44px 1fr; gap: 0 6px; margin: 0; padding: 3px 7px; }
+.slim #king-stats canvas { width: 44px; height: 44px; grid-row: 1; }
+.slim #king-effect { font-size: 13px; line-height: 1.15; }
+.slim #king-stats .stats { grid-column: 1 / -1; justify-content: space-between; gap: 0 6px; }
+.slim #king-stats dd { font-size: 14.5px; }
+.slim #king-stats dt { font-size: 12.5px; }
+#perk-list { grid-column: 1 / -1; }
+@media (max-width: 379px) {
+  .slim .warrior-tabs button { font-size: 13px; }
+  .slim .gear-card { padding-inline: 5px; }
+  .slim .tool-path li { width: 24px; height: 25px; }
+  .slim .tool-path canvas { width: 19px; height: 19px; }
+  .slim .tool-path .pips { gap: 1px; }
+  .slim .tool-path .pips i { width: 6px; height: 6px; }
+  .slim .tool-path .lock { right: -3px; width: 11px; height: 11px; }
+  .slim .gear-card .button { padding: 0 5px; font-size: 12px; }
+  .slim .gear-card .button small { font-size: 11.5px; }
+  .slim #king-effect { font-size: 12.5px; }
+}
 /* One row of fixed height for the line of trainees, so the buttons below never move. */
 .training-row { display: flex; align-items: center; gap: 8px; height: 50px; margin-top: 8px; }
-#training-empty, #recruit-empty, .queue { flex: 1; min-width: 0; margin: 0; }
-#training-empty, #recruit-empty { color: var(--muted); font-size: 14px; }
-.train-ready { display: flex; align-items: center; gap: 5px; flex: none; margin: 0; font-size: 15px; font-weight: 800; }
-.train-ready .icon { width: 22px; height: 22px; }
+#recruit-empty, .queue { flex: 1; min-width: 0; margin: 0; }
+#recruit-empty { color: var(--muted); font-size: 14px; }
 .queue { display: flex; gap: 6px; height: 100%; padding: 0; list-style: none; }
 .queue[hidden] { display: none; }
 .queue li { flex: none; }
 .queue button { position: relative; display: flex; align-items: center; gap: 3px; width: 58px; height: 100%; padding: 0 3px; border: 2px solid var(--line); border-radius: 11px; background: none; color: var(--ink); }
-.queue li:first-child { flex: 0 1 140px; min-width: 0; }
+.queue li:first-child { flex: 0 1 158px; min-width: 0; }
 .queue li:first-child button { width: 100%; border-color: var(--ink); background: var(--card); }
 .queue button:focus-visible { outline-offset: -4px; }
 .queue button::after { content: "×"; position: absolute; top: -1px; right: 4px; font-size: 14px; font-weight: 800; line-height: 1; color: var(--muted); }
@@ -558,8 +643,8 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 .queue li:not(:first-child) canvas { width: 30px; height: 30px; }
 .queue li:not(:first-child) button { gap: 1px; padding: 0 2px; }
 .queue b { flex: 1; margin-top: 9px; font-size: 15px; line-height: 1; text-align: center; font-variant-numeric: tabular-nums; }
-@media (max-width: 380px) { .train-ready .icon, .queue li:first-child canvas { display: none; } .queue li:first-child button { padding: 6px 2px 0 7px; } .queue small { font-size: 12px; } .queue { gap: 4px; } }
-.queue small { display: block; font-size: 12.5px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+@media (max-width: 380px) { .queue li:first-child canvas { display: none; } .queue li:first-child button { padding: 2px 2px 0 7px; } .queue small { font-size: 14px; } .queue { gap: 4px; } }
+.queue small { display: block; font-size: 15px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .queue span > i { display: block; height: 9px; margin: 3px 5px 0 0; overflow: hidden; border: 2px solid var(--ink); border-radius: 5px; background: var(--parchment); }
 .queue i > i { display: block; height: 100%; background: var(--gold); }
 
@@ -649,6 +734,78 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   #resource-order, #fight-boar:not(.dodge) { display: none; }
 }
 
+/* On anything but a sideways phone, all main menus share one height, with the close button as a tab above
+   and their title and what matters most on one low line. */
+@media (min-height: 471px) {
+  #build-menu, #village-dialog { min-height: var(--menu); padding: 5px 12px 9px; overflow: visible; }
+  :is(#build-menu, #village-dialog) > .sheet-header { min-height: 24px; margin-bottom: 4px; }
+  :is(#build-menu, #village-dialog) > .sheet-header h2 { font-size: 18px; line-height: 1.2; }
+  :is(#build-menu, #village-dialog) > .sheet-header .close-button { position: absolute; top: -36px; right: 14px; width: 46px; height: 34px; border: var(--outline); border-bottom: 0; border-radius: 11px 11px 0 0; background: var(--parchment); }
+  :is(#build-menu, #village-dialog) > .sheet-header .close-button::after { content: ""; position: absolute; inset: -5px; }
+  #village-dialog > .sheet-header + .village-notice span { top: -82px; right: 64px; min-height: 26px; }
+  #village-homes { flex: 1; font-size: 14px; font-weight: 700; line-height: 1.15; text-align: right; }
+  /* Build: two rows of three. What a building does is behind its "i". */
+  .building-options { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 84px; gap: 6px; }
+  .build-card { padding: 1px 2px 4px; border-radius: 11px; }
+  .build-card canvas { width: 60px; height: 43px; }
+  .build-card-info strong { font-size: 14.5px; line-height: 1.15; }
+  .build-description { display: none; }
+  .build-card .cost { padding-top: 0; font-size: 13.5px; }
+  .build-card .cost .icon { width: 16px; height: 16px; }
+  .build-info-button { top: -7px; right: -7px; }
+  .build-info-glyph { width: 20px; height: 20px; font-size: 12px; }
+  /* Villagers: recruiting in one row, then the three jobs side by side. */
+  .recruit-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 7px; }
+  .recruit-row .button { min-height: 42px; padding: 0 8px; font-size: 16px; line-height: 1.1; white-space: normal; }
+  .training-row { height: 42px; margin: 0; }
+  .idle-strip, #recruit-panel details { display: none; }
+  .staffing-controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+  .staffing-controls > div { display: grid; grid-template: 34px 1fr auto / 40px minmax(0, 1fr) 40px; gap: 0; align-items: center; justify-items: center; height: 124px; min-height: 0; margin: 0; padding: 3px 6px 6px; border-radius: 11px; }
+  .staffing-controls .icon { width: 26px; height: 26px; }
+  .staff-label { grid-column: 2 / -1; justify-self: start; margin-left: -3px; font-size: 16px; line-height: 1.05; }
+  .staff-label small { font-size: 12.5px; letter-spacing: -.1px; }
+  .staffing-controls .faces { grid-column: 1 / -1; justify-content: center; max-width: 100%; }
+  .staffing-controls .faces canvas { width: 28px; height: 28px; }
+  .staffing-controls button { width: 40px; height: 40px; }
+  /* Train and the full gear use the room for bigger pictures. */
+  .train-card { grid-template-columns: 32px 1fr auto; row-gap: 5px; padding: 5px 8px 9px; }
+  .train-card canvas { width: 32px; height: 32px; }
+  .train-card h3 { font-size: 16px; }
+  .army-want button { height: 42px; }
+  .train-card.spear-part { grid-template-columns: 32px 1fr auto auto; min-height: 66px; padding-top: 9px; }
+  .train-card.learn [data-learn] { height: 42px; }
+  .slim #spear-plan canvas { width: 84px; height: 84px; }
+  .slim #spear-plan { grid-template-columns: 84px 1fr auto; }
+  .slim .warrior-tabs button { min-height: 34px; }
+  .slim .gear-card { min-height: 133px; padding: 4px 8px 8px; }
+  .slim .gear-name strong { font-size: 15.5px; }
+  .slim .tool-path { margin: 4px 0 5px; padding-bottom: 13px; }
+  .slim .tool-path li { width: 30px; height: 32px; }
+  .slim .tool-path canvas { width: 25px; height: 25px; }
+  .slim .gear-card .button { min-height: 42px; font-size: 14px; }
+  .slim .gear-card .button small { font-size: 12.5px; }
+  .slim #king-effect { font-size: 14px; }
+  .slim #king-stats { grid-template-columns: 58px 1fr; align-content: space-evenly; }
+  .slim #king-stats canvas { width: 58px; height: 58px; }
+  #barracks-empty { min-height: 168px; }
+  .tray-groups h3 { flex-direction: column; margin-bottom: -1px; font-size: 14px; }
+  .tray-groups h3 canvas { width: 30px; height: 30px; }
+  .tray-groups button canvas { width: 34px; height: 34px; }
+  .tray-groups button { grid-template-columns: 34px auto; gap: 2px 4px; }
+}
+@media (max-width: 379px) and (min-height: 471px) {
+  .slim .tool-path li { width: 24px; height: 27px; }
+  .slim .tool-path canvas { width: 20px; height: 20px; }
+  .slim .gear-card .button { padding: 0 4px; font-size: 12px; }
+  .slim .gear-card .button small { font-size: 11.5px; }
+  .slim #king-stats { grid-template-columns: 44px 1fr; }
+  .slim #king-stats canvas { width: 44px; height: 44px; }
+  .slim #king-effect { font-size: 13px; }
+  .staffing-controls > div { grid-template-columns: 34px minmax(0, 1fr) 34px; padding-inline: 4px; }
+  .staffing-controls button { width: 34px; }
+  .staff-label { margin-left: -5px; font-size: 15px; }
+  .staff-label small { font-size: 11px; }
+}
 /* One card at a time on phones. Expanded events temporarily take the goal's place. */
 @media (max-width: 640px), (max-height: 470px) and (pointer: coarse) {
   .hud:has(#quick-assign:not([hidden])) #game-notice:not(.in-fight),
@@ -734,17 +891,15 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   .action-stack { bottom: calc(var(--above-nav) + 8px); width: 182px; gap: 8px; }
   .context-actions .button { min-height: 42px; padding: 0 10px; font-size: 14px; }
   /* As wide as the space left of the orders, whatever the screen's width. */
-  .action-stack:has(.squad-actions:not([hidden])) .context-actions { bottom: 0; width: calc(100vw - var(--left) - var(--right) - 190px); }
+  .context-actions { bottom: 0; width: calc(100vw - var(--left) - var(--right) - 190px); }
+  #upgrade-tray { left: 0; right: 0; bottom: calc(var(--above-nav) - 1px); width: auto; border-width: 3px 0 0; border-radius: 18px 18px 0 0; }
+  .game:has(#upgrade-tray:not([hidden])) .action-stack { visibility: hidden; }
   .squad-actions .button { position: relative; min-height: 38px; padding: 0 3px; }
   .squad-actions .button, .squad-actions:has([data-squad="defend"]:not([hidden])) .button { font-size: 13px; }
-  /* Compact enough that both Train buttons stay in view while warriors train. */
-  .train-card { grid-template-columns: 62px 1fr; margin-top: 6px; padding: 5px 11px 9px; }
-  .train-card canvas { width: 62px; height: 62px; }
   .sheet, #build-menu, #placement-panel, #help { left: 0; right: 0; width: auto; max-width: none; border-width: 3px 0 0; border-radius: 18px 18px 0 0; }
   .sheet { bottom: calc(var(--above-nav) - 1px); max-height: calc(100% - var(--above-nav) - var(--top) - 30px); padding: 12px 14px; }
   #placement-panel { bottom: 0; padding-bottom: calc(var(--bottom) + 4px); }
   #help { inset: auto 0 calc(var(--above-nav) - 1px); }
-  .building-options { grid-template-columns: repeat(3, 1fr); }
 }
 @media (max-width: 379px) {
   .minimap-frame { top: calc(var(--top) + 64px); }
@@ -754,15 +909,28 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   .status-panel { width: calc(100vw - var(--edge) * 2); }
   .main-nav button { font-size: min(13px, 3.7vw); }
   .staffing-controls .faces { visibility: hidden; }
-  .build-card-info strong { font-size: 13.5px; }
+  .build-card-info strong { font-size: 13px; }
   .build-description { font-size: min(11.5px, 3.3vw); white-space: nowrap; }
-  .build-card canvas { width: 76px; height: 55px; }
   .build-card .cost { gap: 3px; font-size: 12.5px; }
   .build-card .cost .icon { width: 15px; height: 15px; }
   .warrior-tabs { gap: 4px; }
   .warrior-tabs button { padding: 0 3px; font-size: 13px; }
-  .train-card { grid-template-columns: 62px 1fr; gap: 2px 6px; }
-  .train-card canvas { width: 62px; height: 62px; }
+  .train-card { padding: 3px 5px 7px; }
+  .train-card h3 { font-size: 15px; }
+  .train-cards > .train-card:not(.spear-part) { grid-template-columns: 1fr auto; }
+  .train-cards > .train-card:not(.spear-part) > canvas { display: none; }
+  .army-want button { width: 40px; }
+  .army-want output { min-width: 0; font-size: 16px; }
+  #army-line { font-size: 13px; }
+  .tray-groups h3 { font-size: 12.5px; }
+  .tray-groups h3 canvas { display: none; }
+  .tray-groups small { font-size: 12px; }
+  .tray-groups .cost { font-size: 12.5px; }
+  .tray-groups .cost .icon { width: 14px; height: 14px; }
+  .tray-groups button { grid-template-columns: 20px auto; gap: 1px 2px; padding: 3px 1px; }
+  .tray-groups button canvas { width: 20px; height: 20px; }
+  .train-card.learn [data-learn] { gap: 8px; padding: 0 8px; font-size: 14px; }
+  .train-card [data-learn] .cost { gap: 5px; }
   .stats { gap: 0 9px; }
   .stats dt { font-size: 12px; }
   .tool-path li { width: 40px; height: 40px; }
@@ -787,7 +955,7 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   .main-nav .icon { width: 24px; height: 24px; }
   .sheet { top: var(--top); bottom: auto; width: 620px; padding: 6px 14px 12px; }
   .sheet-header { margin-bottom: 4px; }
-  #build-menu { width: 620px; }
+  #build-menu, #village-dialog:not(.slim) { width: 620px; height: 246px; }
   #placement-panel { top: auto; bottom: var(--bottom); }
   /* Little height to spare, so the resource bar moves into the open menu's header. */
   .game:has(#build-menu:not([hidden]), #village-dialog[open]) .hud { z-index: 6; top: calc(var(--top) + 8px); left: calc(var(--left) + 158px); }
@@ -808,32 +976,36 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   .option-switch { min-height: 44px; margin-top: 8px; padding: 5px 12px; }
   .switch-row { display: flex; gap: 8px; }
   .switch-row .option-switch { flex: 1; }
-  .staffing-controls > div { min-height: 54px; margin-top: 6px; }
+  .staffing-controls > div { min-height: 50px; margin-top: 5px; padding-block: 1px; }
   .staffing-controls > div:first-child { margin-top: 0; }
-  .idle-strip { align-items: flex-start; flex-wrap: wrap; }
+  .idle-strip { min-height: 26px; }
+  summary { min-height: 34px; padding-top: 4px; }
+  details { margin: 0; }
+  .recruit-row { margin-bottom: 4px; }
   .village-notice { top: 0; } /* the resource bar covers the title here */
   .village-notice span { top: 0; right: 0; min-height: 40px; }
   #barracks-empty { flex-direction: row; text-align: left; }
   #barracks-ready { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 0 10px; }
   #train-view, #upgrade-view { display: contents; }
-  #renown { order: 1; }
-  /* Side by side, so that both Train buttons fit. */
-  .squad-split { margin-top: 6px; }
-  .split-bar { height: 20px; }
-  .squad-switch { margin-top: 4px; }
-  #train-view .training-row { align-self: end; margin-top: 6px; }
-  .train-ready .icon, .queue li:first-child canvas { display: none; }
+  #train-view > * { grid-column: 1 / -1; }
+  #home-guard { order: 1; }
+  .slim > .sheet-header { flex-wrap: wrap; row-gap: 2px; }
+  #army-line, #renown { order: 1; flex-basis: 100%; min-height: 20px; justify-content: flex-start; }
+  .train-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .train-card.spear-part { grid-column: auto; grid-template-columns: 24px 1fr auto; padding-top: 3px; }
+  .train-card.spear-part :is(.army-want, .learn-note), .train-card.learn [data-learn] { grid-column: 1 / -1; }
+  .queue li:first-child canvas { display: none; }
   .queue li:first-child button { padding: 6px 2px 0 6px; }
-  #training-list li:not(:first-child) button { width: 50px; }
-  .queue small { font-size: 12px; }
+  .queue small { font-size: 14px; }
   .warrior-tabs { grid-column: 1 / -1; }
   .warrior-tabs { margin-top: 0; }
   .warrior-tabs .lock { top: 2px; right: 2px; }
   .warrior-tabs button { min-height: 44px; font-size: 14px; }
   .warrior-tabs canvas { display: none; }
-  .train-card { margin-top: 6px; padding: 6px 10px 8px; }
-  .train-card .button { min-height: 44px; margin-top: 3px; }
   .gear-card { margin-top: 6px; padding: 5px 10px 8px; }
+  :root { --menu: 167px; }
+  .slim #upgrade-view:not([hidden]) { grid-column: 1 / -1; }
+  #upgrade-tray { width: 620px; }
   .tool-path { margin: 4px 0; }
   .tool-path li { width: 40px; height: 40px; }
   .tool-path canvas { width: 33px; height: 33px; }
