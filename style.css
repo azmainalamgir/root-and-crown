@@ -364,8 +364,8 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 @media (max-width: 760px) { .context-actions { bottom: calc(var(--nav-height) + 24px); } } /* clear of the main buttons */
 .game:has(#help:not([hidden]), #build-menu:not([hidden]), #village-dialog[open]) .action-stack { visibility: hidden; }
 
-.movement-hint { position: absolute; z-index: 1; left: 50%; bottom: calc(var(--bottom) + 8px); padding: 7px 14px; border-radius: 12px; background: #43302ab8; color: var(--cream); font-size: 13px; transform: translateX(-50%); pointer-events: none; }
-.game:has(.sheet:not([hidden]):not(dialog), #village-dialog[open]) .movement-hint { display: none; }
+.movement-hint { position: absolute; z-index: 1; left: 50%; bottom: var(--above-nav); width: max-content; padding: 7px 14px; border-radius: 12px; background: #43302ab8; color: var(--cream); font-size: 13px; transform: translateX(-50%); pointer-events: none; }
+.game:has(.sheet:not([hidden]):not(dialog), #village-dialog[open], #upgrade-tray:not([hidden]), #placement-panel:not([hidden])) .movement-hint { display: none; }
 
 /* Menus: a card above the buttons on wide screens, a sheet from the bottom edge on phones. */
 .sheet {
