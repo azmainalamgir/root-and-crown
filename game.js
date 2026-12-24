@@ -2922,6 +2922,7 @@ function showVillageTab(tab) {
   barracksPanel.hidden = !barracks;
   document.querySelector("#village-title").textContent = { villagers: "Villagers", train: "Train", upgrades: "Upgrades" }[tab];
   document.querySelector("#village-homes").hidden = barracks;
+  document.querySelector("#army-line").hidden = tab !== "train";
   document.querySelector("#recruit-panel").hidden = false;
   document.querySelector("#village-details").hidden = true;
   document.querySelector("#fox-jobs").hidden = true;
@@ -2970,14 +2971,13 @@ function refreshBarracks() {
   document.querySelector("#army-status").textContent = armyStatus();
   for (const card of barracksPanel.querySelectorAll("[data-train]")) {
     const job = card.dataset.train, count = countOf(job), wanted = armyPlan[job];
-    card.querySelector(".army-now").textContent = `${count} ready`;
-    // The bar shows how far along the next one of this kind is.
+    // The strip along the card and the seconds show how far along the next one of this kind is.
     const ends = Math.min(...trainingLine().filter(entry => entry.job === job).map(({ readyAt }) => readyAt ?? Infinity)), left = Math.max(0, ends - villageTime);
-    const next = card.querySelector(".army-next");
-    next.classList.toggle("on", ends < Infinity);
-    next.querySelector("i > i").style.width = ends < Infinity ? (1 - left / TRAIN_SECONDS) * 100 + "%" : 0;
-    next.querySelector("small").textContent = ends < Infinity ? `${Math.ceil(left)}s` : "";
-    card.querySelector("output").textContent = wanted;
+    card.querySelector(".army-bar").style.width = ends < Infinity ? (1 - left / TRAIN_SECONDS) * 100 + "%" : 0;
+    card.querySelector(".army-time").textContent = ends < Infinity ? `${Math.ceil(left)}s` : "";
+    const output = card.querySelector("output");
+    output.textContent = `${count} / ${wanted}`;
+    output.setAttribute("aria-label", `${count} ready, ${wanted} wanted`);
     card.querySelector('[data-plan="-1"]').disabled = !wanted;
     card.querySelector('[data-plan="1"]').disabled = wanted >= ARMY_MOST;
   }
@@ -3200,8 +3200,8 @@ function trainWarrior(job) {
   villageStatus.textContent = "Warrior training queued";
   needsDraw = true;
 }
-// The Upgrades button opens a low tray over the running game, with the next upgrade of every kind of gear, each always in the same
-// place. A tap buys it and shows the one after. The button carries the number the village can pay for now. The full ladders
+// The Upgrades button opens a low tray over the running game, with the next upgrade of every kind of gear under the warrior it is
+// for, each always in the same place. The shield lies under swordsmen and spearmen, who share it. A tap buys it and shows the one after. The button carries the number the village can pay for now. The full ladders
 // are behind "All gear".
 const upgradeTray = document.querySelector("#upgrade-tray"), traySpots = [["swordsman", "weapon", "Sword"], ["swordsman", "armor", "Shield"],
   ["archer", "weapon", "Bow"], ["archer", "armor", "Archer armor"], ["spearman", "weapon", "Spear"], ["king", "emblem", "King"]];
@@ -3210,7 +3210,7 @@ const trayTiles = traySpots.map(([job, part]) => {
   const tile = document.createElement("button");
   tile.type = "button";
   tile.dataset.offer = `${job}-${part}`;
-  tile.innerHTML = '<canvas width="96" height="96" aria-hidden="true"></canvas><span><strong></strong><small></small></span><span class="cost"></span>';
+  tile.innerHTML = '<canvas width="96" height="96" aria-hidden="true"></canvas><span class="cost"></span><small></small>';
   tile.addEventListener("click", () => {
     if (job === "spearman" && !learned.spearman) learnSpearmen(); else buyUpgrade(job, part);
     trayCheckAt = 0;
@@ -3218,15 +3218,15 @@ const trayTiles = traySpots.map(([job, part]) => {
   });
   return tile;
 });
-upgradeTray.querySelector(".tray-tiles").append(...trayTiles);
+upgradeTray.querySelector(".tray-groups").append(...trayTiles);
 // What a tile offers now: its name, what it adds, its price, and whether it can be bought.
 function trayOffer(job, part, name) {
   if (job === "spearman" && !learned.spearman) return hasPlan("spearman")
-    ? { tool: 0, title: "Spearmen", gain: "Learn to train", cost: SPEAR_COST, fresh: true, open: !missingSupplies(SPEAR_COST).length }
-    : { tool: 0, title: "Spearmen", gain: "Not found yet", cost: {}, unknown: true };
+    ? { tool: 0, title: "Spearmen", gain: "Learn", cost: SPEAR_COST, fresh: true, open: !missingSupplies(SPEAR_COST).length }
+    : { tool: 0, title: "Spearmen", gain: "Not found", cost: {}, unknown: true };
   const ladder = upgrades[job][part], next = nextUpgrade(job, part), fresh = ladder.level === (ladder.levels ?? UPGRADE_LEVELS);
   if (!next) return { tool: ladder.tool, title: gearName(job, part, ladder.tool), gain: "Complete", cost: {} };
-  if (next.locked) return { tool: ladder.tool + 1, title: "Steel", gain: "Not found yet", cost: {}, unknown: true };
+  if (next.locked) return { tool: ladder.tool + 1, title: "Steel", gain: "Not found", cost: {}, unknown: true };
   const gain = part === "emblem" ? `${ruler.boost} ${boostText(ladder.tool + 1)}` : `+${upgradeGain(ladder)} ${part === "weapon" ? "attack" : "defense"}`;
   return { tool: ladder.tool + fresh, title: fresh ? gearName(job, part, ladder.tool + 1).split(" and ")[0] : name, gain, cost: next.cost, fresh, open: !missingSupplies(next.cost).length };
 }
@@ -3235,6 +3235,15 @@ function refreshUpgradeTray() {
   if (villageTime < trayCheckAt) return;
   trayCheckAt = villageTime + .25;
   let ready = 0;
+  const faces = king.kind + Object.values(upgrades).flatMap(ladders => Object.values(ladders).map(ladder => ladder.tool)).join() + hasPlan("spearman");
+  if (!upgradeTray.hidden && upgradeTray.dataset.faces !== faces) {
+    upgradeTray.dataset.faces = faces;
+    for (const heading of upgradeTray.querySelectorAll("[data-group]")) {
+      const { group } = heading.dataset;
+      drawPortrait(heading.querySelector("canvas"), group === "king" ? king.kind : "fox", group);
+      heading.classList.toggle("unknown", group === "spearman" && !hasPlan("spearman") && !learned.spearman);
+    }
+  }
   traySpots.forEach(([job, part, name], index) => {
     const { tool, title, gain, cost, fresh = false, open = false, unknown = false } = trayOffer(job, part, name), tile = trayTiles[index];
     if (open) ready++;
@@ -3243,7 +3252,6 @@ function refreshUpgradeTray() {
     if (tile.dataset.shown === shown) return;
     tile.dataset.shown = shown;
     drawTool(tile.querySelector("canvas"), job, part, tool);
-    tile.querySelector("strong").textContent = title;
     tile.querySelector("small").textContent = gain;
     showCost(tile.querySelector(".cost"), cost);
     tile.classList.toggle("new-tool", fresh && open);
