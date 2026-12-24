@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#6b4a35">
   <link rel="icon" href="data:,">
   <title>Root and Crown</title>
-  <link rel="stylesheet" href="style.css?v=7ec54c4d">
-  <script src="game.js?v=5e98bbca" defer></script>
+  <link rel="stylesheet" href="style.css?v=8e3a60fa">
+  <script src="game.js?v=6fd94722" defer></script>
 </head>
 <body>
   <main class="game" aria-label="Root and Crown">
@@ -45,7 +45,7 @@
       </aside>
       <aside id="opening-guide" class="note" aria-label="Suggested goal" hidden>
         <button id="opening-goal" type="button" aria-expanded="true" aria-controls="opening-details">
-          <span id="opening-step" class="goal-step" aria-hidden="true"></span><strong id="opening-title" role="status"></strong><span class="caret" aria-hidden="true"></span>
+          <span class="icon goal goal-step" aria-hidden="true"></span><strong id="opening-title" role="status"></strong><span class="caret" aria-hidden="true"></span>
         </button>
         <div id="opening-blocker" hidden>
           <span id="opening-reason"></span>
@@ -53,12 +53,13 @@
         </div>
         <div id="opening-details">
           <p id="opening-hint"></p>
+          <button id="show-the-way" type="button" role="switch" aria-checked="true" hidden><span class="switch" aria-hidden="true"></span>Show the way</button>
           <button id="dismiss-opening-guide" type="button">Hide goals</button>
         </div>
       </aside>
       <aside id="event-card" class="note" aria-label="Special event" hidden>
         <button id="event-goal" type="button" aria-expanded="true" aria-controls="event-details">
-          <span class="goal-step" aria-hidden="true">!</span><strong id="event-title"></strong><span id="event-time"></span><span class="caret" aria-hidden="true"></span>
+          <span class="icon event goal-step" aria-hidden="true"></span><strong id="event-title"></strong><span id="event-time"></span><span class="caret" aria-hidden="true"></span>
         </button>
         <p id="event-details"></p>
       </aside>
@@ -292,6 +293,7 @@
   <dialog id="map-dialog" class="popup" aria-labelledby="map-title">
     <div class="sheet-header"><h2 id="map-title">Map</h2><form method="dialog"><button class="close-button" type="submit" aria-label="Close map">×</button></form></div>
     <canvas id="full-map" role="img" aria-label="The land your King has explored, with north at the top"></canvas>
+    <p id="map-goal" hidden><span class="icon goal" aria-hidden="true"></span><span>Your goal: <strong></strong></span></p>
     <p>Blank land is still unexplored. The dark tower marks the badger stronghold.</p>
   </dialog>
   <dialog id="victory" aria-labelledby="victory-title" aria-describedby="victory-line">

@@ -262,6 +262,7 @@ function refreshOpeningGuide() {
   const waypoint = openingGuide.hidden ? null : next.waypoint ?? null;
   if (Boolean(waypoint) !== Boolean(openingWaypoint) || (waypoint && openingStep !== String(steps.indexOf(next) + 1))) needsDraw = true;
   openingWaypoint = waypoint;
+  showTheWay.hidden = !waypoint;
   if (openingGuide.hidden) return;
   const { title, hint } = next, blocker = next.blocker?.() ?? null;
   openingAction = blocker?.act ?? null;
@@ -272,7 +273,6 @@ function refreshOpeningGuide() {
   const step = String(steps.indexOf(next) + 1);
   if (openingStep !== step) setOpeningDetails(!openingStep);
   openingStep = step;
-  document.querySelector("#opening-step").textContent = step;
   const titleText = document.querySelector("#opening-title");
   if (titleText.textContent !== title) titleText.textContent = title; // announced to screen readers when it changes
   document.querySelector("#opening-hint").textContent = hint;
@@ -298,6 +298,18 @@ document.querySelector("#dismiss-opening-guide").addEventListener("click", () =>
   refreshOpeningGuide();
   showNotice("Goals are hidden. Help (?) can bring them back.");
 });
+// The leaf that points to the goal can be turned off. The choice belongs to the player, not to one village.
+const POINTER_KEY = "root-and-crown-goal-pointer";
+const showTheWay = document.querySelector("#show-the-way");
+let goalPointer = true;
+try { goalPointer = localStorage.getItem(POINTER_KEY) !== "off"; } catch { /* storage is blocked: it starts on */ }
+showTheWay.setAttribute("aria-checked", String(goalPointer));
+showTheWay.addEventListener("click", () => {
+  goalPointer = !goalPointer;
+  showTheWay.setAttribute("aria-checked", String(goalPointer));
+  try { localStorage.setItem(POINTER_KEY, goalPointer ? "on" : "off"); } catch { /* it holds until the page closes */ }
+  needsDraw = true;
+});
 document.querySelector("#show-goals").addEventListener("click", () => {
   openingDismissed = false;
   setHelp(false);
@@ -305,17 +317,40 @@ document.querySelector("#show-goals").addEventListener("click", () => {
   setOpeningDetails(true);
 });
 const floatingEvents = [];
-function showNotice(message) {
-  notice.textContent = message;
+// The pictures from the resource bar, for drawing on the map. Firefox only draws an SVG that states its size.
+const resourcePictures = Object.fromEntries(["food", "wood", "stone", "iron"].map(resource => {
+  const picture = new Image(), style = getComputedStyle(document.querySelector(`.supplies .icon.${resource}`));
+  picture.src = style.backgroundImage.slice(5, -2).replace("viewBox", "width='64' height='64' viewBox");
+  return [resource, picture];
+}));
+// What was won, as pictures with amounts.
+function lootChips(loot) {
+  const chips = document.createElement("span");
+  chips.className = "loot";
+  chips.append(...Object.entries(loot).map(([resource, amount]) => {
+    const chip = document.createElement("span"), icon = document.createElement("span");
+    icon.className = `icon ${resource}`;
+    icon.setAttribute("role", "img");
+    icon.setAttribute("aria-label", resource);
+    chip.append(icon, `+${amount}`);
+    return chip;
+  }));
+  return chips;
+}
+const lootLabel = loot => Object.entries(loot).map(([resource, amount]) => `${amount} ${resource}`).join(", ");
+// `loot` is what the player just won, if anything. Its pictures follow the message.
+function showNotice(message, loot) {
+  const fill = holder => holder.replaceChildren(message, ...(loot ? [" ", lootChips(loot)] : []));
+  fill(notice);
   notice.hidden = false;
   notice.classList.remove("event-active");
   notice.classList.toggle("in-fight", inFight());
   void notice.offsetWidth;
-  const seconds = clamp(4 + message.length * .04, 5, 8); // time to read it
+  const seconds = clamp(5.5 + message.length * .045, loot ? 8 : 6.5, 10); // time to read it
   notice.style.animationDuration = `${seconds}s`;
   notice.classList.add("event-active");
   const panelNotice = document.querySelector("#village-notice");
-  panelNotice.textContent = message;
+  fill(panelNotice);
   panelNotice.hidden = !villageDialog.open;
   clearTimeout(noticeTimeout);
   noticeTimeout = setTimeout(() => {
@@ -344,32 +379,39 @@ function floatEvent(x, y, label, color = "#fff5d7", seconds = .8) {
   floatingEvents.push({ x, y, label, color, seconds, started: villageTime });
   needsDraw = true;
 }
+const NEWS_SECONDS = 2.8;
+function floatLoot(x, y, resource, amount, seconds = NEWS_SECONDS) {
+  floatEvent(x, y, `+${amount}`, "#fff2ce", seconds);
+  floatingEvents.at(-1).picture = resourcePictures[resource];
+}
 // Small news floats up from where it happens. Off screen, or behind an open menu, it is a notice instead.
 function showNews(x, y, label, message = label) {
   const inView = x > camera.x + 40 && x < camera.x + camera.width - 40 && y > camera.y + 60 && y < camera.y + camera.height - 60;
   if (!inView || villageDialog.open || !buildMenu.hidden) { showNotice(message); return; }
   villageStatus.textContent = message;
-  floatEvent(x, y, label, "#fff5d7", 2);
+  floatEvent(x, y, label, "#fff5d7", NEWS_SECONDS);
 }
 // Why something the player tried didn't work, over the King.
 function refuse(reason) {
   for (const event of floatingEvents) if (event.refusal) event.seconds = 0;
   if (villageDialog.open || !buildMenu.hidden) { showNotice(reason); return; }
   villageStatus.textContent = reason;
-  floatEvent(king.x, king.y - 95 - (flight.airborne ? FLY_LIFT : 0), reason, "#ffc9a8", 2);
+  floatEvent(king.x, king.y - 95 - (flight.airborne ? FLY_LIFT : 0), reason, "#ffc9a8", NEWS_SECONDS);
   floatingEvents.at(-1).refusal = true;
 }
 // A band across the screen for the few big moments.
 const banner = document.querySelector("#banner");
+const BANNER_SECONDS = 5.5;
 let bannerTimeout;
-function showBanner(title, hint) {
+function showBanner(title, hint, loot) {
   banner.querySelector("strong").textContent = title;
-  banner.querySelector("span").textContent = hint;
+  banner.querySelector("span").replaceChildren(...(loot ? [lootChips(loot)] : []), hint);
+  banner.style.animationDuration = `${BANNER_SECONDS}s`;
   banner.hidden = true;
   void banner.offsetWidth; // so that the animation starts again
   banner.hidden = false;
   clearTimeout(bannerTimeout);
-  bannerTimeout = setTimeout(() => { banner.hidden = true; }, 4000);
+  bannerTimeout = setTimeout(() => { banner.hidden = true; }, BANNER_SECONDS * 1000);
 }
 let needsDraw = true;
 let placement = null;
@@ -2269,7 +2311,7 @@ function updateWorkerTask(fox, dt) {
     }
     if (amount === HAUL_LIMIT) {
       villageStatus.textContent = amount + " " + resource + " delivered";
-      if (isVisible(fox)) floatEvent(fox.x, fox.y - 70, `+${amount} ${resource}`, "#fff2ce", 1.4);
+      if (isVisible(fox)) floatLoot(fox.x, fox.y - 70, resource, amount, 1.4);
     }
     updateResourceHud();
     needsDraw = true;
@@ -3337,10 +3379,9 @@ function settlerDefeated(enemy) {
   if (camp === settlements[0]) markOpeningProgress("ratCamp");
   if (camp === stronghold) flyOwnColors();
   refreshOpeningGuide();
-  const loot = Object.entries(camp.loot).map(([resource, amount]) => `+${amount} ${resource}`).join("  ");
-  showBanner(`${camp.name[0].toUpperCase()}${camp.name.slice(1)} cleared!`, captives ? `${loot}\n${captives} villagers freed` : loot);
+  showBanner(`${camp.name[0].toUpperCase()}${camp.name.slice(1)} cleared!`, captives ? `${captives} villagers freed` : "", camp.loot);
   if (camp.base && !baseBlocked(planBase(camp))) showNotice(`You can build ${BASES[camp.base].article} ${BASES[camp.base].label} here.`);
-  return `The ${camp.name} is cleared! You win ${loot}.` + (captives ? ` The ${captives} villagers held there are on their way to your village.` : "");
+  return `The ${camp.name} is cleared! You win ${lootLabel(camp.loot)}.` + (captives ? ` The ${captives} villagers held there are on their way to your village.` : "");
 }
 
 // What the King can build at a cleared camp, named by the camp's `base`. His squad builds it, so no villager has to walk
@@ -4061,20 +4102,23 @@ function updateCombat(dt) {
       combat.fightTarget = next || null;
       if (!next) setSquadOrder("follow");
     }
-    if (isSettler(boar)) villageStatus.textContent = settlerDefeated(boar);
-    else if (boar.site.settlement) villageStatus.textContent = guardDefeated(boar);
+    let message, loot;
+    if (isSettler(boar)) message = settlerDefeated(boar);
+    else if (boar.site.settlement) ({ message, loot } = guardDefeated(boar));
     else {
       const { food } = ENEMY_KINDS[boar.kind];
-      villageStatus.textContent = enemyName(boar) + ` defeated. You win ${food} food.`;
+      message = enemyName(boar) + " defeated.";
+      loot = { food };
       // The squad brings the food back itself, as from a camp, so that no villager has to walk out for it.
       resources.food += food;
       dropMeat(boar);
-      floatEvent(boar.x, boar.y - 80, `+${food} food`, "#fff2ce"); // clear of the meat
+      floatLoot(boar.x, boar.y - 80, "food", food); // clear of the meat
       updateResourceHud();
       if (boar.kind in openingProgress) markOpeningProgress(boar.kind);
     }
     for (const fox of workers) fox.retryAt = 0;
-    if (!boar.site.settlement?.cleared) showNotice(villageStatus.textContent);
+    villageStatus.textContent = message + (loot ? ` You win ${lootLabel(loot)}.` : "");
+    if (!boar.site.settlement?.cleared) showNotice(message, loot);
     needsDraw = true; continue;
   }
   const home = boar.home, guarded = guardedSpot(boar), stats = ENEMY_KINDS[boar.kind];
@@ -6929,9 +6973,11 @@ function draw(now = 0) {
     ctx.lineWidth = effect.seconds > 1 ? 6 : 3;
     ctx.lineJoin = "round";
     ctx.strokeStyle = "#493524";
-    ctx.strokeText(effect.label, effect.x, effect.y - 20 * progress);
+    const y = effect.y - 20 * progress, x = effect.x + (effect.picture ? 14 : 0);
+    if (effect.picture) ctx.drawImage(effect.picture, x - ctx.measureText(effect.label).width / 2 - 30, y - 20, 26, 26);
+    ctx.strokeText(effect.label, x, y);
     ctx.fillStyle = effect.color;
-    ctx.fillText(effect.label, effect.x, effect.y - 20 * progress);
+    ctx.fillText(effect.label, x, y);
     ctx.restore();
   }
 
@@ -6945,10 +6991,9 @@ function draw(now = 0) {
     ctx.drawImage(getPreviewSprite(placement, valid), -art.originX, -art.originY);
     ctx.restore();
   }
-  const eventArrow = drawDirectionArrow(events.active, GOLD, "!");
-  if (!placement && !areaPreview && buildMenu.hidden && help.hidden && !villageDialog.open && !inFight()) {
-    drawDirectionArrow(openingWaypoint?.(), "#b9e4d3", "◆", eventArrow);
-  }
+  const eventPointer = showPointer(EVENT_SIGN, events.active, !inFight());
+  showPointer(GOAL_SIGN, openingWaypoint?.(), goalPointer && !placement && !areaPreview && buildMenu.hidden && help.hidden &&
+    !villageDialog.open && !inFight(), eventPointer);
   drawDangerSigns();
 
 }
@@ -7555,7 +7600,7 @@ function startNextEvent() {
   const order = new Map(kinds.map(kind => [kind, (events.counts[kind] ?? 0) + Math.random() * .9]));
   if (!kinds.sort((a, b) => order.get(a) - order.get(b)).some(startEvent)) events.nextAt = villageTime + 20;
 }
-function endEvent(message) {
+function endEvent(message, loot) {
   const event = events.active;
   if (!event) return;
   events.active = null;
@@ -7582,7 +7627,7 @@ function endEvent(message) {
     }
   }
   refreshEventCard();
-  if (message) showNotice(message);
+  if (message) showNotice(message, loot);
   needsDraw = true;
 }
 const partingWords = {
@@ -7592,7 +7637,7 @@ const partingWords = {
 function win(loot, { x, y }) {
   Object.entries(loot).forEach(([resource, amount], index) => {
     resources[resource] += amount;
-    floatEvent(x, y - 40 - index * 26, `+${amount} ${resource}`, "#fff2ce");
+    floatLoot(x, y - 40 - index * 28, resource, amount);
   });
   updateResourceHud();
 }
@@ -7606,25 +7651,26 @@ function goldenTreeChopped(tree) {
 // The last animal around an ore vein or at an event wins what they were guarding.
 function guardDefeated(enemy) {
   const guarded = enemy.site.settlement;
-  if (enemySites.some(site => site.settlement === guarded && (site.enemy || site.respawnAt < Infinity))) return enemyName(enemy) + " defeated.";
+  if (enemySites.some(site => site.settlement === guarded && (site.enemy || site.respawnAt < Infinity))) return { message: enemyName(enemy) + " defeated." };
   if (oreVeins.includes(guarded)) {
     guarded.claimed = true;
     guarded.rocks.skin = "mined vein";
-    win({ iron: VEIN_IRON }, guarded);
-    return `The ore vein is yours! You win ${VEIN_IRON} iron.`;
-  }
-  let message;
-  if (guarded.kind === "beast") {
-    const loot = BEAST_LOOT[guarded.level];
+    const loot = { iron: VEIN_IRON };
     win(loot, guarded);
-    message = `The giant boar is beaten! You win ${loot.wood} wood and ${loot.stone} stone.`;
+    return { message: "The ore vein is yours!", loot };
+  }
+  let message, loot;
+  if (guarded.kind === "beast") {
+    loot = BEAST_LOOT[guarded.level];
+    win(loot, guarded);
+    message = "The giant boar is beaten!";
   } else {
     welcomeVillagers(guarded.folk);
     refreshOpeningGuide();
     message = "The villagers are safe! All three are on their way to your village.";
   }
   endEvent();
-  return message;
+  return { message, loot };
 }
 
 function updateEvents(dt) {
@@ -7700,7 +7746,7 @@ function openTrade() {
       if (resources.food < food || !events.active?.trader) return;
       resources.food -= food;
       win({ [resource]: amount }, trader);
-      endEvent(`You swapped ${food} food for ${amount} ${resource}.`);
+      endEvent(`You swapped ${food} food for`, { [resource]: amount });
     });
     offer.append(button);
     return offer;
@@ -7749,36 +7795,91 @@ function clearOfPanels(x, y, half, up, down) {
   }
   return [camera.x + left * unit, camera.y + top * unit];
 }
-// A screen-edge arrow points to an event or the current goal while its destination is off screen.
-function drawDirectionArrow(target, color, icon, avoid) {
-  if (!target) return;
+// Lifts a pointer off the menu and the warrior counts. Where an open goal leaves no room above them, it goes beside them.
+const lowerBars = document.querySelectorAll(".main-nav, #squad-count");
+function clearOfLowerBars(x, y, half) {
+  const unit = camera.width / canvas.clientWidth, view = canvas.getBoundingClientRect(), gap = 4;
+  let left = (x - camera.x) / unit, top = (y - camera.y) / unit;
+  const touches = ({ box, x: at, y: down }) => box.height && at + half + gap > box.left - view.left && at - half - gap < box.right - view.left &&
+    down + half + gap > box.top - view.top && down - half - gap < box.bottom - view.top;
+  // An open goal on a sideways phone fills the whole side of the screen, which leaves only the space beside it.
+  if (top > view.height - half - gap) {
+    const beside = coveringPanels.map(panel => panel.getBoundingClientRect().right - view.left).filter(right => right < view.width * .7);
+    left = Math.max(...beside) + half + gap + 1;
+    top = view.height / 2;
+  }
+  for (const bar of lowerBars) {
+    const box = bar.getBoundingClientRect();
+    if (!touches({ box, x: left, y: top })) continue;
+    const above = box.top - view.top - half - gap - 1;
+    if (coveringPanels.some(panel => touches({ box: panel.getBoundingClientRect(), x: left, y: above }))) left = box.right - view.left + half + gap + 1;
+    else top = above;
+  }
+  return [camera.x + left * unit, camera.y + top * unit];
+}
+// What marks the current goal and a special event, on the ground, on the maps and (as pictures in style.css) in their boxes: a back color, a front color and an icon
+// around the origin, about 24 wide. Every goal has the same leaf, so that nothing gives away what waits there.
+const GOAL_SIGN = { strength: 0, drawnAt: 0, back: GOLD, front: "#493524", paint(target) {
+  smoothFill(target, this.front, "M-9 10 C-13 -4 -2 -13 11 -11 C13 2 4 13 -9 10 Z");
+  smoothLine(target, this.back, 2, "M-7 8 C-2 3 2 -1 6 -6");
+} };
+const EVENT_SIGN = { strength: 0, drawnAt: 0, back: "#ee8a3c", front: "#fff6dc", paint(target) {
+  smoothLine(target, this.front, 4.6, "M0 -9 L0 1.5 M0 8.4 L0 8.5");
+} };
+// The drop behind the icon, its tip to the right.
+const SIGN_SHAPE = "M30 0 L14 -14.5 C5 -22 -9 -21 -16 -12.5 C-22 -5 -22 5 -16 12.5 C-9 21 5 22 14 14.5 Z";
+const POINTER_SIZE = .75; // small, to leave a phone's screen clear: about 40 pixels long
+// A pointer fades with the distance that is left between it and its place, so that it is gone before it gets there.
+const POINTER_GONE = 44, POINTER_FULL = 204; // pixels on the screen
+const POINTER_FADE = .3; // seconds it takes at least, also when a fight or a menu hides it
+function pointerStrength(target) {
+  if (Math.hypot(target.x - king.x, target.y - king.y) < 120) return 0; // the King is there
+  const { x, y } = pointerSpot(target), away = Math.hypot(target.x - x, target.y - y) * canvas.clientWidth / camera.width;
+  return clamp((away - POINTER_GONE) / (POINTER_FULL - POINTER_GONE), 0, 1);
+}
+function showPointer(sign, target, wanted, avoid) {
+  const now = performance.now(), step = Math.min((now - sign.drawnAt) / 1000, .1) / POINTER_FADE;
+  sign.drawnAt = now;
+  if (target) sign.target = target;
+  const goal = wanted && target ? pointerStrength(target) : 0;
+  sign.strength += clamp(goal - sign.strength, -step, step);
+  sign.fading = sign.strength !== goal;
+  return sign.strength > 0 ? drawPointer(sign.target, sign, avoid) : undefined;
+}
+// Where a pointer stands: at the edge of the open part of the screen, on the line from the King to its place.
+function pointerSpot(target) {
   const unit = camera.width / canvas.clientWidth, upright = canvas.clientHeight > canvas.clientWidth;
   const topInset = Math.min(upright ? 215 : 80, canvas.clientHeight * .32) * unit;
   const bottomInset = Math.min(upright ? 235 : 100, canvas.clientHeight * .33) * unit;
-  const left = camera.x + 34 * unit, right = camera.x + camera.width - 34 * unit;
+  const left = camera.x + 29 * unit, right = camera.x + camera.width - 29 * unit;
   const top = camera.y + topInset, bottom = camera.y + camera.height - bottomInset;
-  if (target.x >= camera.x && target.x <= camera.x + camera.width &&
-      target.y >= camera.y && target.y <= camera.y + camera.height) return;
   const middleX = clamp(king.x, left + 1, right - 1), middleY = clamp(king.y - 25, top + 1, bottom - 1);
   const dx = target.x - middleX, dy = target.y - middleY;
-  const share = Math.min(dx > 0 ? (right - middleX) / dx : dx < 0 ? (left - middleX) / dx : Infinity, dy > 0 ? (bottom - middleY) / dy : dy < 0 ? (top - middleY) / dy : Infinity);
-  let [x, y] = clearOfPanels(middleX + dx * share, middleY + dy * share, 26, 26, 26);
-  if (avoid && Math.hypot(avoid[0] - x, avoid[1] - y) < 56 * unit) {
-    if (Math.abs(dx * share) / (right - left) > Math.abs(dy * share) / (bottom - top)) {
-      y = avoid[1] + (avoid[1] + 56 * unit <= bottom ? 56 : -56) * unit;
+  const share = Math.min(1, dx > 0 ? (right - middleX) / dx : dx < 0 ? (left - middleX) / dx : Infinity, dy > 0 ? (bottom - middleY) / dy : dy < 0 ? (top - middleY) / dy : Infinity);
+  const [x, y] = clearOfPanels(middleX + dx * share, middleY + dy * share, 24, 24, 24);
+  return { x, y, right, bottom, sideways: Math.abs(dx * share) / (right - left) > Math.abs(dy * share) / (bottom - top) };
+}
+function drawPointer(target, sign, avoid) {
+  const unit = camera.width / canvas.clientWidth, { right, bottom, sideways, ...spot } = pointerSpot(target);
+  let { x, y } = spot;
+  if (avoid && Math.hypot(avoid[0] - x, avoid[1] - y) < 48 * unit) {
+    if (sideways) {
+      y = avoid[1] + (avoid[1] + 48 * unit <= bottom ? 48 : -48) * unit;
     } else {
-      x = avoid[0] + (avoid[0] + 56 * unit <= right ? 56 : -56) * unit;
+      x = avoid[0] + (avoid[0] + 48 * unit <= right ? 48 : -48) * unit;
     }
   }
+  [x, y] = clearOfLowerBars(x, y, 20);
   const heading = Math.atan2(target.y - y, target.x - x);
   ctx.save();
+  ctx.globalAlpha = sign.strength;
   ctx.translate(x, y);
-  ctx.scale(unit, unit);
+  ctx.scale(unit * POINTER_SIZE, unit * POINTER_SIZE);
   ctx.rotate(heading);
-  smoothOutlined(ctx, color, "M28 0 L13 -13 C5 -20 -8 -19 -14 -11 C-20 -4 -20 4 -14 11 C-8 19 5 20 13 13 Z", 2.4);
+  smoothOutlined(ctx, sign.back, SIGN_SHAPE, 2.8);
+  ctx.translate(-2, 0);
   ctx.rotate(-heading);
-  ctx.font = "800 22px Nunito, system-ui"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = "#493524";
-  ctx.fillText(icon, 0, 1);
+  sign.paint(ctx);
   ctx.restore();
   return [x, y];
 }
@@ -7937,16 +8038,26 @@ function drawMap(target, left, top, scale, mark) {
     paint.fillStyle = "#f08a3c"; paint.fillRect(-2.7 * mark, -2.7 * mark, 5.4 * mark, 5.4 * mark);
     paint.restore();
   }
-  if (events.active) {
-    const [x, y] = onLineTo(events.active, 8 * mark);
-    dot(x, y, "#493524", 6.5); dot(x, y, GOLD, 5);
-    paint.fillStyle = "#493524"; paint.fillRect(x - .9 * mark, y - 3.2 * mark, 1.8 * mark, 3.8 * mark); dot(x, y + 2.3 * mark, "#493524", 1);
-  }
   for (const enemy of activeEnemies()) {
     if (enemy.hp > 0 && combat.discovered.has(enemy.site)) dot(sx(enemy.x), sy(enemy.y), "#e0241b", ["bear", "beast"].includes(enemy.kind) ? 2.8 : 2.1);
   }
   paint.strokeStyle = "#fff9dd"; paint.lineWidth = mark;
   paint.strokeRect(sx(camera.x), sy(camera.y), camera.width * scale, camera.height * scale);
+  const pin = (place, sign) => {
+    const [x, y] = onLineTo(place, 9 * mark);
+    paint.save();
+    paint.translate(x, Math.max(y - 9.6 * mark, 8 * mark)); // the tip touches the place
+    paint.scale(mark * .32, mark * .32);
+    paint.rotate(Math.PI / 2);
+    smoothOutlined(paint, sign.back, SIGN_SHAPE, 4);
+    paint.rotate(-Math.PI / 2);
+    paint.translate(0, -2);
+    sign.paint(paint);
+    paint.restore();
+  };
+  const goal = openingWaypoint?.();
+  if (goal) pin(goal, GOAL_SIGN);
+  if (events.active) pin(events.active, EVENT_SIGN);
   dot(sx(king.x), sy(king.y), "#fff8d9", 3.5); dot(sx(king.x), sy(king.y), "#344d35", 1.5);
   if (ruler && flight.airborne) {
     const [x, y] = onLineTo(flight.perch, 7 * mark);
@@ -7988,6 +8099,9 @@ function openMap() {
     mapLabel += flight.range === null ? " Golden feathers have no flight range limit." : " The dashed circle shows flight range.";
   }
   fullMap.setAttribute("aria-label", mapLabel);
+  const mapGoal = document.querySelector("#map-goal");
+  mapGoal.hidden = !openingWaypoint;
+  mapGoal.querySelector("strong").textContent = document.querySelector("#opening-title").textContent;
   drawMap(fullMap, WORLD.left, WORLD.top, fullMap.width / WORLD.width, density * 1.3);
 }
 document.querySelector("#open-map").addEventListener("click", openMap);
@@ -8009,7 +8123,11 @@ function frame(now) {
     }
     needsDraw = true;
   }
-  if (now - lastMapDraw >= 250) { drawMinimap(); lastMapDraw = now; }
+  if (now - lastMapDraw >= 250) {
+    drawMinimap();
+    lastMapDraw = now;
+    if (events.active || openingWaypoint) needsDraw = true; // a pointer may have to come or go while all stands still
+  }
   if (bases.some(base => isVisible(base.fire))) needsDraw = true;
   const riverVisible = [0, .25, .5, .75, 1].some(part =>
     Math.abs(riverX(camera.y + camera.height * part) - camera.x - camera.width / 2) < camera.width / 2 + 220);
@@ -8018,7 +8136,7 @@ function frame(now) {
   if (needsDraw || ((riverVisible || streamVisible) && now - lastDraw >= 30)) {
     draw(now);
     lastDraw = now;
-    needsDraw = false;
+    needsDraw = Boolean(GOAL_SIGN.fading || EVENT_SIGN.fading);
   }
   prepareGround();
   requestAnimationFrame(frame);
@@ -8027,7 +8145,7 @@ function frame(now) {
 // Victory. The game is won when the badger stronghold falls. Once the fight has settled, a full screen shows the King and
 // his squad before the taken keep, and the village waits until the player goes on. It is shown once in each village.
 const victory = { dialog: document.querySelector("#victory"), scene: document.querySelector("#victory-scene"), seen: false };
-const VICTORY_DELAY = 4; // seconds after the last blow, while the banner names the loot
+const VICTORY_DELAY = BANNER_SECONDS; // seconds after the last blow, while the banner names the loot
 // Where the squad stands around the King, nearest first.
 const VICTORY_RANKS = [[-46, 26], [46, 26], [-22, 62], [24, 62], [-88, 48], [88, 48], [-66, 76], [68, 76], [-128, 60], [130, 60], [-108, 84], [112, 84]];
 const WINS_KEY = "root-and-crown-wins"; // wins and best time for each King, kept apart from the village so they outlast it
