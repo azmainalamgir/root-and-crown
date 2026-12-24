@@ -222,8 +222,10 @@ function recruitBlocker() {
 }
 function trainingBlocker() {
   if (workers.some(fox => fox.assignment === "training")) return { text: "A warrior is in training." };
-  if (!workers.some(isFree)) return { text: "Every villager has a job you gave them.", ...openRecruiting };
-  return supplyBlocker(TRAIN_COST) ?? { text: "A villager is ready to train.", ...openTrainingMenu };
+  if (waitingTrainees()) return { text: "The next villager will train." };
+  const offer = trainingOffer();
+  if (offer.full) return { text: "No one is free to train, and there is no room for more. Build a cottage." };
+  return supplyBlocker(offer.cost) ?? { text: offer.recruit ? "You can recruit a villager to train." : "A villager is ready to train.", ...openTrainingMenu };
 }
 const isHurt = unit => unit.hp < unit.maxHp;
 // Fights ask for a big enough squad in good health.
@@ -576,8 +578,6 @@ function threatAt(x, y) {
 }
 king.hp = king.maxHp = rulers.stag.health;
 const TRAIN_SECONDS = 10, TRAIN_COST = { food: 15 };
-// A warrior switches between swordsman and archer for free, within this distance of the barracks or at the home campfire.
-const SWITCH_RANGE = 420;
 const WILDCAT_POUNCE_SECONDS = .36, WILDCAT_SWIPE_SECONDS = .32;
 const FIGHT_COMMAND_RANGE = 320, FIGHT_DISENGAGE_RANGE = 375, TOWN_HEAL_PER_SECOND = 10;
 const AUTO_FIGHT_KING_RANGE = 300, AUTO_FIGHT_WARRIOR_RANGE = 250;
@@ -2758,13 +2758,8 @@ function refreshBarracks() {
     : "Build a barracks to train villagers as swordsmen and archers.";
   document.querySelector("#barracks-build").hidden = broken;
   document.querySelector("#barracks-ready").hidden = !selectedBarracks;
-  const ready = workers.filter(isFree).length;
-  // Says why nobody can train. The first warrior also comes with a warning, since there is no way back.
-  const summary = document.querySelector("#barracks-summary");
-  summary.textContent = !ready
-    ? "Every villager has a job you gave them. Recruit another, or set one to Auto in the Villagers menu."
-    : missingSupplies(TRAIN_COST).length ? `Training a warrior costs ${costLabel(TRAIN_COST)}. Farm or hunt for more.`
-    : `${ready} ${ready === 1 ? "villager" : "villagers"} can train.` + (workers.some(isWarrior) ? "" : " Warriors stay warriors for good.");
+  const ready = workers.filter(isFree).length, offer = trainingOffer(), missing = missingSupplies(offer.cost);
+  document.querySelector("#train-ready").textContent = `${ready} can train`;
   refreshSquadSplit(count("swordsman"), count("archer"));
   refreshSwitching();
   refreshHomeGuard();
@@ -2778,9 +2773,13 @@ function refreshBarracks() {
     const job = card.dataset.train, train = card.querySelector("button"), waiting = queued(job);
     const stats = { health: FIGHTERS[job].health, attack: Math.round(attackOf(job)), defense: defenseOf(job) };
     for (const [name, amount] of Object.entries(stats)) card.querySelector(`[data-stat="${name}"]`).textContent = amount;
-    showCost(train.querySelector(".cost"), TRAIN_COST);
-    train.disabled = !selectedBarracks || !ready || missingSupplies(TRAIN_COST).length > 0;
-    train.setAttribute("aria-label", (job === "swordsman" ? "Train a swordsman" : "Train an archer") + ` for ${costLabel(TRAIN_COST)}` +
+    // The button itself says what a tap does or what is missing, so nothing else in the menu has to move.
+    const label = offer.full ? "No room. Build a cottage" : missing.length ? `Need ${missing.join(" and ")}` : offer.label;
+    const blocked = offer.full || missing.length > 0;
+    train.querySelector(".train-label").textContent = label;
+    showCost(train.querySelector(".cost"), blocked ? {} : offer.cost);
+    train.disabled = !selectedBarracks || blocked;
+    train.setAttribute("aria-label", `${job === "swordsman" ? "Swordsman" : "Archer"}: ${label}` + (blocked ? "" : ` for ${costLabel(offer.cost)}`) +
       (waiting ? `. ${waiting} in training` : ""));
   }
   for (const tab of barracksPanel.querySelectorAll("[data-warrior-tab]"))
@@ -2800,8 +2799,7 @@ const warriorCount = (job, count) => `${count} ${job === "swordsman" ? (count ==
 // A bar split between swordsmen and archers in exact proportion. The counts stand above it, so a small share can be a sliver.
 function refreshSquadSplit(swordsman, archer) {
   const total = swordsman + archer, split = document.querySelector("#squad-split");
-  split.hidden = !total;
-  document.querySelector("#squad-total").textContent = `${total} ${total === 1 ? "warrior" : "warriors"}`;
+  document.querySelector("#squad-total").textContent = total && inFight() ? "No switching in a fight" : `${total} ${total === 1 ? "warrior" : "warriors"}`;
   for (const [job, count] of Object.entries({ swordsman, archer })) {
     const part = split.querySelector(`[data-split="${job}"]`);
     part.hidden = !count;
@@ -2809,10 +2807,8 @@ function refreshSquadSplit(swordsman, archer) {
     split.querySelector(`[data-split-count="${job}"]`).textContent = warriorCount(job, count);
   }
 }
-// The + at each end of the bar moves a warrior to that side. The cards below compare the two. A line explains when the squad is too far away.
+// The + at each end of the bar moves a warrior to that side. The cards below compare the two.
 function refreshSwitching() {
-  const warriors = workers.filter(isWarrior), help = document.querySelector("#switch-help");
-  help.hidden = !selectedBarracks || !warriors.length || warriors.some(canSwitch);
   if (!selectedBarracks) return;
   const numbers = job => ({ health: FIGHTERS[job].health, attack: Math.round(attackOf(job)), defense: defenseOf(job) });
   for (const button of barracksPanel.querySelectorAll("[data-switch]")) {
@@ -2822,35 +2818,46 @@ function refreshSwitching() {
       Object.keys(before).map(name => `${name} ${before[name]} to ${after[name]}`).join(", "));
   }
 }
-// One card per trainee, in order. The first fills up as it trains and the rest wait their turn.
+// Whoever is training now with their progress, then how many swordsmen and archers wait. A tap takes one out again.
 function refreshTrainingList() {
   const list = document.querySelector("#training-list"), queue = selectedBarracks?.trainingQueue || [];
+  const empty = document.querySelector("#training-empty");
   list.hidden = !queue.length;
-  const order = queue.map(({ fox, job }) => fox.name + job).join();
+  empty.hidden = queue.length > 0;
+  empty.textContent = workers.some(isWarrior) ? "No one in training" : "Warriors stay warriors for good";
+  const waiting = ["swordsman", "archer"].map(job => ({ job, count: queue.slice(1).filter(entry => entry.job === job).length })).filter(({ count }) => count);
+  const order = queue.length ? [queue[0].job, ...waiting.map(({ job, count }) => job + count)].join() : "";
   if (list.dataset.order !== order) {
     list.dataset.order = order;
-    list.replaceChildren(...queue.map(({ job }) => {
-      const card = document.createElement("li"), face = document.createElement("canvas");
+    list.replaceChildren(...(queue.length ? [{ job: queue[0].job }, ...waiting] : []).map(({ job, count }) => {
+      const item = document.createElement("li"), button = document.createElement("button"), face = document.createElement("canvas");
       drawPortrait(face, "fox", job);
-      face.setAttribute("aria-hidden", "true");
-      const text = document.createElement("span"), name = document.createElement("strong"), time = document.createElement("small");
-      name.textContent = job === "swordsman" ? "Swordsman" : "Archer";
-      const bar = document.createElement("i");
-      bar.append(document.createElement("i"));
-      text.append(name, time, bar);
-      card.append(face, text);
-      return card;
+      button.type = "button";
+      button.setAttribute("aria-label", count ? `${warriorCount(job, count)} waiting. Cancel one` : `Cancel the ${job} in training`);
+      // The last one to join leaves first.
+      button.addEventListener("click", () => {
+        const line = selectedBarracks?.trainingQueue ?? [];
+        cancelTraining(count ? line.slice(1).findLast(entry => entry.job === job) : line[0]);
+      });
+      const text = document.createElement(count ? "b" : "span");
+      if (count) text.textContent = count;
+      else {
+        const bar = document.createElement("i");
+        bar.append(document.createElement("i"));
+        text.append(document.createElement("small"), bar);
+      }
+      button.append(face, text);
+      item.append(button);
+      return item;
     }));
   }
-  let wait = 0;
-  queue.forEach(({ readyAt }, index) => {
-    const left = index ? TRAIN_SECONDS : Math.max(0, (readyAt ?? villageTime + TRAIN_SECONDS) - villageTime);
-    const label = !index ? (left ? `Ready in ${Math.ceil(left)}s` : "Dropping off supplies") : `Starts in ${Math.ceil(wait)}s`;
-    const card = list.children[index], time = card.querySelector("small");
-    if (time.textContent !== label) time.textContent = label;
-    card.querySelector("i > i").style.width = (index ? 0 : (1 - left / TRAIN_SECONDS) * 100) + "%";
-    wait += left;
-  });
+  if (!queue.length) return;
+  const [{ fox, readyAt }] = queue, first = list.firstElementChild;
+  const left = Math.max(0, (readyAt ?? villageTime + TRAIN_SECONDS) - villageTime), arrival = Math.ceil(nextRecruitAt() - villageTime);
+  const label = fox ? left ? `Ready in ${Math.ceil(left)}s` : "Dropping off" : arrival > 0 && arrival < Infinity ? `Arrives in ${arrival}s` : "Waiting";
+  const time = first.querySelector("small");
+  if (time.textContent !== label) time.textContent = label;
+  first.querySelector("i > i").style.width = (fox ? (1 - left / TRAIN_SECONDS) * 100 : 0) + "%";
 }
 function nextUpgrade(job, part) {
   const { tool, level, levels = UPGRADE_LEVELS, names } = upgrades[job][part];
@@ -2948,25 +2955,58 @@ function buyUpgrade(job, part) {
     `${ladder.names[ladder.tool]}: ${upgradeEffect(job, part)} for ${job === "king" ? "the King" : "every " + job}.`;
   needsDraw = true;
 }
+const waitingTrainees = () => constructionSites.reduce((sum, site) => sum + (site.trainingQueue || []).filter(entry => !entry.fox).length, 0);
+// What a tap on Train does now: train someone free, or claim the next villager on the way, or recruit one for it.
+function trainingOffer() {
+  if (workers.some(isFree)) return { label: "Train", cost: TRAIN_COST };
+  if (recruitment.length > waitingTrainees()) return { label: "Train next villager", cost: TRAIN_COST };
+  return { label: "Recruit and train", cost: { food: TRAIN_COST.food + RECRUIT_COST }, recruit: true,
+    full: resources.population + recruitment.length >= resources.capacity };
+}
 function trainWarrior(job) {
-  if (!selectedBarracks || !["swordsman","archer"].includes(job) || missingSupplies(TRAIN_COST).length) return;
-  // Training comes before any work the village picked. A villager carrying supplies drops them off first, so nothing is lost.
-  const [fox] = freeVillagers(selectedBarracks);
-  if (!fox) return;
-  if (fox.pendingOrder) fox.pendingOrder.target.claimed = null;
-  if (fox.task && !fox.load) releaseTask(fox); // releases its pickup reservation
-  Object.assign(fox, { assignment: "training", auto: false, workplace: null, pendingOrder: null, resumeJob: false });
-  fox.returnHome = false;
-  (selectedBarracks.trainingQueue ||= []).push({fox, job});
+  const offer = trainingOffer();
+  if (!selectedBarracks || !["swordsman","archer"].includes(job) || offer.full || missingSupplies(offer.cost).length) return;
+  if (offer.recruit && !recruitFox()) return;
+  (selectedBarracks.trainingQueue ||= []).push({ fox: null, job });
   for (const [name, amount] of Object.entries(TRAIN_COST)) resources[name] -= amount;
+  enlistTrainees(selectedBarracks);
   updateResourceHud();
-  document.querySelector("#training-status").textContent = "";
   villageStatus.textContent = "Warrior training queued";
   refreshBarracks(); needsDraw = true;
 }
+// Gives the orders in line a villager each, as long as anyone is free. The rest wait for the next one.
+function enlistTrainees(site) {
+  for (const entry of site.trainingQueue) {
+    if (entry.fox) continue;
+    // Training comes before any work the village picked. A villager carrying supplies drops them off first, so nothing is lost.
+    const [fox] = freeVillagers(site);
+    if (!fox) return;
+    if (fox.pendingOrder) fox.pendingOrder.target.claimed = null;
+    if (fox.task && !fox.load) releaseTask(fox); // releases its pickup reservation
+    Object.assign(fox, { assignment: "training", auto: false, workplace: null, pendingOrder: null, resumeJob: false });
+    fox.returnHome = false;
+    entry.fox = fox;
+    needsDraw = true;
+  }
+}
+// The food comes back. The villager stays, and finds work like any other.
+function cancelTraining(entry) {
+  const site = constructionSites.find(({ trainingQueue }) => trainingQueue?.includes(entry));
+  if (!site) return;
+  site.trainingQueue.splice(site.trainingQueue.indexOf(entry), 1);
+  for (const [name, amount] of Object.entries(TRAIN_COST)) resources[name] += amount;
+  const { fox } = entry;
+  if (fox) {
+    if (fox.task?.type === "train") releaseTask(fox);
+    Object.assign(fox, { assignment: "idle", idleSince: villageTime });
+  }
+  updateResourceHud();
+  document.querySelector("#training-status").textContent = "Training canceled";
+  refreshBarracks(); needsDraw = true;
+}
 const otherJob = job => job === "swordsman" ? "archer" : "swordsman";
-const canSwitch = fox => isWarrior(fox) && !isAboard(fox) &&
-  (Math.hypot(fox.x - selectedBarracks.x, fox.y - selectedBarracks.y) <= SWITCH_RANGE || nearestFire(fox) === clearing && inClearing(fox));
+// Anywhere, for free, but not in the middle of a fight.
+const canSwitch = fox => isWarrior(fox) && !inFight();
 // The healthiest warrior goes first.
 const warriorToSwitch = job => workers.filter(fox => fox.assignment === otherJob(job) && canSwitch(fox))
   .sort((a, b) => b.hp / b.maxHp - a.hp / a.maxHp)[0];
@@ -2985,7 +3025,9 @@ function updateTrainingQueues() {
   for (const site of constructionSites) {
     const queue = site.trainingQueue;
     if (!queue?.length || site.progress !== 1) continue;
+    enlistTrainees(site);
     const entry = queue[0], fox = entry.fox;
+    if (!fox) continue; // waiting for a villager to arrive
     if (!workers.includes(fox)) { queue.shift(); continue; }
     entry.readyAt ??= villageTime + TRAIN_SECONDS;
     if (villageTime >= entry.readyAt && !fox.load) {
@@ -7860,7 +7902,7 @@ const buildingInfo = {
   cottage: { description: "Room for 4 more", detail: "Adds room for four more villagers when construction is complete." },
   tower: { description: "Shoots raiders", detail: "Shoots arrows at raiders who come near. The circle shows how far they fly. Better bows for your archers help it too. You can have four." },
   dock: { description: "Boat travel", detail: "Build it on the bank of the river to get a boat. The King steers it along the rivers, and his warriors follow on rafts. You can have one Dock." },
-  barracks: { description: "Train Warriors", detail: "Train villagers as swordsmen or archers. Warriors cannot return to civilian jobs, and each one costs 15 food to train. They can switch between swordsman and archer here for free." },
+  barracks: { description: "Train Warriors", detail: "Train villagers as swordsmen or archers. Warriors cannot return to civilian jobs, and each one costs 15 food to train. They can switch between swordsman and archer for free, anywhere outside a fight." },
 };
 function showBuildings() {
   for (const building of buildings) {
@@ -9415,7 +9457,7 @@ function restoreVillage(save) {
     else delete fox.hp, delete fox.maxHp; // saved while in the militia
   }
   save.sites.forEach(({ training }, index) => {
-    if (training.length) constructionSites[index].trainingQueue = training.map(({ fox, job, readyAt }) => ({ fox: workers[fox], job, readyAt }));
+    if (training.length) constructionSites[index].trainingQueue = training.map(({ fox, job, readyAt }) => ({ fox: workers[fox] ?? null, job, readyAt }));
   });
   recruitment.push(...save.recruitment);
   supplyPiles.push(...save.piles.map(pile => ({ x: pile.x, y: pile.y, reserved: 0, ...cargo(pile) })));
