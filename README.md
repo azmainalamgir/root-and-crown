@@ -211,7 +211,7 @@ Touch screens have no Fight button, so fights start from farther away there (`TO
 
 Enemies with a Danger sign are different, so that the player can still turn back: on touch screens too the squad starts on them only from close by (`WARY_KING_RANGE`, `WARY_SETTLER_RANGE`) and they notice it later (`DANGEROUS_NOTICE_RANGE`), and when the King walks away within the first 3 seconds the squad leaves with him (`turnsBack`).
 
-Most fighters with a blade go for swordsmen, but about a third of those without a special role dash past them to the archers (`FLANKERS`). Archers and slingers, those on towers included, pick a target for each shot, an archer a little less than half the time (`SHOTS_AT_ARCHERS`).
+Most fighters with a blade go for swordsmen, but about three in ten of those without a special role dash past them to the archers (`FLANKERS`). Archers and slingers, those on towers included, pick a target for each shot, an archer a little less than half the time (`SHOTS_AT_ARCHERS`).
 
 While a warrior is within 480 pixels of an enemy (`KING_GUARD_RANGE`), that enemy leaves the King alone, and a slam only throws him back. Alone, he is attacked.
 
