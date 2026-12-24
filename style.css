@@ -245,10 +245,13 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 
 .minimap-frame { position: absolute; z-index: 2; padding: 0; top: var(--top); right: var(--right); width: 150px; height: 102px; overflow: hidden; border: var(--outline); border-radius: 12px; background: #a4c878; }
 #minimap { display: block; width: 100%; height: 100%; }
-#map-dialog { width: min(860px, calc(100% - 24px), calc((100dvh - 130px) * 1.465)); }
+#map-dialog { width: min(860px, calc(100% - 24px), max(300px, calc((100dvh - 225px) * 1.465))); }
 #map-goal { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
 #map-goal[hidden] { display: none; }
 #map-goal .icon { width: 30px; height: 34px; }
+#map-key { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(138px, 47%), 1fr)); gap: 3px 6px; margin: 10px 0 0; padding: 0; list-style: none; font-size: 14px; font-weight: 700; }
+#map-key li { display: flex; align-items: center; gap: 6px; line-height: 1.2; }
+#map-key canvas { flex: none; width: 24px; height: 24px; }
 #full-map { display: block; width: 100%; aspect-ratio: 1260 / 860; margin-top: 10px; border: var(--outline); border-radius: 8px; background: #e6d3a3; }
 .round-button {
   position: absolute; z-index: 3; top: calc(var(--top) + 110px); right: var(--right);

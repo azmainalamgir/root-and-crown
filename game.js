@@ -3882,8 +3882,8 @@ function settlerDefeated(enemy) {
 // What the King can build at a cleared camp, named by the camp's `base`. His squad builds it, so no villager has to walk
 // there. Prices and time are guesses, to tune in play.
 const BASES = {
-  outpost: { name: "Outpost", label: "outpost", article: "an", cost: { wood: 100, stone: 30 }, size: 1.1, footprint: [[-30, -16], [30, -16], [30, 8], [-30, 8]], fire: { down: 84, rx: 104, ry: 50 }, sight: 1700 },
-  hall: { name: "Town Hall", label: "town hall", article: "a", cost: { wood: 400, stone: 100 }, size: HALL_SCALE, footprint: cottageFootprint, fire: { down: clearing.y - townHall.y, rx: clearing.rx, ry: clearing.ry }, sight: 1300 },
+  outpost: { name: "Outpost", label: "outpost", article: "an", cost: { wood: 100, stone: 30 }, size: 1.1, footprint: [[-30, -16], [30, -16], [30, 8], [-30, 8]], fire: { down: 84, rx: 104, ry: 50 }, plot: [66, 32], sign: 112, sight: 1700 },
+  hall: { name: "Town Hall", label: "town hall", article: "a", cost: { wood: 400, stone: 100 }, size: HALL_SCALE, footprint: cottageFootprint, fire: { down: clearing.y - townHall.y, rx: clearing.rx, ry: clearing.ry }, plot: [118, 46], sign: 168, sight: 1300 },
 };
 const BASE_SECONDS = 8;
 const baseAt = camp => bases.find(base => base.camp === camp);
@@ -3931,27 +3931,48 @@ function tapCampSpot(camp) {
   else if (claimableCamp() === camp) claimCamp();
   else refuse("Bring the King closer");
 }
-const spotBox = ({ x, y }) => ({ left: x - 62, right: x + 62, top: y - 78, bottom: y + 42 });
-// A dashed plot with the build sign over it.
-function drawCampSpots() {
+// A dashed plot on the ground, and over the roof or tents that still stand there a pin and a gold label, clear of the squad
+// around the campfire. `sign` in BASES is how high the label hangs. It comes lower where the boxes at the top would cover it.
+function campSignY({ y, kind }) {
+  const unit = camera.width / canvas.clientWidth, view = canvas.getBoundingClientRect().top;
+  const covered = Math.max(...[statusPanel, openingGuide, eventCard].map(panel => panel.getBoundingClientRect().bottom - view));
+  return clamp(camera.y + covered * unit + 74, y - BASES[kind].sign, y - 30);
+}
+const spotBox = plan => ({ left: plan.x - 90, right: plan.x + 90, top: campSignY(plan) - 66, bottom: plan.y + 30 });
+function drawCampPlots() {
   for (const camp of openCamps()) {
-    const { x, y } = planBase(camp);
+    const { x, y, kind } = planBase(camp), [rx, ry] = BASES[kind].plot;
     if (!isVisible({ x, y })) continue;
     ctx.save();
-    ctx.translate(x, y);
-    ctx.beginPath(); ctx.ellipse(0, 0, 62, 30, 0, 0, Math.PI * 2);
-    ctx.fillStyle = "#fff6de66"; ctx.fill();
+    ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fillStyle = "#ffe28d66"; ctx.fill();
     ctx.setLineDash([11, 8]); ctx.lineWidth = 6; ctx.strokeStyle = ink; ctx.stroke();
     ctx.lineWidth = 3; ctx.strokeStyle = "#fffbf0"; ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.translate(0, -38);
+    ctx.restore();
+  }
+}
+function drawCampSigns() {
+  for (const camp of openCamps()) {
+    const plan = planBase(camp), { x, y, kind } = plan;
+    if (!isVisible({ x, y })) continue;
+    ctx.save();
+    ctx.translate(x, campSignY(plan) + Math.sin(villageTime * 3) * 3);
+    ctx.font = "800 21px Nunito, system-ui";
+    ctx.textAlign = "center";
+    const label = `Build ${BASES[kind].label}`, width = ctx.measureText(label).width + 28;
+    smoothOutlined(ctx, "#f7c962", "M-9 14 L9 14 L0 27 Z", 3);
+    block(ctx, -width / 2, -18, width, 36, 11, "#f7c962", ink, 3);
+    ctx.fillStyle = ink;
+    ctx.fillText(label, 0, 7);
+    ctx.translate(0, -44);
+    ctx.scale(.8, .8);
     ctx.rotate(Math.PI / 2);
-    smoothOutlined(ctx, BUILD_SIGN.back, SIGN_SHAPE, 2.8);
+    smoothOutlined(ctx, BUILD_SIGN.back, SIGN_SHAPE, 3);
     ctx.rotate(-Math.PI / 2);
     ctx.translate(0, -2);
     BUILD_SIGN.paint(ctx);
     ctx.restore();
-    drawPill(x, y + 6, `Build ${BASES[camp.base].label}`, 16);
+    needsDraw = true;
   }
 }
 function claimCamp() {
@@ -7978,6 +7999,7 @@ function draw(now = 0) {
   drawRiverRipples(now);
   drawStreamRipples(now);
   drawClearingHealing();
+  drawCampPlots();
 
   for (const enemy of activeEnemies()) drawSlam(enemy);
   for (const drop of meatDrops) if (isVisible(drop)) drawMeatDrop(drop);
@@ -8137,7 +8159,7 @@ function draw(now = 0) {
     if (isTimedWork(target.claimed?.task)) drawWorkChips(target, target.kind === "tree" ? "#deb17b" : "#b9c2b9");
   }
   if (placement?.kind === "tower") for (const tower of [placement, ...towers()]) drawTowerRange(tower);
-  drawCampSpots();
+  drawCampSigns();
   drawFarmStaffing();
   drawStuckFoxes();
   drawHarvestTip();
@@ -8341,6 +8363,9 @@ function thingAt(x, y) {
     y >= item.y - liftOf(item) - (["bear", "beast"].includes(item.kind) ? 118 : 90) && y <= item.y - liftOf(item) + 25)
     .sort((a, b) => b.y - a.y)[0];
   if (enemy) return { type: "enemy", target: enemy };
+  // The label over a building spot is drawn on top of everyone, so it also comes first here.
+  const signed = openCamps().find(camp => { const plan = planBase(camp), sign = campSignY(plan); return Math.abs(x - plan.x) < 90 && y > sign - 66 && y < sign + 22; });
+  if (signed) return { type: "camp", target: signed };
   const villager = workers.filter(worker => Math.abs(worker.x - x) < 28 && y >= worker.y - 57 && y <= worker.y + 10)
     .sort((a, b) => b.y - a.y)[0];
   if (villager) return { type: "villager", target: villager };
@@ -9406,6 +9431,52 @@ function drawMinimap() {
     clamp(king.y - high / 2, WORLD.top, WORLD.bottom - high), scale, 2, .85 * minimap.width / (minimap.clientWidth || 150));
 }
 
+// What the marks on the full map mean. Only those that are on it now are explained.
+const mapKey = document.querySelector("#map-key");
+function showMapKey(density) {
+  const dot = (color, radius) => paint => {
+    paint.beginPath(); paint.arc(0, 0, radius, 0, Math.PI * 2); paint.fillStyle = color; paint.fill();
+  };
+  const icon = kind => paint => drawMapIcon(paint, kind, 0, 0, 1.15);
+  const pin = sign => paint => {
+    paint.translate(0, -2); paint.scale(.36, .36); paint.rotate(Math.PI / 2);
+    smoothOutlined(paint, sign.back, SIGN_SHAPE, 4);
+    paint.rotate(-Math.PI / 2); paint.translate(0, -2);
+    sign.paint(paint);
+  };
+  const diamond = color => paint => {
+    paint.rotate(Math.PI / 4);
+    paint.fillStyle = "#493524"; paint.fillRect(-6, -6, 12, 12);
+    paint.fillStyle = color; paint.fillRect(-4, -4, 8, 8);
+  };
+  const found = kind => finds.some(find => find.kind === kind && find.found && !find.claimed);
+  const entries = [
+    [true, "Your King", paint => { dot("#493524", 7)(paint); dot("#fff8d9", 5.6)(paint); dot("#344d35", 2.4)(paint); }],
+    [true, "Town hall", icon("hall")],
+    [finishedBases().some(base => base.kind === "outpost"), "Outpost", icon("outpost")],
+    [constructionSites.length, "Your buildings", dot("#806043", 3.4)],
+    [restFires().length, "Healing fire", icon("campfire")],
+    [boat.dock && !boat.aboard, "Your boat", icon("boat")],
+    [openCamps().length, "Place to build", pin(BUILD_SIGN)],
+    [openingWaypoint?.(), "Your goal", pin(GOAL_SIGN)],
+    [events.active, "Special event", pin(EVENT_SIGN)],
+    [!stronghold.cleared, "Badger stronghold", paint => drawTowerMark(paint, 0, 2, 1)],
+    [activeEnemies().some(enemy => enemy.hp > 0 && combat.discovered.has(enemy.site)), "Enemy", dot("#e0241b", 3.4)],
+    [oreVeins.some(vein => vein.found && !vein.claimed), "Iron ore", diamond("#f08a3c")],
+    [found("cart"), "Abandoned cart", diamond("#f7cf57")],
+    [found("lost"), "Lost villagers", diamond("#8fd3f0")],
+    [flight.airborne, "Takeoff spot", paint => { paint.rotate(Math.PI / 4); paint.fillStyle = "#344d35"; paint.fillRect(-5, -5, 10, 10); paint.fillStyle = "#b9e4d3"; paint.fillRect(-3.4, -3.4, 6.8, 6.8); }],
+  ];
+  mapKey.replaceChildren(...entries.filter(([shown]) => shown).map(([, label, draw]) => {
+    const item = document.createElement("li"), picture = document.createElement("canvas"), paint = picture.getContext("2d");
+    picture.width = picture.height = 24 * density;
+    paint.scale(density, density); paint.translate(12, 12);
+    draw(paint);
+    item.append(picture, label);
+    return item;
+  }));
+}
+
 // The full map. The game waits while it is open.
 const mapDialog = document.querySelector("#map-dialog");
 const fullMap = document.querySelector("#full-map");
@@ -9428,6 +9499,7 @@ function openMap() {
   mapGoal.hidden = !openingWaypoint;
   mapGoal.querySelector("strong").textContent = document.querySelector("#opening-title").textContent;
   drawMap(fullMap, WORLD.left, WORLD.top, fullMap.width / WORLD.width, density * 1.3, density * 1.15);
+  showMapKey(density);
 }
 document.querySelector("#open-map").addEventListener("click", openMap);
 let lastMapDraw = -Infinity;
