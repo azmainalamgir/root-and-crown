@@ -298,17 +298,40 @@ document.querySelector("#show-goals").addEventListener("click", () => {
   setOpeningDetails(true);
 });
 const floatingEvents = [];
-function showNotice(message) {
-  notice.textContent = message;
+// The pictures from the resource bar, for drawing on the map. Firefox only draws an SVG that states its size.
+const resourcePictures = Object.fromEntries(["food", "wood", "stone", "iron"].map(resource => {
+  const picture = new Image(), style = getComputedStyle(document.querySelector(`.supplies .icon.${resource}`));
+  picture.src = style.backgroundImage.slice(5, -2).replace("viewBox", "width='64' height='64' viewBox");
+  return [resource, picture];
+}));
+// What was won, as pictures with amounts.
+function lootChips(loot) {
+  const chips = document.createElement("span");
+  chips.className = "loot";
+  chips.append(...Object.entries(loot).map(([resource, amount]) => {
+    const chip = document.createElement("span"), icon = document.createElement("span");
+    icon.className = `icon ${resource}`;
+    icon.setAttribute("role", "img");
+    icon.setAttribute("aria-label", resource);
+    chip.append(icon, `+${amount}`);
+    return chip;
+  }));
+  return chips;
+}
+const lootLabel = loot => Object.entries(loot).map(([resource, amount]) => `${amount} ${resource}`).join(", ");
+// `loot` is what the player just won, if anything. Its pictures follow the message.
+function showNotice(message, loot) {
+  const fill = holder => holder.replaceChildren(message, ...(loot ? [" ", lootChips(loot)] : []));
+  fill(notice);
   notice.hidden = false;
   notice.classList.remove("event-active");
   notice.classList.toggle("in-fight", inFight());
   void notice.offsetWidth;
-  const seconds = clamp(4 + message.length * .04, 5, 8); // time to read it
+  const seconds = clamp(5.5 + message.length * .045, loot ? 8 : 6.5, 10); // time to read it
   notice.style.animationDuration = `${seconds}s`;
   notice.classList.add("event-active");
   const panelNotice = document.querySelector("#village-notice");
-  panelNotice.textContent = message;
+  fill(panelNotice);
   panelNotice.hidden = !villageDialog.open;
   clearTimeout(noticeTimeout);
   noticeTimeout = setTimeout(() => {
@@ -337,32 +360,39 @@ function floatEvent(x, y, label, color = "#fff5d7", seconds = .8) {
   floatingEvents.push({ x, y, label, color, seconds, started: villageTime });
   needsDraw = true;
 }
+const NEWS_SECONDS = 2.8;
+function floatLoot(x, y, resource, amount, seconds = NEWS_SECONDS) {
+  floatEvent(x, y, `+${amount}`, "#fff2ce", seconds);
+  floatingEvents.at(-1).picture = resourcePictures[resource];
+}
 // Small news floats up from where it happens. Off screen, or behind an open menu, it is a notice instead.
 function showNews(x, y, label, message = label) {
   const inView = x > camera.x + 40 && x < camera.x + camera.width - 40 && y > camera.y + 60 && y < camera.y + camera.height - 60;
   if (!inView || villageDialog.open || !buildMenu.hidden) { showNotice(message); return; }
   villageStatus.textContent = message;
-  floatEvent(x, y, label, "#fff5d7", 2);
+  floatEvent(x, y, label, "#fff5d7", NEWS_SECONDS);
 }
 // Why something the player tried didn't work, over the King.
 function refuse(reason) {
   for (const event of floatingEvents) if (event.refusal) event.seconds = 0;
   if (villageDialog.open || !buildMenu.hidden) { showNotice(reason); return; }
   villageStatus.textContent = reason;
-  floatEvent(king.x, king.y - 95 - (flight.airborne ? FLY_LIFT : 0), reason, "#ffc9a8", 2);
+  floatEvent(king.x, king.y - 95 - (flight.airborne ? FLY_LIFT : 0), reason, "#ffc9a8", NEWS_SECONDS);
   floatingEvents.at(-1).refusal = true;
 }
 // A band across the screen for the few big moments.
 const banner = document.querySelector("#banner");
+const BANNER_SECONDS = 5.5;
 let bannerTimeout;
-function showBanner(title, hint) {
+function showBanner(title, hint, loot) {
   banner.querySelector("strong").textContent = title;
-  banner.querySelector("span").textContent = hint;
+  banner.querySelector("span").replaceChildren(...(loot ? [lootChips(loot)] : []), hint);
+  banner.style.animationDuration = `${BANNER_SECONDS}s`;
   banner.hidden = true;
   void banner.offsetWidth; // so that the animation starts again
   banner.hidden = false;
   clearTimeout(bannerTimeout);
-  bannerTimeout = setTimeout(() => { banner.hidden = true; }, 4000);
+  bannerTimeout = setTimeout(() => { banner.hidden = true; }, BANNER_SECONDS * 1000);
 }
 let needsDraw = true;
 let placement = null;
@@ -2252,7 +2282,7 @@ function updateWorkerTask(fox, dt) {
     }
     if (amount === HAUL_LIMIT) {
       villageStatus.textContent = amount + " " + resource + " delivered";
-      if (isVisible(fox)) floatEvent(fox.x, fox.y - 70, `+${amount} ${resource}`, "#fff2ce", 1.4);
+      if (isVisible(fox)) floatLoot(fox.x, fox.y - 70, resource, amount, 1.4);
     }
     updateResourceHud();
     needsDraw = true;
@@ -3320,10 +3350,9 @@ function settlerDefeated(enemy) {
   if (camp === settlements[0]) markOpeningProgress("ratCamp");
   if (camp === stronghold) flyOwnColors();
   refreshOpeningGuide();
-  const loot = Object.entries(camp.loot).map(([resource, amount]) => `+${amount} ${resource}`).join("  ");
-  showBanner(`${camp.name[0].toUpperCase()}${camp.name.slice(1)} cleared!`, captives ? `${loot}\n${captives} villagers freed` : loot);
+  showBanner(`${camp.name[0].toUpperCase()}${camp.name.slice(1)} cleared!`, captives ? `${captives} villagers freed` : "", camp.loot);
   if (camp.base && !baseBlocked(planBase(camp))) showNotice(`You can build ${BASES[camp.base].article} ${BASES[camp.base].label} here.`);
-  return `The ${camp.name} is cleared! You win ${loot}.` + (captives ? ` The ${captives} villagers held there are on their way to your village.` : "");
+  return `The ${camp.name} is cleared! You win ${lootLabel(camp.loot)}.` + (captives ? ` The ${captives} villagers held there are on their way to your village.` : "");
 }
 
 // What the King can build at a cleared camp, named by the camp's `base`. His squad builds it, so no villager has to walk
@@ -4044,20 +4073,23 @@ function updateCombat(dt) {
       combat.fightTarget = next || null;
       if (!next) setSquadOrder("follow");
     }
-    if (isSettler(boar)) villageStatus.textContent = settlerDefeated(boar);
-    else if (boar.site.settlement) villageStatus.textContent = guardDefeated(boar);
+    let message, loot;
+    if (isSettler(boar)) message = settlerDefeated(boar);
+    else if (boar.site.settlement) ({ message, loot } = guardDefeated(boar));
     else {
       const { food } = ENEMY_KINDS[boar.kind];
-      villageStatus.textContent = enemyName(boar) + ` defeated. You win ${food} food.`;
+      message = enemyName(boar) + " defeated.";
+      loot = { food };
       // The squad brings the food back itself, as from a camp, so that no villager has to walk out for it.
       resources.food += food;
       dropMeat(boar);
-      floatEvent(boar.x, boar.y - 80, `+${food} food`, "#fff2ce"); // clear of the meat
+      floatLoot(boar.x, boar.y - 80, "food", food); // clear of the meat
       updateResourceHud();
       if (boar.kind in openingProgress) markOpeningProgress(boar.kind);
     }
     for (const fox of workers) fox.retryAt = 0;
-    if (!boar.site.settlement?.cleared) showNotice(villageStatus.textContent);
+    villageStatus.textContent = message + (loot ? ` You win ${lootLabel(loot)}.` : "");
+    if (!boar.site.settlement?.cleared) showNotice(message, loot);
     needsDraw = true; continue;
   }
   const home = boar.home, guarded = guardedSpot(boar), stats = ENEMY_KINDS[boar.kind];
@@ -6904,9 +6936,11 @@ function draw(now = 0) {
     ctx.lineWidth = effect.seconds > 1 ? 6 : 3;
     ctx.lineJoin = "round";
     ctx.strokeStyle = "#493524";
-    ctx.strokeText(effect.label, effect.x, effect.y - 20 * progress);
+    const y = effect.y - 20 * progress, x = effect.x + (effect.picture ? 14 : 0);
+    if (effect.picture) ctx.drawImage(effect.picture, x - ctx.measureText(effect.label).width / 2 - 30, y - 20, 26, 26);
+    ctx.strokeText(effect.label, x, y);
     ctx.fillStyle = effect.color;
-    ctx.fillText(effect.label, effect.x, effect.y - 20 * progress);
+    ctx.fillText(effect.label, x, y);
     ctx.restore();
   }
 
@@ -7530,7 +7564,7 @@ function startNextEvent() {
   const order = new Map(kinds.map(kind => [kind, (events.counts[kind] ?? 0) + Math.random() * .9]));
   if (!kinds.sort((a, b) => order.get(a) - order.get(b)).some(startEvent)) events.nextAt = villageTime + 20;
 }
-function endEvent(message) {
+function endEvent(message, loot) {
   const event = events.active;
   if (!event) return;
   events.active = null;
@@ -7557,7 +7591,7 @@ function endEvent(message) {
     }
   }
   refreshEventCard();
-  if (message) showNotice(message);
+  if (message) showNotice(message, loot);
   needsDraw = true;
 }
 const partingWords = {
@@ -7567,7 +7601,7 @@ const partingWords = {
 function win(loot, { x, y }) {
   Object.entries(loot).forEach(([resource, amount], index) => {
     resources[resource] += amount;
-    floatEvent(x, y - 40 - index * 26, `+${amount} ${resource}`, "#fff2ce");
+    floatLoot(x, y - 40 - index * 28, resource, amount);
   });
   updateResourceHud();
 }
@@ -7581,25 +7615,26 @@ function goldenTreeChopped(tree) {
 // The last animal around an ore vein or at an event wins what they were guarding.
 function guardDefeated(enemy) {
   const guarded = enemy.site.settlement;
-  if (enemySites.some(site => site.settlement === guarded && (site.enemy || site.respawnAt < Infinity))) return enemyName(enemy) + " defeated.";
+  if (enemySites.some(site => site.settlement === guarded && (site.enemy || site.respawnAt < Infinity))) return { message: enemyName(enemy) + " defeated." };
   if (oreVeins.includes(guarded)) {
     guarded.claimed = true;
     guarded.rocks.skin = "mined vein";
-    win({ iron: VEIN_IRON }, guarded);
-    return `The ore vein is yours! You win ${VEIN_IRON} iron.`;
-  }
-  let message;
-  if (guarded.kind === "beast") {
-    const loot = BEAST_LOOT[guarded.level];
+    const loot = { iron: VEIN_IRON };
     win(loot, guarded);
-    message = `The giant boar is beaten! You win ${loot.wood} wood and ${loot.stone} stone.`;
+    return { message: "The ore vein is yours!", loot };
+  }
+  let message, loot;
+  if (guarded.kind === "beast") {
+    loot = BEAST_LOOT[guarded.level];
+    win(loot, guarded);
+    message = "The giant boar is beaten!";
   } else {
     welcomeVillagers(guarded.folk);
     refreshOpeningGuide();
     message = "The villagers are safe! All three are on their way to your village.";
   }
   endEvent();
-  return message;
+  return { message, loot };
 }
 
 function updateEvents(dt) {
@@ -7675,7 +7710,7 @@ function openTrade() {
       if (resources.food < food || !events.active?.trader) return;
       resources.food -= food;
       win({ [resource]: amount }, trader);
-      endEvent(`You swapped ${food} food for ${amount} ${resource}.`);
+      endEvent(`You swapped ${food} food for`, { [resource]: amount });
     });
     offer.append(button);
     return offer;
@@ -8002,7 +8037,7 @@ function frame(now) {
 // Victory. The game is won when the badger stronghold falls. Once the fight has settled, a full screen shows the King and
 // his squad before the taken keep, and the village waits until the player goes on. It is shown once in each village.
 const victory = { dialog: document.querySelector("#victory"), scene: document.querySelector("#victory-scene"), seen: false };
-const VICTORY_DELAY = 4; // seconds after the last blow, while the banner names the loot
+const VICTORY_DELAY = BANNER_SECONDS; // seconds after the last blow, while the banner names the loot
 // Where the squad stands around the King, nearest first.
 const VICTORY_RANKS = [[-46, 26], [46, 26], [-22, 62], [24, 62], [-88, 48], [88, 48], [-66, 76], [68, 76], [-128, 60], [130, 60], [-108, 84], [112, 84]];
 const WINS_KEY = "root-and-crown-wins"; // wins and best time for each King, kept apart from the village so they outlast it
