@@ -610,15 +610,19 @@ function threatAt(x, y) {
 king.hp = king.maxHp = rulers.stag.health;
 const TRAIN_SECONDS = 10, TRAIN_COST = { food: 15 };
 const WILDCAT_POUNCE_SECONDS = .36, WILDCAT_SWIPE_SECONDS = .32;
-const FIGHT_COMMAND_RANGE = 420, FIGHT_DISENGAGE_RANGE = 480, TOWN_HEAL_PER_SECOND = 10;
-// Warriors go for an enemy in view once the King is this close to it. They hold back from one that would probably win until
+// Phones and tablets show no Fight button (the same rule is in style.css), so fights start from farther away there. With a
+// mouse, the button gives that order from a distance, and warriors start by themselves only from close by.
+const TOUCH = matchMedia("(hover: none) and (pointer: coarse)").matches;
+const FIGHT_COMMAND_RANGE = TOUCH ? 420 : 320, FIGHT_DISENGAGE_RANGE = TOUCH ? 480 : 375, TOWN_HEAL_PER_SECOND = 10;
+// On touch screens, warriors go for an enemy in view once the King is this close to it. They hold back from one that would probably win until
 // it is as near as WARY_KING_RANGE to him and WARY_WARRIOR_RANGE to one of them, so the player can still turn away.
-const AUTO_FIGHT_KING_RANGE = 380, AUTO_FIGHT_WARRIOR_RANGE = 480, WARY_KING_RANGE = 300, WARY_WARRIOR_RANGE = 250, WARY_SETTLER_RANGE = 120, WARY_DISENGAGE_RANGE = 375;
+const AUTO_FIGHT_KING_RANGE = 380, AUTO_FIGHT_WARRIOR_RANGE = 480, WARY_KING_RANGE = 300, WARY_WARRIOR_RANGE = 250, WARY_SETTLER_RANGE = TOUCH ? 120 : 135, WARY_DISENGAGE_RANGE = 375;
 const KING_GUARD_RANGE = 480; // enemies ignore the King while a warrior is this close to them
 const ENEMY_HOME_RANGE = 325;
 // How far away enemies notice the squad. Those that would probably win notice it later, so that there is time to see their
 // Danger sign and turn back, and a King on his own can look a camp over.
-const NOTICE_RANGE = { animal: 235, settler: 200 }, DANGEROUS_NOTICE_RANGE = { animal: 188, settler: 120 };
+const NOTICE_RANGE = TOUCH ? { animal: 235, settler: 200 } : { animal: 188, settler: 135 };
+const DANGEROUS_NOTICE_RANGE = { animal: 188, settler: WARY_SETTLER_RANGE };
 const noticeRange = enemy => (isDangerous(enemy) ? DANGEROUS_NOTICE_RANGE : NOTICE_RANGE)[isSettler(enemy) ? "settler" : "animal"];
 const WARRIOR_SPEED = WALK_SPEED * 1.15, FIGHT_SPEED = WALK_SPEED * .75; // keeping up with the King, and in a fight
 // How quickly warriors reach their speed: following (share per second), nearing their place, and in a fight (px/s each second).
@@ -1997,7 +2001,7 @@ function orderHarvest(target = null) {
 // Until the player has ordered a tree by hand, one near the King glows and says that it can be tapped. A rock follows once
 // the first wood is home.
 const harvestTip = { target: null, checkAt: 0, boxes: [] }; // `boxes` are the bars and messages over the map, measured at each check
-const TIP_WORD = matchMedia("(hover: none) and (pointer: coarse)").matches ? "Tap" : "Click";
+const TIP_WORD = TOUCH ? "Tap" : "Click";
 function tipKind() {
   if (!ruler || flight.airborne || boat.aboard || placement || villageDialog.open || !help.hidden || !buildMenu.hidden || inFight()) return null;
   if (!openingProgress.tappedTree) return "tree";
@@ -4399,7 +4403,7 @@ function drawsIn(fox, enemy, leader) {
   const toLeader = Math.hypot(enemy.x - leader.x, enemy.y - leader.y), toFox = Math.hypot(enemy.x - fox.x, enemy.y - fox.y);
   if (toFox >= AUTO_FIGHT_WARRIOR_RANGE || !isHunted(enemy, leader) || toFox > CAUGHT_RANGE && turnsBack(enemy)) return false;
   if (toFox < (isSettler(enemy) && !enemy.target ? WARY_SETTLER_RANGE : WARY_WARRIOR_RANGE) && (toLeader < WARY_KING_RANGE || enemy.target === fox)) return true;
-  return toLeader < AUTO_FIGHT_KING_RANGE && inSight(enemy, leader) && !isDangerous(enemy);
+  return TOUCH && toLeader < AUTO_FIGHT_KING_RANGE && inSight(enemy, leader) && !isDangerous(enemy);
 }
 // When the King turns away from enemies with a Danger sign, his squad leaves with him, even if the first blows have fallen.
 const CAUGHT_RANGE = 60, TURN_BACK_SECONDS = 3;

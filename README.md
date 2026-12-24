@@ -198,9 +198,18 @@ Each kind has a fighter of its own, listed in `SETTLER_ROLES`:
 - **Raccoon trappers** throw rope snares in front of warriors who come closer. A village also has snares on the ground outside three of its four gates, and the free gate differs from game to game. A snare holds every warrior standing in it for 1.9 seconds and hurts a little, but never kills. Held warriors can still fight whoever is in reach, and Dodge frees them. The King steps over snares.
 - **Badger shield bearers** let only a quarter of the harm from arrows through on the side they face. Archers shoot at someone else when they can, so swordsmen should take these on.
 
-The squad fights as one. While it follows the King, it goes for an enemy on the screen once he is within 380 pixels of it (`AUTO_FIGHT_KING_RANGE`), and every warrior joins (`updateSkirmish`), archers at the back included; only swordsmen stay out of a fight with a hawk. A camp's wall hides its fighters until he has a clear line to them. The squad breaks off and catches up once the King is 480 pixels from every enemy in the fight (`FIGHT_DISENGAGE_RANGE`). Animals notice the squad from 235 pixels and camps from 200 (`NOTICE_RANGE`).
+The squad fights as one. While it follows the King, every warrior joins as soon as one of them starts to fight (`updateSkirmish`), archers at the back included; only swordsmen stay out of a fight with a hawk. The squad breaks off and catches up once the King is far enough from every enemy in the fight (`FIGHT_DISENGAGE_RANGE`).
 
-Enemies with a Danger sign are different, so that the player can still turn back: the squad starts on them only from close by (`WARY_KING_RANGE`, `WARY_SETTLER_RANGE`), they notice it later (`DANGEROUS_NOTICE_RANGE`), and when the King walks away within the first 3 seconds the squad leaves with him (`turnsBack`).
+Touch screens have no Fight button, so fights start from farther away there (`TOUCH`): the squad goes for an enemy on the screen once the King is within 380 pixels of it (`AUTO_FIGHT_KING_RANGE`), though a camp's wall hides its fighters until he has a clear line to them.
+
+| Distance in pixels | Touch screen | Mouse |
+| --- | --- | --- |
+| Warriors start on a camp's fighters by themselves | 380 from the King | 135 from a warrior |
+| Warriors start on an animal by themselves | 380 from the King | 250 from a warrior |
+| Camps and animals notice the squad (`NOTICE_RANGE`) | 200 and 235 | 135 and 188 |
+| The squad breaks off | 480 from the King | 375 from the King |
+
+Enemies with a Danger sign are different, so that the player can still turn back: on touch screens too the squad starts on them only from close by (`WARY_KING_RANGE`, `WARY_SETTLER_RANGE`) and they notice it later (`DANGEROUS_NOTICE_RANGE`), and when the King walks away within the first 3 seconds the squad leaves with him (`turnsBack`).
 
 Most fighters with a blade go for swordsmen, but about a third of those without a special role dash past them to the archers (`FLANKERS`). Archers and slingers, those on towers included, pick a target for each shot, an archer a little less than half the time (`SHOTS_AT_ARCHERS`).
 
