@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#6b4a35">
   <link rel="icon" href="data:,">
   <title>Root and Crown</title>
-  <link rel="stylesheet" href="style.css?v=006f299b">
-  <script src="game.js?v=5570f9ed" defer></script>
+  <link rel="stylesheet" href="style.css?v=3de469ba">
+  <script src="game.js?v=62980ac9" defer></script>
 </head>
 <body>
   <main class="game" aria-label="Root and Crown">
@@ -55,7 +55,6 @@
           <button id="opening-action" class="button go" type="button" hidden></button>
         </div>
         <div id="opening-details">
-          <ul id="opening-needs" aria-label="What this camp calls for" hidden></ul>
           <p id="opening-hint"></p>
           <button id="show-the-way" type="button" role="switch" aria-checked="true" hidden><span class="switch" aria-hidden="true"></span>Show the way</button>
           <button id="dismiss-opening-guide" type="button">Hide goals</button>
@@ -79,50 +78,38 @@
       <div class="sheet-header"><h2 id="help-title">How to play</h2><button id="help-close" class="close-button" type="button" aria-label="Close help">×</button></div>
       <div class="help-content">
         <button id="show-goals" class="button go" type="button" hidden>Show goals again</button>
-        <section class="help-section"><h3>Move &amp; explore</h3>
-          <p>Drag on the world to move the King. <span class="touch-help">Pinch with two fingers to zoom in or out.</span> <span class="keyboard-help">On a keyboard, use <kbd>WASD</kbd> or the arrow keys.</span></p>
-          <p>The minimap shows the land around your King. Tap it<span class="keyboard-help">, or press <kbd>M</kbd>,</span> to see the whole map. Land appears once your King has been near it, and enemies appear as red dots once you have seen them. The game waits while the map is open.</p>
-        </section>
-        <section class="help-section"><h3>Gather &amp; manage</h3>
-          <p>Tap or click a visible tree or rock to order a villager to gather it. Villagers with nothing else to do find trees and rocks near your town halls and lumber camps themselves.</p>
-          <p>Open <strong>Villagers</strong> to recruit villagers and give them jobs. The row under your supplies counts workers, warriors and idle villagers. Tap <strong>Idle</strong> there to give one a job right away. Villagers you leave alone find work by themselves, and change jobs when the village needs something else. A job you give stays until you change it or tap <strong>Auto</strong>.</p>
-        </section>
-        <section class="help-section"><h3>Watch your villagers</h3>
-          <p>A villager with a small <strong>zz</strong> above them has nothing to do. Tap any villager to see what they are doing.</p>
-          <p>Each farm needs one villager. Tap a farm or quarry to send someone there. Villagers move on when trees or rocks run out, as long as some stand within reach of a town hall, outpost, lumber camp or quarry.</p>
-        </section>
-        <section class="help-section"><h3>Build your village</h3>
-          <p>Open <strong>Build</strong> and choose a building, then move the preview to clear land and select <strong>Place</strong>. <span class="touch-help">Drag the building, or tap a spot for it. Drag anywhere else to walk.</span> <span class="keyboard-help">With a mouse, just click the spot.</span> Tap the circled i for details.</p>
-        </section>
-        <section class="help-section"><h3>Come back later</h3>
-          <p>Your village saves itself in this browser as you play, and waits for you while you are away. To start over, reload the page and choose <strong>New village</strong>.</p>
-        </section>
-        <section class="help-section"><h3>Travel by boat</h3>
-          <p>Build a <strong>Dock</strong> on the bank of the river to get a boat. Steer it along the rivers; your warriors follow on rafts, and nothing can attack you on the water.</p>
-          <p><strong>Step off</strong> at any bank. <strong>Back to boat</strong> walks everyone back to where you left it, and <strong>Dock at village</strong> sails home.</p>
-        </section>
-        <section class="help-section"><h3>Special events</h3>
-          <p>Now and then something happens near you: a golden grove at your village, a traveling trader at your nearest outpost or town hall, stranded villagers or a giant boar. Tap its box and an orange pointer leads you there. Tap your goal to point back to it. Each event lasts about three minutes. Nothing is lost if you let one pass.</p>
-        </section>
-        <section class="help-section"><h3>Explore and fight</h3>
-          <p>Beating rats, raccoons or badgers earns <strong>Renown</strong>. Wild animals give food instead. Each rank makes all your warriors stronger for good, new ones too. See it under <strong>Upgrades</strong>.</p>
-          <p>Look for abandoned carts, lost villagers and ore veins. Some lie beside your path, and each camp you beat marks others on your map as diamonds. Walk up to a cart to take its supplies. Beat the enemies around a vein or lost villagers.</p>
-        </section>
-        <section class="help-section" id="plus-help" hidden><h3>New game plus</h3>
-          <p>The nearest camp sends raiders to your village every few minutes, until you clear it. You get a warning, and a blue pointer with crossed swords shows where they are.</p>
-          <p>Build a <strong>Tower</strong> to shoot at them, and set a <strong>Home guard</strong> in the Warriors menu. Those warriors stay when you lead the others away.</p>
-          <p>A broken building stops working until a villager repairs it for half its wood. Nothing is lost for good. No one can heal at your campfire while raiders are close.</p>
-          <p>Each camp you clear before the stronghold brings a perk of your choice. Yours are listed under <strong>Upgrades</strong>.</p>
-        </section>
-        <section class="help-section"><h3>Lead your warriors</h3>
-          <p>Open <strong>Warriors</strong> to train villagers. Anyone without a job you gave them can train at once, even in the middle of work. <strong>Upgrades</strong> improves their weapons and armor.</p>
-          <p>A red <strong>Danger</strong> sign means your squad would probably lose. Train more warriors or upgrade their gear first.</p>
-          <p>Tap or click an enemy to send warriors to fight. <strong>Follow</strong> escorts the King, and the whole squad joins in when one warrior starts to fight. Walk away to break it off; <strong>Retreat</strong> calls the squad back without fighting. Near a town hall or outpost, <strong>Defend</strong> leaves warriors there on guard while you move around.</p>
-          <p>The Owl King can <strong>Fly</strong> over trees and water. On the map, the green diamond marks takeoff. A dashed circle shows the range with Downy or Swift feathers. Golden feathers have no range limit. After landing, the Fly button shows any wait before his next flight. Enemies ignore him in the air, and his warriors wait where he took off.</p>
-          <p>Bring injured warriors and the King to the campfire clearing to heal. When the squad is badly hurt or retreating, a brown pointer with a house leads to the nearest one. On the boat, it leads to the nearest town hall.</p>
-          <p>At some beaten camps you can build an outpost or a town hall. Look for the green hammer there and on the map.</p>
-          <p>When a slam draws a red circle, tap <strong>Dodge</strong> right away. The bar on the button shows how much time is left for your warriors to move.</p>
-        </section>
+        <section class="help-section"><h3>Your King</h3><ul>
+          <li><span class="icon crown" aria-hidden="true"></span><span><strong>Drag</strong> anywhere to walk. <span class="touch-help">Pinch to zoom.</span></span></li>
+          <li><span class="icon goal" aria-hidden="true"></span><span><strong>Blue flag:</strong> your goal. A blue circle on the map means look around there.</span></li>
+          <li><span class="icon event" aria-hidden="true"></span><span><strong>Orange sign:</strong> a special event, for about 3 minutes.</span></li>
+        </ul></section>
+        <section class="help-section"><h3>Village</h3><ul>
+          <li><span class="icon wood" aria-hidden="true"></span><span><strong>Tap</strong> a tree or rock to gather it.</span></li>
+          <li><span class="icon fox" aria-hidden="true"></span><span>Villagers find work by themselves. <strong>Tap one</strong> to change their job.</span></li>
+          <li><span class="icon food" aria-hidden="true"></span><span>Each farm needs one villager.</span></li>
+          <li><span class="icon build" aria-hidden="true"></span><span>Build lumber camps by trees, far from the town hall.</span></li>
+        </ul></section>
+        <section class="help-section"><h3>Fighting</h3><ul>
+          <li><span class="icon army" aria-hidden="true"></span><span><strong>Tap an enemy</strong> to attack. Your squad joins in.</span></li>
+          <li><span class="icon danger" aria-hidden="true"></span><span><strong>Danger:</strong> you would probably lose. Train or upgrade first.</span></li>
+          <li><span class="icon retreat" aria-hidden="true"></span><span><strong>Retreat</strong> runs. <strong>Defend</strong> leaves warriors on guard.</span></li>
+          <li><span class="icon dodge" aria-hidden="true"></span><span>Red circle on the ground? Tap <strong>Dodge</strong>.</span></li>
+          <li><span class="icon fire" aria-hidden="true"></span><span>Stand by a <strong>campfire</strong> to heal. A brown house sign leads to the nearest.</span></li>
+        </ul></section>
+        <section class="help-section"><h3>Exploring</h3><ul>
+          <li><span class="icon iron" aria-hidden="true"></span><span>Beaten camps give <strong>iron</strong>, and mark carts, ore and lost villagers on your map.</span></li>
+          <li><span class="icon build" aria-hidden="true"></span><span>Green hammer: build an outpost or a town hall there.</span></li>
+          <li><span class="icon star" aria-hidden="true"></span><span>Beat rats, raccoons and badgers for <strong>Renown</strong>. It makes all your warriors stronger.</span></li>
+          <li><span class="icon boat" aria-hidden="true"></span><span>A <strong>Dock</strong> gives you a boat. Nothing attacks you on the water.</span></li>
+          <li><span class="icon crown" aria-hidden="true"></span><span>The Owl King can <strong>Fly</strong>. His warriors wait where he took off.</span></li>
+        </ul></section>
+        <section class="help-section" id="plus-help" hidden><h3>New game plus</h3><ul>
+          <li><span class="icon danger" aria-hidden="true"></span><span>Raiders come every few minutes until you clear their camp.</span></li>
+          <li><span class="icon build" aria-hidden="true"></span><span>Build <strong>Towers</strong>, and set a <strong>Home guard</strong> under Warriors.</span></li>
+          <li><span class="icon wood" aria-hidden="true"></span><span>Broken buildings need half their wood and a villager.</span></li>
+          <li><span class="icon star" aria-hidden="true"></span><span>Each camp you clear brings a <strong>perk</strong>.</span></li>
+        </ul></section>
+        <p class="help-saved">Your village saves itself in this browser. To start over, reload and choose <strong>New village</strong>.</p>
         <section class="help-section keyboard-help"><h3>Keyboard shortcuts</h3>
           <p><kbd>E</kbd> recruits nearby or opens a nearby barracks. <kbd>F</kbd> fights or gathers nearby. <kbd>Q</kbd> makes the Owl King fly or land. <kbd>C</kbd> boards or leaves the boat; <kbd>X</kbd> sails it home.</p>
           <p><kbd>V</kbd> opens Villagers, <kbd>G</kbd> opens Warriors, <kbd>U</kbd> opens Upgrades and <kbd>B</kbd> opens Build. In a menu, use <kbd>↑</kbd> / <kbd>↓</kbd> to move between buttons and <kbd>Enter</kbd> to use one.</p>
@@ -134,8 +121,8 @@
 
     <section id="placement-panel" class="sheet" aria-labelledby="placement-title" tabindex="-1" hidden>
       <div class="sheet-header"><h2 id="placement-title"></h2><span id="placement-cost" class="cost"></span></div>
-      <p class="touch-help">Drag the building or tap a spot for it. Drag anywhere else to walk.</p>
-      <p class="keyboard-help">Click where it should go, or walk the King there and press Enter.</p>
+      <p class="touch-help">Drag it, or tap a spot.</p>
+      <p class="keyboard-help">Click a spot.</p>
       <p id="placement-status" role="status"></p>
       <div class="button-row">
         <button class="button" id="cancel-building" type="button">Cancel</button>
@@ -274,13 +261,13 @@
             <div class="gear-name"><strong></strong></div>
             <ol class="tool-path" aria-hidden="true"></ol>
             <button class="button go" type="button" data-upgrade="weapon"><span><b></b><small></small></span><span class="cost"></span></button>
-            <p class="iron-note" hidden>Clear enemy camps and ore veins to win iron.</p>
+            <p class="iron-note" hidden>Win iron from camps and ore veins.</p>
           </div>
           <div class="gear-card" data-ladder="armor">
             <div class="gear-name"><strong></strong></div>
             <ol class="tool-path" aria-hidden="true"></ol>
             <button class="button go" type="button" data-upgrade="armor"><span><b></b><small></small></span><span class="cost"></span></button>
-            <p class="iron-note" hidden>Clear enemy camps and ore veins to win iron.</p>
+            <p class="iron-note" hidden>Win iron from camps and ore veins.</p>
           </div>
           <div class="gear-card" hidden data-ladder="emblem">
             <div class="gear-name"><strong></strong></div>
@@ -308,7 +295,7 @@
   </dialog>
   <dialog id="trade-dialog" class="popup" aria-labelledby="trade-title">
     <div class="sheet-header"><h2 id="trade-title">Traveling trader</h2><form method="dialog"><button class="close-button" type="submit" aria-label="Close trader">×</button></form></div>
-    <div class="trade-intro"><canvas id="trader-face" width="192" height="168" aria-hidden="true"></canvas><p>“I have room in my pack for one swap. Which will it be?”</p></div>
+    <div class="trade-intro"><canvas id="trader-face" width="192" height="168" aria-hidden="true"></canvas><p>“One swap. Which will it be?”</p></div>
     <div id="trade-offers"></div>
   </dialog>
   <dialog id="perk-dialog" class="popup" aria-labelledby="perk-title">
@@ -319,7 +306,7 @@
   <dialog id="map-dialog" class="popup" aria-labelledby="map-title">
     <div class="sheet-header"><h2 id="map-title">Map</h2><form method="dialog"><button class="close-button" type="submit" aria-label="Close map">×</button></form></div>
     <canvas id="full-map" role="img" aria-label="The land your King has explored, with north at the top"></canvas>
-    <p id="map-goal" hidden><span class="icon goal" aria-hidden="true"></span><span>Your goal: <strong></strong></span></p>
+    <p id="map-goal" hidden><span class="icon goal" aria-hidden="true"></span><strong></strong></p>
     <ul id="map-key" aria-label="What the marks mean"></ul>
   </dialog>
   <dialog id="victory" aria-labelledby="victory-title" aria-describedby="victory-line">
@@ -350,7 +337,6 @@
     </section>
     <section id="king-choice">
       <h2 id="king-picker-title">Choose your King</h2>
-      <p>Lead the village while your villagers gather supplies.</p>
       <div class="king-options">
         <button class="king-card" type="button" data-king="stag">
           <canvas width="96" height="96" aria-hidden="true"></canvas><strong>Stag King</strong><small>+5% gathering speed</small><span class="king-wins" hidden><b></b><span></span></span>
@@ -363,7 +349,7 @@
         </button>
       </div>
       <button id="plus-switch" type="button" role="switch" aria-checked="false" hidden>
-        <span class="switch" aria-hidden="true"></span><span><strong>New game plus</strong><small>Your village stands amid the camps, and they attack it.</small></span>
+        <span class="switch" aria-hidden="true"></span><span><strong>New game plus</strong><small>Camps all around, and they attack you.</small></span>
       </button>
       <div id="replace-note" hidden><p></p><button id="keep-village" class="button" type="button">Go back to my village</button></div>
     </section>
