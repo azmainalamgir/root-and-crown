@@ -706,11 +706,11 @@ function announceRenown() {
   if (renown.explained && renown.announced >= renownRank() || !renown.points || inFight() || !banner.hidden) return;
   if (!renown.explained) {
     renown.explained = true;
-    showBanner("You earned Renown!", "Beat more camps to rank up. Each rank makes all your warriors stronger for good.");
+    showBanner("You earned Renown!", "Each rank makes all your warriors stronger.");
     return;
   }
   const { stat } = RENOWN_RANKS[renown.announced++];
-  showBanner(`Renown rank ${renown.announced}`, `All your warriors gain +1 ${stat} for good`);
+  showBanner(`Renown rank ${renown.announced}`, `All your warriors gain +1 ${stat}`);
 }
 // The Owl King's flight. Speed, feather tiers and the delays after landing or taking a hit can be tuned.
 const FLY_SPEED = WALK_SPEED * 1.6, STEP_LENGTH = 10, FLY_EDGE = 110, FLY_LIFT = 58, FLY_HIT_DELAY = 3, FLY_EASE = 7;
@@ -3051,7 +3051,7 @@ function refreshRenown() {
     pip.classList.toggle("on", index < rank);
     return pip;
   }));
-  row.querySelector("small").textContent = renownLabel() || "Beat camps to strengthen all warriors";
+  row.querySelector("small").textContent = renownLabel() || "Beat camps for stronger warriors";
   row.querySelector("output").textContent = next ? `${renown.points} / ${next.at}` : "Complete";
 }
 function refreshUpgrades() {
@@ -3543,7 +3543,7 @@ function markFinds(camp) {
     .sort((a, b) => away(a) - away(b)).slice(0, MARKED_PER_CAMP);
   for (const place of marked) place.marked = true;
   const names = marked.map(({ kind }) => ({ cart: "an abandoned cart", lost: "lost villagers" })[kind] ?? "an ore vein");
-  return names[0] === names[1] ? names[0].replace(/^an (.*)$/, "two $1s") : names.join(" and ");
+  return names[0] && names[0] === names[1] ? names[0].replace(/^an (.*)$/, "two $1s") : names.join(" and ");
 }
 for (const find of finds) {
   if (find.kind === "lost") {
@@ -4039,7 +4039,7 @@ function settlerDefeated(enemy) {
   showBanner(`${camp.name[0].toUpperCase()}${camp.name.slice(1)} cleared!`, captives ? `${captives} villagers freed` : "", camp.loot);
   const marked = camp === stronghold ? "" : markFinds(camp);
   const buildable = openCamps().includes(camp) ? `You can build ${BASES[camp.base].article} ${BASES[camp.base].label} here. Tap the marked spot.` : "";
-  if (buildable || camp.rest || marked) showNotice([camp.rest && "Your warriors can heal at this campfire.", buildable, marked && `Your map now shows ${marked}.`].filter(Boolean).join(" "));
+  if (buildable || camp.rest || marked) showNotice([camp.rest && "Your warriors can heal at this campfire.", buildable, marked && `On your map: ${marked}.`].filter(Boolean).join(" "));
   return `The ${camp.name} is cleared! You win ${lootLabel(camp.loot)}.` + (captives ? ` The ${captives} villagers held there are on their way to your village.` : "");
 }
 
@@ -6015,13 +6015,13 @@ function noticeEnemies() {
   for (const vein of oreVeins) {
     if (vein.found || vein.x < camera.x || vein.x > camera.x + camera.width || vein.y < camera.y || vein.y > camera.y + camera.height) continue;
     vein.found = true;
-    showNotice(`You found an ore vein! Beat its guards to win ${VEIN_IRON} iron.`);
+    showNotice(`Ore vein! Beat its guards for ${VEIN_IRON} iron.`);
   }
   for (const find of finds) {
     if (find.found || find.x < camera.x || find.x > camera.x + camera.width || find.y < camera.y || find.y > camera.y + camera.height) continue;
     find.found = true;
-    showNotice(find.kind === "cart" ? "You found an abandoned cart! Walk up to it to take the supplies."
-      : `You found ${LOST_VILLAGERS} lost villagers! Beat the ${find.guards[0]}s around them, and they join you.`);
+    showNotice(find.kind === "cart" ? "Abandoned cart! Walk up to it."
+      : `Lost villagers! Beat the ${find.guards[0]}s to free them.`);
   }
 }
 function updateFinds() {
@@ -6032,7 +6032,7 @@ function updateFinds() {
     find.cart.skin = "empty cart";
     const loot = CART_LOADS[find.level];
     win(loot, find);
-    showNotice("You take the supplies from the cart.", loot);
+    showNotice("Cart supplies taken!", loot);
     needsDraw = true;
   }
 }
@@ -8946,10 +8946,10 @@ const BEAST_HEALTH = { 1: 900, 2: 1800, 3: 4000, 4: 7500 };
 const BEAST_LOOT = { 1: { wood: 100, stone: 100 }, 2: { wood: 150, stone: 150 }, 3: { wood: 200, stone: 220 }, 4: { wood: 300, stone: 300 } };
 const TRADES = { 1: [30, 100, 60], 2: [40, 160, 100], 3: [60, 240, 150], 4: [80, 320, 200] }; // food, wood and stone worth the same to the trader
 const eventKinds = {
-  grove: { title: "Golden grove", news: "Trees near your village turned gold", hint: `Trees near the village have turned gold. Tap one, and idle and wood villagers will chop them all for ${GROVE_WOOD} wood each.`, needs: 0 },
-  trader: { title: "Traveling trader", news: "On the way to your campfire", hint: "A trader is waiting by your campfire. Tap the otter to see what they offer for the supply you have most of.", needs: 0 },
-  stranded: { title: "Stranded villagers", news: "Rescue them, and they join you", hint: "Wild animals have three villagers cornered. Beat the animals, and all three join your village, even if it's full.", needs: 2 },
-  beast: { title: "Giant boar", news: "Beat it to win wood and stone", hint: "A giant boar has been seen. It slams the ground, so tap Dodge when the red circle appears. Beating it wins wood and stone.", needs: 5 },
+  grove: { title: "Golden grove", news: "Trees near your village turned gold", hint: `Tap a tree: ${GROVE_WOOD} wood each.`, needs: 0 },
+  trader: { title: "Traveling trader", news: "On the way to your campfire", hint: "Tap the otter at your campfire to trade.", needs: 0 },
+  stranded: { title: "Stranded villagers", news: "Rescue them, and they join you", hint: "Beat the animals to free three villagers.", needs: 2 },
+  beast: { title: "Giant boar", news: "Beat it to win wood and stone", hint: "Tap Dodge when the red circle appears.", needs: 5 },
 };
 // A trader away from home names the base they visit.
 const eventText = (event, part) => event.visits ? eventKinds[event.kind][part].replace("your campfire", `your ${event.visits}`) : eventKinds[event.kind][part];
@@ -9090,7 +9090,7 @@ function endEvent(message, loot) {
 }
 const partingWords = {
   grove: "The golden grove has faded.", trader: "The trader has moved on.",
-  stranded: "The stranded villagers have slipped away to safety.", beast: "The giant boar has wandered off.",
+  stranded: "The stranded villagers got away safely.", beast: "The giant boar has wandered off.",
 };
 function win(loot, { x, y }) {
   Object.entries(loot).forEach(([resource, amount], index) => {
@@ -9104,7 +9104,7 @@ function goldenTreeChopped(tree) {
   markOpeningProgress("deliveredWood");
   const { trees } = events.active;
   trees.splice(trees.indexOf(tree), 1);
-  if (!trees.length) endEvent("The whole golden grove is chopped. Well done!");
+  if (!trees.length) endEvent("Golden grove all chopped!");
 }
 // The last animal around an ore vein or at an event wins what they were guarding.
 function guardDefeated(enemy) {
@@ -9121,7 +9121,7 @@ function guardDefeated(enemy) {
     guarded.claimed = true;
     welcomeVillagers(guarded.folk);
     refreshOpeningGuide();
-    return { message: `The ${LOST_VILLAGERS} lost villagers are safe, and on their way to your village.` };
+    return { message: "The lost villagers are free!" };
   }
   let message, loot;
   if (guarded.kind === "beast") {
@@ -9131,7 +9131,7 @@ function guardDefeated(enemy) {
   } else {
     welcomeVillagers(guarded.folk);
     refreshOpeningGuide();
-    message = "The villagers are safe! All three are on their way to your village.";
+    message = "The villagers are free!";
   }
   endEvent();
   return { message, loot };
@@ -9212,7 +9212,7 @@ function refreshEventCard() {
 function openTrade() {
   const trader = events.active?.trader;
   if (!trader) return;
-  if (trader.path.length) { showNotice(eventText(events.active, "news").replace("On", "The trader is still on") + "."); return; }
+  if (trader.path.length) { showNotice("The trader is still on the way."); return; }
   clearInput();
   const face = document.querySelector("#trader-face").getContext("2d");
   face.setTransform(1, 0, 0, 1, 0, 0);
