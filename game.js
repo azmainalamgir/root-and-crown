@@ -2482,13 +2482,13 @@ function refreshBarracks() {
   document.querySelector("#barracks-empty").hidden = Boolean(selectedBarracks);
   document.querySelector("#barracks-ready").hidden = !selectedBarracks;
   const ready = workers.filter(canTrainIdleFox).length;
-  document.querySelector("#barracks-summary").textContent = (ready && missingSupplies(TRAIN_COST).length
-    ? `Training a warrior costs ${costLabel(TRAIN_COST)}. Farm or hunt for more.`
-    : ready ? `${ready} idle ${ready === 1 ? "villager" : "villagers"} can train.`
-    : count("idle") ? "Your idle villagers are building or gathering for you. They can train when they finish."
-      : "Training needs an idle villager.") + " Warriors stay warriors for good.";
-  // Small screens leave the summary out while someone trains, unless it explains why a Train button is off.
-  document.querySelector("#barracks-summary").classList.toggle("spare", ready > 0 && !missingSupplies(TRAIN_COST).length);
+  // Says why nobody can train. The first warrior also comes with a warning, since there is no way back.
+  const summary = document.querySelector("#barracks-summary");
+  summary.textContent = !ready
+    ? count("idle") ? "Your idle villagers are building or gathering for you. They can train when they finish." : "Training needs an idle villager."
+    : missingSupplies(TRAIN_COST).length ? `Training a warrior costs ${costLabel(TRAIN_COST)}. Farm or hunt for more.`
+    : workers.some(isWarrior) ? "" : "Warriors stay warriors for good.";
+  summary.hidden = !summary.textContent;
   refreshSquadSplit(count("swordsman"), count("archer"));
   refreshSwitching();
   refreshTrainingList();
@@ -2531,11 +2531,11 @@ function refreshSquadSplit(swordsman, archer) {
     split.querySelector(`[data-split-count="${job}"]`).textContent = warriorCount(job, count);
   }
 }
-// The + at each end of the bar moves a warrior to that side. The line below compares the two sides in the same order.
+// The + at each end of the bar moves a warrior to that side. The cards below compare the two. A line explains when the squad is too far away.
 function refreshSwitching() {
   const warriors = workers.filter(isWarrior), help = document.querySelector("#switch-help");
-  help.hidden = !selectedBarracks || !warriors.length;
-  if (help.hidden) return;
+  help.hidden = !selectedBarracks || !warriors.length || warriors.some(canSwitch);
+  if (!selectedBarracks) return;
   const numbers = job => ({ health: FIGHTERS[job].health, attack: Math.round(attackOf(job)), defense: defenseOf(job) });
   for (const button of barracksPanel.querySelectorAll("[data-switch]")) {
     const job = button.dataset.switch, from = otherJob(job), before = numbers(from), after = numbers(job);
@@ -2543,11 +2543,6 @@ function refreshSwitching() {
     button.setAttribute("aria-label", `Switch ${from === "archer" ? "an archer" : "a swordsman"} to ${job}: ` +
       Object.keys(before).map(name => `${name} ${before[name]} to ${after[name]}`).join(", "));
   }
-  const left = numbers("swordsman"), right = numbers("archer");
-  const text = warriors.some(canSwitch)
-    ? "Switch: " + Object.keys(left).map(name => `${name} ${left[name]} ⇄ ${right[name]}`).join(", ")
-    : "To switch warriors, bring them to the barracks or the home campfire.";
-  if (help.textContent !== text) help.textContent = text;
 }
 // One card per trainee, in order. The first fills up as it trains and the rest wait their turn.
 function refreshTrainingList() {

@@ -541,7 +541,6 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   .context-actions .button:not(.dodge) { min-height: 42px; font-size: 14px; }
   .squad-actions .button { position: relative; min-height: 38px; padding: 0 3px; font-size: 13.5px; }
   /* Compact enough that both Train buttons stay in view while warriors train. */
-  #barracks-summary.spare:has(+ #training-list:not([hidden])) { display: none; }
   .train-card { grid-template-columns: 62px 1fr; margin-top: 6px; padding: 5px 11px 9px; }
   .train-card canvas { width: 62px; height: 62px; }
   /* At the left edge of the screen, across from the orders. */
@@ -616,7 +615,7 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   .squad-split { margin-top: 0; }
   .squad-split p { margin-bottom: 2px; font-size: 13px; line-height: 1; }
   .squad-switch div { height: 26px; }
-  .squad-split:not([hidden]) + #barracks-summary { grid-column: 1 / -1; margin-top: 4px; }
+  .squad-split:not([hidden]) + #barracks-summary:not([hidden]) { grid-column: 1 / -1; margin-top: 4px; }
   .warrior-tabs { margin-top: 0; }
   .warrior-tabs button { min-height: 44px; font-size: 14px; }
   .warrior-tabs canvas { display: none; }
