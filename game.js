@@ -512,8 +512,7 @@ function threatAt(x, y) {
 king.hp = king.maxHp = rulers.stag.health;
 const TRAIN_SECONDS = 10, TRAIN_COST = { food: 15 };
 // A warrior switches between swordsman and archer for free, within this distance of the barracks or at the home campfire.
-const SWITCH_SECONDS = 5, SWITCH_RANGE = 420;
-const queueSeconds = entry => entry.switching ? SWITCH_SECONDS : TRAIN_SECONDS;
+const SWITCH_RANGE = 420;
 const WILDCAT_POUNCE_SECONDS = .36, WILDCAT_SWIPE_SECONDS = .32;
 const FIGHT_COMMAND_RANGE = 320, FIGHT_DISENGAGE_RANGE = 375, TOWN_HEAL_PER_SECOND = 10;
 const AUTO_FIGHT_KING_RANGE = 300, AUTO_FIGHT_WARRIOR_RANGE = 250;
@@ -2540,12 +2539,12 @@ function refreshSwitching() {
   const numbers = job => ({ health: FIGHTERS[job].health, attack: Math.round(attackOf(job)), defense: defenseOf(job) });
   for (const button of barracksPanel.querySelectorAll("[data-switch]")) {
     const job = button.dataset.switch, from = otherJob(job), before = numbers(from), after = numbers(job);
-    button.disabled = !pendingSwitch(from) && !warriorToSwitch(job);
+    button.disabled = !warriorToSwitch(job);
     button.setAttribute("aria-label", `Switch ${from === "archer" ? "an archer" : "a swordsman"} to ${job}: ` +
       Object.keys(before).map(name => `${name} ${before[name]} to ${after[name]}`).join(", "));
   }
   const left = numbers("swordsman"), right = numbers("archer");
-  const text = warriors.some(fox => canSwitch(fox) || isSwitching(fox))
+  const text = warriors.some(canSwitch)
     ? "Switch: " + Object.keys(left).map(name => `${name} ${left[name]} ⇄ ${right[name]}`).join(", ")
     : "To switch warriors, bring them to the barracks or the home campfire.";
   if (help.textContent !== text) help.textContent = text;
@@ -2554,7 +2553,7 @@ function refreshSwitching() {
 function refreshTrainingList() {
   const list = document.querySelector("#training-list"), queue = selectedBarracks?.trainingQueue || [];
   list.hidden = !queue.length;
-  const order = queue.map(({ fox, job, switching }) => fox.name + job + Boolean(switching)).join();
+  const order = queue.map(({ fox, job }) => fox.name + job).join();
   if (list.dataset.order !== order) {
     list.dataset.order = order;
     list.replaceChildren(...queue.map(({ job }) => {
@@ -2571,13 +2570,12 @@ function refreshTrainingList() {
     }));
   }
   let wait = 0;
-  queue.forEach((entry, index) => {
-    const seconds = queueSeconds(entry);
-    const left = index ? seconds : Math.max(0, (entry.readyAt ?? villageTime + seconds) - villageTime);
-    const label = !index ? (left ? `${entry.switching ? "Switching," : "Ready in"} ${Math.ceil(left)}s` : "Dropping off supplies") : `Starts in ${Math.ceil(wait)}s`;
+  queue.forEach(({ readyAt }, index) => {
+    const left = index ? TRAIN_SECONDS : Math.max(0, (readyAt ?? villageTime + TRAIN_SECONDS) - villageTime);
+    const label = !index ? (left ? `Ready in ${Math.ceil(left)}s` : "Dropping off supplies") : `Starts in ${Math.ceil(wait)}s`;
     const card = list.children[index], time = card.querySelector("small");
     if (time.textContent !== label) time.textContent = label;
-    card.querySelector("i > i").style.width = (index ? 0 : (1 - left / seconds) * 100) + "%";
+    card.querySelector("i > i").style.width = (index ? 0 : (1 - left / TRAIN_SECONDS) * 100) + "%";
     wait += left;
   });
 }
@@ -2698,45 +2696,21 @@ function trainWarrior(job) {
   refreshBarracks(); needsDraw = true;
 }
 const otherJob = job => job === "swordsman" ? "archer" : "swordsman";
-const isSwitching = fox => constructionSites.some(site => site.trainingQueue?.some(entry => entry.fox === fox));
-const nearToSwitch = (fox, site) => !isAboard(fox) && (Math.hypot(fox.x - site.x, fox.y - site.y) <= SWITCH_RANGE ||
-  nearestFire(fox) === clearing && inClearing(fox));
-const canSwitch = fox => isWarrior(fox) && nearToSwitch(fox, selectedBarracks) && !isSwitching(fox);
+const canSwitch = fox => isWarrior(fox) && !isAboard(fox) &&
+  (Math.hypot(fox.x - selectedBarracks.x, fox.y - selectedBarracks.y) <= SWITCH_RANGE || nearestFire(fox) === clearing && inClearing(fox));
 // The healthiest warrior goes first.
 const warriorToSwitch = job => workers.filter(fox => fox.assignment === otherJob(job) && canSwitch(fox))
   .sort((a, b) => b.hp / b.maxHp - a.hp / a.maxHp)[0];
-const pendingSwitch = job => selectedBarracks.trainingQueue?.findLast(entry => entry.switching && entry.job === job);
+// They pick up the gear of their new job at once. Wounds carry over as a share of health, so switching never heals.
 function switchWarrior(job) {
-  if (!selectedBarracks) return;
-  const queue = selectedBarracks.trainingQueue ||= [], undone = pendingSwitch(otherJob(job));
-  if (undone) queue.splice(queue.indexOf(undone), 1); // tapping the other + takes back a switch that is still waiting
-  else {
-    const fox = warriorToSwitch(job);
-    if (!fox) return;
-    queue.push({ fox, job, switching: true });
-  }
-  document.querySelector("#training-status").textContent = undone ? "Switch called off" : `Switching to ${job}`;
-  refreshBarracks(); needsDraw = true;
-}
-// They pick up the gear of their new job. Wounds carry over as a share of health, so switching never heals.
-function updateSwitch(entry, site) {
-  const { fox, job } = entry, queue = site.trainingQueue;
-  if (!nearToSwitch(fox, site)) {
-    queue.shift();
-    showNotice("A warrior left before switching.");
-    return;
-  }
-  entry.readyAt ??= villageTime + SWITCH_SECONDS;
-  if (villageTime < entry.readyAt) return;
-  queue.shift();
+  const fox = selectedBarracks && warriorToSwitch(job);
+  if (!fox) return;
   const share = fox.hp / fox.maxHp;
   fox.assignment = job;
   fox.maxHp = FIGHTERS[job].health; fox.hp = fox.maxHp * share;
-  Object.assign(fox, { attackAt: 0, combatPath: null, opponent: null, positionTarget: null, archerSpot: null, backUntil: 0 });
-  villageStatus.textContent = `Switched to ${job}`;
-  // The open menu already shows it, and a message there would push the + buttons down between taps.
-  if (!villageDialog.open) showNews(fox.x, fox.y - 70, villageStatus.textContent);
-  needsDraw = true;
+  Object.assign(fox, { combatPath: null, opponent: null, positionTarget: null, archerSpot: null, backUntil: 0 });
+  document.querySelector("#training-status").textContent = `Switched to ${job}`;
+  updateResourceHud(); refreshBarracks(); needsDraw = true;
 }
 function updateTrainingQueues() {
   for (const site of constructionSites) {
@@ -2744,7 +2718,6 @@ function updateTrainingQueues() {
     if (!queue?.length || site.progress !== 1) continue;
     const entry = queue[0], fox = entry.fox;
     if (!workers.includes(fox)) { queue.shift(); continue; }
-    if (entry.switching) { updateSwitch(entry, site); continue; }
     entry.readyAt ??= villageTime + TRAIN_SECONDS;
     if (villageTime >= entry.readyAt && !fox.load) {
       if (fox.task) releaseTask(fox);
@@ -6684,7 +6657,7 @@ function drawTrainingIndicator(site) {
   const queue = site.trainingQueue;
   const x = site.x, y = site.y - 145 * (site.size || 1);
   const end = queue[0].readyAt;
-  const progress = end != null ? clamp(1 - (end-villageTime)/queueSeconds(queue[0]),0,1) : 0;
+  const progress = end != null ? clamp(1 - (end-villageTime)/TRAIN_SECONDS,0,1) : 0;
   const groups = trainingQueueGroups(queue);
   ctx.save();
   // The active trainee has its own larger badge and timer.
@@ -8326,7 +8299,7 @@ function describeVillage() {
     orders: harvestOrders.map(spotName),
     calledOff: solidLandmarks.filter(item => item.cancelled).map(spotName),
     sites: constructionSites.map(site => ({ ...pick(site, ["kind", "x", "y", "side", "nextHarvestAt"]), built: site.progress === 1,
-      training: (site.trainingQueue || []).map(({ fox, job, readyAt, switching }) => ({ fox: workers.indexOf(fox), job, readyAt, switching })) })),
+      training: (site.trainingQueue || []).map(({ fox, job, readyAt }) => ({ fox: workers.indexOf(fox), job, readyAt })) })),
     upgrades: Object.fromEntries(Object.entries(upgrades).map(([job, parts]) => [job,
       Object.fromEntries(Object.entries(parts).map(([part, ladder]) => [part, pick(ladder, ["tool", "level"])]))])),
     order: combat.order === "fight" ? "follow" : combat.order,
@@ -8416,7 +8389,7 @@ function restoreVillage(save) {
     if (isWarrior(fox)) Object.assign(fox, { attackAt: 0, combatPath: null });
   }
   save.sites.forEach(({ training }, index) => {
-    if (training.length) constructionSites[index].trainingQueue = training.map(({ fox, job, readyAt, switching }) => ({ fox: workers[fox], job, readyAt, switching }));
+    if (training.length) constructionSites[index].trainingQueue = training.map(({ fox, job, readyAt }) => ({ fox: workers[fox], job, readyAt }));
   });
   recruitment.push(...save.recruitment);
   supplyPiles.push(...save.piles.map(pile => ({ x: pile.x, y: pile.y, reserved: 0, ...cargo(pile) })));
