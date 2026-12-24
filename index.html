@@ -7,7 +7,7 @@
   <link rel="icon" href="data:,">
   <title>Root and Crown</title>
   <link rel="stylesheet" href="style.css?v=a4eae6c1">
-  <script src="game.js?v=f40bc563" defer></script>
+  <script src="game.js?v=8f6f7569" defer></script>
 </head>
 <body>
   <main class="game" aria-label="Root and Crown">
@@ -85,11 +85,11 @@
         </section>
         <section class="help-section"><h3>Gather &amp; manage</h3>
           <p>Tap or click a visible tree or rock to order a villager to gather it. Use <strong>Gather area</strong> to choose a circle for workers to gather in, then move it where you like.</p>
-          <p>Open <strong>Villagers</strong> to recruit villagers and give them jobs. The row under your supplies counts workers, warriors and idle villagers. Tap <strong>Idle</strong> there to give one a job right away.</p>
+          <p>Open <strong>Villagers</strong> to recruit villagers and give them jobs. The row under your supplies counts workers, warriors and idle villagers. Tap <strong>Idle</strong> there to give one a job right away. Villagers you leave alone find work by themselves, and change jobs when the village needs something else. A job you give stays until you change it or tap <strong>Auto</strong>.</p>
         </section>
         <section class="help-section"><h3>Watch your villagers</h3>
           <p>The dot above a villager is <strong>green</strong> on the way to work or working, <strong>gold</strong> when carrying supplies and <strong>cream</strong> when waiting. Tap a villager to see what they are doing.</p>
-          <p>Each farm needs one villager. When the trees or rocks in an area run out, its villagers return to the town hall and become idle.</p>
+          <p>Each farm needs one villager. Tap a farm or quarry to send someone there. Villagers move on when trees or rocks run out, as long as some stand within reach of a town hall, outpost, lumber camp or quarry.</p>
         </section>
         <section class="help-section"><h3>Build your village</h3>
           <p>Open <strong>Build</strong> and choose a building, then move the preview to clear land and select <strong>Place</strong>. <span class="touch-help">Tap or drag the preview to move it.</span> <span class="keyboard-help">With a mouse, just click the spot.</span> Tap the circled i for details.</p>
@@ -112,7 +112,7 @@
           <p>Each camp you clear before the stronghold brings a perk of your choice. Yours are listed under <strong>Upgrades</strong> in the Warriors menu.</p>
         </section>
         <section class="help-section"><h3>Lead your warriors</h3>
-          <p>Open <strong>Warriors</strong> to train idle villagers. Its <strong>Upgrades</strong> tab improves their weapons and armor.</p>
+          <p>Open <strong>Warriors</strong> to train villagers. Anyone without a job you gave them can train at once, even in the middle of work. Its <strong>Upgrades</strong> tab improves their weapons and armor.</p>
           <p>A red <strong>Danger</strong> sign means your squad would probably lose. Train more warriors or upgrade their gear first.</p>
           <p>Tap or click an enemy to send warriors to fight. <strong>Follow</strong> escorts the King; <strong>Retreat</strong> calls the squad back without fighting. Near a town hall or outpost, <strong>Defend</strong> leaves warriors there on guard while you move around.</p>
           <p>The Owl King can <strong>Fly</strong> over trees and water. On the map, the green diamond marks takeoff. A dashed circle shows the range with Downy or Swift feathers. Golden feathers have no range limit. After landing, the Fly button shows any wait before his next flight. Enemies ignore him in the air, and his warriors wait where he took off.</p>
@@ -206,7 +206,7 @@
           <button class="button" type="button" data-job="wood"><span class="icon wood" aria-hidden="true"></span>Wood</button>
           <button class="button" type="button" data-job="stone"><span class="icon stone" aria-hidden="true"></span>Stone</button>
           <button class="button" type="button" data-job="food"><span class="icon food" aria-hidden="true"></span>Food</button>
-          <button class="button" type="button" data-job="idle">Idle</button>
+          <button class="button" type="button" data-job="idle">Auto</button>
         </div>
       </div>
       <section id="barracks-panel" hidden>
