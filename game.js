@@ -7963,12 +7963,12 @@ function drawPill(x, y, label, size = 11) {
   ctx.fillText(label, x, y + size * 1.18);
 }
 
-// Farms without a fox always say so. Staffed farms show their count when the King is close.
+// Farms without a fox say so, unless there is plenty of food and they are empty on purpose. Staffed farms show their count when the King is close.
 function drawFarmStaffing() {
   for (const farm of completedFarms()) {
     if (!isVisible(farm)) continue;
     const staffed = Boolean(staffOf(farm));
-    if (staffed && Math.hypot(king.x - farm.x, king.y - farm.y) > 170) continue;
+    if (staffed ? Math.hypot(king.x - farm.x, king.y - farm.y) > 170 : resources.food >= PLENTY.food) continue;
     drawPill(farm.x, footprintBounds(farm, farm.footprint).bottom + 8, staffed ? "1/1 villager" : "0/1 · needs a villager");
   }
 }
