@@ -2665,8 +2665,13 @@ const JOB_WAIT = 5, FIRST_ORDER_WAIT = 30;
 const PLENTY = { get food() { return WARRIOR_JOBS.some(job => armyShort(job) > 0) ? 300 : 150; }, stone: 120 }, TOO_MUCH = 1.4;
 // How well a supply is doing, counting who works on it. The village uses at least four times as much wood as stone.
 const supplyLevel = job => (resources[job] + 40 * workers.filter(fox => fox.assignment === job).length) / (job === "wood" ? 4 : 1);
+// Training takes woodcutters before farmers, so without this a small village can end up with farmers alone, and no wood for a
+// cottage. One villager stays on wood while it is scarce, unless there is hardly any food. `least` is the food that allows it.
+const SCARCE_WOOD = 150; // enough for a cottage or a quarry
+const needsWoodcutter = (least, others = workers) => resources.wood < SCARCE_WOOD && resources.food >= least && hasWork("wood") && !others.some(fox => fox.assignment === "wood");
 function pickJob(fox) {
   const open = ["food", "stone", "wood"].filter(job => hasWork(job) && !(fox.avoid?.job === job && villageTime < fox.avoid.until));
+  if (open.includes("wood") && needsWoodcutter(3 * TRAIN_COST.food)) return "wood";
   if (open.includes("food") && resources.food < PLENTY.food) return "food";
   if (open.includes("wood") && open.includes("stone")) {
     const spare = finishedQuarries().some(site => !staffOf(site));
@@ -2711,8 +2716,10 @@ function updateJobs() {
     if (fox) takeJob(fox, job);
     return Boolean(fox);
   };
+  if (needsWoodcutter(3 * TRAIN_COST.food) && move(picked.filter(fox => fox.assignment === "food"), "wood")) return;
+  const lastWoodcutter = fox => fox.assignment === "wood" && needsWoodcutter(TRAIN_COST.food, workers.filter(other => other !== fox));
   const farm = resources.food < PLENTY.food && completedFarms().find(farm => !staffOf(farm));
-  if (farm && move(gatherers(), "food", farm)) return;
+  if (farm && move(gatherers().filter(fox => !lastWoodcutter(fox)), "food", farm)) return;
   const stone = supplyLevel("stone"), wood = supplyLevel("wood"), chop = hasWork("wood");
   const quarry = resources.stone < PLENTY.stone && stone < 2 * wood && finishedQuarries().find(site => !staffOf(site));
   if (quarry && move(on("wood"), "stone", quarry)) return;
@@ -3279,7 +3286,9 @@ function updateArmy() {
   const job = mostShort();
   if (job && canSpareVillager()) trainWarrior(job);
   // A full village keeps growing its workforce too, so the plan never waits for the player to recruit.
-  if (hasRoom() && recruitment.length < halls().length && resources.food >= RECRUIT_COST && villageTime >= army.recruitAt) recruitFox();
+  // Only the first two warriors come before more villagers, or they would wait a long time for food.
+  const firstWarriors = job && canSpareVillager() && workers.filter(isWarrior).length < 2;
+  if (!firstWarriors && hasRoom() && recruitment.length < halls().length && resources.food >= RECRUIT_COST && villageTime >= army.recruitAt) recruitFox();
   if (job && !hasRoom() && !recruitment.length && !canSpareVillager() && !inFight() && villageTime >= army.roomNoticeAt) {
     army.roomNoticeAt = villageTime + ROOM_NOTICE_EVERY;
     showNotice("No room for more warriors. Build a cottage.");
