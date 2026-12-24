@@ -5,7 +5,7 @@
 // game's number, so each game gets new woods. Positions outside HOME can be negative.
 const HOME = { left: 0, top: 0, right: 2240, bottom: 1520 };
 // Adding ?map=123 to the address grows the same land every time, for testing.
-const TEST_MAP = Number(new URLSearchParams(location.search).get("map"));
+const ADDRESS = new URLSearchParams(location.search), TEST_MAP = Number(ADDRESS.get("map"));
 // The village saved in this browser, read before anything else because its land has to be grown again. Test maps are
 // never saved, so they can't replace it. See "Saving" near the end.
 const SAVE_KEY = "root-and-crown-village", RELOAD_KEY = "root-and-crown-reload", SAVE_VERSION = 1;
@@ -17,7 +17,7 @@ const savedVillage = (() => {
   } catch { return null; }
 })();
 // What the player chose before the page loaded again: "new" for a new village, "unreadable" when the saved one didn't
-// open, or "continue".
+// open, "new plus" for a village in New game plus, or "continue".
 const reloadReason = (() => {
   try {
     const reason = sessionStorage.getItem(RELOAD_KEY);
@@ -25,16 +25,23 @@ const reloadReason = (() => {
     return reason;
   } catch { return null; }
 })();
-const freshStart = reloadReason === "new" || reloadReason === "unreadable";
+const freshStart = ["new", "new plus", "unreadable"].includes(reloadReason);
+// New game plus is a harder game that opens once any King has won. HOME sits in the middle of an autumn wood with camps on
+// all sides, and those camps attack the village until they are cleared. See "New game plus" further down. A test map
+// plays it with &plus=1 in the address.
+const PLUS = freshStart ? reloadReason === "new plus" : savedVillage ? savedVillage.layout === "middle" : Boolean(TEST_MAP && ADDRESS.get("plus"));
 const GAME_NUMBER = TEST_MAP || (!freshStart && savedVillage?.map) || 1 + Math.floor(Math.random() * 999999);
 // HOME sits near one corner of the map, a different one from game to game, and the journey leads to the opposite corner.
 // `AWAY` is the way there: 1 for east or south, -1 for west or north. Villages saved before the corner start have no
 // `layout` and keep the larger map they grew on, with HOME in the middle.
-const OLD_LAYOUT = !TEST_MAP && !freshStart && Boolean(savedVillage) && savedVillage.layout !== "corner";
+const OLD_LAYOUT = !TEST_MAP && !freshStart && Boolean(savedVillage) && !["corner", "middle"].includes(savedVillage.layout);
 const AWAY = { x: chance(0, 0, 80) < .5 ? 1 : -1, y: chance(1, 0, 80) < .5 ? 1 : -1 };
 const HOME_MARGIN = 1090; // land between HOME and the two near edges
 const WORLD = OLD_LAYOUT ? { left: -5090, top: -3690, width: 12600, height: 8600 } : { width: 10080, height: 6880 };
-if (!OLD_LAYOUT) {
+if (PLUS) {
+  WORLD.left = 1211 - WORLD.width / 2; // the town hall stands in the middle
+  WORLD.top = 611 - WORLD.height / 2;
+} else if (!OLD_LAYOUT) {
   WORLD.left = AWAY.x > 0 ? HOME.left - HOME_MARGIN : HOME.right + HOME_MARGIN - WORLD.width;
   WORLD.top = AWAY.y > 0 ? HOME.top - HOME_MARGIN : HOME.bottom + HOME_MARGIN - WORLD.height;
 }
@@ -453,7 +460,7 @@ const isSettler = enemy => enemy.kind in settlerLooks;
 // Enemies get stronger with distance from the town hall. Threat 1 covers everything within SAFE_DISTANCE pixels.
 // Past that, threats 2 to 5 begin at these shares of the way from the hall to the far corner, so they fit a map of any
 // size. An enemy's level is the threat at its home, unless its settlement sets one.
-const SAFE_DISTANCE = 1200, THREAT_SHARES = [.2, .45, .7, .9];
+const SAFE_DISTANCE = 1200, THREAT_SHARES = PLUS ? [.2, .54, .72, .93] : [.2, .45, .7, .9];
 // How far a spot is from the town hall, across and down, at these shares of the way to the far edges.
 const farCorner = (across, down) => [
   across * (AWAY.x > 0 ? WORLD.right - townHall.x : WORLD.left - townHall.x),
@@ -619,10 +626,11 @@ function chanceField(x, y, channel) {
 
 // The kinds of land outside HOME. `trees` is how often a spot holds something, `rocks` how much of that is rock.
 const LANDS = {
-  meadow: { ground: [167, 207, 98], filled: .12, rocks: .06 },
-  woods: { ground: [139, 195, 85], filled: .56, rocks: .06 },
-  hills: { ground: [163, 181, 122], filled: .4, rocks: .55 },
+  meadow: { ground: PLUS ? [213, 196, 104] : [167, 207, 98], filled: .12, rocks: .06 },
+  woods: { ground: PLUS ? [184, 178, 82] : [139, 195, 85], filled: .56, rocks: .06 },
+  hills: { ground: PLUS ? [181, 168, 114] : [163, 181, 122], filled: .4, rocks: .55 },
 };
+const GRASS = `rgb(${LANDS.woods.ground})`, GRASS_SHADE = PLUS ? "#94863a" : "#649640";
 const LAND_SIZE = 1500, MEADOW_BELOW = .42, HILLS_ABOVE = .58;
 // Low values are meadow, high ones hills and the middle woods, which also surround HOME.
 function landValue(x, y) {
@@ -676,6 +684,7 @@ function straightestBridge(middle) {
 }
 const bridges = [makeBridge(BRIDGE.y), ...(OLD_LAYOUT
   ? [WORLD.top, WORLD.bottom].flatMap(edge => [.55, .85].map(share => townHall.y + (edge - townHall.y) * share))
+  : PLUS ? [WORLD.top, WORLD.bottom].flatMap(edge => [.4, .75].map(share => townHall.y + (edge - townHall.y) * share))
   : [farY(.45), farY(.8), AWAY.y > 0 ? HOME.top - HOME_MARGIN / 2 : HOME.bottom + HOME_MARGIN / 2]).map(straightestBridge)];
 const nearBridge = (y, margin = 0) => bridges.some(bridge => Math.abs(y - bridge.y) <= BRIDGE.halfHeight + margin);
 
@@ -700,8 +709,10 @@ function makeStream(side, from, to, channel) {
     has: x => side * (x - start) >= 0,
     top: Math.min(...course) - 200, bottom: Math.max(...course) + 200 };
 }
-// Two cross the land between HOME and the far corner. The third runs to the near side.
+// Two cross the land between HOME and the far corner. The third runs to the near side. In New game plus one runs east in the
+// north, one east in the south, and one west in either.
 const streams = OLD_LAYOUT ? [makeStream(1, -900, -2100, 41), makeStream(1, 2050, 2500, 42), makeStream(-1, 1900, 500, 43)]
+  : PLUS ? [makeStream(1, -1390, -1050, 41), makeStream(1, 2590, 2300, 42), makeStream(-1, ...(AWAY.y > 0 ? [2590, 2250] : [-1390, -1000]), 43)]
   : [makeStream(AWAY.x, farY(.115), farY(.3), 41), makeStream(AWAY.x, farY(.58), farY(.68), 42), makeStream(-AWAY.x, farY(.27), farY(.3), 43)];
 const inStream = (x, y, margin = 0) => streams.some(stream => y > stream.top && y < stream.bottom && stream.has(x) &&
   Math.abs(y - stream.y(x)) < stream.reach(x, margin));
@@ -923,15 +934,17 @@ const raccoonVillage = (spot, outside, trappers, inside, archersInside, iron, ca
     ...inTents(RACCOON_TENTS, inside, archersInside)],
   hall: { kind: "lodge", y: -46, size: 1, footprint: [[-76, -31], [76, -31], [76, 14], [-76, 14]] },
   wall: RACCOON_WALL, tents: RACCOON_TENTS, snared: true, loot: { food: 120, wood: 200, stone: 100, iron }, captives });
+// New game plus has about a tenth more defenders in every camp, and a camp on each side of home.
+const plusOnly = count => PLUS ? count : 0;
 const settlements = [
-  { name: "rat camp", kind: "rat", x: 1120, y: 1345, radius: 150, defenders: [[-62, 12], [58, 22], [0, 62, "slinger"]],
+  { name: "rat camp", kind: "rat", x: 1120, y: 1345, radius: 150, defenders: [[-62, 12], [58, 22], [0, 62, "slinger"], ...(PLUS ? [[4, -28]] : [])],
     tents: RAT_TENTS, loot: { food: 60, wood: 60, stone: 30, iron: 25 } },
-  { name: "rat camp", kind: "rat", spot: [.28, .3], level: 2, radius: 160, base: "outpost", defenders: [...patrol(3, { radius: 160 }), ...inTents(RAT_TENTS, 8, 3, "slinger")],
+  { name: "rat camp", kind: "rat", spot: [.28, .3], level: 2, radius: 160, base: "outpost", defenders: [...patrol(3, { radius: 160 }), ...inTents(RAT_TENTS, 8 + plusOnly(2), 3, "slinger")],
     tents: RAT_TENTS, loot: { food: 80, wood: 120, stone: 60, iron: 25 }, captives: 2 },
-  raccoonVillage([.74, .14], 4, 1, 6, 1, 50, 3),
-  raccoonVillage([.3, .8], 6, 2, 15, 5, 90, 4),
+  raccoonVillage([.74, .14], 4, 1, 6 + plusOnly(2), 1, 50, 3),
+  raccoonVillage([.3, .8], 6, 2, 15 + plusOnly(3), 5, 90, 4),
   { name: "badger stronghold", kind: "badger", spot: [.87, .81], level: 4, radius: 530,
-    defenders: [[0, 44, "chieftain"], ...patrol(6, { wall: BADGER_WALL }, "shieldbearer", 3), ...inTents(BADGER_TENTS, 13, 4),
+    defenders: [[0, 44, "chieftain"], ...patrol(6, { wall: BADGER_WALL }, "shieldbearer", 3), ...inTents(BADGER_TENTS, 13 + plusOnly(3), 4),
       ...[-60, -36, 36, 60].map(x => [x, -22, Math.abs(x) === 36 ? "shieldbearer" : undefined, "reserve"]),
       ...towerSpots(BADGER_WALL).map(([x, y]) => [x, y + 9, "archer", undefined, true])],
     hall: { kind: "keep", y: -60, size: 1, footprint: [[-160, -56], [160, -56], [160, 14], [-160, 14]] },
@@ -988,7 +1001,11 @@ function placeSettlements() {
     return;
   }
   const camps = settlements.filter(camp => camp.spot), [, one, other] = camps;
-  if (chance(0, 0, 50) < .5) [one.spot, other.spot] = [other.spot, one.spot];
+  if (PLUS) {
+    // One camp in each corner, in a new order every game. The distances keep the camps in their usual order.
+    const corners = [[1, 1], [1, -1], [-1, 1], [-1, -1]].map((corner, i) => ({ corner, turn: chance(i, 0, 57) })).sort((a, b) => a.turn - b.turn);
+    camps.forEach((camp, i) => { camp.spot = [[.46, .5], [.63, .6], [.63, .6], [.78, .72]][i].map((share, axis) => share * corners[i].corner[axis]); });
+  } else if (chance(0, 0, 50) < .5) [one.spot, other.spot] = [other.spot, one.spot];
   for (const [number, camp] of [...camps.entries()].reverse()) {
     for (let attempt = 0; attempt < 5000 && camp.x === undefined; attempt++) {
       const wander = .1 + attempt * .0002;
@@ -5113,7 +5130,7 @@ function paintGroundPiece(column, row) {
   ground.width = ground.height = side;
   const paint = ground.getContext("2d", { alpha: false });
   paint.translate(-left, -top);
-  paint.fillStyle = "#8bc355";
+  paint.fillStyle = GRASS;
   paint.fillRect(left, top, side, side);
   paintLand(paint, left, top, right, bottom, 32);
 
@@ -5141,7 +5158,12 @@ function paintGroundPiece(column, row) {
       if (noise(x, y, 4) > .12 + growth * .44) continue;
 
       const tall = noise(x, y, 14) > .58;
-      paint.fillStyle = "rgba(61,105,38,.28)";
+      if (PLUS && noise(x, y, 15) < .3) { // a fallen leaf instead of a tuft
+        paint.fillStyle = AUTUMN_LEAVES[Math.floor(noise(x, y, 16) * 3)][0] + "99";
+        paint.fillRect(px, py, 5, 3); paint.fillRect(px + 1, py - 1, 3, 5);
+        continue;
+      }
+      paint.fillStyle = PLUS ? "rgba(112,92,30,.3)" : "rgba(61,105,38,.28)";
       paint.fillRect(px - 4, py - 4, 2, 3);
       paint.fillRect(px - 2, py - 2, 2, 3);
       paint.fillRect(px + 1, py - (tall ? 7 : 5), 2, tall ? 8 : 6);
@@ -5320,9 +5342,12 @@ function drawStreamRipples(now) {
   }
 }
 
-function drawTree(paint, golden = false) {
-  const [leaf, light, lightest] = golden ? ["#e8b02f", "#f7cf57", "#ffeaa0"] : ["#56a34d", "#6cb851", "#82bf61"];
-  ellipse(paint, 0, 2, 29, 11, "#649640");
+// Autumn leaves: orange, red, rust and the last of the green. Yellow is left to the golden grove, so that it still stands out.
+const AUTUMN_LEAVES = [["#d9742f", "#e98f3f", "#f5b265"], ["#b9432f", "#d25a3c", "#e68059"], ["#a8592c", "#c27338", "#d99555"], ["#8c9440", "#a4ab4c", "#bfc465"]];
+const autumnLeaf = item => Math.floor(chance(Math.round(item.x), Math.round(item.y), 95) * AUTUMN_LEAVES.length);
+function drawTree(paint, colors = ["#56a34d", "#6cb851", "#82bf61"]) {
+  const [leaf, light, lightest] = colors;
+  ellipse(paint, 0, 2, 29, 11, GRASS_SHADE);
   block(paint, -8, -29, 16, 34, 4, "#a2683b");
   outlined(paint, leaf, [[-31,-46],[-30,-61],[-22,-71],[-9,-75],[5,-74],
     [17,-69],[27,-59],[32,-45],[29,-29],[19,-16],[7,-12],[-11,-13],[-24,-22],[-31,-33]], 4);
@@ -5343,7 +5368,7 @@ function drawRock(paint, size = 1, weight = 3) {
 
 // A bank of rock with rust-colored iron ore showing through. Once mined, only the rock is left.
 function drawOreVein(paint, mined) {
-  ellipse(paint, 0, 4, 58, 15, "#649640");
+  ellipse(paint, 0, 4, 58, 15, GRASS_SHADE);
   smoothOutlined(paint, "#7f8c8a", "M-52 4 C-56 -12 -46 -30 -32 -34 C-26 -50 -6 -58 8 -48 C22 -50 34 -40 38 -28 C50 -24 56 -8 50 4 C30 13 -32 13 -52 4 Z", 3);
   smoothFill(paint, "#a9b3ac", "M-44 -14 C-40 -26 -32 -31 -26 -31 C-22 -44 -6 -51 5 -45 C-4 -38 -8 -30 -10 -22 C-22 -24 -34 -20 -44 -14 Z M14 -40 C24 -42 32 -34 33 -27 C26 -28 18 -26 13 -22 C15 -28 15 -34 14 -40 Z");
   smoothFill(paint, "#6b7775", "M-30 6 C-20 -4 6 -6 20 6 C6 10 -16 10 -30 6 Z");
@@ -6196,7 +6221,7 @@ const inView = index => index.within(camera.x - KEEP_REACH, camera.y - KEEP_REAC
 
 // Share drawings between props of the same kind and palette.
 const scenerySprites = new Map();
-const artKey = item => item.kind + (item.side < 0 ? " mirrored" : ""); // a Dock faces either bank
+const artKey = item => item.kind + (item.side < 0 ? " mirrored" : "") + (PLUS && item.kind === "tree" ? " " + autumnLeaf(item) : ""); // a Dock faces either bank
 // The raccoons' hall: the shape of the player's town hall in dark timber, with a masked face over the door.
 function drawLodge(paint) {
   ellipse(paint, 0, 12, 92, 11, "#34432844");
@@ -6368,8 +6393,8 @@ function getScenerySprite(item) {
   if (item.side < 0) paint.scale(-1, 1);
   switch (item.kind) {
     case "dock": drawDock(paint); break;
-    case "tree": drawTree(paint); break;
-    case "golden tree": drawTree(paint, true); break;
+    case "tree": drawTree(paint, PLUS ? AUTUMN_LEAVES[autumnLeaf(item)] : undefined); break;
+    case "golden tree": drawTree(paint, ["#e8b02f", "#f7cf57", "#ffeaa0"]); break;
     case "ore vein": case "mined vein": drawOreVein(paint, item.kind === "mined vein"); break;
     case "hall": drawBuilding(paint, "hall"); break;
     case "outpost": drawOutpost(paint); break;
@@ -6712,7 +6737,7 @@ function drawWoodsBeyond() {
 const campFires = () => settlements.filter(camp => !camp.cleared).map(camp => ({ kind: "campfire", small: true, x: camp.x, y: camp.y }));
 function draw(now = 0) {
   ctx.setTransform(canvas.width / camera.width, 0, 0, canvas.height / camera.height, 0, 0);
-  ctx.fillStyle = "#8bc355";
+  ctx.fillStyle = GRASS;
   ctx.fillRect(0, 0, camera.width, camera.height);
   ctx.translate(-camera.x, -camera.y);
   drawGround();
@@ -7840,7 +7865,7 @@ function paintMapPicture() {
   paintLand(paint, WORLD.left, WORLD.top, WORLD.right, WORLD.bottom, 100);
   for (const item of solidLandmarks) {
     if (!wildResource(item)) continue;
-    paint.fillStyle = item.kind === "tree" ? "#6fae50" : "#8f9a92";
+    paint.fillStyle = item.kind === "tree" ? PLUS ? AUTUMN_LEAVES[autumnLeaf(item)][0] : "#6fae50" : "#8f9a92";
     paint.fillRect(item.x - 25, item.y - 30, 50, 50);
   }
   const course = [Math.ceil(WORLD.top / 4) * 4 - 4, Math.floor(WORLD.bottom / 4) * 4 + 4];
@@ -8026,7 +8051,7 @@ function paintVictoryScene() {
   const left = stronghold.x - (view.left + view.width / 2) / scale;
   const above = stronghold.y + (top + bottom) / 2 - (view.top + view.height / 2) / scale;
   const right = left + scene.clientWidth / scale, below = above + scene.clientHeight / scale;
-  paint.fillStyle = "#8bc355";
+  paint.fillStyle = GRASS;
   paint.fillRect(0, 0, scene.width, scene.height);
   paint.setTransform(density * scale, 0, 0, density * scale, -left * density * scale, -above * density * scale);
   const [firstColumn, lastColumn] = pieceRange(left, right), [firstRow, lastRow] = pieceRange(above, below);
@@ -8129,7 +8154,7 @@ function describeVillage() {
   const farms = completedFarms();
   const cargo = ({ resource, amount, area }) => ({ resource, amount, inArea: Boolean(area) && area === workAreas[resource] });
   return {
-    version: SAVE_VERSION, map: GAME_NUMBER, layout: OLD_LAYOUT ? undefined : "corner", villageTime, resources, workAreas, clearedLand, openingProgress, openingDismissed,
+    version: SAVE_VERSION, map: GAME_NUMBER, layout: PLUS ? "middle" : OLD_LAYOUT ? undefined : "corner", villageTime, resources, workAreas, clearedLand, openingProgress, openingDismissed,
     king: pick(king, ["kind", "x", "y", "facing", "hp", "maxHp", "struckAt"]), kingHeading,
     workers: workers.map(fox => ({ ...pick(fox, WORKER_FIELDS), load: fox.load && cargo(fox.load),
       farm: farms.includes(fox.farm) ? spotName(fox.farm) : null, raft: fox.raft ? boat.rafts.indexOf(fox.raft) : null })),
