@@ -100,6 +100,10 @@ The map is 10,080 by 6,880 pixels and ends in woods too thick to pass. The town 
 
 `LANDS` sets each kind of land's color and how much grows there, and `WORLD` sets the size. Positions north or west of the home area are negative, so compare against `WORLD.left` and `WORLD.top`, not 0.
 
+Each kind of enemy colors the land around its camps (`COUNTRIES`, `countryShares`): deep green for rats, dry gold for raccoons and cold blue-gray for badgers, with autumn versions in New game plus. The colors follow the camps wherever a game puts them, blend over about 900 pixels, and leave the land around the town hall alone. Scenery that should wear them, or stand in their shade, is listed in `COUNTRY_ART`.
+
+A chopped tree, a mined rock and a beaten enemy fade for a third of a second, and a finished building settles in a little dust (`fadeAway` and `raiseDust`). These happen constantly, so keep them quiet: no bouncing, spinning or shaking.
+
 Three narrower rivers join the main one, two on the way to the far corner and one from the near side (`streams` in `game.js`). Nobody can walk through a river. Bridges join the five lands between them: four across the main river, and one about every 1,300 pixels along each of the others (`STREAM_BRIDGE_GAP`).
 
 ## The boat
