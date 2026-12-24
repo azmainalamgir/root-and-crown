@@ -6013,22 +6013,28 @@ function refreshRoles(counts) {
   const ends = Math.min(...constructionSites.map(site => site.trainingQueue?.[0]?.readyAt ?? Infinity));
   describe("#workers-role", `Workers ${counts.workers}` + (counts.recruits ? `, ${counts.recruits} more on the way` : ""),
     counts.recruits ? recruitProgress() : null);
-  describe("#warriors-role", `Warriors ${counts.warriors}` + (counts.training ? `, ${counts.training} in training` : "") +
-    WARRIOR_JOBS.filter(job => squadOf(job)).map((job, index) => (index ? ", " : ": ") + warriorCount(job, squadOf(job))).join(""),
+  describe("#warriors-role", `Warriors ${counts.warriors}` + (counts.training ? `, ${counts.training} in training` : ""),
     counts.training ? clamp(1 - (ends - villageTime) / TRAIN_SECONDS, 0, 1) : null);
   idleRole.disabled = !counts.idle;
   if (!counts.idle) closeQuickAssign();
 }
-// The Warriors button also counts each kind in its color, with a crown when some stay home and these follow the King.
+// The bar under the roles splits the squad by kind, each part with its count and the weapon it carries now. A tap opens Warriors.
+// A crown shows when some stay home, as these are only the ones who follow the King.
 const squadCount = document.querySelector("#squad-count");
 function refreshSquadCount(counts) {
   squadCount.hidden = !Object.values(counts).some(Boolean);
+  if (squadCount.hidden) return;
   squadCount.classList.toggle("kings", homeGuard().length > 0);
   for (const [job, count] of Object.entries(counts)) {
-    const number = squadCount.querySelector(`[data-count="${job}"]`);
+    const part = squadCount.querySelector(`[data-part="${job}"]`), number = part.querySelector("b"), icon = part.querySelector("canvas");
+    const tool = String(upgrades[job].weapon.tool);
+    part.hidden = !count;
+    part.style.flexGrow = count;
     if (number.textContent !== String(count)) number.textContent = count;
-    number.hidden = !count;
+    if (icon.dataset.tool !== tool) { icon.dataset.tool = tool; drawTool(icon, job, "weapon", Number(tool)); }
   }
+  const label = "Warriors: " + WARRIOR_JOBS.filter(job => counts[job]).map(job => warriorCount(job, counts[job])).join(", ");
+  if (squadCount.getAttribute("aria-label") !== label) squadCount.setAttribute("aria-label", label);
 }
 function closeQuickAssign() {
   quickAssign.hidden = true;
@@ -8777,7 +8783,7 @@ for (const id of ["#village-shortcut", "#workers-role"]) document.querySelector(
   if (!ruler) return;
   if (villageDialog.open && !villagersPanel.hidden && !selectedFox) closeVillageDialog(); else openVillageDialog();
 });
-for (const [id, menu] of [["#warriors-shortcut", "train"], ["#warriors-role", "train"], ["#upgrades-shortcut", "upgrades"]])
+for (const [id, menu] of [["#warriors-shortcut", "train"], ["#warriors-role", "train"], ["#squad-count", "train"], ["#upgrades-shortcut", "upgrades"]])
   document.querySelector(id).addEventListener("click", () => {
     if (!ruler) return;
     if (shownMenu() === menu) closeVillageDialog(); else openBarracks(menu);

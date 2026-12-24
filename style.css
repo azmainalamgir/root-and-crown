@@ -126,13 +126,17 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 .roles button + button { border-left: 2px solid #43302a66; }
 .roles b { font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .roles small { color: var(--gold); font-weight: 800; }
-.roles .icon.army { display: none; width: 20px; height: 20px; }
-#squad-count { position: relative; display: flex; gap: 7px; margin-left: 3px; padding-left: 9px; border-left: 2px solid #43302a66; }
+#squad-count { position: relative; display: flex; width: 100%; height: 30px; padding: 0; border: 0; border-top: var(--outline); border-radius: 0 0 11px 11px; background: none; color: #fffbea; overflow: hidden; }
 #squad-count[hidden], #squad-count [hidden] { display: none; }
-#squad-count [data-count="swordsman"] { color: #ffb3a1; }
-#squad-count [data-count="spearman"] { color: #a9d8f5; }
-#squad-count [data-count="archer"] { color: #c3e88d; }
-#squad-count.kings::before { content: ""; width: 18px; height: 18px; margin-right: -3px; background-size: contain; }
+#squad-count span { display: flex; flex: 1 1 0; align-items: center; justify-content: center; gap: 4px; min-width: 46px; transition: flex-grow .25s; }
+#squad-count canvas { width: 21px; height: 21px; }
+#squad-count b { font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; }
+#squad-count [data-part="swordsman"] { background: var(--red); }
+#squad-count [data-part="spearman"] { background: #4d86a8; }
+#squad-count [data-part="archer"] { background: var(--green); }
+#squad-count.kings::before { content: ""; position: absolute; left: 5px; top: 5px; width: 17px; height: 17px; background-size: contain; background-repeat: no-repeat; }
+#squad-count:focus-visible { outline-offset: -4px; }
+.status-panel:has(#squad-count:not([hidden])) :is(.roles, .roles button) { border-radius: 0; }
 .roles .filling { background-image: linear-gradient(var(--gold) 0 0), linear-gradient(#43302a99 0 0); background-position: 0 100%; background-size: calc(var(--filled) * 100%) 5px, 100% 5px; background-repeat: no-repeat; }
 .roles .caret { width: 7px; height: 7px; margin: -4px 1px 0 3px; border-width: 0 2.5px 2.5px 0; }
 .roles [aria-expanded="true"] > .caret { margin-top: 4px; }
@@ -659,14 +663,7 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   .roles button:first-child { border-radius: 0 0 0 11px; }
   .roles button:last-child { border-radius: 0 0 11px; }
   .roles b { font-size: 15px; }
-  /* The counts of each kind need the room of the word. */
-  .roles:has(#squad-count:not([hidden])) .icon.army { display: block; }
-  .roles:has(#squad-count:not([hidden])) .word { display: none; }
-  #squad-count { gap: 5px; margin-left: 1px; padding-left: 6px; }
-  .roles:has(#squad-count:not([hidden])) button { padding: 0 4px; gap: 3px; }
-  /* The crown or the number in training takes the shield's place. */
-  .roles:has(#squad-count.kings) :is(.icon.army, .caret), .roles:has(#squad-count:not([hidden])):has([data-count="training"]:not([hidden])) .icon.army { display: none; }
-  .roles:has(#squad-count.kings) b { font-size: 14px; }
+  #squad-count { height: 26px; }
   /* These look slim, but a thumb can land a little outside them. */
   .roles button::after, .round-button::after { content: ""; position: absolute; inset: 0 0 -8px; }
   .round-button::after { inset: -4px -8px -8px; }
@@ -709,6 +706,8 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 @media (max-width: 379px) {
   .minimap-frame { top: calc(var(--top) + 78px); }
   .round-button { top: calc(var(--top) + 142px); }
+  .game:has(#squad-count:not([hidden])) .minimap-frame { top: calc(var(--top) + 104px); }
+  .game:has(#squad-count:not([hidden])) .round-button { top: calc(var(--top) + 168px); }
   .status-panel { width: calc(100vw - var(--edge) * 2); }
   .main-nav button { font-size: 11.5px; }
   .staffing-controls .faces { visibility: hidden; }
@@ -749,7 +748,7 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   #placement-panel { top: auto; bottom: var(--bottom); }
   /* Little height to spare, so the resource bar moves into the open menu's header. */
   .game:has(#build-menu:not([hidden]), #village-dialog[open]) .hud { z-index: 6; top: calc(var(--top) + 8px); left: calc(var(--left) + 158px); }
-  .game:has(#build-menu:not([hidden]), #village-dialog[open]) .roles { display: none; }
+  .game:has(#build-menu:not([hidden]), #village-dialog[open]) :is(.roles, #squad-count) { display: none; }
   .game:has(#build-menu:not([hidden])) .game-notice { display: none; }
   #village-homes { display: none; }
   .action-stack { width: 200px; }

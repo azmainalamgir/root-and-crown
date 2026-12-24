@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#6b4a35">
   <link rel="icon" href="data:,">
   <title>Root and Crown</title>
-  <link rel="stylesheet" href="style.css?v=4755fab9">
-  <script src="game.js?v=c557be36" defer></script>
+  <link rel="stylesheet" href="style.css?v=fcbb61c6">
+  <script src="game.js?v=106d28cd" defer></script>
 </head>
 <body>
   <main class="game" aria-label="Root and Crown">
@@ -26,9 +26,10 @@
       </dl>
       <div class="roles" role="group" aria-label="Villagers by role">
         <button id="workers-role" type="button" aria-controls="village-dialog">Workers <b data-count="workers">0</b><small data-count="recruits" hidden></small></button>
-        <button id="warriors-role" type="button" aria-controls="village-dialog"><span class="icon army" aria-hidden="true"></span><span class="word">Warriors</span> <b data-count="warriors">0</b><small data-count="training" hidden></small><span id="squad-count" hidden><b data-count="swordsman"></b><b data-count="spearman"></b><b data-count="archer"></b></span></button>
+        <button id="warriors-role" type="button" aria-controls="village-dialog">Warriors <b data-count="warriors">0</b><small data-count="training" hidden></small></button>
         <button id="idle-role" type="button" aria-controls="quick-assign" aria-expanded="false">Idle <b data-count="idle">0</b><span class="caret" aria-hidden="true"></span></button>
       </div>
+      <button id="squad-count" type="button" aria-controls="village-dialog" hidden><span data-part="swordsman"><canvas width="84" height="84" aria-hidden="true"></canvas><b></b></span><span data-part="spearman"><canvas width="84" height="84" aria-hidden="true"></canvas><b></b></span><span data-part="archer"><canvas width="84" height="84" aria-hidden="true"></canvas><b></b></span></button>
       </div>
       <div id="quick-assign" class="note" role="group" aria-labelledby="quick-assign-title" hidden>
         <strong id="quick-assign-title">Give an idle villager a job</strong>
