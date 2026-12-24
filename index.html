@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#6b4a35">
   <link rel="icon" href="data:,">
   <title>Root and Crown</title>
-  <link rel="stylesheet" href="style.css?v=4f7282f5">
-  <script src="game.js?v=d9c7ae7d" defer></script>
+  <link rel="stylesheet" href="style.css?v=d741630b">
+  <script src="game.js?v=0649c495" defer></script>
 </head>
 <body>
   <main class="game" aria-label="Root and Crown">
@@ -46,7 +46,7 @@
       </aside>
       <aside id="opening-guide" class="note" aria-label="Suggested goal" hidden>
         <button id="opening-goal" type="button" aria-expanded="true" aria-controls="opening-details">
-          <span class="icon goal goal-step" aria-hidden="true"></span><strong id="opening-title" role="status"></strong><span class="caret" aria-hidden="true"></span>
+          <span class="icon goal goal-step" aria-hidden="true"></span><strong id="opening-title" role="status"></strong><span id="goal-danger" hidden>Danger</span><span class="caret" aria-hidden="true"></span>
         </button>
         <button id="open-hud-event" type="button" aria-label="Show special event" aria-controls="event-card">
           <span class="icon event" aria-hidden="true"></span>
@@ -57,7 +57,9 @@
         </div>
         <div id="opening-details">
           <p id="opening-hint"></p>
+          <div id="camp-choices" hidden></div>
           <button id="show-the-way" type="button" role="switch" aria-checked="true" hidden><span class="switch" aria-hidden="true"></span>Show the way</button>
+          <button id="change-camp" class="button" type="button" hidden>Other camps</button>
           <button id="dismiss-opening-guide" type="button">Hide goals</button>
         </div>
       </aside>
