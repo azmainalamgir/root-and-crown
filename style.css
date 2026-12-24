@@ -688,17 +688,17 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   .game-notice { max-width: calc(100vw - var(--edge) * 2 - 44px); padding: 2px 4px; font-size: 15px; }
   .banner { top: 160px; }
   /* The buttons sit on a wooden shelf along the bottom edge. */
-  :root { --nav-height: 32px; --above-nav: calc(var(--nav-height) + 13px + env(safe-area-inset-bottom)); }
-  .main-nav { left: 0; right: 0; bottom: 0; gap: 5px; padding: 5px var(--right) calc(6px + env(safe-area-inset-bottom)) var(--left); border-width: 2px 0 0; border-radius: 0; }
-  .main-nav button { position: relative; flex: 1; flex-direction: row; gap: 4px; min-width: 0; width: auto; border-width: 2px; font-size: 12.5px; }
-  .main-nav .icon { width: 17px; height: 17px; }
-  /* A tap just outside a slim button still counts. */
+  :root { --nav-height: 44px; --above-nav: calc(var(--nav-height) + 16px + env(safe-area-inset-bottom)); }
+  .main-nav { left: 0; right: 0; bottom: 0; gap: 5px; padding: 6px var(--right) calc(7px + env(safe-area-inset-bottom)) var(--left); border-width: 3px 0 0; border-radius: 0; }
+  .main-nav button { position: relative; flex: 1; min-width: 0; width: auto; font-size: 13px; }
+  .main-nav .icon { width: 21px; height: 21px; }
+  /* A tap just outside a button still counts. */
   .main-nav .icon::after { content: ""; position: absolute; inset: -8px -3px; }
-  .action-stack { bottom: calc(var(--above-nav) + 8px); width: 166px; gap: 8px; }
+  .action-stack { bottom: calc(var(--above-nav) + 8px); width: 182px; gap: 8px; }
   .context-actions .button { min-height: 42px; padding: 0 10px; font-size: 14px; }
   /* As wide as the space left of the orders, whatever the screen's width. */
-  .action-stack:has(.squad-actions:not([hidden])) .context-actions { bottom: 0; width: calc(100vw - var(--left) - var(--right) - 174px); }
-  .squad-actions .button { position: relative; min-height: 32px; padding: 0 3px; font-size: 12.5px; }
+  .action-stack:has(.squad-actions:not([hidden])) .context-actions { bottom: 0; width: calc(100vw - var(--left) - var(--right) - 190px); }
+  .squad-actions .button { position: relative; min-height: 38px; padding: 0 3px; font-size: 13.5px; }
   /* Compact enough that both Train buttons stay in view while warriors train. */
   .train-card { grid-template-columns: 62px 1fr; margin-top: 6px; padding: 5px 11px 9px; }
   .train-card canvas { width: 62px; height: 62px; }
@@ -714,8 +714,7 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   .game:has(#squad-count:not([hidden])) .minimap-frame { top: calc(var(--top) + 87px); }
   .game:has(#squad-count:not([hidden])) .round-button { top: calc(var(--top) + 145px); }
   .status-panel { width: calc(100vw - var(--edge) * 2); }
-  .main-nav button { gap: 2px; padding: 0; font-size: min(11px, 3.25vw); }
-  .main-nav .icon { width: 14px; height: 14px; }
+  .main-nav button { font-size: 11.5px; }
   .staffing-controls .faces { visibility: hidden; }
   .build-card-info strong { font-size: 13.5px; }
   .build-description { font-size: 11.5px; white-space: nowrap; }
