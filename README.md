@@ -34,12 +34,13 @@ python3 -m http.server 8000
 | Close Help | Esc |
 | Open Build | B or click Build |
 | Choose a building by keyboard | Press B, use the arrow keys, then Enter |
-| Move the building preview | With a mouse, point and click to place it. On a touchscreen, tap or drag to move the preview, then tap Place. With a keyboard, walking carries the preview along |
+| Move the building preview | With a mouse, point and click to place it. On a touchscreen, drag the building or tap a spot for it, then tap Place; dragging anywhere else walks the King. With a keyboard, walking carries the preview along |
+| Zoom in or out | Pinch with two fingers on a touchscreen |
 | Place the preview | Press Enter or click Place |
 | Cancel placement | Esc, right-click or Cancel |
 | See what a click will do | Point at a villager, tree, rock, enemy, town hall or barracks |
 
-On a touchscreen, tap visible resources or enemies for a specific order; drag on the world to move using a floating stick. Tap a villager or town hall to interact; during building placement, tap or drag the preview while the King stays in place. The Build, Villagers and Warriors buttons toggle their panels. Follow and Retreat appear once the village has a warrior. A completed barracks is required for training; if there are multiple, the nearest is used. Menus do not pause the game. The layout supports portrait and landscape.
+On a touchscreen, tap visible resources or enemies for a specific order; drag on the world to move using a floating stick. Tap a villager or town hall to interact; during building placement, drag the building or tap a spot for it, and drag anywhere else to walk. Pinch to zoom (`ZOOM_LIMITS`); the browser remembers the setting. A second finger that slides, or lands together with the first, starts a pinch, so tapping trees while walking still works. The Build, Villagers and Warriors buttons toggle their panels. Follow and Retreat appear once the village has a warrior. A completed barracks is required for training; if there are multiple, the nearest is used. Menus do not pause the game. The layout supports portrait and landscape.
 
 To test on an iPhone, connect the phone and computer to the same Wi-Fi network, start the local server, and open `http://YOUR-COMPUTER-IP:8000` in Safari. Use your computer's local network IP address. This prototype runs in the browser.
 
@@ -118,7 +119,9 @@ The numbers are guesses to tune in play: `BOAT_SPEED`, the Dock's cost in `build
 
 ## Opening goals
 
-The guide leads through a wood delivery, a recruit, a second farm with its own villager, a cottage, a lumber camp, a barracks, two warriors, the boar, healing at the campfire, the wildcat, a better weapon, the first rat camp, a quarry and the bear. A goal marked `passes` in `refreshOpeningGuide` drops the ones before it, so the guide keeps up with players who move ahead. Under a goal's title, `blocker` says what holds it back, with a button where one tap helps. It shows on a folded goal only when the village is standing still. **Hide goals** can be undone from Help. A pale green diamond arrow points to the current destination when it is off screen. The gold arrow still points to special events. Building costs and the 50-unit piles (`buildings` and `WILD_YIELD` in `game.js`) set the pace.
+The guide leads through a wood delivery, a recruit, a second farm with its own villager, a cottage, a lumber camp, a barracks, two warriors, the boar, healing at the campfire, the wildcat, a better weapon, the first rat camp, a quarry and the bear. A goal marked `passes` in `refreshOpeningGuide` drops the ones before it, so the guide keeps up with players who move ahead. Under a goal's title, `blocker` says what holds it back, with a button where one tap helps. It shows on a folded goal only when the village is standing still. **Hide goals** can be undone from Help. A finished goal shows a check mark for 3 seconds, and the next one waits until 8 have passed (`GOAL_REST_SECONDS`). A blue pointer with a flag leads to the current destination. Only one pointer shows at a time: a special event takes it over while its box is open, or until it ends once the player taps it, and tapping the goal gives it back. A brown pointer with a house replaces both when the squad or the King is badly hurt, retreating, or out of warriors, and leads to the nearest campfire.
+
+Until the player has ordered a tree and a rock by hand, one near the King glows and says that it can be tapped. Building costs and the 50-unit piles (`buildings` and `WILD_YIELD` in `game.js`) set the pace.
 
 When the open goal is a building the village can afford, the Build button glows in the goal's blue, and the Build menu marks that building with the goal's flag.
 
@@ -174,7 +177,7 @@ Five settlements can be raided. They are listed in `settlements` in `game.js`. T
 
 Clearing the second rat camp frees 2 villagers, and the raccoon villages free 3 and 4 (`captives` in `settlements`). They walk home on their own and join the village even if it's full.
 
-Once a camp is cleared, the King can build on some of them. Walk into the camp and tap the gold button (or press N). The squad builds it in 8 seconds, and the enemy buildings make way. Until then the spot is kept free.
+Once a camp is cleared, the King can build on some of them. A green hammer marks the spot there and on the maps. Walk into the camp and tap the spot or the gold button (or press N). The squad builds it in 8 seconds, and the enemy buildings make way. Until then the spot is kept free.
 
 | Built at | Building | Cost | What it does |
 | --- | --- | --- | --- |
@@ -221,7 +224,7 @@ Each camp cleared before the stronghold gives a **perk** for this village only (
 
 ### Special events
 
-Once the wildcat is beaten, a special event is announced about every 5 minutes, with a card under the supplies, a gold arrow and a mark on the maps. It lasts 3 minutes, and ignoring it costs nothing. A fight event waits while the King is near it. Events don't start during a fight, beside a settlement, or on the boat. Kinds seen least come first. An event's level rises with the settlements cleared.
+Once the wildcat is beaten, a special event is announced about every 5 minutes, with a banner, a card under the supplies whose icon pulses until it is tapped, an orange pointer and a mark on the maps. None starts while a menu is open. It lasts 3 minutes, and ignoring it costs nothing. A fight event waits while the King is near it. Events don't start during a fight, beside a settlement, or on the boat. Kinds seen least come first. An event's level rises with the settlements cleared.
 
 | Event | What happens | Reward |
 | --- | --- | --- |
