@@ -106,7 +106,7 @@ Three narrower rivers join the main one, two on the way to the far corner and on
 
 A **Dock** (120 wood, 30 stone) goes on the bank of the river and comes with a boat. A settlement has one Dock. The King steers the boat with the usual controls, at 2.5 times walking speed, along the river, under the bridges, and up the narrower rivers. Warriors within 260 pixels board with him and ride on rafts of four. Nobody can fight or be attacked on the water.
 
-- **Board boat** or **Back to boat** (`C`) walks the King to the boat, with his warriors, and boards after waiting up to 3 seconds for them. Steering the King stops the walk.
+- **Board boat** or **Back to boat** (`C`) walks the King to the boat, with his warriors, and boards after waiting a moment for them. Warriors who come later climb aboard while the boat is near them. Those told to Defend stay ashore until the order is Follow. Steering the King stops the walk.
 - **Step off** (`C`) lands everyone on the closest bank, preferring the direction the King is heading. The boat stays there.
 - **Dock at village** (`X`) sails back to the Dock and steps off. Steering takes over again.
 
@@ -119,6 +119,8 @@ The numbers are guesses to tune in play: `BOAT_SPEED`, the Dock's cost in `build
 ## Opening goals
 
 The guide leads through a wood delivery, a recruit, a second farm with its own villager, a cottage, a lumber camp, a barracks, two warriors, the boar, healing at the campfire, the wildcat, a better weapon, the first rat camp, a quarry and the bear. A goal marked `passes` in `refreshOpeningGuide` drops the ones before it, so the guide keeps up with players who move ahead. Under a goal's title, `blocker` says what holds it back, with a button where one tap helps. It shows on a folded goal only when the village is standing still. **Hide goals** can be undone from Help. A pale green diamond arrow points to the current destination when it is off screen. The gold arrow still points to special events. Building costs and the 50-unit piles (`buildings` and `WILD_YIELD` in `game.js`) set the pace.
+
+When the open goal is a building the village can afford, the Build button glows in the goal's blue, and the Build menu marks that building with the goal's flag.
 
 ## Combat test
 
