@@ -266,7 +266,6 @@ function refreshOpeningGuide() {
   const step = String(steps.indexOf(next) + 1);
   if (openingStep !== step) setOpeningDetails(!openingStep);
   openingStep = step;
-  document.querySelector("#opening-step").textContent = step;
   const titleText = document.querySelector("#opening-title");
   if (titleText.textContent !== title) titleText.textContent = title; // announced to screen readers when it changes
   document.querySelector("#opening-hint").textContent = hint;
@@ -7794,7 +7793,7 @@ function clearOfLowerBars(x, y, half) {
   }
   return [camera.x + left * unit, camera.y + top * unit];
 }
-// What marks the current goal and a special event, on the ground and on the maps: a back color, a front color and an icon
+// What marks the current goal and a special event, on the ground, on the maps and (as pictures in style.css) in their boxes: a back color, a front color and an icon
 // around the origin, about 24 wide. Every goal has the same leaf, so that nothing gives away what waits there.
 const GOAL_SIGN = { back: GOLD, front: "#493524", paint(target) {
   smoothFill(target, this.front, "M-9 10 C-13 -4 -2 -13 11 -11 C13 2 4 13 -9 10 Z");
@@ -7803,6 +7802,8 @@ const GOAL_SIGN = { back: GOLD, front: "#493524", paint(target) {
 const EVENT_SIGN = { back: "#ee8a3c", front: "#fff6dc", paint(target) {
   smoothLine(target, this.front, 4.6, "M0 -9 L0 1.5 M0 8.4 L0 8.5");
 } };
+// The drop behind the icon, its tip to the right.
+const SIGN_SHAPE = "M30 0 L14 -14.5 C5 -22 -9 -21 -16 -12.5 C-22 -5 -22 5 -16 12.5 C-9 21 5 22 14 14.5 Z";
 const POINTER_SIZE = .75; // small, to leave a phone's screen clear: about 40 pixels long
 // A pointer at the edge of the screen leads to an event or the current goal while its destination is off screen.
 function drawPointer(target, sign, avoid) {
@@ -7831,7 +7832,7 @@ function drawPointer(target, sign, avoid) {
   ctx.translate(x, y);
   ctx.scale(unit * POINTER_SIZE, unit * POINTER_SIZE);
   ctx.rotate(heading);
-  smoothOutlined(ctx, sign.back, "M30 0 L14 -14.5 C5 -22 -9 -21 -16 -12.5 C-22 -5 -22 5 -16 12.5 C-9 21 5 22 14 14.5 Z", 2.8);
+  smoothOutlined(ctx, sign.back, SIGN_SHAPE, 2.8);
   ctx.translate(-2, 0);
   ctx.rotate(-heading);
   sign.paint(ctx);
@@ -7999,9 +8000,16 @@ function drawMap(target, left, top, scale, mark) {
   paint.strokeStyle = "#fff9dd"; paint.lineWidth = mark;
   paint.strokeRect(sx(camera.x), sy(camera.y), camera.width * scale, camera.height * scale);
   const pin = (place, sign) => {
-    const [x, y] = onLineTo(place, 8 * mark);
-    dot(x, y, "#493524", 6.7); dot(x, y, sign.back, 5.4);
-    paint.save(); paint.translate(x, y); paint.scale(mark * .36, mark * .36); sign.paint(paint); paint.restore();
+    const [x, y] = onLineTo(place, 9 * mark);
+    paint.save();
+    paint.translate(x, Math.max(y - 9.6 * mark, 8 * mark)); // the tip touches the place
+    paint.scale(mark * .32, mark * .32);
+    paint.rotate(Math.PI / 2);
+    smoothOutlined(paint, sign.back, SIGN_SHAPE, 4);
+    paint.rotate(-Math.PI / 2);
+    paint.translate(0, -2);
+    sign.paint(paint);
+    paint.restore();
   };
   const goal = openingWaypoint?.();
   if (goal) pin(goal, GOAL_SIGN);
