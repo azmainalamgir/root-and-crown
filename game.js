@@ -1647,6 +1647,8 @@ function artworkPoints(item) {
 const CENTER_GAP = 20;
 // The small fires of outposts and beaten camps need less room, but no roof may touch them either.
 const SMALL_FIRE_GAP = 8;
+// How far buildings stay from the edge of a camp that isn't beaten yet, so that none traps its defenders or blocks the way in.
+const CAMP_GAP = 100;
 function crowdsClearing(item, fire) {
   const gap = fire.rx < clearing.rx ? SMALL_FIRE_GAP : CENTER_GAP;
   return artworkPoints(item).some(([x, y]) =>
@@ -1676,6 +1678,8 @@ function placementProblem(item) {
     if (circleOverlaps(bounds, { x: door[0], y: door[1] + 12 }, 30)) return `Keep the ${BASES[kind].label} entrance clear.`;
   }
   if (restFires().some(({ fire }) => crowdsClearing(item, fire))) return "Leave space around the campfire clearing.";
+  const enemyCamp = settlements.find(camp => !camp.cleared && Math.hypot(item.x - camp.x, item.y - camp.y) < camp.radius + CAMP_GAP);
+  if (enemyCamp) return `Too close to the ${enemyCamp.name}.`;
   for (const camp of settlements) {
     if (!camp.base || !camp.cleared || baseAt(camp) || Math.hypot(item.x - camp.x, item.y - camp.y) > 700) continue;
     const plan = planBase(camp);
@@ -1860,7 +1864,27 @@ function hopTo(unit, [x, y]) {
   unit.x = x; unit.y = y;
   unit.combatPath = null;
 }
+// An enemy inside a building, or shut in beside one, could never be reached, and its camp never beaten.
+function freeEnemies() {
+  const shutIn = ({ x, y }, radius) => constructionSites.some(site => Math.hypot(site.x - x, site.y - y) < 250) &&
+    (!canStand(x, y, radius) || walledIn([x, y], radius));
+  const clearGround = (from, radius) => clearSpot({ x: from.x, y: from.y, radius }, spot => !walledIn(spot, radius));
+  for (const site of enemySites) {
+    const { radius } = ENEMY_KINDS[site.kind];
+    if (!site.home || site.perch || !shutIn(site.home, radius)) continue;
+    const spot = clearGround(site.home, radius);
+    if (!spot) continue;
+    site.home = { x: spot[0], y: spot[1] };
+    if (site.enemy) site.enemy.home = site.home;
+  }
+  for (const enemy of combat.enemies) {
+    if (enemy.inside || enemy.perched || enemy.lift || !shutIn(enemy, enemy.radius)) continue;
+    const spot = clearGround(enemy, enemy.radius);
+    if (spot) hopTo(enemy, spot);
+  }
+}
 function stepAside() {
+  freeEnemies();
   if (!flight.airborne && !boat.aboard && !canStand(king.x, king.y, king.radius)) {
     const land = landNumber(king.x, king.y);
     const spot = clearSpot(king, spot => landNumber(...spot) === land && !walledIn(spot, king.radius));
@@ -10516,6 +10540,7 @@ function restoreVillage(save) {
   for (const perk of save.perks ?? []) if (perk in PERKS) perks.add(perk);
   explored.restore(save.explored);
   terrainVersion++;
+  freeEnemies(); // some villages were saved with a building right beside a camp
   for (const fox of workers) if (fox.load) startDelivery(fox, fox.load.resource, fox.load.amount);
   updateResourceHud();
 }
