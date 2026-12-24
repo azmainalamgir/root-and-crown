@@ -93,7 +93,7 @@ Attack keeps its fractions in a fight, but the menu shows whole numbers.
 
 The Owl King takes off with **Fly** and glides over trees, rocks, and the river at 1.6 times walking speed. His takeoff spot sets the center of flights with Downy or Swift feathers. The maps mark takeoff with a pale green diamond and show a dashed circle for those flights. The Owl slows near the edge of the circle. Golden feathers let him fly as far as the map extends. His warriors wait at takeoff, and enemies ignore him in the air. He must land on clear ground with a walking route home before fighting, building, or giving orders. The grounded cooldown starts at touchdown and the Fly button counts down any remaining wait. A hit also blocks takeoff for three seconds. The two waits can overlap.
 
-The high overhead view uses broad roof planes and short front walls. Every character uses the same style: smooth curves, a dark outline, and flat color, drawn with the `smooth` helpers in `game.js`. The villagers share one silhouette and carry different supplies. Characters are drawn facing right with their feet at the origin.
+The high overhead view uses broad roof planes and short front walls. Every character uses the same style: smooth curves, a dark outline, and flat color, drawn with the `smooth` helpers in `game.js`. Buildings and trees match them, with rounded corners and outlines about as thick as the characters’. Rocks keep their angles and facets, and grass and dirt keep their small specks. The villagers share one silhouette and carry different supplies. Characters are drawn facing right with their feet at the origin.
 
 ## The land
 
