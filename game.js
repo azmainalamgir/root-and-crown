@@ -358,6 +358,7 @@ function showNotice(message, loot) {
   noticeTimeout = setTimeout(() => {
     notice.hidden = true;
     panelNotice.hidden = true;
+    needsDraw = true;
   }, seconds * 1000);
 }
 // A pop-up for events that leave foxes without work. It outlasts ordinary notices.
@@ -8171,13 +8172,23 @@ function updateEvents(dt) {
 }
 
 // The card under the resource bar opens with its hint, then closes to one line after a while.
+const hudEventButton = document.querySelector("#open-hud-event");
 function setEventDetails(open) {
   eventGoal.setAttribute("aria-expanded", String(open));
   document.querySelector("#event-details").hidden = !open;
+  needsDraw = true;
 }
 eventGoal.addEventListener("click", () => {
   events.cardTouched = true;
-  setEventDetails(eventGoal.getAttribute("aria-expanded") !== "true");
+  const open = eventGoal.getAttribute("aria-expanded") !== "true";
+  setEventDetails(open);
+  if (!open && hudEventButton.getClientRects().length) hudEventButton.focus();
+});
+hudEventButton.addEventListener("click", () => {
+  if (!events.active) return;
+  events.cardTouched = true;
+  setEventDetails(true);
+  eventGoal.focus();
 });
 function refreshEventCard() {
   const event = events.active;
