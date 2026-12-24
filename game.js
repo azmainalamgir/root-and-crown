@@ -2819,6 +2819,7 @@ function refreshBarracksAction() {
 // Upgrades start on swordsmen, whatever was shown last.
 function showVillageTab(tab) {
   const barracks = tab !== "villagers";
+  clearSpare();
   if (barracks) { barracksTab = tab; shownWarrior = "swordsman"; }
   selectedFox = null;
   villagersPanel.hidden = barracks;
@@ -2850,6 +2851,7 @@ function showVillageDialog() {
 }
 function closeVillageDialog() {
   if (villageDialog.open) villageDialog.close();
+  clearSpare();
   refreshMenuButtons();
 }
 function openBarracks(tab = "train") {
@@ -2932,27 +2934,45 @@ function learnSpearmen() {
   needsDraw = true;
 }
 document.querySelector("#learn-spearman").addEventListener("click", learnSpearmen);
-// A bar split between the kinds of warriors in exact proportion. The counts stand above it, so a small share can be a sliver.
+// A bar split between the kinds of warriors in exact proportion, with a − and a + for each kind below it. A − moves a warrior to the
+// gray part of the bar, and a + gives a gray one its kind, or takes one from the largest other kind when none is gray. Gray is
+// only a mark in this menu: until a + changes them, warriors keep their kind, and closing the menu clears the marks.
+const spare = Object.fromEntries(WARRIOR_JOBS.map(job => [job, 0]));
+const spareCount = () => Object.values(spare).reduce((sum, count) => sum + count, 0);
+const clearSpare = () => { for (const job of WARRIOR_JOBS) spare[job] = 0; };
 function refreshSquadSplit(counts) {
   const total = Object.values(counts).reduce((sum, count) => sum + count, 0), split = document.querySelector("#squad-split");
+  for (const job of WARRIOR_JOBS) spare[job] = inFight() ? 0 : Math.min(spare[job], counts[job]); // some may have fallen
+  const free = spareCount();
   document.querySelector("#squad-total").textContent = total && inFight() ? "No switching in a fight" : `${total} ${total === 1 ? "warrior" : "warriors"}`;
-  for (const [job, count] of Object.entries(counts)) {
-    const part = split.querySelector(`[data-split="${job}"]`);
-    part.hidden = !count;
-    part.style.flexGrow = count;
-    split.querySelector(`[data-split-count="${job}"]`).textContent = warriorCount(job, count);
+  document.querySelector("#squad-free").textContent = free ? `${free} to place` : "";
+  for (const [job, count] of [...Object.entries(counts), ["free", free]]) {
+    const part = split.querySelector(`[data-split="${job}"]`), shown = count - (spare[job] ?? 0);
+    part.hidden = !shown;
+    part.style.flexGrow = shown;
+    if (job === "free") continue;
+    split.querySelector(`[data-split-count="${job}"]`).textContent = shown;
   }
 }
-// A + moves a warrior to its kind, from whichever other kind has the most. The cards below compare them.
 function refreshSwitching() {
   if (!selectedBarracks) return;
   const numbers = job => ({ health: FIGHTERS[job].health, attack: Math.round(attackOf(job)), defense: defenseOf(job) });
   for (const button of barracksPanel.querySelectorAll("[data-switch]")) {
-    const job = button.dataset.switch, from = otherJob(job), before = numbers(from), after = numbers(job);
-    button.disabled = !warriorToSwitch(job);
-    button.setAttribute("aria-label", `Switch ${from === "archer" ? "an archer" : "a " + from} to ${job}: ` +
+    const job = button.dataset.switch, from = giverTo(job), before = numbers(from), after = numbers(job);
+    button.disabled = !spare[job] && !warriorToSwitch(job);
+    button.setAttribute("aria-label", spare[job] ? `Keep one more ${job}` : `Switch ${from === "archer" ? "an archer" : "a " + from} to ${job}: ` +
       Object.keys(before).map(name => `${name} ${before[name]} to ${after[name]}`).join(", "));
   }
+  for (const button of barracksPanel.querySelectorAll("[data-free]")) {
+    const job = button.dataset.free;
+    button.disabled = inFight() || workers.filter(fox => fox.assignment === job).length <= spare[job];
+  }
+}
+function freeWarrior(job) {
+  if (!selectedBarracks || inFight() || workers.filter(fox => fox.assignment === job).length <= spare[job]) return;
+  spare[job]++;
+  document.querySelector("#training-status").textContent = `One ${job} fewer, ${spareCount()} to place`;
+  refreshBarracks();
 }
 // Whoever is training now with their progress, then how many swordsmen and archers wait. A tap takes one out again.
 function refreshTrainingList() {
@@ -3164,17 +3184,25 @@ const otherJob = job => {
   const count = other => workers.filter(fox => fox.assignment === other).length;
   return WARRIOR_JOBS.filter(other => other !== job).sort((a, b) => count(b) - count(a))[0];
 };
+// Gray ones go first, from the kind with the most of them.
+const giverTo = job => WARRIOR_JOBS.filter(other => other !== job && spare[other]).sort((a, b) => spare[b] - spare[a])[0] ?? otherJob(job);
 // Anywhere, for free, but not in the middle of a fight.
 const canSwitch = fox => isWarrior(fox) && !inFight();
 // The healthiest warrior goes first.
 const warriorToSwitch = job => {
-  const from = otherJob(job);
+  const from = giverTo(job);
   return workers.filter(fox => fox.assignment === from && canSwitch(fox)).sort((a, b) => b.hp / b.maxHp - a.hp / a.maxHp)[0];
 };
 // They pick up the gear of their new job at once. Wounds carry over as a share of health, so switching never heals.
 function switchWarrior(job) {
+  if (selectedBarracks && spare[job]) { // a gray one of this very kind just stays what it is
+    spare[job]--;
+    refreshBarracks();
+    return;
+  }
   const fox = selectedBarracks && warriorToSwitch(job);
   if (!fox) return;
+  if (spare[fox.assignment]) spare[fox.assignment]--;
   const share = fox.hp / fox.maxHp;
   fox.assignment = job;
   fox.maxHp = FIGHTERS[job].health; fox.hp = fox.maxHp * share;
@@ -5967,6 +5995,7 @@ sailHomeButton.addEventListener("click", () => { boat.sailingHome = !boat.sailin
 // The row under the supplies counts foxes by role. Each count opens the menu that manages it.
 const idleRole = document.querySelector("#idle-role");
 const quickAssign = document.querySelector("#quick-assign");
+const squadOf = job => workers.filter(fox => fox.assignment === job && !fox.guard).length;
 function refreshRoles(counts) {
   for (const [role, count] of Object.entries(counts)) {
     const element = document.querySelector(`[data-count="${role}"]`);
@@ -5984,30 +6013,21 @@ function refreshRoles(counts) {
   const ends = Math.min(...constructionSites.map(site => site.trainingQueue?.[0]?.readyAt ?? Infinity));
   describe("#workers-role", `Workers ${counts.workers}` + (counts.recruits ? `, ${counts.recruits} more on the way` : ""),
     counts.recruits ? recruitProgress() : null);
-  describe("#warriors-role", `Warriors ${counts.warriors}` + (counts.training ? `, ${counts.training} in training` : ""),
+  describe("#warriors-role", `Warriors ${counts.warriors}` + (counts.training ? `, ${counts.training} in training` : "") +
+    WARRIOR_JOBS.filter(job => squadOf(job)).map((job, index) => (index ? ", " : ": ") + warriorCount(job, squadOf(job))).join(""),
     counts.training ? clamp(1 - (ends - villageTime) / TRAIN_SECONDS, 0, 1) : null);
   idleRole.disabled = !counts.idle;
   if (!counts.idle) closeQuickAssign();
 }
-// The badge beside the squad orders counts each kind of warrior, drawn with the gear they carry now.
+// The Warriors button also counts each kind in its color, with a crown when some stay home and these follow the King.
 const squadCount = document.querySelector("#squad-count");
 function refreshSquadCount(counts) {
   squadCount.hidden = !Object.values(counts).some(Boolean);
-  if (squadCount.hidden) return;
-  squadCount.classList.toggle("kings", homeGuard().length > 0); // a crown, as these are only the ones who follow the King
-  const gear = WARRIOR_JOBS.flatMap(job => Object.values(upgrades[job]).map(ladder => ladder.tool)).join();
-  if (squadCount.dataset.gear !== gear) {
-    squadCount.dataset.gear = gear;
-    for (const face of squadCount.querySelectorAll("canvas")) drawPortrait(face, "fox", face.dataset.face);
-  }
-  const label = Object.entries(counts).filter(([job, count]) => job !== "spearman" || count).map(([job, count]) => warriorCount(job, count)).join(", ");
-  if (squadCount.getAttribute("aria-label") === label) return;
-  squadCount.setAttribute("aria-label", label);
+  squadCount.classList.toggle("kings", homeGuard().length > 0);
   for (const [job, count] of Object.entries(counts)) {
     const number = squadCount.querySelector(`[data-count="${job}"]`);
-    number.textContent = count;
-    number.parentElement.classList.toggle("none", !count);
-    if (job === "spearman") number.parentElement.hidden = !count;
+    if (number.textContent !== String(count)) number.textContent = count;
+    number.hidden = !count;
   }
 }
 function closeQuickAssign() {
@@ -6064,7 +6084,6 @@ function update(dt) {
     noticeFloats();
   }
   document.querySelector(".squad-actions").hidden = !counts.warriors;
-  const squadOf = job => workers.filter(fox => fox.assignment === job && !fox.guard).length;
   refreshSquadCount(Object.fromEntries(WARRIOR_JOBS.map(job => [job, squadOf(job)])));
   // Defend can be given near the town hall, and stays in view while it is the current order.
   defendButton.hidden = combat.order !== "defend" && Math.hypot(king.x - nearestFire(king).x, king.y - nearestFire(king).y) > GUARD_RANGE;
@@ -8785,6 +8804,7 @@ for (const card of document.querySelectorAll("[data-train]")) {
 for (const button of document.querySelectorAll("[data-switch]")) {
   button.addEventListener("click", () => switchWarrior(button.dataset.switch));
 }
+for (const button of document.querySelectorAll("[data-free]")) button.addEventListener("click", () => freeWarrior(button.dataset.free));
 for (const tab of document.querySelectorAll("[data-warrior-tab]")) {
   tab.addEventListener("click", () => {
     shownWarrior = tab.dataset.warriorTab;
@@ -8985,7 +9005,7 @@ window.addEventListener("keydown", event => {
         : barracksPanel.hidden ? villagersPanel : barracksPanel;
       if (panel.hidden) return;
       const selector = selectedFox ? "[data-job]"
-        : barracksPanel.hidden ? "[data-staff] [data-change]" : "[data-switch], #home-guard button, [data-train] button, [data-warrior-tab], #learn-spearman, [data-upgrade]";
+        : barracksPanel.hidden ? "[data-staff] [data-change]" : "[data-free], [data-switch], #home-guard button, [data-train] button, [data-warrior-tab], #learn-spearman, [data-upgrade]";
       const buttons = [...panel.querySelectorAll(selector)].filter(button => !button.disabled && button.offsetParent);
       if (buttons.length) {
         event.preventDefault();
@@ -9579,8 +9599,8 @@ function clearOfPanels(x, y, half, up, down) {
   }
   return [camera.x + left * unit, camera.y + top * unit];
 }
-// Lifts a pointer off the menu, the warrior counts and the action buttons. Where an open goal leaves no room above them, it goes beside them.
-const lowerBars = [".main-nav", "#squad-count", ".fight-slot", ".context-actions"].map(name => document.querySelector(name)); // from the bottom up
+// Lifts a pointer off the menu and the action buttons. Where an open goal leaves no room above them, it goes beside them.
+const lowerBars = [".main-nav", ".fight-slot", ".context-actions"].map(name => document.querySelector(name)); // from the bottom up
 function clearOfLowerBars(x, y, half) {
   const unit = camera.width / canvas.clientWidth, view = canvas.getBoundingClientRect(), gap = 4;
   let left = (x - camera.x) / unit, top = (y - camera.y) / unit;

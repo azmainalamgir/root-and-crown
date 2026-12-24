@@ -126,6 +126,13 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 .roles button + button { border-left: 2px solid #43302a66; }
 .roles b { font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .roles small { color: var(--gold); font-weight: 800; }
+.roles .icon.army { display: none; width: 20px; height: 20px; }
+#squad-count { position: relative; display: flex; gap: 7px; margin-left: 3px; padding-left: 9px; border-left: 2px solid #43302a66; }
+#squad-count[hidden], #squad-count [hidden] { display: none; }
+#squad-count [data-count="swordsman"] { color: #ffb3a1; }
+#squad-count [data-count="spearman"] { color: #a9d8f5; }
+#squad-count [data-count="archer"] { color: #c3e88d; }
+#squad-count.kings::before { content: ""; width: 18px; height: 18px; margin-right: -3px; background-size: contain; }
 .roles .filling { background-image: linear-gradient(var(--gold) 0 0), linear-gradient(#43302a99 0 0); background-position: 0 100%; background-size: calc(var(--filled) * 100%) 5px, 100% 5px; background-repeat: no-repeat; }
 .roles .caret { width: 7px; height: 7px; margin: -4px 1px 0 3px; border-width: 0 2.5px 2.5px 0; }
 .roles [aria-expanded="true"] > .caret { margin-top: 4px; }
@@ -151,7 +158,7 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 .icon.perk-thorns { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M5 7l11-3 11 3v8c0 7-5 11-11 14C10 26 5 22 5 15z' fill='%237bab4a' stroke='%2343302a' stroke-width='2.6' stroke-linejoin='round' stroke-linecap='round'/%3E%3Cpath d='M16 9l2.500 5.500L24 16l-5.500 2.500L16 24l-2.500-5.500L8 16l5.500-1.500z' fill='%23f6ead0' stroke='%2343302a' stroke-width='1.8' stroke-linejoin='round'/%3E%3C/svg%3E"); }
 .icon.perk-piercing { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M3 16h20' stroke='%2343302a' stroke-width='5.500' stroke-linecap='round'/%3E%3Cpath d='M3 16h20' stroke='%23d29a5c' stroke-width='2.2' stroke-linecap='round'/%3E%3Cpath d='M21 9l9 7-9 7z' fill='%23b9c6c8' stroke='%2343302a' stroke-width='2.6' stroke-linejoin='round' stroke-linecap='round'/%3E%3Cpath d='M12 5a13 13 0 010 22' fill='none' stroke='%23c94f3b' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E"); }
 .icon.perk-strike { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M18 2L6 18h8l-2 12 14-17h-9z' fill='%23f7cf57' stroke='%2343302a' stroke-width='2.6' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E"); }
-.icon.crown, .squad-count.kings::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M5 26L3 9l8 6 5-10 5 10 8-6-2 17z' fill='%23f7cf57' stroke='%2343302a' stroke-width='2.6' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+.icon.crown, #squad-count.kings::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M5 26L3 9l8 6 5-10 5 10 8-6-2 17z' fill='%23f7cf57' stroke='%2343302a' stroke-width='2.6' stroke-linejoin='round'/%3E%3C/svg%3E"); }
 .icon.goal-step { width: 30px; height: 34px; }
 .caret { flex: none; width: 9px; height: 9px; margin: -5px 2px 0 auto; border: solid var(--ink); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
 [aria-expanded="true"] > .caret { margin-top: 5px; transform: rotate(225deg); }
@@ -241,7 +248,6 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
   .banner strong { font-size: 24px; }
   .banner .loot { font-size: 17px; }
   .banner .loot .icon { width: 21px; height: 21px; }
-  .game:has(.banner:not([hidden])) .squad-count { visibility: hidden; }
 }
 @keyframes banner { 0%, 100% { opacity: 0; } 6%, 85% { opacity: 1; } 0% { transform: translateY(8px); } 6% { transform: none; } }
 
@@ -314,13 +320,7 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 @media (hover: hover) { .squad-actions .button:hover:enabled:not([aria-pressed="true"]) { background: var(--wood-light); } }
 .squad-actions .button[aria-pressed="true"] { background: var(--gold); color: var(--ink); }
 /* Beside the orders, level with them. Taps and drags pass through it to the world. */
-.squad-count { position: absolute; right: calc(100% + 8px); bottom: 0; display: flex; align-items: center; gap: 9px; height: 46px; padding: 0 10px 0 6px; border: var(--outline); border-radius: 12px; background: var(--wood); color: var(--cream); }
-.squad-count.kings::before { content: ""; position: absolute; top: -13px; left: -7px; width: 24px; height: 24px; background-size: contain; rotate: -14deg; }
-.squad-count span { display: flex; align-items: center; gap: 2px; }
-.squad-count canvas { width: 34px; height: 34px; margin-top: -4px; }
-.squad-count b { font-size: 17px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
-.squad-count .none { opacity: .5; }
-@media (max-width: 760px) { .squad-count { bottom: calc(var(--nav-height) + 24px); } .action-stack:has(.squad-actions:not([hidden])) .context-actions { bottom: calc(var(--nav-height) + 80px); } } /* clear of the main buttons */
+@media (max-width: 760px) { .action-stack:has(.squad-actions:not([hidden])) .context-actions { bottom: calc(var(--nav-height) + 24px); } } /* clear of the main buttons */
 .game:has(#help:not([hidden]), #build-menu:not([hidden]), #village-dialog[open]) .action-stack { visibility: hidden; }
 
 .movement-hint { position: absolute; z-index: 1; left: 50%; bottom: calc(var(--bottom) + 8px); padding: 7px 14px; border-radius: 12px; background: #43302ab8; color: var(--cream); font-size: 13px; transform: translateX(-50%); pointer-events: none; }
@@ -415,25 +415,24 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 @media (hover: hover) { .warrior-tabs [aria-pressed="true"]:hover { background: var(--green); } }
 .warrior-tabs canvas { width: 32px; height: 32px; margin-top: -2px; }
 .squad-split { margin-top: 9px; }
-.squad-split p { display: grid; grid-template-columns: 1fr auto 1fr; align-items: baseline; gap: 6px; white-space: nowrap; margin: 0 0 4px; font-size: 14px; font-weight: 700; line-height: 1.2; color: var(--ink); }
-.squad-split [data-split-count="swordsman"] { color: var(--red); }
-.squad-split [data-split-count="archer"] { color: var(--green); text-align: right; }
-#squad-total { color: var(--muted); font-size: 13px; font-weight: 600; }
-.squad-split .squad-switch { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; gap: 7px; }
-.squad-switch .button { min-height: 44px; padding: 0; font-size: 24px; line-height: 1; }
-.squad-switch .button:disabled { opacity: .45; }
-.squad-switch div { display: flex; height: 30px; border: var(--outline); border-radius: 10px; overflow: hidden; }
-.squad-switch div span { flex: 1 1 0; min-width: 0; background: var(--green); transition: flex-grow .25s; }
-.squad-switch div [data-split="swordsman"] { background: var(--red); }
-.squad-switch div [hidden] { display: none; }
+.squad-split p { display: flex; justify-content: space-between; margin: 0 0 4px; color: var(--muted); font-size: 14px; font-weight: 700; line-height: 1.2; }
+.split-bar { display: flex; height: 26px; border: var(--outline); border-radius: 10px; overflow: hidden; background: var(--line); }
+.split-bar span { flex: 1 1 0; min-width: 0; transition: flex-grow .25s; }
+.split-bar [hidden] { display: none; }
+.split-bar [data-split="swordsman"] { background: var(--red); }
+.split-bar [data-split="spearman"] { background: #4d86a8; }
+.split-bar [data-split="archer"] { background: var(--green); }
+.split-bar [data-split="free"] { background: repeating-linear-gradient(-45deg, #b9ad97 0 7px, #a99c85 7px 14px); }
+.split-bar span:not([hidden]) ~ span:not([hidden]) { box-shadow: inset 2px 0 var(--ink); }
+.squad-switch { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin-top: 7px; }
+.kind { text-align: center; font-size: 14px; font-weight: 700; line-height: 1.3; }
+.kind[hidden] { display: none; }
+.kind .pill { display: flex; align-items: center; justify-content: space-between; height: 44px; border: 2px solid var(--line); border-radius: 99px; background: var(--card); }
+.kind output { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.kind[data-kind="swordsman"] { color: var(--red); }
+.kind[data-kind="spearman"] { color: #2f6484; }
+.kind[data-kind="archer"] { color: var(--green); }
 /* With spearmen, the bar gets a third part and each kind has its + in a row below. */
-.squad-switch div [data-split="spearman"] { background: #4d86a8; }
-.squad-split [data-split]:not([hidden]) ~ [data-split]:not([hidden]) { box-shadow: inset 2px 0 var(--ink); }
-.squad-split [data-split-count="spearman"] { color: #2f6484; text-align: center; }
-.three .squad-split p { grid-template-columns: repeat(3, 1fr); }
-.three #squad-total { grid-column: 1 / -1; grid-row: 1; }
-.three .squad-split .squad-switch { grid-template-columns: repeat(3, 1fr); }
-.three .squad-switch div { grid-column: 1 / -1; grid-row: 1; }
 .three #home-guard { grid-template-columns: repeat(3, minmax(0, 104px)); justify-content: space-between; }
 .three #home-guard > span:not(.pill) { grid-column: 1 / -1; grid-row: 3; }
 .three #home-guard > output { grid-row: 2; }
@@ -660,6 +659,14 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   .roles button:first-child { border-radius: 0 0 0 11px; }
   .roles button:last-child { border-radius: 0 0 11px; }
   .roles b { font-size: 15px; }
+  /* The counts of each kind need the room of the word. */
+  .roles:has(#squad-count:not([hidden])) .icon.army { display: block; }
+  .roles:has(#squad-count:not([hidden])) .word { display: none; }
+  #squad-count { gap: 5px; margin-left: 1px; padding-left: 6px; }
+  .roles:has(#squad-count:not([hidden])) button { padding: 0 4px; gap: 3px; }
+  /* The crown or the number in training takes the shield's place. */
+  .roles:has(#squad-count.kings) :is(.icon.army, .caret), .roles:has(#squad-count:not([hidden])):has([data-count="training"]:not([hidden])) .icon.army { display: none; }
+  .roles:has(#squad-count.kings) b { font-size: 14px; }
   /* These look slim, but a thumb can land a little outside them. */
   .roles button::after, .round-button::after { content: ""; position: absolute; inset: 0 0 -8px; }
   .round-button::after { inset: -4px -8px -8px; }
@@ -688,17 +695,11 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   .action-stack { bottom: calc(var(--above-nav) + 8px); width: 182px; gap: 8px; }
   .context-actions .button { min-height: 42px; padding: 0 10px; font-size: 14px; }
   /* As wide as the space left of the orders, whatever the screen's width. */
-  .action-stack:has(.squad-actions:not([hidden])) .context-actions { bottom: 46px; width: calc(100vw - var(--left) - var(--right) - 190px); }
+  .action-stack:has(.squad-actions:not([hidden])) .context-actions { bottom: 0; width: calc(100vw - var(--left) - var(--right) - 190px); }
   .squad-actions .button { position: relative; min-height: 38px; padding: 0 3px; font-size: 13.5px; }
   /* Compact enough that both Train buttons stay in view while warriors train. */
   .train-card { grid-template-columns: 62px 1fr; margin-top: 6px; padding: 5px 11px 9px; }
   .train-card canvas { width: 62px; height: 62px; }
-  /* At the left edge of the screen, across from the orders. */
-  .squad-count { right: auto; left: calc(var(--left) + var(--right) + 182px - 100vw); bottom: 0; height: 38px; padding: 0 9px 0 4px; }
-  .squad-count canvas { width: 32px; height: 32px; }
-  .squad-count b { font-size: 16px; }
-  .squad-count:not(:has([hidden])) { gap: 5px; }
-  .squad-count:not(:has([hidden])) canvas { width: 27px; height: 27px; }
   .sheet, #build-menu, #placement-panel, #help { left: 0; right: 0; width: auto; max-width: none; border-width: 3px 0 0; border-radius: 18px 18px 0 0; }
   .sheet { bottom: calc(var(--above-nav) - 1px); max-height: calc(100% - var(--above-nav) - var(--top) - 42px); padding: 12px 14px; }
   #placement-panel { bottom: 0; padding-bottom: calc(var(--bottom) + 4px); }
@@ -774,14 +775,14 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   #renown { order: 1; }
   /* Side by side, so that both Train buttons fit. */
   .squad-split { margin-top: 6px; }
+  .split-bar { height: 20px; }
+  .squad-switch { margin-top: 4px; }
   #train-view .training-row { align-self: end; margin-top: 6px; }
   .train-ready .icon, .queue li:first-child canvas { display: none; }
   .queue li:first-child button { padding: 6px 2px 0 6px; }
   #training-list li:not(:first-child) button { width: 50px; }
   .queue small { font-size: 12px; }
   .warrior-tabs { grid-column: 1 / -1; }
-  .squad-split p { margin-bottom: 2px; font-size: 13px; line-height: 1; }
-  .squad-switch div { height: 26px; }
   .warrior-tabs { margin-top: 0; }
   .warrior-tabs .lock { top: 2px; right: 2px; }
   .warrior-tabs button { min-height: 44px; font-size: 14px; }
@@ -802,15 +803,6 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   .victory-panel { grid-area: 2 / 1; border-width: 3px 3px 0 0; border-radius: 0 18px 0 0; }
 }
 
-@media (max-width: 349px) {
-  .squad-count { gap: 4px; padding: 0 5px 0 1px; }
-  .squad-count canvas { width: 26px; height: 26px; }
-  .squad-count b { font-size: 14px; }
-  .squad-count:not(:has([hidden])) { gap: 2px; }
-  .squad-count:not(:has([hidden])) span { gap: 0; }
-  .squad-count:not(:has([hidden])) canvas { width: 20px; height: 20px; }
-  .squad-count:not(:has([hidden])) b { font-size: 13px; }
-}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before { animation: none !important; }
