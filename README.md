@@ -107,11 +107,16 @@ Three narrower rivers join the main one, two on the way to the far corner and on
 
 A **Dock** (120 wood, 30 stone) goes on the bank of the river and comes with a boat. A settlement has one Dock. The King steers the boat with the usual controls, at 2.5 times walking speed, along the river, under the bridges, and up the narrower rivers. Warriors within 260 pixels board with him and ride on rafts of four. Nobody can fight or be attacked on the water.
 
-- **Board boat** or **Back to boat** (`C`) walks the King to the boat, with his warriors, and boards after waiting up to 3 seconds for them. Steering the King stops the walk.
+- **Board boat** or **Back to boat** (`C`) walks the King to the boat, with his warriors, and boards after waiting a moment for them. Warriors who come later climb aboard while the boat is near them. Those told to Defend stay ashore until the order is Follow. Steering the King stops the walk.
+- While the King is aboard, the brown house pointer leads to the nearest town hall, next to the goal's or event's pointer.
 - **Step off** (`C`) lands everyone on the closest bank, preferring the direction the King is heading. The boat stays there.
 - **Dock at village** (`X`) sails back to the Dock and steps off. Steering takes over again.
 
-The numbers are guesses to tune in play: `BOAT_SPEED`, and the Dock's cost in `buildings`.
+**Supplies float on the rivers**: tied logs, and crates of stone or apples. Sailing within 80 pixels collects them straight into the village's supplies. There is one in every 1,200 pixels of river, and 5 minutes after it is collected another drifts in elsewhere along the same stretch. A load is 40 wood, 25 stone or 20 food, plus 10 for each threat level past the first. Wood is the most common.
+
+"Build a Dock" is a goal after the second rat camp, because the camps after it are a long walk. It goes away once there is a Dock, or once a raccoon village or the stronghold is beaten without one.
+
+The numbers are guesses to tune in play: `BOAT_SPEED`, the Dock's cost in `buildings`, and the `FLOAT_` constants.
 
 ## Opening goals
 
@@ -119,11 +124,13 @@ The guide leads through a wood delivery, a recruit, a second farm with its own v
 
 Until the player has ordered a tree and a rock by hand, one near the King glows and says that it can be tapped. Building costs and the 50-unit piles (`buildings` and `WILD_YIELD` in `game.js`) set the pace.
 
+When the open goal is a building the village can afford, the Build button glows in the goal's blue, and the Build menu marks that building with the goal's flag.
+
 ## Combat test
 
-Build a barracks and approach it, then tap **Train warriors** (or press G anywhere). Pick Swordsmen or Archers and tap **Train** to queue a villager without a job or one who picked their own, even in the middle of work. Training takes 10 seconds after the villager reaches the barracks; queued villagers train one at a time per barracks. The timer and queue count appear over the barracks. Training costs 15 food and becoming a warrior is permanent.
+Build a barracks and approach it, then tap **Train warriors** (or press G anywhere). Pick Swordsmen or Archers and tap **Train** to queue a villager without a job or one who picked their own, even in the middle of work. Training takes 10 seconds after the villager reaches the barracks; queued villagers train one at a time per barracks. When everyone has a job the player gave them, the order claims the next villager on the way, or the button becomes **Recruit and train** and recruits one for it, for 25 food in all (`trainingOffer`). A waiting order goes to whoever is free first (`enlistTrainees`). The line shows who is training now, then how many swordsmen and archers wait. Tapping one of these cancels a warrior and returns the 15 food. The buttons themselves say what is missing, and the line has a fixed height, so the menu never moves under a finger. The timer and queue count appear over the barracks. Training costs 15 food and becoming a warrior is permanent.
 
-A warrior can switch between swordsman and archer with the **+** at either end of the squad bar in the Train tab. It is free and instant. The squad has to be near the barracks or at the home campfire. Upgrades belong to the job, so a switched warrior uses the new job's gear at once. They keep the same share of health, so switching never heals (`switchWarrior`). The town hall shows the number of workers, idle villagers, warriors, and trainees.
+A warrior can switch between swordsman and archer with the **+** at either end of the squad bar in the Train tab. It is free and instant. It works anywhere except during a fight. Upgrades belong to the job, so a switched warrior uses the new job's gear at once. They keep the same share of health, so switching never heals (`switchWarrior`). The town hall shows the number of workers, idle villagers, warriors, and trainees.
 
 Follow makes warriors escort the King and fight nearby enemies; Retreat immediately stops squad attacks and keeps them following without re-engaging. Select Follow to fight again. Near a town hall or outpost, Defend posts the warriors around its campfire clearing: they stay when the King leaves, heal there, and fight only enemies that come within `GUARD_RANGE` of it. Follow, Retreat or an order to fight calls them away. A boar roams a territory southeast of town. Defeating it adds 15 food at once; it and the wildcat can return elsewhere in their territories after 3–5 minutes of active play, once their new homes are out of view. Villager warriors die permanently; the King returns to town with surviving warriors and no resource penalty for this test. Refreshing resets the settlement.
 

@@ -112,6 +112,7 @@ const help = document.querySelector("#help");
 const helpToggle = document.querySelector("#help-toggle");
 const buildToggle = document.querySelector("#build-toggle");
 const buildMenu = document.querySelector("#build-menu");
+const buildingOptions = document.querySelector("#building-options");
 const placementPanel = document.querySelector("#placement-panel");
 const placementStatus = document.querySelector("#placement-status");
 const placeButton = document.querySelector("#place-building");
@@ -162,6 +163,21 @@ let goalRest = null;
 function setOpeningDetails(open) {
   openingGoal.setAttribute("aria-expanded", String(open));
   document.querySelector("#opening-details").hidden = !open;
+  refreshBuildGuide();
+}
+// The way from a goal to its building: with the goal open and enough supplies the Build button glows, and in the menu the
+// building carries the goal's flag.
+let goalBuilding = null; // { name, ready }
+function refreshBuildGuide() {
+  const wanted = openingGuide.hidden ? null : goalBuilding;
+  buildToggle.classList.toggle("goal-next", Boolean(wanted?.ready) && buildMenu.hidden && openingGoal.getAttribute("aria-expanded") === "true");
+  for (const card of buildingOptions.children) {
+    const chosen = card.dataset.building === wanted?.name;
+    if (card.classList.contains("goal-next") === chosen) continue;
+    card.classList.toggle("goal-next", chosen);
+    const button = card.querySelector(".build-card"), label = button.getAttribute("aria-label").replace("Your goal: ", "");
+    button.setAttribute("aria-label", chosen ? `Your goal: ${label}` : label);
+  }
 }
 openingGoal.addEventListener("click", () => {
   events.followed = false; // the pointer goes with the box that was tapped last
@@ -191,8 +207,9 @@ function supplyBlocker(cost) {
 function buildingBlocker(name, kind, count = 1) {
   const sites = constructionSites.filter(site => site.kind === kind);
   if (sites.length >= count) return { text: "Your villagers are building it." };
-  return supplyBlocker(buildings.find(building => building.name === name).cost) ??
-    { text: "You have enough to build it.", label: "Open Build", act: () => { if (buildMenu.hidden) toggleBuild(); } };
+  const short = supplyBlocker(buildings.find(building => building.name === name).cost);
+  if (short) return { ...short, build: { name, ready: false } };
+  return { text: "You have enough to build it.", label: "Open Build", build: { name, ready: true }, act: () => { if (buildMenu.hidden) toggleBuild(); } };
 }
 function farmBlocker() {
   if (!openingProgress.farm) return buildingBlocker("Farm", "garden");
@@ -205,8 +222,10 @@ function recruitBlocker() {
 }
 function trainingBlocker() {
   if (workers.some(fox => fox.assignment === "training")) return { text: "A warrior is in training." };
-  if (!workers.some(isFree)) return { text: "Every villager has a job you gave them.", ...openRecruiting };
-  return supplyBlocker(TRAIN_COST) ?? { text: "A villager is ready to train.", ...openTrainingMenu };
+  if (waitingTrainees()) return { text: "The next villager will train." };
+  const offer = trainingOffer();
+  if (offer.full) return { text: "No one is free to train, and there is no room for more. Build a cottage." };
+  return supplyBlocker(offer.cost) ?? { text: offer.recruit ? "You can recruit a villager to train." : "A villager is ready to train.", ...openTrainingMenu };
 }
 const isHurt = unit => unit.hp < unit.maxHp;
 // Fights ask for a big enough squad in good health.
@@ -281,13 +300,17 @@ function refreshOpeningGuide() {
       hint: "Its den is in the northeast. Bring at least five warriors with stone swords and hunting bows, and heal at the campfire first." },
     ...[["rat", "Clear the second rat camp", "It lies", "More rats wait in its tents."],
       ["raccoon", "Clear the raccoon villages", "It lies", "The raccoons shield their chieftain, so beat them first. Tap Dodge when a red circle appears."],
-      ["badger", "Clear the badger stronghold", "It lies", "Tap Dodge when a red circle appears."]].map(([kind, title, where, advice]) => {
+      ["badger", "Clear the badger stronghold", "It lies", "Tap Dodge when a red circle appears."]].flatMap(([kind, title, where, advice]) => {
       const camps = settlements.filter(camp => camp.kind === kind && camp !== settlements[0]), cleared = camps.filter(camp => camp.cleared).length;
       const camp = camps.find(camp => !camp.cleared) ?? camps[0]; // the smaller raccoon village comes first
       const gate = camp.everHalved && kind === "badger" ? " No towers guard its back gate." : "";
-      return { done: cleared === camps.length, passes: kind === "rat", waypoint: () => camp, needs: () => campNeeds(camp.calls), blocker: () => campBlocker(camp.calls),
+      const goal = { done: cleared === camps.length, passes: kind === "rat", waypoint: () => camp, needs: () => campNeeds(camp.calls), blocker: () => campBlocker(camp.calls),
         title: camps.length > 1 ? `${title} (${cleared} / ${camps.length})` : title,
         hint: `${where} far to the ${compassFromHall(camp)} of the town hall. ${advice}${gate} You can train and upgrade from here, and new warriors run to you.` };
+      // The camps after the second one are a long walk. Whoever has beaten one of them anyway doesn't need the advice.
+      return kind !== "rat" ? [goal] : [goal, { done: Boolean(boat.dock) || settlements.slice(2).some(camp => camp.cleared), title: "Build a Dock",
+        waypoint: () => ({ x: riverX(DOCK_GOAL_Y), y: DOCK_GOAL_Y }), blocker: () => buildingBlocker("Dock", "dock"),
+        hint: "Place it on the riverbank to get a boat. It is much faster than walking, your warriors ride along, and you can collect supplies floating on the rivers." }];
     }),
   ];
   const passed = steps.findLastIndex(step => step.done && step.passes);
@@ -311,7 +334,8 @@ function refreshOpeningGuide() {
   if (Boolean(waypoint) !== Boolean(openingWaypoint) || (waypoint && openingStep !== step)) needsDraw = true;
   openingWaypoint = waypoint;
   showTheWay.hidden = !waypoint;
-  if (openingGuide.hidden) return;
+  if (openingGuide.hidden || goalRest) goalBuilding = null;
+  if (openingGuide.hidden) { refreshBuildGuide(); return; }
   if (celebrating) {
     if (openingShown === goalRest.title) return;
     openingShown = document.querySelector("#opening-title").textContent = goalRest.title;
@@ -320,6 +344,8 @@ function refreshOpeningGuide() {
   }
   const { title, hint } = next, blocker = next.blocker?.() ?? null, needs = next.needs?.() ?? [];
   openingAction = blocker?.act ?? null;
+  goalBuilding = blocker?.build ?? null;
+  refreshBuildGuide();
   const shown = [title, hint, blocker?.text, blocker?.label, blocker?.urgent, ...needs.flatMap(({ text, now, met }) => [text, now, met])].join("|");
   if (openingShown === shown) return;
   openingShown = shown;
@@ -585,8 +611,6 @@ function threatAt(x, y) {
 }
 king.hp = king.maxHp = rulers.stag.health;
 const TRAIN_SECONDS = 10, TRAIN_COST = { food: 15 };
-// A warrior switches between swordsman and archer for free, within this distance of the barracks or at the home campfire.
-const SWITCH_RANGE = 420;
 const WILDCAT_POUNCE_SECONDS = .36, WILDCAT_SWIPE_SECONDS = .32;
 const FIGHT_COMMAND_RANGE = 320, FIGHT_DISENGAGE_RANGE = 375, TOWN_HEAL_PER_SECOND = 10;
 const AUTO_FIGHT_KING_RANGE = 300, AUTO_FIGHT_WARRIOR_RANGE = 250;
@@ -670,7 +694,8 @@ const flyWait = () => Math.max(0, flight.readyAt - villageTime, (king.struckAt ?
 // The boat a Dock provides. The King steers it, and his warriors ride behind on rafts of four. It stays where he leaves it.
 // `walk` is his way back to it, and `perch` is where warriors who missed the boat wait. Speeds are guesses, to tune in play.
 const BOAT_SPEED = WALK_SPEED * 2.5, BOAT_MARGIN = 22, RAFT_ROOM = 4, RAFT_GAP = 62, LANDING_REACH = 190;
-const LEAP_SECONDS = .38, BOARDING_WAIT = 3, BOARDING_REACH = 260;
+const DOCK_GOAL_Y = 660; // where the goal points on the river, straight across from the town hall
+const LEAP_SECONDS = .38, BOARDING_WAIT = 1.2, BOARDING_REACH = 260;
 const boat = { kind: "boat", x: 0, y: 0, vx: 0, vy: 0, angle: Math.PI / 2, dock: null, aboard: false, sailingHome: false,
   walk: null, perch: null, rafts: [] };
 const isAboard = unit => boat.aboard && (unit === king || Boolean(unit.raft));
@@ -1362,6 +1387,7 @@ function closeBuild(restoreFocus = false) {
   delete canvas.parentElement.dataset.placing;
   delete canvas.parentElement.dataset.buildMenu;
   placement = null;
+  refreshBuildGuide();
   resize();
   needsDraw = true;
   if (restoreFocus) buildToggle.focus();
@@ -1378,7 +1404,10 @@ function toggleBuild() {
   buildMenu.hidden = false;
   canvas.parentElement.dataset.buildMenu = "";
   buildToggle.setAttribute("aria-expanded", "true");
-  buildingOptions.querySelector(".build-card").focus();
+  refreshBuildGuide();
+  const first = buildingOptions.querySelector(".goal-next .build-card") ?? buildingOptions.querySelector(".build-card");
+  first.focus();
+  first.scrollIntoView({ block: "nearest" });
 }
 
 function footprintBounds(item, footprint) {
@@ -2769,13 +2798,8 @@ function refreshBarracks() {
     : "Build a barracks to train villagers as swordsmen and archers.";
   document.querySelector("#barracks-build").hidden = broken;
   document.querySelector("#barracks-ready").hidden = !selectedBarracks;
-  const ready = workers.filter(isFree).length;
-  // Says why nobody can train. The first warrior also comes with a warning, since there is no way back.
-  const summary = document.querySelector("#barracks-summary");
-  summary.textContent = !ready
-    ? "Every villager has a job you gave them. Recruit another, or set one to Auto in the Villagers menu."
-    : missingSupplies(TRAIN_COST).length ? `Training a warrior costs ${costLabel(TRAIN_COST)}. Farm or hunt for more.`
-    : `${ready} ${ready === 1 ? "villager" : "villagers"} can train.` + (workers.some(isWarrior) ? "" : " Warriors stay warriors for good.");
+  const ready = workers.filter(isFree).length, offer = trainingOffer(), missing = missingSupplies(offer.cost);
+  document.querySelector("#train-ready").textContent = `${ready} can train`;
   refreshSquadSplit(count("swordsman"), count("archer"));
   refreshSwitching();
   refreshHomeGuard();
@@ -2789,9 +2813,13 @@ function refreshBarracks() {
     const job = card.dataset.train, train = card.querySelector("button"), waiting = queued(job);
     const stats = { health: FIGHTERS[job].health, attack: Math.round(attackOf(job)), defense: defenseOf(job) };
     for (const [name, amount] of Object.entries(stats)) card.querySelector(`[data-stat="${name}"]`).textContent = amount;
-    showCost(train.querySelector(".cost"), TRAIN_COST);
-    train.disabled = !selectedBarracks || !ready || missingSupplies(TRAIN_COST).length > 0;
-    train.setAttribute("aria-label", (job === "swordsman" ? "Train a swordsman" : "Train an archer") + ` for ${costLabel(TRAIN_COST)}` +
+    // The button itself says what a tap does or what is missing, so nothing else in the menu has to move.
+    const label = offer.full ? "No room. Build a cottage" : missing.length ? `Need ${missing.join(" and ")}` : offer.label;
+    const blocked = offer.full || missing.length > 0;
+    train.querySelector(".train-label").textContent = label;
+    showCost(train.querySelector(".cost"), blocked ? {} : offer.cost);
+    train.disabled = !selectedBarracks || blocked;
+    train.setAttribute("aria-label", `${job === "swordsman" ? "Swordsman" : "Archer"}: ${label}` + (blocked ? "" : ` for ${costLabel(offer.cost)}`) +
       (waiting ? `. ${waiting} in training` : ""));
   }
   for (const tab of barracksPanel.querySelectorAll("[data-warrior-tab]"))
@@ -2811,8 +2839,7 @@ const warriorCount = (job, count) => `${count} ${job === "swordsman" ? (count ==
 // A bar split between swordsmen and archers in exact proportion. The counts stand above it, so a small share can be a sliver.
 function refreshSquadSplit(swordsman, archer) {
   const total = swordsman + archer, split = document.querySelector("#squad-split");
-  split.hidden = !total;
-  document.querySelector("#squad-total").textContent = `${total} ${total === 1 ? "warrior" : "warriors"}`;
+  document.querySelector("#squad-total").textContent = total && inFight() ? "No switching in a fight" : `${total} ${total === 1 ? "warrior" : "warriors"}`;
   for (const [job, count] of Object.entries({ swordsman, archer })) {
     const part = split.querySelector(`[data-split="${job}"]`);
     part.hidden = !count;
@@ -2820,10 +2847,8 @@ function refreshSquadSplit(swordsman, archer) {
     split.querySelector(`[data-split-count="${job}"]`).textContent = warriorCount(job, count);
   }
 }
-// The + at each end of the bar moves a warrior to that side. The cards below compare the two. A line explains when the squad is too far away.
+// The + at each end of the bar moves a warrior to that side. The cards below compare the two.
 function refreshSwitching() {
-  const warriors = workers.filter(isWarrior), help = document.querySelector("#switch-help");
-  help.hidden = !selectedBarracks || !warriors.length || warriors.some(canSwitch);
   if (!selectedBarracks) return;
   const numbers = job => ({ health: FIGHTERS[job].health, attack: Math.round(attackOf(job)), defense: defenseOf(job) });
   for (const button of barracksPanel.querySelectorAll("[data-switch]")) {
@@ -2833,35 +2858,46 @@ function refreshSwitching() {
       Object.keys(before).map(name => `${name} ${before[name]} to ${after[name]}`).join(", "));
   }
 }
-// One card per trainee, in order. The first fills up as it trains and the rest wait their turn.
+// Whoever is training now with their progress, then how many swordsmen and archers wait. A tap takes one out again.
 function refreshTrainingList() {
   const list = document.querySelector("#training-list"), queue = selectedBarracks?.trainingQueue || [];
+  const empty = document.querySelector("#training-empty");
   list.hidden = !queue.length;
-  const order = queue.map(({ fox, job }) => fox.name + job).join();
+  empty.hidden = queue.length > 0;
+  empty.textContent = workers.some(isWarrior) ? "No one in training" : "Warriors stay warriors for good";
+  const waiting = ["swordsman", "archer"].map(job => ({ job, count: queue.slice(1).filter(entry => entry.job === job).length })).filter(({ count }) => count);
+  const order = queue.length ? [queue[0].job, ...waiting.map(({ job, count }) => job + count)].join() : "";
   if (list.dataset.order !== order) {
     list.dataset.order = order;
-    list.replaceChildren(...queue.map(({ job }) => {
-      const card = document.createElement("li"), face = document.createElement("canvas");
+    list.replaceChildren(...(queue.length ? [{ job: queue[0].job }, ...waiting] : []).map(({ job, count }) => {
+      const item = document.createElement("li"), button = document.createElement("button"), face = document.createElement("canvas");
       drawPortrait(face, "fox", job);
-      face.setAttribute("aria-hidden", "true");
-      const text = document.createElement("span"), name = document.createElement("strong"), time = document.createElement("small");
-      name.textContent = job === "swordsman" ? "Swordsman" : "Archer";
-      const bar = document.createElement("i");
-      bar.append(document.createElement("i"));
-      text.append(name, time, bar);
-      card.append(face, text);
-      return card;
+      button.type = "button";
+      button.setAttribute("aria-label", count ? `${warriorCount(job, count)} waiting. Cancel one` : `Cancel the ${job} in training`);
+      // The last one to join leaves first.
+      button.addEventListener("click", () => {
+        const line = selectedBarracks?.trainingQueue ?? [];
+        cancelTraining(count ? line.slice(1).findLast(entry => entry.job === job) : line[0]);
+      });
+      const text = document.createElement(count ? "b" : "span");
+      if (count) text.textContent = count;
+      else {
+        const bar = document.createElement("i");
+        bar.append(document.createElement("i"));
+        text.append(document.createElement("small"), bar);
+      }
+      button.append(face, text);
+      item.append(button);
+      return item;
     }));
   }
-  let wait = 0;
-  queue.forEach(({ readyAt }, index) => {
-    const left = index ? TRAIN_SECONDS : Math.max(0, (readyAt ?? villageTime + TRAIN_SECONDS) - villageTime);
-    const label = !index ? (left ? `Ready in ${Math.ceil(left)}s` : "Dropping off supplies") : `Starts in ${Math.ceil(wait)}s`;
-    const card = list.children[index], time = card.querySelector("small");
-    if (time.textContent !== label) time.textContent = label;
-    card.querySelector("i > i").style.width = (index ? 0 : (1 - left / TRAIN_SECONDS) * 100) + "%";
-    wait += left;
-  });
+  if (!queue.length) return;
+  const [{ fox, readyAt }] = queue, first = list.firstElementChild;
+  const left = Math.max(0, (readyAt ?? villageTime + TRAIN_SECONDS) - villageTime), arrival = Math.ceil(nextRecruitAt() - villageTime);
+  const label = fox ? left ? `Ready in ${Math.ceil(left)}s` : "Dropping off" : arrival > 0 && arrival < Infinity ? `Arrives in ${arrival}s` : "Waiting";
+  const time = first.querySelector("small");
+  if (time.textContent !== label) time.textContent = label;
+  first.querySelector("i > i").style.width = (fox ? (1 - left / TRAIN_SECONDS) * 100 : 0) + "%";
 }
 function nextUpgrade(job, part) {
   const { tool, level, levels = UPGRADE_LEVELS, names } = upgrades[job][part];
@@ -2959,25 +2995,58 @@ function buyUpgrade(job, part) {
     `${ladder.names[ladder.tool]}: ${upgradeEffect(job, part)} for ${job === "king" ? "the King" : "every " + job}.`;
   needsDraw = true;
 }
+const waitingTrainees = () => constructionSites.reduce((sum, site) => sum + (site.trainingQueue || []).filter(entry => !entry.fox).length, 0);
+// What a tap on Train does now: train someone free, or claim the next villager on the way, or recruit one for it.
+function trainingOffer() {
+  if (workers.some(isFree)) return { label: "Train", cost: TRAIN_COST };
+  if (recruitment.length > waitingTrainees()) return { label: "Train next villager", cost: TRAIN_COST };
+  return { label: "Recruit and train", cost: { food: TRAIN_COST.food + RECRUIT_COST }, recruit: true,
+    full: resources.population + recruitment.length >= resources.capacity };
+}
 function trainWarrior(job) {
-  if (!selectedBarracks || !["swordsman","archer"].includes(job) || missingSupplies(TRAIN_COST).length) return;
-  // Training comes before any work the village picked. A villager carrying supplies drops them off first, so nothing is lost.
-  const [fox] = freeVillagers(selectedBarracks);
-  if (!fox) return;
-  if (fox.pendingOrder) fox.pendingOrder.target.claimed = null;
-  if (fox.task && !fox.load) releaseTask(fox); // releases its pickup reservation
-  Object.assign(fox, { assignment: "training", auto: false, workplace: null, pendingOrder: null, resumeJob: false });
-  fox.returnHome = false;
-  (selectedBarracks.trainingQueue ||= []).push({fox, job});
+  const offer = trainingOffer();
+  if (!selectedBarracks || !["swordsman","archer"].includes(job) || offer.full || missingSupplies(offer.cost).length) return;
+  if (offer.recruit && !recruitFox()) return;
+  (selectedBarracks.trainingQueue ||= []).push({ fox: null, job });
   for (const [name, amount] of Object.entries(TRAIN_COST)) resources[name] -= amount;
+  enlistTrainees(selectedBarracks);
   updateResourceHud();
-  document.querySelector("#training-status").textContent = "";
   villageStatus.textContent = "Warrior training queued";
   refreshBarracks(); needsDraw = true;
 }
+// Gives the orders in line a villager each, as long as anyone is free. The rest wait for the next one.
+function enlistTrainees(site) {
+  for (const entry of site.trainingQueue) {
+    if (entry.fox) continue;
+    // Training comes before any work the village picked. A villager carrying supplies drops them off first, so nothing is lost.
+    const [fox] = freeVillagers(site);
+    if (!fox) return;
+    if (fox.pendingOrder) fox.pendingOrder.target.claimed = null;
+    if (fox.task && !fox.load) releaseTask(fox); // releases its pickup reservation
+    Object.assign(fox, { assignment: "training", auto: false, workplace: null, pendingOrder: null, resumeJob: false });
+    fox.returnHome = false;
+    entry.fox = fox;
+    needsDraw = true;
+  }
+}
+// The food comes back. The villager stays, and finds work like any other.
+function cancelTraining(entry) {
+  const site = constructionSites.find(({ trainingQueue }) => trainingQueue?.includes(entry));
+  if (!site) return;
+  site.trainingQueue.splice(site.trainingQueue.indexOf(entry), 1);
+  for (const [name, amount] of Object.entries(TRAIN_COST)) resources[name] += amount;
+  const { fox } = entry;
+  if (fox) {
+    if (fox.task?.type === "train") releaseTask(fox);
+    Object.assign(fox, { assignment: "idle", idleSince: villageTime });
+  }
+  updateResourceHud();
+  document.querySelector("#training-status").textContent = "Training canceled";
+  refreshBarracks(); needsDraw = true;
+}
 const otherJob = job => job === "swordsman" ? "archer" : "swordsman";
-const canSwitch = fox => isWarrior(fox) && !isAboard(fox) &&
-  (Math.hypot(fox.x - selectedBarracks.x, fox.y - selectedBarracks.y) <= SWITCH_RANGE || nearestFire(fox) === clearing && inClearing(fox));
+// Anywhere, for free, but not in the middle of a fight.
+const canSwitch = fox => isWarrior(fox) && !inFight();
 // The healthiest warrior goes first.
 const warriorToSwitch = job => workers.filter(fox => fox.assignment === otherJob(job) && canSwitch(fox))
   .sort((a, b) => b.hp / b.maxHp - a.hp / a.maxHp)[0];
@@ -2996,7 +3065,9 @@ function updateTrainingQueues() {
   for (const site of constructionSites) {
     const queue = site.trainingQueue;
     if (!queue?.length || site.progress !== 1) continue;
+    enlistTrainees(site);
     const entry = queue[0], fox = entry.fox;
+    if (!fox) continue; // waiting for a villager to arrive
     if (!workers.includes(fox)) { queue.shift(); continue; }
     entry.readyAt ??= villageTime + TRAIN_SECONDS;
     if (villageTime >= entry.readyAt && !fox.load) {
@@ -5234,7 +5305,7 @@ function nearestWater(x, y) {
 }
 const onRiver = ({ x, y }) => Math.abs(x - riverX(y)) <= RIVER_HALF_WIDTH - BOAT_MARGIN + 1;
 
-// The King's way back to the boat: to the closest bank he can reach, where he waits a moment for his warriors.
+// The King's way back to the boat: to the bank that is the shortest way for him, where he waits a moment for his warriors.
 function walkToBoat() {
   const spots = [];
   for (let distance = 0; distance <= LANDING_REACH; distance += 14) {
@@ -5244,6 +5315,9 @@ function walkToBoat() {
       spots.push([x, y]);
     }
   }
+  // Beside the boat, the nearest spot can lie across the water, a long way around by a bridge.
+  const detour = ([x, y]) => Math.hypot(x - king.x, y - king.y) + Math.hypot(x - boat.x, y - boat.y) + (clearSegment([king.x, king.y], [x, y], king.radius) ? 0 : 400);
+  if (nearBoat()) spots.sort((a, b) => detour(a) - detour(b));
   for (const spot of spots) {
     if (Math.hypot(spot[0] - king.x, spot[1] - king.y) > 400 && walledIn(spot, king.radius)) continue;
     const path = findFoxPath(king, spot);
@@ -5313,26 +5387,36 @@ function walkAlong(trip, dt) {
   }
 }
 
+// Warriors near enough to climb aboard. Those told to defend stay to guard the town hall.
+const readyToBoard = () => combat.order === "defend" ? [] : workers.filter(fox => isWarrior(fox) && !fox.guard && !fox.raft &&
+  Math.min(Math.hypot(fox.x - boat.perch.x, fox.y - boat.perch.y), Math.hypot(fox.x - boat.x, fox.y - boat.y)) <= BOARDING_REACH);
+function takeAboard(crew) {
+  for (const fox of crew) {
+    let raft = boat.rafts.find(item => workers.filter(other => other.raft === item).length < RAFT_ROOM);
+    if (!raft) {
+      const last = boat.rafts.at(-1) ?? boat;
+      raft = { kind: "raft", ...nearestWater(last.x - Math.cos(boat.angle) * RAFT_GAP, last.y - Math.sin(boat.angle) * RAFT_GAP), angle: boat.angle };
+      boat.rafts.push(raft);
+    }
+    fox.combatPath = null; fox.step = fox.hopHeight = fox.hopPhase = fox.backUntil = 0;
+    leapFrom(fox, fox.x, fox.y);
+    fox.raft = raft;
+  }
+}
 const leapFrom = (unit, x, y) => { unit.leap = { x, y, at: villageTime }; };
 function boardBoat() {
   boat.walk = null;
   if (combat.order === "fight") setSquadOrder("follow");
-  const crew = combat.order === "defend" ? [] // they stay to guard the town hall
-    : workers.filter(fox => isWarrior(fox) && !fox.guard && Math.hypot(fox.x - king.x, fox.y - king.y) <= BOARDING_REACH);
   boat.perch = { x: king.x, y: king.y };
   boat.aboard = true;
   boat.vx = boat.vy = 0;
+  for (const fox of workers) fox.raft = null;
+  const crew = readyToBoard();
   boat.rafts.length = Math.min(boat.rafts.length, Math.ceil(crew.length / RAFT_ROOM));
-  while (boat.rafts.length * RAFT_ROOM < crew.length) {
-    const last = boat.rafts.at(-1) ?? boat;
-    const spot = nearestWater(last.x - Math.cos(boat.angle) * RAFT_GAP, last.y - Math.sin(boat.angle) * RAFT_GAP);
-    boat.rafts.push({ kind: "raft", ...spot, angle: boat.angle });
-  }
-  for (const [index, fox] of crew.entries()) {
-    fox.raft = boat.rafts[Math.floor(index / RAFT_ROOM)];
-    fox.combatPath = null; fox.step = fox.hopHeight = fox.hopPhase = fox.backUntil = 0;
-    leapFrom(fox, fox.x, fox.y);
-  }
+  takeAboard(crew);
+  const ashore = workers.filter(fox => isWarrior(fox) && !fox.guard && !fox.raft).length;
+  if (ashore && combat.order === "defend") showNotice("Your warriors stay to defend the village. Tap Follow to bring them.");
+  else if (ashore) showNotice(`Wait here for ${ashore === 1 ? "one more warrior" : `${ashore} more warriors`}. They climb aboard when they reach the boat.`);
   leapFrom(king, king.x, king.y);
   king.step = 0;
   carryPassengers();
@@ -5439,8 +5523,57 @@ function sailBoat(dt, x, y) {
     }
     front = raft;
   }
+  // Whoever was late climbs aboard while the boat is still near the bank, and so do warriors it comes back for.
+  takeAboard(workers.some(fox => isWarrior(fox) && !fox.raft) ? readyToBoard().filter(fox => Math.hypot(fox.x - boat.x, fox.y - boat.y) <= BOARDING_REACH) : []);
   carryPassengers();
   for (const fox of workers) if (fox.raft) fox.facing = king.facing;
+  collectFloats();
+}
+
+// Supplies floating on the rivers, for whoever sails past. There is one in every stretch of FLOAT_GAP, and once collected
+// another drifts in somewhere else along the same stretch. Those farther from home hold more. The numbers are guesses, to tune in play.
+const FLOAT_GAP = 1200, FLOAT_REACH = 80, FLOAT_RETURN = 300, FLOAT_NOTICE_RANGE = 260;
+const FLOAT_LOADS = [["wood", 40], ["wood", 40], ["wood", 40], ["stone", 25], ["food", 20]], FLOAT_EXTRA = 10; // more for each threat level
+const floatStretches = [];
+for (let from = WORLD.top + 100; from + FLOAT_GAP <= WORLD.bottom - 100; from += FLOAT_GAP) floatStretches.push({ from });
+for (const stream of streams) {
+  const length = Math.abs((stream.side > 0 ? WORLD.right : WORLD.left) - stream.start) - 100;
+  for (let from = 250; from + FLOAT_GAP <= length; from += FLOAT_GAP) floatStretches.push({ stream, from });
+}
+// `turn` counts how often the supplies in a stretch have been collected. It picks the next place and load.
+const floats = floatStretches.map((stretch, number) => placeFloat({ ...stretch, number, turn: 0, backAt: 0 }));
+let floatsNoticed = false;
+function placeFloat(item) {
+  const { stream, from, number, turn } = item;
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const along = from + chance(number, turn * 12 + attempt, 100) * FLOAT_GAP, across = (chance(number, turn, 101) - .5) * .9;
+    const x = stream ? stream.start + stream.side * along : riverX(along) + across * RIVER_HALF_WIDTH;
+    const y = stream ? stream.y(x) + across * STREAM_HALF_WIDTH : along;
+    Object.assign(item, { x: Math.round(x), y: Math.round(y) });
+    if (!allBridges.some(({ left, right, top, bottom }) => x > left - 60 && x < right + 60 && y > top - 60 && y < bottom + 60)) break;
+  }
+  const [resource, amount] = FLOAT_LOADS[Math.floor(chance(number, turn, 102) * FLOAT_LOADS.length)];
+  return Object.assign(item, { resource, amount: amount + FLOAT_EXTRA * (threatAt(item.x, item.y) - 1) });
+}
+const floatsShown = () => floats.filter(item => villageTime >= item.backAt);
+function collectFloats() {
+  for (const item of floatsShown()) {
+    if (Math.hypot(item.x - boat.x, item.y - boat.y) > FLOAT_REACH) continue;
+    resources[item.resource] += item.amount;
+    floatLoot(item.x, item.y - 40, item.resource, item.amount);
+    villageStatus.textContent = `Collected ${item.amount} ${item.resource}`;
+    item.turn++;
+    item.backAt = villageTime + FLOAT_RETURN;
+    placeFloat(item);
+    updateResourceHud();
+  }
+}
+// Said once, when a King without a boat first comes near some. Not before the first camp, as the opening has enough to say.
+function noticeFloats() {
+  if (floatsNoticed || boat.dock || !openingProgress.ratCamp || inFight() ||
+    !floatsShown().some(item => Math.hypot(item.x - king.x, item.y - king.y) < FLOAT_NOTICE_RANGE)) return;
+  floatsNoticed = true;
+  showNotice("Supplies are floating on the river. Build a Dock to get a boat and collect them.");
 }
 
 const nearBoat = () => Math.hypot(boat.x - king.x, boat.y - king.y) < LANDING_REACH + 60;
@@ -5455,7 +5588,7 @@ function refreshBoatActions() {
   const resting = Boolean(boat.dock) && Math.hypot(boat.x - mooring().x, boat.y - mooring().y) < 5 &&
     Math.hypot(king.x - townHall.x, king.y - townHall.y) < SAFE_DISTANCE;
   boatButton.hidden = Boolean(busy) || (!boat.aboard && !boat.walk && resting && !nearBoat());
-  setLabel(boatButton, boat.aboard ? "Step off" : boat.walk ? "Stop walking" : nearBoat() ? "Board boat" : "Back to boat", "C");
+  setLabel(boatButton, boat.aboard ? "Step off" : boat.walk ? boat.walk.arrivedAt === null ? "Stop walking" : "Stop waiting" : nearBoat() ? "Board boat" : "Back to boat", "C");
   sailHomeButton.hidden = Boolean(busy) || !boat.aboard;
   setLabel(sailHomeButton, boat.sailingHome ? "Stop sailing" : "Dock at village", "X");
 }
@@ -5561,6 +5694,7 @@ function update(dt) {
   if (villageTime >= guideCheckAt) {
     guideCheckAt = villageTime + .25;
     refreshOpeningGuide();
+    noticeFloats();
   }
   document.querySelector(".squad-actions").hidden = !counts.warriors;
   const squadOf = job => workers.filter(fox => fox.assignment === job && !fox.guard).length;
@@ -6370,6 +6504,31 @@ function drawDock(paint) {
 
 // Boats lie flat on the water, so they are drawn from above, turned to their heading and then squashed to the camera's tilt.
 const WATER_TILT = .74;
+// Logs tied together, or an open crate with stones or apples in it, low in the water.
+function drawFloat(paint, { x, y, resource, number }) {
+  paint.save();
+  paint.translate(x, y);
+  ellipse(paint, 0, 7, 32, 11, "#d8f2f066");
+  ellipse(paint, 0, 7, 26, 8, "#28596666");
+  paint.translate(0, Math.sin(villageTime * 1.8 + number * 1.7) * 1.8);
+  paint.rotate(Math.sin(villageTime * 1.1 + number) * .05);
+  if (resource === "wood") {
+    for (const [left, top] of [[-25, -3], [-19, -12]]) {
+      block(paint, left, top, 44, 11, 5.5, "#b07a47");
+      ellipse(paint, left + 38.5, top + 5.5, 3.4, 3.4, "#f0c68c");
+    }
+    for (const left of [-13, 5]) line(paint, "#ead9ae", 3, [[left, -11], [left - 2, 7]]);
+  } else {
+    if (resource === "stone") for (const [left, top] of [[-9, -8], [9, -8], [0, -13]]) { paint.save(); paint.translate(left, top); drawRock(paint, .42); paint.restore(); }
+    else for (const [left, top] of [[-10, -10], [10, -10], [0, -14]]) {
+      ellipse(paint, left, top, 8, 7.6, ink); ellipse(paint, left, top, 5.8, 5.4, "#d8483a"); ellipse(paint, left - 2, top - 2, 1.7, 1.4, "#f59a86");
+    }
+    block(paint, -22, -9, 44, 17, 3, "#c98f50");
+    line(paint, "#8f5a35", 2, [[-19, 0], [19, 0]]);
+    for (const left of [-19, 13]) block(paint, left, -9, 6, 17, 1.5, "#a86a3f", ink, 2);
+  }
+  paint.restore();
+}
 function drawVessel(paint, vessel) {
   const hull = "M31 0 C24 -13 6 -16 -20 -13 C-26 -12 -27 -7 -27 0 C-27 7 -26 12 -20 13 C6 16 24 13 31 0 Z";
   const lie = (lift, shapes) => {
@@ -7665,6 +7824,7 @@ function draw(now = 0) {
     ctx.restore();
   }
   for (const snare of snares) if (isVisible(snare)) drawSnare(ctx, snare);
+  for (const item of floatsShown()) if (isVisible(item)) drawFloat(ctx, item);
   const vessels = boat.dock ? [boat, ...boat.rafts].filter(isVisible) : [];
   const under = (vessel, bridge) => vessel.x > bridge.left - 50 && vessel.x < bridge.right + 50 &&
     vessel.y > bridge.top - 50 && vessel.y < bridge.bottom + 50;
@@ -7840,9 +8000,10 @@ function draw(now = 0) {
   const raidSpot = raid.coming?.start ?? (raid.party && raiders().reduce((best, enemy) =>
     !best || Math.hypot(enemy.x - clearing.x, enemy.y - clearing.y) < Math.hypot(best.x - clearing.x, best.y - clearing.y) ? enemy : best, null));
   const raidPointer = PLUS ? showPointer(RAID_SIGN, raidSpot, true) : undefined;
-  // One of these at a time, so that it is always clear where to go: home, then a special event, then the goal.
+  // One of these at a time, so that it is always clear where to go: home, then a special event, then the goal. Only on the boat
+  // does the way to a town hall show beside the others, as the rivers wind and the land slides by quickly.
   const calm = !raidSpot && !wayHome && !inFight(), goalSpot = goalPointer ? openingWaypoint?.() : null, toEvent = eventLeads() || !goalSpot;
-  const homePointer = showPointer(HOME_SIGN, wayHome, !raidSpot, raidPointer);
+  const homePointer = showPointer(HOME_SIGN, wayHome ?? hallFromBoat(), !raidSpot, raidPointer);
   const eventPointer = showPointer(EVENT_SIGN, events.active, calm && toEvent, raidPointer ?? homePointer);
   showPointer(GOAL_SIGN, goalSpot, calm && !toEvent && !placement && !areaPreview && buildMenu.hidden && help.hidden && !villageDialog.open,
     eventPointer ?? homePointer);
@@ -7858,7 +8019,6 @@ for (const card of kingPicker.querySelectorAll("[data-king]")) {
 }
 kingPicker.addEventListener("cancel", event => event.preventDefault());
 document.querySelector("#plus-help").hidden = !PLUS;
-const buildingOptions = document.querySelector("#building-options");
 const buildingInfo = {
   garden: { description: "+Food", detail: "Assign food workers to grow food here. Villagers deliver food to a suitable drop-off; the farm also accepts food deliveries." },
   mill: { description: "Wood Drop-off", detail: "Villagers can deliver wood here. Once complete, the latest lumber camp also becomes the automatic wood-gathering area unless you have set a manual area." },
@@ -7866,7 +8026,7 @@ const buildingInfo = {
   cottage: { description: "Room for 4 more", detail: "Adds room for four more villagers when construction is complete." },
   tower: { description: "Shoots raiders", detail: "Shoots arrows at raiders who come near. The circle shows how far they fly. Better bows for your archers help it too. You can have four." },
   dock: { description: "Boat travel", detail: "Build it on the bank of the river to get a boat. The King steers it along the rivers, and his warriors follow on rafts. You can have one Dock." },
-  barracks: { description: "Train Warriors", detail: "Train villagers as swordsmen or archers. Warriors cannot return to civilian jobs, and each one costs 15 food to train. They can switch between swordsman and archer here for free." },
+  barracks: { description: "Train Warriors", detail: "Train villagers as swordsmen or archers. Warriors cannot return to civilian jobs, and each one costs 15 food to train. They can switch between swordsman and archer for free, anywhere outside a fight." },
 };
 function showBuildings() {
   for (const building of buildings) {
@@ -7886,7 +8046,7 @@ function showBuildings() {
     showCost(price, building.cost);
     info.append(name, description, price); button.append(illustration, info);
     button.addEventListener("click", () => startPlacement(building));
-    const card = document.createElement("div"); card.className = "build-card-wrap";
+    const card = document.createElement("div"); card.className = "build-card-wrap"; card.dataset.building = building.name;
     const more = document.createElement("button");
     more.type = "button"; more.className = "build-info-button";
     const glyph = document.createElement("span"); glyph.className = "build-info-glyph";
@@ -8745,8 +8905,8 @@ function clearOfPanels(x, y, half, up, down) {
   }
   return [camera.x + left * unit, camera.y + top * unit];
 }
-// Lifts a pointer off the menu and the warrior counts. Where an open goal leaves no room above them, it goes beside them.
-const lowerBars = document.querySelectorAll(".main-nav, #squad-count");
+// Lifts a pointer off the menu, the warrior counts and the action buttons. Where an open goal leaves no room above them, it goes beside them.
+const lowerBars = [".main-nav", "#squad-count", ".context-actions"].map(name => document.querySelector(name)); // from the bottom up
 function clearOfLowerBars(x, y, half) {
   const unit = camera.width / canvas.clientWidth, view = canvas.getBoundingClientRect(), gap = 4;
   let left = (x - camera.x) / unit, top = (y - camera.y) / unit;
@@ -8808,6 +8968,7 @@ function updateWayHome() {
   if (fire !== wayHome) needsDraw = true;
   wayHome = fire;
 }
+const hallFromBoat = () => boat.aboard ? nearestOf(halls(), king).fire : null;
 // A special event leads the way while its box is open, and for as long as it lasts once the player has tapped it. Tapping the
 // goal's box gives the pointer back to the goal.
 const eventLeads = () => Boolean(events.active) && (events.followed ?? eventGoal.getAttribute("aria-expanded") === "true");
@@ -9340,6 +9501,7 @@ function describeVillage() {
     settlements: Object.fromEntries(settlements.map(camp => [siteName(camp), { cleared: camp.cleared, foughtAt: camp.foughtAt, everHalved: camp.everHalved }])),
     veins: oreVeins.map(vein => pick(vein, ["x", "y", "level", "claimed", "found"])),
     events: describeEvents(),
+    floats: floats.map(item => pick(item, ["turn", "backAt"])), floatsNoticed,
     boat: { ...pick(boat, BOAT_FIELDS), dock: boat.dock && spotName(boat.dock),
       rafts: boat.rafts.map(raft => pick(raft, ["x", "y", "angle"])) },
     flight: flight.airborne ? pick(flight, ["perch", "range", "height", "landing"]) : null,
@@ -9404,6 +9566,8 @@ function restoreVillage(save) {
   const cargo = ({ resource, amount, inArea }) => ({ resource, amount, area: inArea ? workAreas[resource] : null });
   known(boat, pick(save.boat, BOAT_FIELDS));
   boat.dock = constructionSites.find(site => site.kind === "dock" && spotName(site) === save.boat.dock) ?? null;
+  save.floats?.forEach((saved, number) => { if (floats[number]) placeFloat(Object.assign(floats[number], saved)); });
+  floatsNoticed = save.floatsNoticed ?? false;
   boat.rafts = save.boat.rafts.map(raft => ({ kind: "raft", ...raft }));
   workers.length = 0;
   animals.length = 1; // the King
@@ -9419,7 +9583,7 @@ function restoreVillage(save) {
     else delete fox.hp, delete fox.maxHp; // saved while in the militia
   }
   save.sites.forEach(({ training }, index) => {
-    if (training.length) constructionSites[index].trainingQueue = training.map(({ fox, job, readyAt }) => ({ fox: workers[fox], job, readyAt }));
+    if (training.length) constructionSites[index].trainingQueue = training.map(({ fox, job, readyAt }) => ({ fox: workers[fox] ?? null, job, readyAt }));
   });
   recruitment.push(...save.recruitment);
   supplyPiles.push(...save.piles.map(pile => ({ x: pile.x, y: pile.y, reserved: 0, ...cargo(pile) })));

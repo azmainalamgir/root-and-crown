@@ -340,6 +340,15 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 .build-description { color: var(--muted); font-size: 12.5px; }
 .build-card .cost { gap: 6px; margin-top: auto; padding-top: 5px; font-size: 14px; }
 .build-card .cost .icon { width: 18px; height: 18px; }
+/* The next step toward an open goal, in the blue of its flag. */
+.goal-next { --goal: #3b76ad; }
+.main-nav button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shadow: 0 0 0 3px var(--goal); animation: goal-next .8s ease-in-out infinite alternate; }
+.goal-next > .build-card { background: #e2eefa; }
+.main-nav button.goal-next::after, .goal-next::before {
+  content: ""; position: absolute; z-index: 1; left: -9px; top: -13px; width: 28px; height: 32px; pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-24 -24 48 57'%3E%3Cpath transform='rotate(90)' d='M30 0L14-14.5C5-22-9-21-16-12.5-22-5-22 5-16 12.5-9 21 5 22 14 14.5Z' fill='%233b76ad' stroke='%2343302a' stroke-width='3.4' stroke-linejoin='round'/%3E%3Cg transform='translate(0 -2)'%3E%3Cpath d='M-7-11V12' fill='none' stroke='%23fffbf0' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M-7-11.500C-2-14 2-8.500 9-11V1C2 3.500-2-2-7 .5Z' fill='%23fffbf0'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
+}
+@keyframes goal-next { to { box-shadow: 0 0 0 3px var(--goal), 0 0 0 9px #8ec5f5aa; } }
 .build-info-button { position: absolute; top: -4px; right: -4px; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; background: none; }
 .build-info-glyph { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--wood); color: var(--cream); font-size: 13px; font-weight: 800; line-height: 1; }
 
@@ -388,7 +397,6 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 
 #barracks-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 0 12px 6px; text-align: center; }
 #barracks-empty canvas { width: 150px; height: 108px; }
-#barracks-summary { font-size: 14px; color: var(--muted); }
 .warrior-tabs { display: grid; grid-template-columns: auto auto auto; gap: 6px; margin-top: 9px; }
 .warrior-tabs button { display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 48px; padding: 0 6px; border: 2px solid var(--line); border-radius: 12px; background: none; color: var(--muted); font: 700 15px var(--title); white-space: nowrap; }
 @media (hover: hover) { .warrior-tabs button:hover { background: var(--card); } }
@@ -400,7 +408,6 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 .barracks-tabs button:focus-visible { outline-offset: -4px; }
 .barracks-tabs [aria-pressed="true"] { background: var(--green); color: #fffbea; }
 .barracks-tabs [aria-pressed="true"]:focus-visible { outline-color: var(--gold); }
-#barracks-summary { margin-top: 9px; }
 .squad-split { margin-top: 9px; }
 .squad-split p { display: grid; grid-template-columns: 1fr auto 1fr; align-items: baseline; gap: 6px; white-space: nowrap; margin: 0 0 4px; font-size: 14px; font-weight: 700; line-height: 1.2; color: var(--ink); }
 .squad-split [data-split-count="swordsman"] { color: var(--red); }
@@ -409,8 +416,6 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 .squad-split .squad-switch { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; gap: 7px; }
 .squad-switch .button { min-height: 44px; padding: 0; font-size: 24px; line-height: 1; }
 .squad-switch .button:disabled { opacity: .45; }
-.squad-split #switch-help { display: block; margin: 4px 0 0; color: var(--muted); font-size: 12.5px; font-weight: 600; line-height: 1.3; text-align: center; white-space: normal; }
-.squad-split #switch-help[hidden] { display: none; }
 .squad-switch div { display: flex; height: 30px; border: var(--outline); border-radius: 10px; overflow: hidden; }
 .squad-switch div span { flex: 1 1 0; min-width: 0; background: var(--green); transition: flex-grow .25s; }
 .squad-switch div [data-split="swordsman"] { background: var(--red); }
@@ -453,16 +458,30 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 .pips i { width: 10px; height: 10px; border: 2px solid var(--ink); border-radius: 50%; }
 .pips i.on { background: var(--gold); }
 .ahead .pips { opacity: .4; }
-#training-list { display: flex; gap: 8px; margin: 9px 0 0; padding: 0 0 2px; overflow-x: auto; list-style: none; scrollbar-width: thin; }
-#training-list li { display: flex; align-items: center; flex: none; gap: 4px; min-width: 158px; padding: 5px 12px 6px 4px; border: 2px solid var(--line); border-radius: 12px; }
-#training-list li:first-child { flex: 1 0 auto; border-color: var(--ink); background: var(--card); }
-#training-list li:not(:first-child) canvas { opacity: .6; }
-#training-list canvas { width: 42px; height: 42px; }
-#training-list span { flex: 1; line-height: 1.2; }
-#training-list small { display: block; font-variant-numeric: tabular-nums; }
-#training-list span > i { display: block; height: 9px; margin-top: 4px; overflow: hidden; border: 2px solid var(--ink); border-radius: 5px; background: var(--parchment); }
+.train-card .cost:empty { display: none; }
+/* One row of fixed height for the line of trainees, so the buttons below never move. */
+.training-row { display: flex; align-items: center; gap: 8px; height: 50px; margin-top: 8px; }
+#training-empty, #training-list { flex: 1; min-width: 0; margin: 0; }
+#training-empty { color: var(--muted); font-size: 14px; }
+.train-ready { display: flex; align-items: center; gap: 5px; flex: none; margin: 0; font-size: 15px; font-weight: 800; }
+.train-ready .icon { width: 22px; height: 22px; }
+#training-list { display: flex; gap: 6px; height: 100%; padding: 0; list-style: none; }
+#training-list[hidden] { display: none; }
+#training-list li { flex: none; }
+#training-list button { position: relative; display: flex; align-items: center; gap: 3px; width: 58px; height: 100%; padding: 0 3px; border: 2px solid var(--line); border-radius: 11px; background: none; color: var(--ink); }
+#training-list li:first-child { flex: 0 1 140px; min-width: 0; }
+#training-list li:first-child button { width: 100%; border-color: var(--ink); background: var(--card); }
+#training-list button:focus-visible { outline-offset: -4px; }
+#training-list button::after { content: "×"; position: absolute; top: -1px; right: 4px; font-size: 14px; font-weight: 800; line-height: 1; color: var(--muted); }
+#training-list canvas { width: 36px; height: 36px; }
+#training-list span { flex: 1; min-width: 0; text-align: left; }
+#training-list li:not(:first-child) canvas { width: 30px; height: 30px; }
+#training-list li:not(:first-child) button { gap: 1px; padding: 0 2px; }
+#training-list b { flex: 1; margin-top: 9px; font-size: 15px; line-height: 1; text-align: center; font-variant-numeric: tabular-nums; }
+@media (max-width: 380px) { .train-ready .icon, #training-list li:first-child canvas { display: none; } #training-list li:first-child button { padding: 6px 2px 0 7px; } #training-list small { font-size: 12px; } #training-list { gap: 4px; } }
+#training-list small { display: block; font-size: 12.5px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#training-list span > i { display: block; height: 9px; margin: 3px 5px 0 0; overflow: hidden; border: 2px solid var(--ink); border-radius: 5px; background: var(--parchment); }
 #training-list i > i { display: block; height: 100%; background: var(--gold); }
-#training-list li:not(:first-child) span > i { display: none; }
 
 #placement-panel, #area-panel { bottom: var(--bottom); width: 360px; }
 :is(#placement-panel, #area-panel) p { font-size: 14px; }
@@ -701,13 +720,11 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   #barracks-empty { flex-direction: row; text-align: left; }
   #barracks-ready { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 0 10px; }
   #train-view, #upgrade-view { display: contents; }
-  #training-list { grid-column: 1 / -1; margin-top: 6px; }
+  .training-row { grid-column: 1 / -1; margin-top: 6px; }
   .barracks-tabs button { min-height: 40px; }
-  #barracks-summary { margin: 0; font-size: 13px; line-height: 1.25; }
   .squad-split { margin-top: 0; }
   .squad-split p { margin-bottom: 2px; font-size: 13px; line-height: 1; }
   .squad-switch div { height: 26px; }
-  .squad-split:not([hidden]) ~ #barracks-summary:not([hidden]) { grid-column: 1 / -1; margin-top: 4px; }
   .warrior-tabs { margin-top: 0; }
   .warrior-tabs button { min-height: 44px; font-size: 14px; }
   .warrior-tabs canvas { display: none; }
