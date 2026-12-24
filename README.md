@@ -166,14 +166,18 @@ Enemies get stronger with distance from the town hall. Everything within 1,200 p
 
 ### Enemy settlements
 
-Five settlements can be raided. They are listed in `settlements` in `game.js`. The first rat camp is always south of the town hall. The other four fan out toward the three far corners, each near its `spot`, which is a share of the way across and down to the far edges. The raccoon villages swap places in some games.
+Seven settlements can be raided, or five in New game plus. They are listed in `settlements` in `game.js`. The first rat camp is always south of the town hall. The other four fan out toward the three far corners, each near its `spot`, which is a share of the way across and down to the far edges. The raccoon villages swap sides in some games, and the smaller one is always the shorter walk. Villages lie at least 2,910 pixels from the stronghold (`STRONGHOLD_SPACING`), and the other far camps at least 2,080 apart (`FAR_CAMP_SPACING`).
+
+The two small camps are stepping stones, left out of New game plus. Each has a `stop`: the camp it comes before, and how near and far from it it may lie. `placeStop` puts it on the way there (`wayOverBridges`). A saved village keeps its small camps. One saved before they existed gets those that still lie ahead, where there is room.
 
 | Settlement | Place | Level | Defenders | Loot: food, wood, stone, iron |
 | --- | --- | --- | --- | --- |
 | Rat camp | South of home | 1 | 3 rats, one a slinger | 60, 60, 30, 25 |
 | Rat camp | On the way out, about 15 seconds from home | 2 | 11 rats, 8 of them in tents, 3 of those slingers | 80, 120, 60, 25 |
-| Raccoon village | Toward one side corner, about 28 seconds | 3 | A chieftain and 14 raccoons, 6 of them in tents and one a trapper | 120, 200, 100, 50 |
-| Larger raccoon village | Toward the other side corner, about 28 seconds | 3 | A chieftain and 25 raccoons, 15 of them in tents and 2 of them trappers | 120, 200, 100, 100 |
+| Raccoon camp | On the way to a raccoon village, about 14 seconds | 3 | 7 raccoons, 4 of them in tents, with 1 trapper and 1 archer | 60, 80, 40, 10 |
+| Raccoon village | Toward one side corner, about 24 seconds | 3 | A chieftain and 14 raccoons, 6 of them in tents and one a trapper | 120, 200, 100, 50 |
+| Larger raccoon village | Toward the other side corner, about 29 seconds | 3 | A chieftain and 25 raccoons, 15 of them in tents and 2 of them trappers | 120, 200, 100, 100 |
+| Badger lookout | On the way to the stronghold, about 29 seconds | 4 | 10 badgers, 6 of them in tents, with 2 tall shields and 3 archers | 80, 300, 60, 30 |
 | Badger stronghold | Near the opposite corner, about 40 seconds | 4 (chieftain 5) | A chieftain and 26 badgers, 14 of them in tents, 6 on towers and 3 with tall shields, then 4 more from the keep, 2 with tall shields | 120, 350, 180, 60 |
 
 Clearing the second rat camp frees 2 villagers, and the raccoon villages free 3 and 4 (`captives` in `settlements`). They walk home on their own and join the village even if it's full.
@@ -195,6 +199,8 @@ Each kind has a fighter of its own, listed in `SETTLER_ROLES`:
 - **Raccoon trappers** throw rope snares in front of warriors who come closer. A village also has snares on the ground outside three of its four gates, and the free gate differs from game to game. A snare holds every warrior standing in it for 1.9 seconds and hurts a little, but never kills. Held warriors can still fight whoever is in reach, and Dodge frees them. The King steps over snares.
 - **Badger shield bearers** let only a quarter of the harm from arrows through on the side they face. Archers shoot at someone else when they can, so swordsmen should take these on.
 
+The squad fights as one. While it follows the King, every warrior joins as soon as one of them is near enough to an enemy to fight (`updateSkirmish`), archers at the back included; only swordsmen stay out of a fight with a hawk. The squad breaks off and catches up once the King is 375 pixels from every enemy in the fight (`FIGHT_DISENGAGE_RANGE`).
+
 While a warrior is within 480 pixels of an enemy (`KING_GUARD_RANGE`), that enemy leaves the King alone, and a slam only throws him back. Alone, he is attacked.
 
 Rats carry forks, raccoons clubs and badgers axes, and each kind has its own build and walk. The swordsmen's helmet and shield and the archers' hood and bow change with every new tool. Head coverings belong to the armor ladder: warriors with starting armor go bareheaded.
@@ -207,7 +213,7 @@ The scripted squad targets are 4 swordsmen and 3 archers with level-three stone 
 
 A raccoon chieftain takes half damage while three or more of his fighters stand (`isGuarded`), shown by a shield over his head. Warriors leave him for last unless the player orders them to attack him.
 
-A beaten raccoon village keeps its campfire burning (`restFires`), where warriors heal for free until a town hall is built there. Set `restful` on another camp to give it one too.
+A beaten raccoon village or badger lookout keeps its campfire burning (`restFires`), where warriors heal for free until a town hall is built at the village. Set `restful` on another camp to give it one too.
 
 At a walled camp, **Fall back** appears once a fight has cost half the squad. The King then leads the squad to the nearest campfire until the player steers him, and only the camp he left gives chase. The defenders beaten in such a fight stay beaten. After any other fight each one returns `WALLED_RETURN` seconds after it fell, however often the squad attacks (`reinforceWalled`).
 
@@ -262,13 +268,13 @@ The Warriors menu opens on a Train tab with swordsmen and archers and their stat
 | Fourth | 20 iron | 100, 110, 120 wood |
 | Fifth | 40 iron | 100, 120, 140 wood |
 
-The third, fourth and fifth tools cost only iron, so a won raid pays for the next tool on its own. Iron comes only from raiding enemy settlements, so each one pays for the gear the next calls for: the rat camps for bronze, the smaller raccoon village for iron weapons and the larger one for steel weapons, with 30 iron to spare. The resource bar shows iron from the first piece on.
+The third, fourth and fifth tools cost only iron, so a won raid pays for the next tool on its own. Iron comes only from raiding enemy settlements, so each one pays for the gear the next calls for: the rat camps for bronze, the smaller raccoon village for iron weapons and the larger one for steel weapons, with 70 iron to spare, counting the two small camps. The resource bar shows iron from the first piece on.
 
 A bear lives in a den in the northeast. It has 550 health, 45 attack and 10 defense, so better weapons matter more than numbers. It rests back to full health when left alone, awards 60 food, and stays defeated for the rest of that village. After the bear, the guided goals are to clear the other settlements from nearest to farthest. The hint for each of the farther ones gives its direction from the town hall.
 
 ### Wild animals
 
-Past threat 1, wild packs live on the land between the camps, in new places each game (`WILD_PACKS` and `placeWildPacks` in `game.js`). There are about 20, at least 1,200 pixels apart (`PACK_SPACING`), placed along the ways to the camps first and shared out between the kinds as far as the land allows. At level 4, near the stronghold, hawks hunt over every kind of land. A saved village keeps its packs where they were. Each asks for a different answer. They heal when left alone and return together at a different spot in the same threat tier after 8–12 minutes of active play once the pack has been defeated. They wait longer if suitable ground is in view or too close to the village.
+Past threat 1, wild packs live on the land between the camps, in new places each game (`WILD_PACKS` and `placeWildPacks` in `game.js`). There are about 26, at least 1,000 pixels apart (`PACK_SPACING`). They settle beside the ways the player walks first (`packsBesideWays`), then on the rest of the land, shared out between the kinds as far as it allows. New game plus has about 20, at least 1,200 pixels apart, and at level 4 only hawks, which hunt there over every kind of land. A saved village keeps its packs where they were. Each asks for a different answer. They heal when left alone and return together at a different spot in the same threat tier after 8–12 minutes of active play once the pack has been defeated. They wait longer if suitable ground is in view or too close to the village.
 
 | | Land | How many at threat 2, 3, 4 | Health, attack, defense at level 1 | Food | How it fights |
 | --- | --- | --- | --- | --- | --- |

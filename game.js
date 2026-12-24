@@ -301,14 +301,18 @@ function refreshOpeningGuide() {
     ...[["rat", "Clear the second rat camp", "It lies", "More rats wait in its tents."],
       ["raccoon", "Clear the raccoon villages", "It lies", "The raccoons shield their chieftain, so beat them first. Tap Dodge when a red circle appears."],
       ["badger", "Clear the badger stronghold", "It lies", "The chieftain guards one side of the keep, so look around the walls for a weaker gate. Tap Dodge when a red circle appears."]].flatMap(([kind, title, where, advice]) => {
-      const camps = settlements.filter(camp => camp.kind === kind && camp !== settlements[0]), cleared = camps.filter(camp => camp.cleared).length;
+      const camps = mainCamps.filter(camp => camp.kind === kind && camp !== settlements[0]), cleared = camps.filter(camp => camp.cleared).length;
       const camp = camps.find(camp => !camp.cleared) ?? camps[0]; // the smaller raccoon village comes first
       const gate = camp.everHalved && kind === "badger" ? ` No towers guard its ${SIDE_NAMES[OPEN_GATE]} gate.` : "";
       const goal = { done: cleared === camps.length, passes: kind === "rat", waypoint: () => camp, needs: () => campNeeds(camp.calls), blocker: () => campBlocker(camp.calls),
         title: camps.length > 1 ? `${title} (${cleared} / ${camps.length})` : title,
         hint: `${where} far to the ${compassFromHall(camp)} of the town hall. ${advice}${gate} You can train and upgrade from here, and new warriors run to you.` };
+      // A small camp on the way comes before them, unless the player has already gone past it.
+      const stop = settlements.find(({ stop }) => stop && camps.includes(mainCamps[stop.before]));
+      const stopGoal = stop && { done: stop.cleared || cleared > 0, waypoint: () => stop, needs: () => campNeeds(stop.calls), blocker: () => campBlocker(stop.calls), title: `Clear the ${stop.name}`,
+        hint: `It lies to the ${compassFromHall(stop)} of the town hall, on the way to ${kind === "badger" ? "the stronghold. Once it is beaten, your warriors can heal at its campfire" : "a raccoon village"}. You can train and upgrade from here, and new warriors run to you.` };
       // The camps after the second one are a long walk. Whoever has beaten one of them anyway doesn't need the advice.
-      return kind !== "rat" ? [goal] : [goal, { done: Boolean(boat.dock) || settlements.slice(2).some(camp => camp.cleared), title: "Build a Dock",
+      return kind !== "rat" ? [...(stopGoal ? [stopGoal] : []), goal] : [goal, { done: Boolean(boat.dock) || settlements.slice(2).some(camp => camp.cleared), title: "Build a Dock",
         waypoint: () => ({ x: riverX(DOCK_GOAL_Y), y: DOCK_GOAL_Y }), blocker: () => buildingBlocker("Dock", "dock"),
         hint: "Place it on the riverbank to get a boat. It is much faster than walking, your warriors ride along, and you can collect supplies floating on the rivers." }];
     }),
@@ -511,7 +515,7 @@ let selectedFox = null;
 let areaPreview = null;
 const workAreas = { wood: null, stone: null };
 const recruitment = [];
-const combat = { order: "follow", enemies: [], discovered: new Set(), fightTarget: null, searches: 0, lastBlowAt: -Infinity };
+const combat = { order: "follow", enemies: [], discovered: new Set(), fightTarget: null, skirmish: null, searches: 0, lastBlowAt: -Infinity };
 const inFight = () => combat.order === "fight" || villageTime - combat.lastBlowAt < FIGHT_NOTICE_SECONDS;
 // Settlers resting in a tent or the keep are out of sight and out of reach until their camp is alarmed.
 const activeEnemies = () => combat.enemies.filter(enemy => !enemy.inside);
@@ -1110,16 +1114,28 @@ const settlements = [
     tents: RAT_TENTS, loot: { food: 60, wood: 60, stone: 30, iron: 25 } },
   { name: "rat camp", kind: "rat", spot: [.28, .3], level: 2, radius: 160, base: "outpost", defenders: [...patrol(3, { radius: 160 }), ...inTents(RAT_TENTS, 8 + plusOnly(2), 3, "slinger")],
     tents: RAT_TENTS, loot: { food: 80, wood: 120, stone: 60, iron: 25 }, captives: 2, calls: { squad: PLUS ? 10 : 8, weapon: [1, 3], armor: [1, 3] } },
-  raccoonVillage([.74, .14], 4, 1, 6 + plusOnly(2), 1, 50, 3, { squad: PLUS ? 24 : 20, weapon: [2, 3], armor: [2, 3] }),
-  raccoonVillage([.3, .8], 6, 2, 15 + plusOnly(3), 5, 100, 4, { squad: PLUS ? 30 : 26, weapon: [3, 0], armor: [2, 3] }),
+  raccoonVillage([.58, .13], 4, 1, 6 + plusOnly(2), 1, 50, 3, { squad: PLUS ? 24 : 20, weapon: [2, 3], armor: [2, 3] }),
+  raccoonVillage([.42, .84], 6, 2, 15 + plusOnly(3), 5, 100, 4, { squad: PLUS ? 30 : 26, weapon: [3, 0], armor: [2, 3] }),
   { name: "badger stronghold", kind: "badger", spot: [.87, .81], level: 4, radius: 530,
     defenders: [[...CHIEFTAIN_POST, "chieftain"], ...patrol(6, { wall: BADGER_WALL }, "shieldbearer", 3), ...inTents(BADGER_TENTS, 14, PLUS ? 4 : 3),
       ...[-60, -36, 36, 60].map(x => [x, -22, Math.abs(x) === 36 ? "shieldbearer" : undefined, "reserve"]),
       ...towerSpots(BADGER_WALL).map(([x, y]) => [x, y + 9, "archer", undefined, true])],
     hall: { kind: "keep", y: -60, size: 1, footprint: [[-160, -56], [160, -56], [160, 14], [-160, 14]] },
     wall: BADGER_WALL, tents: BADGER_TENTS, chieftainLevel: 5, loot: { food: 120, wood: 350, stone: 180, iron: 60 }, calls: { squad: PLUS ? 36 : 30, weapon: [4, 1], armor: [3, 3] } },
+  // Two small camps lie on the way to the harder ones: raccoons before the smaller village, and badgers before the stronghold. `stop`
+  // says which camp they come before, and how near and far from it they may lie.
+  ...(PLUS ? [] : [
+    { name: "raccoon camp", kind: "raccoon", stop: { before: 2, near: 1250, far: 2300 }, level: 3, radius: 150, defenders: [...patrol(3, { radius: 150 }, "trapper", 1), ...inTents(RAT_TENTS, 4, 1)],
+      tents: RAT_TENTS, loot: { food: 60, wood: 80, stone: 40, iron: 10 }, calls: { squad: 10, weapon: [1, 3], armor: [1, 3] } },
+    { name: "badger lookout", kind: "badger", stop: { before: 4, near: 1500, far: 2900 }, level: 4, radius: 170, restful: true, defenders: [...patrol(4, { radius: 170 }, "shieldbearer", 2), ...inTents(RAT_TENTS, 6, 3)],
+      tents: RAT_TENTS, loot: { food: 80, wood: 300, stone: 60, iron: 30 }, calls: { squad: 16, weapon: [2, 3], armor: [2, 3] } },
+  ]),
 ].map(camp => ({ ...camp, cleared: false, foughtAt: -Infinity }));
+const mainCamps = settlements.filter(camp => !camp.stop);
 const CAMP_SPACING = 1100;
+// In the normal game the far camps keep a longer walk between them, above all the villages and the stronghold.
+const FAR_CAMP_SPACING = 2080, STRONGHOLD_SPACING = 2910;
+const VEIN_FROM_PACKS = 700;
 const CAMP_EDGE = 260; // open land between a camp's clearing and the edge of the map
 // A wall around a camp, in pieces: open gates in the front, both sides and the back (`back` is its middle), and a taller post at each corner and gate.
 const WALL_PIECE = 48;
@@ -1142,6 +1158,8 @@ function wallPieces({ x, y, wall }) {
   }
   return pieces;
 }
+// How a save names a camp, or an enemy's site.
+const siteName = ({ kind, x, y }) => `${kind} ${Math.round(x)},${Math.round(y)}`;
 // A saved village keeps its camps where they were. One saved before these camps existed gets them clear of what it has built.
 const loadedVillage = !freshStart && savedVillage?.map === GAME_NUMBER ? savedVillage : null;
 const settledSpots = loadedVillage ? [loadedVillage.king, ...loadedVillage.sites] : [];
@@ -1161,11 +1179,80 @@ function campFits(x, y, radius) {
   }
   return true;
 }
+// The way the King walks between two places, over the bridges that make it shortest, as points STEP apart. It ignores trees and
+// rocks, which only shift it a little, so it takes far less time than findFoxPath and can be asked before the woods are there.
+const WAY_STEP = 60;
+function wayOverBridges(from, to) {
+  const dry = (a, b) => {
+    const parts = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 30);
+    for (let i = 1; i < parts; i++) if (inWater(a.x + (b.x - a.x) * i / parts, a.y + (b.y - a.y) * i / parts)) return false;
+    return true;
+  };
+  const ends = allBridges.flatMap(({ left, right, top, bottom }) => right - left > bottom - top
+    ? [{ x: left - 20, y: (top + bottom) / 2 }, { x: right + 20, y: (top + bottom) / 2 }]
+    : [{ x: (left + right) / 2, y: top - 20 }, { x: (left + right) / 2, y: bottom + 20 }]);
+  const open = [{ x: from.x, y: from.y, walked: 0, last: null }, ...ends.map(end => ({ ...end, walked: Infinity, last: null })), { x: to.x, y: to.y, walked: Infinity, last: null }];
+  const goal = open.at(-1);
+  while (open.length) {
+    const next = open.reduce((best, place) => place.walked < best.walked ? place : best);
+    if (next === goal || next.walked === Infinity) break;
+    open.splice(open.indexOf(next), 1);
+    for (const place of open) {
+      const walked = next.walked + Math.hypot(place.x - next.x, place.y - next.y);
+      if (walked < place.walked && dry(next, place)) Object.assign(place, { walked, last: next });
+    }
+  }
+  const way = [];
+  for (let place = goal; place.last; place = place.last) {
+    const { x, y } = place.last, parts = Math.ceil(Math.hypot(place.x - x, place.y - y) / WAY_STEP);
+    for (let i = parts; i > 0; i--) way.unshift({ x: x + (place.x - x) * i / parts, y: y + (place.y - y) * i / parts });
+  }
+  return way;
+}
+// The ways the player walks in a normal game: from home to each far camp, and from the villages on to the stronghold.
+let campWays = [];
+function findCampWays() {
+  const [, , smaller, larger, fort] = mainCamps;
+  const walks = [...mainCamps.slice(1).map(camp => [clearing, camp]), [smaller, fort], [larger, fort]];
+  campWays = walks.map(([from, to]) => ({ to, way: wayOverBridges(from, to) }));
+}
+// A small camp goes on a way to the camp it comes before, or beside one, in the middle of the distance it may have. With no room it
+// looks farther from the way, and then nearer and farther from that camp. Returns whether it found a place.
+function placeStop(camp) {
+  const { before, near, far } = camp.stop, end = mainCamps[before];
+  const ways = campWays.filter(({ to }) => to === end || before === 2 && to === mainCamps[3]);
+  for (const [beside, slack] of [[260, 0], [520, 0], [800, 200], [1100, 500]]) {
+    let best = null;
+    for (const { way } of ways) for (const point of way) for (let i = 0; i <= 8; i++) {
+      const x = Math.round(point.x + (i && Math.cos(i * Math.PI / 4) * beside)), y = Math.round(point.y + (i && Math.sin(i * Math.PI / 4) * beside));
+      const away = Math.hypot(x - end.x, y - end.y), score = Math.abs(away - (near + far) / 2) + (i && 60);
+      if (away < near - slack / 2 || away > far + slack || best && score >= best.score) continue;
+      if (settlements.some(other => other.x !== undefined && Math.hypot(other.x - x, other.y - y) < other.radius + camp.radius + 700) ||
+        loadedVillage?.packs?.some(pack => Math.hypot(pack.x - x, pack.y - y) < camp.radius + 550) ||
+        loadedVillage?.veins?.some(vein => Math.hypot(vein.x - x, vein.y - y) < VEIN_FROM_PACKS)) continue;
+      const room = camp.radius + CAMP_EDGE;
+      if (x < WORLD.left + room || x > WORLD.right - room || y < WORLD.top + room || y > WORLD.bottom - room || !campFits(x, y, camp.radius)) continue;
+      best = { x, y, score };
+    }
+    if (best) { camp.x = best.x; camp.y = best.y; return true; }
+  }
+  return false;
+}
+// A village saved with these camps keeps them as they were. An older one gets those that still lie ahead, where there is room.
+function placeStops() {
+  if (PLUS) return;
+  findCampWays();
+  for (const camp of settlements.filter(camp => camp.stop)) {
+    const before = mainCamps[camp.stop.before], saved = loadedVillage?.stops?.[camp.name];
+    if (saved) Object.assign(camp, saved);
+    else if (loadedVillage && (loadedVillage.stops || loadedVillage.settlements?.[siteName(before)]?.cleared) || !placeStop(camp)) settlements.splice(settlements.indexOf(camp), 1);
+  }
+}
 // Each camp goes near its spot, a little off it in a new way each game and farther off until it fits. Farther camps are
 // larger and harder to fit, so they choose first.
 function placeSettlements() {
-  if (loadedVillage?.camps?.length === settlements.length) {
-    settlements.forEach((camp, index) => Object.assign(camp, loadedVillage.camps[index]));
+  if (loadedVillage?.camps?.length === mainCamps.length) {
+    mainCamps.forEach((camp, index) => Object.assign(camp, loadedVillage.camps[index]));
     return;
   }
   const camps = settlements.filter(camp => camp.spot), [, one, other] = camps;
@@ -1173,7 +1260,7 @@ function placeSettlements() {
     // One camp in each corner, in a new order every game. The distances keep the camps in their usual order.
     const corners = [[1, 1], [1, -1], [-1, 1], [-1, -1]].map((corner, i) => ({ corner, turn: chance(i, 0, 57) })).sort((a, b) => a.turn - b.turn);
     camps.forEach((camp, i) => { camp.spot = [[.46, .5], [.63, .6], [.63, .6], [.78, .72]][i].map((share, axis) => share * corners[i].corner[axis]); });
-  } else if (chance(0, 0, 50) < .5) [one.spot, other.spot] = [other.spot, one.spot];
+  } else [one.spot, other.spot] = chance(0, 0, 50) < .5 ? [[.58, .13], [.42, .84]] : [[.3, .7], [.74, .14]]; // the smaller village is the nearer one
   for (const [number, camp] of [...camps.entries()].reverse()) {
     for (let attempt = 0; attempt < 5000 && camp.x === undefined; attempt++) {
       const wander = .1 + attempt * .0002;
@@ -1181,11 +1268,17 @@ function placeSettlements() {
       const x = Math.round(townHall.x + across), y = Math.round(townHall.y + down), room = camp.radius + CAMP_EDGE;
       if (x < WORLD.left + room || x > WORLD.right - room || y < WORLD.top + room || y > WORLD.bottom - room) continue;
       if (!OLD_LAYOUT && attempt < 2500 && threatAt(x, y) !== camp.level) continue;
-      if (campFits(x, y, camp.radius)) Object.assign(camp, { x, y });
+      if (!PLUS && attempt < 4000 && camps.some(other => other.x !== undefined &&
+        Math.hypot(other.x - x, other.y - y) < (other.wall?.kind === "rampart" ? STRONGHOLD_SPACING : FAR_CAMP_SPACING))) continue;
+      if (!campFits(x, y, camp.radius)) continue;
+      // Bridges can make the nearer village the longer walk.
+      if (!PLUS && attempt < 4000 && camp === one && wayOverBridges(clearing, { x, y }).length >= wayOverBridges(clearing, other).length) continue;
+      Object.assign(camp, { x, y });
     }
   }
 }
 placeSettlements();
+placeStops();
 const COMPASS = ["east", "southeast", "south", "southwest", "west", "northwest", "north", "northeast"];
 const compassFromHall = ({ x, y }) => COMPASS[Math.round(Math.atan2(y - townHall.y, x - townHall.x) / (Math.PI / 4)) + 8 & 7];
 for (const camp of settlements) {
@@ -1199,7 +1292,7 @@ for (const camp of settlements) {
 
 // Ore veins wait out on the map, the same way from the start of a game, until the King finds them. Wild animals guard
 // each one, and beating them all wins its iron. Three veins make up the iron that raids leave short.
-const VEIN_IRON = 10, VEIN_RADIUS = 120, VEIN_SPACING = 1500, VEIN_FROM_PACKS = 700;
+const VEIN_IRON = 10, VEIN_RADIUS = 120, VEIN_SPACING = 1500;
 const VEINS = [
   { level: 2, guards: ["weasel", "porcupine", "weasel", "weasel"] },
   { level: 3, guards: ["weasel", "bear", "weasel", "weasel", "bear", "weasel"] },
@@ -3317,11 +3410,11 @@ function combatMove(unit, target, dt, speed, stop) {
 // Wild packs live between the camps, each kind on its own land. `sizes` is how many live together at each level. Every game puts them in new places.
 // The numbers are guesses, to tune in play.
 const WILD_PACKS = [
-  { kind: "weasel", land: LANDS.woods, sizes: { 2: [4, 5], 3: [7, 8] } },
-  { kind: "porcupine", land: LANDS.meadow, sizes: { 2: [1, 1], 3: [2, 3] } },
+  { kind: "weasel", land: LANDS.woods, sizes: PLUS ? { 2: [4, 5], 3: [7, 8] } : { 2: [4, 5], 3: [6, 7], 4: [8, 9] } },
+  { kind: "porcupine", land: LANDS.meadow, sizes: PLUS ? { 2: [1, 1], 3: [2, 3] } : { 2: [1, 1], 3: [2, 3], 4: [3, 4] } },
   { kind: "hawk", land: LANDS.hills, sizes: { 2: [1, 2], 3: [3, 4], 4: [4, 5] } },
 ];
-const PACK_SPACING = 1200, TRAIL_WIDTH = 450, PACK_SEARCH_STEP = 300;
+const PACK_SPACING = PLUS ? 1200 : 1000, TRAIL_WIDTH = 450, PACK_SEARCH_STEP = 300;
 const awayFromBounds = (x, y, { left, right, top, bottom }) => Math.hypot(x - clamp(x, left, right), y - clamp(y, top, bottom));
 // Whether a pack fits here: on open ground, clear of the map's edge, of bridges, and of the land a camp chases over.
 const packFits = (x, y, occupied = settledSpots) => canStand(x, y, 60) &&
@@ -3330,12 +3423,28 @@ const packFits = (x, y, occupied = settledSpots) => canStand(x, y, 60) &&
   !occupied.some(spot => Math.hypot(spot.x - x, spot.y - y) < 450) &&
   !oreVeins.some(vein => Math.hypot(vein.x - x, vein.y - y) < VEIN_FROM_PACKS) &&
   !allBridges.some(bridge => awayFromBounds(x, y, bridge) < 260);
-// Whether a spot lies along the straight way from the town hall to a camp, where the player is likely to pass.
-const nearTrail = (x, y) => settlements.some(camp => {
+// Whether the player is likely to pass near a spot: beside the ways over the bridges, or in New game plus beside the straight way from
+// the town hall to a camp.
+const nearTrail = (x, y) => !PLUS ? campWays.some(({ way }) => way.some(point => Math.hypot(point.x - x, point.y - y) < TRAIL_WIDTH)) : settlements.some(camp => {
   const dx = camp.x - townHall.x, dy = camp.y - townHall.y;
   const along = clamp(((x - townHall.x) * dx + (y - townHall.y) * dy) / (dx * dx + dy * dy), 0, 1);
   return Math.hypot(x - townHall.x - along * dx, y - townHall.y - along * dy) < TRAIL_WIDTH;
 });
+// In the normal game packs first settle beside the ways the player walks, near enough to be seen in passing: the way to the
+// stronghold gets its packs first.
+function packsBesideWays() {
+  const packs = [];
+  for (const [number, { way }] of [...campWays].reverse().entries()) for (const [step, point] of way.entries()) for (let attempt = 0; attempt < 16; attempt++) {
+    const at = number * 1000 + step, angle = chance(at, attempt, 64) * Math.PI * 2, away = 100 + chance(at, attempt, 65) * 200;
+    const x = Math.round(point.x + Math.cos(angle) * away), y = Math.round(point.y + Math.sin(angle) * away), level = threatAt(x, y), land = landAt(x, y);
+    const wild = WILD_PACKS.find(item => item.sizes[level] && item.land === land);
+    if (!wild || packs.some(pack => Math.hypot(pack.x - x, pack.y - y) < PACK_SPACING) || !packFits(x, y)) continue;
+    const [least, most] = wild.sizes[level];
+    packs.push({ kind: wild.kind, x, y, count: least + Math.floor(chance(at, attempt, 62) * (most - least + 1)) });
+    break;
+  }
+  return packs;
+}
 // The packs share the land out, spots along the ways to the camps first: the kind with the fewest packs so far takes the next spot, until no more fit
 // PACK_SPACING apart. A saved village keeps its packs where they were.
 function placeWildPacks() {
@@ -3345,15 +3454,17 @@ function placeWildPacks() {
     for (let column = Math.floor(WORLD.left / PACK_SEARCH_STEP); column * PACK_SEARCH_STEP < WORLD.right; column++) {
       const x = Math.round((column + chance(column, row, 60)) * PACK_SEARCH_STEP), y = Math.round((row + chance(column, row, 61)) * PACK_SEARCH_STEP);
       const level = threatAt(x, y), hunters = WILD_PACKS.filter(({ sizes }) => sizes[level]);
-      // At level 4 only hawks are left, and they hunt over every kind of land.
-      const wild = level === 4 ? hunters[0] : hunters.find(({ land }) => land === landAt(x, y));
+      // In New game plus only hawks are left at level 4, and they hunt over every kind of land.
+      const wild = PLUS && level === 4 ? hunters[0] : hunters.find(({ land }) => land === landAt(x, y));
       if (!wild || !packFits(x, y)) continue;
       const [least, most] = wild.sizes[level];
       spots.push({ kind: wild.kind, x, y, count: least + Math.floor(chance(column, row, 62) * (most - least + 1)), turn: chance(column, row, 63) + (nearTrail(x, y) ? 0 : 1) });
     }
   }
   spots.sort((a, b) => a.turn - b.turn);
-  const packs = [], packsOf = kind => packs.filter(pack => pack.kind === kind).length;
+  const packs = PLUS ? [] : packsBesideWays();
+  spots = spots.filter(spot => packs.every(pack => Math.hypot(spot.x - pack.x, spot.y - pack.y) >= PACK_SPACING));
+  const packsOf = kind => packs.filter(pack => pack.kind === kind).length;
   while (spots.length) {
     const next = spots[0].turn < 1 ? spots.filter(spot => spot.turn < 1) : spots;
     const fewest = Math.min(...next.map(spot => packsOf(spot.kind)));
@@ -3573,8 +3684,8 @@ const groupLabel = enemy => { const group = groupOf(enemy); return group.find(ot
 // Whether the King's squad would probably lose to an enemy and everyone who fights beside it. It weighs how fast each side
 // wears the other down against how much each can take, so it is a rough guess: the ground and the dodging decide the rest.
 // The estimate runs low against a camp, so its sign waits for a lower one. These come from scripted fights.
-const DANGER_BELOW = { wild: .8, rat: .65, raccoon: .65, badger: .45 }, DANGER_LINGERS = .05, SQUAD_RANGE = 600;
-const dangerBelow = enemy => enemy.site.settlement ? DANGER_BELOW[enemy.kind] ?? DANGER_BELOW.wild : DANGER_BELOW.wild;
+const DANGER_BELOW = { wild: .8, small: .65, rat: .65, raccoon: .65, badger: .45 }, DANGER_LINGERS = .05, SQUAD_RANGE = 600;
+const dangerBelow = enemy => enemy.site.settlement?.stop ? DANGER_BELOW.small : enemy.site.settlement ? DANGER_BELOW[enemy.kind] ?? DANGER_BELOW.wild : DANGER_BELOW.wild;
 // Fighters fall one by one, and each who falls stops hitting. So many small fighters get less out of the same strength
 // than one big animal, which hits as hard as ever until it drops. One fighter gives 1, and a large group nears a half.
 const lastingPower = units => {
@@ -4332,22 +4443,37 @@ function guardSpot(fox, fighters, fire) {
   return { x: fire.x + Math.cos(angle) * fire.rx * reach, y: fire.y + Math.sin(angle) * fire.ry * reach };
 }
 
+// Following the King, the whole squad fights as soon as one of its warriors does, and stops once he is FIGHT_DISENGAGE_RANGE
+// away. `combat.skirmish` is one of the enemies in that fight, and the rest of its band belongs to it.
+const isHunted = (enemy, leader) => enemy.hp > 0 && Math.hypot(enemy.x - leader.x, enemy.y - leader.y) < FIGHT_DISENGAGE_RANGE &&
+  Math.hypot(enemy.x - guardedSpot(enemy).x, enemy.y - guardedSpot(enemy).y) < chaseRange(enemy);
+function drawsIn(fox, enemy, leader) {
+  const toLeader = Math.hypot(enemy.x - leader.x, enemy.y - leader.y);
+  return Math.hypot(enemy.x - fox.x, enemy.y - fox.y) < (isSettler(enemy) && !enemy.target ? SETTLER_NOTICE_RANGE : AUTO_FIGHT_WARRIOR_RANGE) &&
+    (toLeader < AUTO_FIGHT_KING_RANGE || enemy.target === fox) && isHunted(enemy, leader);
+}
+function updateSkirmish(squad, enemies, leader) {
+  if (combat.order !== "follow" || inClearing(leader)) { combat.skirmish = null; return; }
+  if (combat.skirmish) combat.skirmish = groupOf(combat.skirmish).find(enemy => enemies.includes(enemy) && isHunted(enemy, leader)) ?? null;
+  combat.skirmish ??= enemies.find(enemy => squad.some(fox => !outOfReach(enemy, fox) && drawsIn(fox, enemy, leader))) ?? null;
+}
+
 // In a raid, each warrior stays with one opponent until it falls, and then takes the nearest that isn't crowded. The enemy
 // the player chose comes first. A whole squad running from one enemy to the next would be a scramble.
-function opponentFor(fox, ordered, fighters) {
-  if (!bandOf(ordered)) return ordered;
+function opponentFor(fox, enemy, fighters, ordered = enemy, allows = () => true) {
+  if (!bandOf(enemy)) return enemy;
   const archer = fox.assignment === "archer", away = enemy => Math.hypot(enemy.x - fox.x, enemy.y - fox.y);
   const current = fox.opponent;
-  if (current?.hp > 0 && !current.inside && bandOf(current) === bandOf(ordered) &&
+  if (current?.hp > 0 && !current.inside && bandOf(current) === bandOf(enemy) && allows(current) &&
       combat.enemies.includes(current) && away(current) < (archer ? ARCHER_RANGE : 90)) return current;
   const cost = enemy => {
     const crowd = fighters.filter(unit => unit !== fox && unit.opponent === enemy && unit.assignment === fox.assignment).length;
     return away(enemy) + crowd * (archer ? 15 : 45) - (enemy === ordered ? 150 : 0) + (archer && stopsArrows(enemy, fox) ? 250 : 0) + (enemy !== ordered && isGuarded(enemy) ? 250 : 0);
   };
-  let best = outOfReach(ordered, fox) ? null : ordered, least = Infinity;
-  for (const enemy of groupOf(ordered)) {
-    const price = enemy.hp > 0 && !outOfReach(enemy, fox) ? cost(enemy) : Infinity;
-    if (price < least) { best = enemy; least = price; }
+  let best = !ordered || outOfReach(ordered, fox) ? null : ordered, least = Infinity;
+  for (const other of groupOf(enemy)) {
+    const price = other.hp > 0 && !outOfReach(other, fox) && allows(other) ? cost(other) : Infinity;
+    if (price < least) { best = other; least = price; }
   }
   return fox.opponent = best;
 }
@@ -4515,8 +4641,6 @@ function updateCombat(dt) {
   updateTowers();
   updateMilitia(dt);
   const enemies = [...activeEnemies()], leader = squadLeader();
-  const nearestEnemy = (unit, range) => enemies.filter(e => e.hp > 0 && !outOfReach(e, unit) && Math.hypot(e.x-unit.x,e.y-unit.y) < range)
-    .sort((a,b) => Math.hypot(a.x-unit.x,a.y-unit.y)-Math.hypot(b.x-unit.x,b.y-unit.y))[0] || null;
   const fighters = workers.filter(fox => isWarrior(fox) && !isAboard(fox));
   const dist = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
   const squad = fighters.filter(fox => !fox.guard), guards = fighters.filter(fox => fox.guard);
@@ -4556,6 +4680,15 @@ function updateCombat(dt) {
     unit.combatPath = null;
     needsDraw = true;
   }
+  updateSkirmish(squad, enemies, leader);
+  // Someone attacked by another group deals with that first. The others join the fight that is on.
+  const joinsAgainst = fox => {
+    const { skirmish } = combat, allows = enemy => isHunted(enemy, leader);
+    if (!skirmish) return null;
+    const own = enemies.filter(e => !outOfReach(e, fox) && drawsIn(fox, e, leader)).sort((a, b) => dist(a, fox) - dist(b, fox))[0];
+    if (own && !groupOf(skirmish).includes(own)) return own;
+    return outOfReach(skirmish, fox) && !bandOf(skirmish) ? null : opponentFor(fox, skirmish, fighters, null, allows);
+  };
   for (const fox of fighters) {
     if (fox.push) continue;
     const onGuard = defending || fox.guard;
@@ -4567,13 +4700,10 @@ function updateCombat(dt) {
       updateHop(fox, false, dt, false);
       continue;
     }
-    const fighting = combat.order === "follow" || combat.order === "fight";
     if (dodge(fox, dt)) continue;
     const ordered = combat.order === "fight" && !fox.guard && enemies.includes(combat.fightTarget) ? combat.fightTarget : null;
-    const boar = ordered ? opponentFor(fox, ordered, fighters) : onGuard ? (fox.guard ? homeIntruders : intruders).filter(e => !outOfReach(e, fox)).sort((a, b) => dist(a, fox) - dist(b, fox))[0] : nearestEnemy(fox, 450);
-    const orderedTarget = Boolean(ordered);
-    const engage = boar && boar.hp > 0 && (onGuard || fighting && (orderedTarget ||
-      (dist(fox,boar) < (isSettler(boar) && !boar.target ? SETTLER_NOTICE_RANGE : AUTO_FIGHT_WARRIOR_RANGE) && dist(leader,boar) < AUTO_FIGHT_KING_RANGE && dist(boar,guardedSpot(boar)) < chaseRange(boar))));
+    const boar = ordered ? opponentFor(fox, ordered, fighters) : onGuard ? (fox.guard ? homeIntruders : intruders).filter(e => !outOfReach(e, fox)).sort((a, b) => dist(a, fox) - dist(b, fox))[0] : joinsAgainst(fox);
+    const engage = boar && boar.hp > 0;
     if (engage) {
       const archer = fox.assignment === "archer", range = archer ? ARCHER_RANGE : boar.radius+fox.radius+8;
       const blocked = () => archer && !clearShot(fox, boar);
@@ -8697,7 +8827,7 @@ const EVENT_NEAR = 900, EVENT_FAR = 2500; // how far to walk to one from the Kin
 const GROVE_TREES = 6, GROVE_WOOD = 100, RESCUED = 3;
 // How tough the animals are and how much is won both follow the number of settlements cleared.
 const campsCleared = () => settlements.filter(camp => camp.cleared).length;
-const eventLevel = () => [1, 1, 2, 3, 3, 4][campsCleared()] ?? 4;
+const eventLevel = () => [1, 1, 2, 3, 3, 4][mainCamps.filter(camp => camp.cleared).length] ?? 4;
 // No hawks here, since a squad without archers couldn't beat them before the time runs out.
 const STRANDED_GUARDS = {
   1: ["boar", "wildcat", "boar"],
@@ -9600,7 +9730,6 @@ let savedAt = 0, saving = !TEST_MAP;
 const pick = (item, names) => Object.fromEntries(names.filter(name => item[name] !== undefined).map(name => [name, item[name]]));
 const WORKER_FIELDS = ["name", "x", "y", "facing", "assignment", "parking", "returnHome", "idleReason", "auto", "hp", "maxHp", "guard"];
 const BOAT_FIELDS = ["x", "y", "angle", "aboard", "sailingHome", "perch"];
-const siteName = ({ kind, x, y }) => `${kind} ${Math.round(x)},${Math.round(y)}`;
 
 function describeVillage() {
   const farms = completedFarms();
@@ -9624,7 +9753,8 @@ function describeVillage() {
     bronzeIron: true, // saved since bronze gear costs iron and camps give more of it
     enemies: Object.fromEntries(enemySites.map(site => [siteName(site), { respawnAt: site.respawnAt, home: site.home,
       discovered: combat.discovered.has(site), beaten: site.beaten, fellAt: site.enemy ? undefined : site.fellAt, alive: site.enemy && site.enemy.hp > 0 ? pick(site.enemy, ["x", "y", "hp"]) : null }])),
-    camps: settlements.map(camp => pick(camp, ["x", "y"])),
+    camps: mainCamps.map(camp => pick(camp, ["x", "y"])),
+    stops: Object.fromEntries(settlements.filter(camp => camp.stop).map(camp => [camp.name, pick(camp, ["x", "y"])])),
     bases: bases.slice(1).map(({ camp, progress }) => ({ camp: settlements.indexOf(camp), progress })),
     guard: bases.findIndex(base => base.fire === guardedFire),
     guardedRest: settlements.findIndex(camp => camp.rest?.fire === guardedFire),
