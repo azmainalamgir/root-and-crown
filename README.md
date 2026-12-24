@@ -239,6 +239,8 @@ The scripted squad targets are 4 swordsmen and 3 archers with level-three stone 
 
 A raccoon chieftain takes half damage while three or more of his fighters stand (`isGuarded`), shown by a shield over his head. Warriors leave him for last unless the player orders them to attack him.
 
+In the normal game each raccoon village brings a choice of two **gifts**, and the one left behind is gone for that game (`PERKS`). The smaller village offers Swift march (the King and his squad walk 15% faster) or Trail rations (2 health per second for everyone in the squad, from 5 seconds after the last blow). The larger one offers Shield wall (swordsmen take 15% less damage) or Quick arrows (archers shoot 20% faster). The last two are kept small and about equal, so that the stronghold stays as hard as it was. The choice waits until the fight is over, and a game that is already won brings none. New game plus has its perks instead.
+
 A beaten raccoon village or badger lookout keeps its campfire burning (`restFires`), where warriors heal for free until a town hall is built at the village. Set `restful` on another camp to give it one too.
 
 At a walled camp, **Fall back** appears once a fight has cost half the squad. The King then leads the squad to the nearest campfire until the player steers him, and only the camp he left gives chase. The defenders beaten in such a fight stay beaten. After any other fight each one returns `WALLED_RETURN` seconds after it fell, however often the squad attacks (`reinforceWalled`).

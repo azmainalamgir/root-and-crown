@@ -3872,9 +3872,9 @@ function fightOdds(enemy) {
   // Each side spreads its blows over the other, in proportion to health.
   if (!squadHealth) return 0;
   const squadPower = sum(foes, foe => foe.hp / (isGuarded(foe) ? GUARDED_SHARE : 1) / foeHealth *
-    sum(squad, fox => outOfReach(foe, fox) ? 0 : hitDamage(attackAgainst(fox.assignment, foe), foe.defense) / ATTACK_SECONDS *
+    sum(squad, fox => outOfReach(foe, fox) ? 0 : hitDamage(attackAgainst(fox.assignment, foe), foe.defense) / shotSeconds(fox.assignment) *
       (foe.role === "shieldbearer" && fox.assignment === "archer" ? SHIELD_LETS_THROUGH : 1)));
-  const allHealth = sum(squad, fox => fox.hp), foePower = sum(squad, fox => fox.hp / allHealth *
+  const allHealth = sum(squad, fox => fox.hp), foePower = sum(squad, fox => fox.hp / allHealth * wallShare(fox.assignment) *
     sum(foes, foe => {
       const slam = slamBase(foe), defense = defenseOf(fox.assignment);
       return hitDamage(foe.attack, defense) / ENEMY_KINDS[foe.kind].interval +
@@ -4089,7 +4089,7 @@ function updateSnares(fighters) {
       fox.heldUntil = snare.goneAt;
       fox.combatPath = fox.dodging = null;
       fox.glide = fox.fightPace = 0;
-      const damage = Math.min(fox.hp - 1, hitDamage(SNARE_ATTACK + (snare.camp.level - 1) * LEVEL_POINTS, defenseOf(fox.assignment)));
+      const damage = Math.min(fox.hp - 1, hitDamage(SNARE_ATTACK + (snare.camp.level - 1) * LEVEL_POINTS, defenseOf(fox.assignment)) * wallShare(fox.assignment));
       if (damage > 0) { fox.hp -= damage; fox.hurtUntil = villageTime + .18; }
     }
     if (!combat.snareNoticed) {
@@ -4964,7 +4964,7 @@ function updateCombat(dt) {
         fox.aim = { x: (boar.x - fox.x) / distance, y: (boar.y - fox.y) / distance };
         fox.attackUntil = villageTime + SWING_SECONDS;
         // Varied, so that a squad doesn't swing in step. An archer with an enemy at close quarters shoots more slowly.
-        fox.attackAt = villageTime + ATTACK_SECONDS + (Math.random() - .5) * .12 + (archer && distance < ARCHER_CROWDED ? .45 : 0);
+        fox.attackAt = villageTime + shotSeconds(fox.assignment) + (Math.random() - .5) * .12 + (archer && distance < ARCHER_CROWDED ? .45 : 0);
         if (archer) {
           arrows.push({x:fox.x,y:fox.y,target:boar,from:fox,attack:attackOf("archer"),life:2,share:strikesFirst(fox)});
         } else {
@@ -4983,7 +4983,7 @@ function updateCombat(dt) {
       const spot = formationSpot(fox,squad), lag=Math.min(1,dist(fox,spot)/100);
       // Catching up is a brisk run, faster than the King but slow enough to follow by eye. Only those left far behind hurry more.
       const far=dist(fox,leader)>800 ? 1.4 : 1;
-      followMove(fox, spot, dt, Math.min(WARRIOR_SPEED*far*(1+CATCH_UP*lag), dist(fox,spot)*FOLLOW_SETTLE));
+      followMove(fox, spot, dt, Math.min(WARRIOR_SPEED*marchBoost()*far*(1+CATCH_UP*lag), dist(fox,spot)*FOLLOW_SETTLE));
       if (dist(fox,spot)<=7 && kingHeading.x) fox.facing=Math.sign(kingHeading.x);
     }
     updateHop(fox, Boolean(engage), dt, Boolean(engage));
@@ -5239,22 +5239,34 @@ const repairCost = site => Math.round(buildings.find(({ kind }) => kind === site
 
 // Perks: after each camp but the stronghold, the player picks one that lasts for this village. Rat camps give one for the
 // village, and raccoon villages one for all warriors of a kind, never for a single warrior.
-const PERKS = {
+// In the normal game the two raccoon villages each offer a pair of gifts instead, and the one left behind is gone for that game.
+const PERKS = PLUS ? {
   militia: { camp: "rat", name: "Militia", text: "Up to 6 villagers fight raiders. None die." },
   walls: { camp: "rat", name: "Sturdy walls", text: "Half the damage to buildings, half the repair cost." },
   towers: { camp: "rat", name: "Watchful towers", text: "Towers shoot 30% farther. Warnings come 15 seconds sooner." },
   thorns: { camp: "raccoon", name: "Thorned armor", text: "Enemies lose 4 health when they hit a warrior." },
   piercing: { camp: "raccoon", name: "Piercing arrows", text: "Arrows also hit the enemy behind, for half." },
   strike: { camp: "raccoon", name: "First strike", text: "First hits do double. Ready again after 20 calm seconds." },
+} : {
+  march: { camp: "smaller", name: "Swift march", text: "The King and his squad walk 15% faster." },
+  rations: { camp: "smaller", name: "Trail rations", text: "The squad heals slowly between fights, anywhere." },
+  wall: { camp: "larger", name: "Shield wall", text: "Swordsmen take 15% less damage." },
+  volley: { camp: "larger", name: "Quick arrows", text: "Archers shoot 20% faster." },
 };
 const perks = new Set();
 const MILITIA_MOST = 6, MILITIA_REACH = 450, MILITIA_HEALTH = 60, MILITIA_ATTACK = 10;
 const THORNS = 4, PIERCE_REACH = 90, PIERCE_WIDTH = 28, CALM_SECONDS = 20;
 const raidWarning = () => RAID_WARNING + (perks.has("towers") ? 15 : 0);
 const towerRange = () => TOWER_RANGE * (perks.has("towers") ? 1.3 : 1);
-// The kind of camp a perk is still owed for, if any.
+const marchBoost = () => perks.has("march") ? 1.15 : 1;
+const RATIONS_PER_SECOND = 2, RATIONS_AFTER = 5; // healing on the way, once this long has passed since the last blow
+const wallShare = job => job === "swordsman" && perks.has("wall") ? .85 : 1;
+const shotSeconds = job => ATTACK_SECONDS / (job === "archer" && perks.has("volley") ? 1.2 : 1);
+// The kind of camp a perk is still owed for, if any. A game that is already won owes no more gifts.
+const giftCamps = { smaller: () => mainCamps[2], larger: () => mainCamps[3] };
 const owedPerk = () => PLUS ? ["rat", "raccoon"].find(kind => settlements.filter(camp => camp.kind === kind && camp.cleared).length >
-  [...perks].filter(perk => PERKS[perk].camp === kind).length) : undefined;
+  [...perks].filter(perk => PERKS[perk].camp === kind).length)
+  : stronghold.cleared ? undefined : Object.keys(giftCamps).find(kind => giftCamps[kind]().cleared && ![...perks].some(perk => PERKS[perk].camp === kind));
 // Whether this hit is a warrior's first after a calm spell. Hitting or being hit starts the wait again.
 function strikesFirst(fox) {
   const first = perks.has("strike") && villageTime - (fox.foughtAt ?? -Infinity) >= CALM_SECONDS;
@@ -5301,7 +5313,7 @@ function updateMilitia(dt) {
     if (away(foe) > range || villageTime < fox.attackAt) continue;
     fox.facing = foe.x >= fox.x ? 1 : -1;
     fox.attackUntil = villageTime + SWING_SECONDS;
-    fox.attackAt = villageTime + ATTACK_SECONDS + (Math.random() - .5) * .12;
+    fox.attackAt = villageTime + shotSeconds(fox.assignment) + (Math.random() - .5) * .12;
     hitEnemy(foe, MILITIA_ATTACK + upgradePoints("swordsman", "weapon"), fox);
   }
   needsDraw = true;
@@ -5547,7 +5559,7 @@ const armorOf = unit => unit === king || unit.militia ? 0 : defenseOf(unit.assig
 function applyEnemyStrike(enemy, target, fighters, attack = enemy.attack) {
   if (target !== king && !workers.includes(target)) return; // another blow felled them this same frame
   if (target.assignment === "archer") target.backUntil = villageTime + ARCHER_BACK_SECONDS;
-  const damage = hitDamage(attack, armorOf(target));
+  const damage = hitDamage(attack, armorOf(target)) * wallShare(target.assignment);
   target.hp -= damage;
   target.hurtUntil = villageTime + .18;
   combat.lastBlowAt = villageTime;
@@ -5630,6 +5642,15 @@ function fightBoar(target = null) {
   // A fresh route lets warriors react immediately to a new command.
   for (const fox of workers.filter(isWarrior)) { fox.combatPath = fox.opponent = null; fox.backUntil = fox.noWayUntil = 0; }
   needsDraw = true;
+}
+// Trail rations: the King and his warriors heal a little wherever they are, while nobody fights.
+function healOnTheWay(dt) {
+  if (!perks.has("rations") || combat.order === "fight" || villageTime - combat.lastBlowAt < RATIONS_AFTER) return;
+  for (const unit of [king, ...workers.filter(isWarrior)]) {
+    if (unit.hp >= unit.maxHp || unit.healing) continue;
+    unit.hp = Math.min(unit.maxHp, unit.hp + RATIONS_PER_SECOND * dt);
+    needsDraw = true;
+  }
 }
 function healWarriorsAtTownHall(dt) {
   const disturbed = raidersNear(); // nobody rests at the home campfire while raiders are in the village
@@ -5832,7 +5853,7 @@ function followWalkToBoat(dt) {
 }
 function walkAlong(trip, dt) {
   straightenPath(king, trip.path);
-  let left = WALK_SPEED * dt;
+  let left = WALK_SPEED * marchBoost() * dt;
   while (left > 0 && trip.path.length) {
     const [x, y] = trip.path[0], distance = Math.hypot(x - king.x, y - king.y), step = Math.min(left, distance);
     if (distance) {
@@ -6137,7 +6158,7 @@ function update(dt) {
     y += directions[code][1];
   }
   if (x || y) { const d = Math.hypot(x,y); kingHeading = {x:x/d,y:y/d}; }
-  const speed = WALK_SPEED * dt / Math.max(1, Math.hypot(x, y));
+  const speed = WALK_SPEED * marchBoost() * dt / Math.max(1, Math.hypot(x, y));
   if (x || y) boat.walk = fallingBack = null;
   if (flight.airborne) updateFlight(dt, x, y);
   else if (boat.aboard) sailBoat(dt, x, y);
@@ -6169,6 +6190,7 @@ function update(dt) {
   updateWorkers(dt);
   updateTrainingQueues();
   healWarriorsAtTownHall(dt);
+  healOnTheWay(dt);
   updateCombat(dt);
   updateEvents(dt);
   updateFinds();
@@ -10228,7 +10250,7 @@ const wholeMinutes = seconds => Math.max(1, Math.round(seconds / 60));
 // The land is grown while the page loads, so the switch for New game plus loads it again.
 // The choice of a perk waits until the fight is over, the camp's banner has been read and no menu is open.
 const perkDialog = document.querySelector("#perk-dialog"), PERK_DELAY = 5;
-const perkDue = () => PLUS && owedPerk() && !inFight() && !raid.party && !raid.coming && !placement && buildMenu.hidden && help.hidden &&
+const perkDue = () => owedPerk() && !inFight() && !raid.party && !raid.coming && !placement && buildMenu.hidden && help.hidden &&
   !villageDialog.open && banner.hidden && villageTime - Math.max(...settlements.filter(camp => camp.cleared).map(camp => camp.foughtAt ?? -Infinity)) > PERK_DELAY;
 function perkCard(perk, tag) {
   const card = document.createElement(tag), icon = document.createElement("span"), words = document.createElement("span");
@@ -10245,8 +10267,8 @@ function perkCard(perk, tag) {
 // `chosen` is the perk just picked, when another is owed at once, so that the second choice doesn't look like the first.
 function openPerks(chosen = null) {
   const kind = owedPerk(), owed = settlements.filter(camp => camp.cleared && camp !== stronghold).length - perks.size;
-  document.querySelector("#perk-title").textContent = chosen ? "Choose another perk" : "Choose a perk";
-  document.querySelector("#perk-intro").textContent = chosen ? `${PERKS[chosen].name} is yours. You cleared more than one camp, so pick ${owed > 1 ? owed + " more" : "one more"}.`
+  document.querySelector("#perk-title").textContent = `Choose ${chosen ? "another" : "a"} ${PLUS ? "perk" : "gift"}`;
+  document.querySelector("#perk-intro").textContent = !PLUS ? "Pick one. The other is gone for this game." : chosen ? `${PERKS[chosen].name} is yours. You cleared more than one camp, so pick ${owed > 1 ? owed + " more" : "one more"}.`
     : owed > 1 ? `Pick the first of ${owed}.` : "Pick one, for this village.";
   document.querySelector("#perk-choices").replaceChildren(...Object.keys(PERKS).filter(perk => PERKS[perk].camp === kind && !perks.has(perk)).map(perk => {
     const card = perkCard(perk, "button");
@@ -10361,7 +10383,7 @@ function describeVillage() {
     victorySeen: victory.seen,
     // An attack under way starts over with a new warning.
     raid: PLUS ? { nextAt: raid.coming || raid.party ? villageTime + 10 : raid.nextAt, hinted: raid.hinted } : undefined,
-    perks: PLUS ? [...perks] : undefined,
+    perks: [...perks],
     packs: wildPacks,
     settlements: Object.fromEntries(settlements.map(camp => [siteName(camp), { cleared: camp.cleared, spotted: camp.spotted, searched: camp.searched, foughtAt: camp.foughtAt, everHalved: camp.everHalved, torn: camp.torn }])),
     veins: oreVeins.map(vein => pick(vein, ["x", "y", "level", "claimed", "found", "marked"])),
