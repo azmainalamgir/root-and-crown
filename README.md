@@ -163,7 +163,7 @@ Five settlements can be raided. They are listed in `settlements` in `game.js`. T
 | Rat camp | South of home | 1 | 3 rats, one a slinger | 60, 60, 30, 25 |
 | Rat camp | On the way out, about 15 seconds from home | 2 | 11 rats, 8 of them in tents, 3 of those slingers | 80, 120, 60, 25 |
 | Raccoon village | Toward one side corner, about 28 seconds | 3 | A chieftain and 14 raccoons, 6 of them in tents and one a trapper | 120, 200, 100, 50 |
-| Larger raccoon village | Toward the other side corner, about 28 seconds | 3 | A chieftain and 25 raccoons, 15 of them in tents and 2 of them trappers | 120, 200, 100, 90 |
+| Larger raccoon village | Toward the other side corner, about 28 seconds | 3 | A chieftain and 25 raccoons, 15 of them in tents and 2 of them trappers | 120, 200, 100, 100 |
 | Badger stronghold | Near the opposite corner, about 40 seconds | 4 (chieftain 5) | A chieftain and 20 badgers, 10 of them in tents, 4 on towers and 3 with tall shields, then 4 more from the keep, 2 with tall shields | 120, 350, 180, 60 |
 
 Clearing the second rat camp frees 2 villagers, and the raccoon villages free 3 and 4 (`captives` in `settlements`). They walk home on their own and join the village even if it's full.

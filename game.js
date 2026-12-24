@@ -1032,7 +1032,7 @@ const settlements = [
   { name: "rat camp", kind: "rat", spot: [.28, .3], level: 2, radius: 160, base: "outpost", defenders: [...patrol(3, { radius: 160 }), ...inTents(RAT_TENTS, 8 + plusOnly(2), 3, "slinger")],
     tents: RAT_TENTS, loot: { food: 80, wood: 120, stone: 60, iron: 25 }, captives: 2, calls: { squad: PLUS ? 10 : 8, weapon: [1, 3], armor: [1, 3] } },
   raccoonVillage([.74, .14], 4, 1, 6 + plusOnly(2), 1, 50, 3, { squad: PLUS ? 24 : 20, weapon: [2, 3], armor: [2, 3] }),
-  raccoonVillage([.3, .8], 6, 2, 15 + plusOnly(3), 5, 90, 4, { squad: PLUS ? 30 : 26, weapon: [3, 0], armor: [2, 3] }),
+  raccoonVillage([.3, .8], 6, 2, 15 + plusOnly(3), 5, 100, 4, { squad: PLUS ? 30 : 26, weapon: [3, 0], armor: [2, 3] }),
   { name: "badger stronghold", kind: "badger", spot: [.87, .81], level: 4, radius: 530,
     defenders: [[0, 44, "chieftain"], ...patrol(6, { wall: BADGER_WALL }, "shieldbearer", 3), ...inTents(BADGER_TENTS, 10 + plusOnly(6), PLUS ? 4 : 3),
       ...[-60, -36, 36, 60].map(x => [x, -22, Math.abs(x) === 36 ? "shieldbearer" : undefined, "reserve"]),
