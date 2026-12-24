@@ -792,6 +792,20 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   .staff-label { margin-left: -5px; font-size: 15px; }
   .staff-label small { font-size: 11px; }
 }
+/* On wide windows the main buttons and their menus stand in the middle, and the actions beside them move up out of the way. */
+@media (min-width: 1000px) and (min-height: 471px) {
+  .main-nav, #build-menu, #village-dialog, #upgrade-tray, #placement-panel { left: 0; right: 0; width: fit-content; margin-inline: auto; }
+  #build-menu, #village-dialog, #upgrade-tray { width: 430px; }
+  #placement-panel { width: 360px; }
+  .context-actions { bottom: calc(var(--nav-height) + 34px); }
+  .game:has(#upgrade-tray:not([hidden])) .context-actions { visibility: hidden; }
+}
+/* The hint for the movement keys stands above the buttons, and above the actions too where they reach the middle. */
+@media (min-width: 641px) and (min-height: 471px) {
+  .movement-hint { bottom: calc(var(--above-nav) + 2px); }
+  .game:has(#upgrade-tray:not([hidden])) .movement-hint { display: none; }
+}
+@media (min-width: 641px) and (max-width: 1240px) and (min-height: 471px) { .movement-hint { bottom: calc(var(--above-nav) + 64px); } }
 /* One card at a time on phones. Expanded events temporarily take the goal's place. */
 @media (max-width: 640px), (max-height: 470px) and (pointer: coarse) {
   .hud:has(#quick-assign:not([hidden])) #game-notice:not(.in-fight),
