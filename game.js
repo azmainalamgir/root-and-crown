@@ -642,9 +642,11 @@ const finishedBases = () => bases.filter(base => base.progress === 1);
 const halls = () => finishedBases().filter(base => base.kind === "hall");
 const nearestOf = (list, { x, y }) => list.reduce((best, base) =>
   Math.hypot(base.x - x, base.y - y) < Math.hypot(best.x - x, best.y - y) ? base : best);
-// A beaten camp with `rest` lights a campfire where warriors heal, for free, until the King builds a base there.
+// A beaten camp with `rest` lights a campfire where warriors heal, for free. When the King builds a base there, its larger fire
+// takes over at once, so that nobody waits for the building to heal.
 const restFires = () => settlements.filter(camp => camp.rest && camp.cleared && !baseAt(camp)).map(camp => camp.rest);
-const nearestFire = unit => nearestOf([...finishedBases(), ...restFires()], unit).fire;
+const litBases = () => bases.filter(base => base.progress === 1 || base.camp.rest);
+const nearestFire = unit => nearestOf([...litBases(), ...restFires()], unit).fire;
 const villageFire = unit => nearestOf(finishedBases(), unit).fire; // where villagers wait
 const inClearing = unit => {
   const fire = nearestFire(unit);
@@ -1562,8 +1564,16 @@ function artworkPoints(item) {
 }
 // The strip of grass kept free around the campfire clearing and the town hall.
 const CENTER_GAP = 20;
-const crowdsClearing = (item, fire) => artworkPoints(item).some(([x, y]) =>
-  ((item.x + x - fire.x) / (fire.rx + CENTER_GAP)) ** 2 + ((item.y + y - fire.y) / (fire.ry + CENTER_GAP)) ** 2 <= 1);
+// At the small fires of outposts and beaten camps only the foot of the building's artwork has to stay off the clearing. Its roof
+// may reach over the edge, but not over the fire.
+const SMALL_FIRE = { gap: 4, foot: 30, open: .55 };
+function crowdsClearing(item, fire) {
+  const covers = (points, rx, ry) => points.some(([x, y]) => ((item.x + x - fire.x) / rx) ** 2 + ((item.y + y - fire.y) / ry) ** 2 <= 1);
+  const points = artworkPoints(item);
+  if (fire.rx >= clearing.rx) return covers(points, fire.rx + CENTER_GAP, fire.ry + CENTER_GAP);
+  return covers(points.filter(([, y]) => y > -SMALL_FIRE.foot), fire.rx + SMALL_FIRE.gap, fire.ry + SMALL_FIRE.gap) ||
+    covers(points, fire.rx * SMALL_FIRE.open, fire.ry * SMALL_FIRE.open);
+}
 // Squares of 4 pixels within the gap of the town hall's artwork, worked out once.
 let hallSurroundings = null;
 const gridKey = (x, y) => Math.round(x / 4) * 10000 + Math.round(y / 4);
@@ -1591,11 +1601,8 @@ function placementProblem(item) {
   for (const camp of settlements) {
     if (!camp.base || !camp.cleared || baseAt(camp) || Math.hypot(item.x - camp.x, item.y - camp.y) > 700) continue;
     const plan = planBase(camp);
-    if (crowdsClearing(item, plan.fire) || crowdsTownHall(item, plan)) return `This spot is kept for ${BASES[camp.base].article} ${BASES[camp.base].label}.`;
-  }
-  if (workers.some(fox => ["idle", "wood", "stone", "food"].includes(fox.assignment) &&
-      circleOverlaps(bounds, { x: fox.parking[0], y: fox.parking[1] }, fox.radius))) {
-    return "Leave room for villagers at the town hall.";
+    const crowds = camp.base === "hall" ? crowdsTownHall(item, plan) : boundsOverlap(bounds, footprintBounds({ ...plan, size: BASES[camp.base].size }, BASES[camp.base].footprint));
+    if (crowdsClearing(item, plan.fire) || crowds) return `This spot is kept for ${BASES[camp.base].article} ${BASES[camp.base].label}.`;
   }
   if (item.kind === "tower" && towers().length >= TOWER_MOST) return `You can have ${TOWER_MOST} towers.`;
   if (item.kind === "dock") {
@@ -1603,8 +1610,6 @@ function placementProblem(item) {
     if (!item.side) return "Place it on the bank of the river.";
     if (nearBridge(item.y, 70)) return "Leave the bridge clear.";
   }
-  if (circleOverlaps(bounds, king, king.radius)) return "Move the King out of the way.";
-  if (supplyPiles.some(pile => circleOverlaps(bounds, pile, 13))) return "Wait for a villager to collect the supplies.";
   if (bounds.left < WORLD.left || bounds.top < WORLD.top || bounds.right > WORLD.right || bounds.bottom > WORLD.bottom) {
     return "Keep the whole building inside the map.";
   }
@@ -1628,8 +1633,6 @@ function placementProblem(item) {
       : circleOverlaps(bounds, obstacle, obstacle.kind === "fountain" ? 34 : obstacle.radius);
     if (overlaps) return "Leave space around scenery and buildings.";
   }
-  if (workers.some(fox => ["idle", "wood", "stone", "food"].includes(fox.assignment) &&
-      circleOverlaps(bounds, fox, fox.radius))) return "Move the villagers out of the way.";
   if (Object.entries(item.cost).some(([name, amount]) => resources[name] < amount)) return "You need more supplies.";
   return "";
 }
@@ -1749,22 +1752,43 @@ function addConstructionSite(landmark, name, production) {
   return site;
 }
 
-// Warriors follow the King too closely to be asked to move, so any inside a new building step out to the nearest clear
-// ground that leads back to him.
-function stepAside() {
-  for (const fox of workers) {
-    if (canStand(fox.x, fox.y, fox.radius)) continue;
-    const spots = [];
-    for (let distance = 10; distance <= 240; distance += 10) {
-      for (let turn = 0; turn < 16; turn++) {
-        const x = fox.x + Math.cos(turn * Math.PI / 8) * distance, y = fox.y + Math.sin(turn * Math.PI / 8) * distance;
-        if (canStand(x, y, fox.radius)) spots.push([x, y]);
-      }
+// Nothing that moves has to be out of the way before the King builds. Whoever stands inside a new building hops to the nearest
+// clear ground, and loose supplies are laid beside it.
+function clearSpot({ x, y, radius }, fits = () => true) {
+  for (let distance = 10; distance <= 240; distance += 10) {
+    for (let turn = 0; turn < 16; turn++) {
+      const spot = [x + Math.cos(turn * Math.PI / 8) * distance, y + Math.sin(turn * Math.PI / 8) * distance];
+      if (canStand(...spot, radius) && fits(spot)) return spot;
     }
-    const spot = spots.find(([x, y]) => findFoxPath({ x, y, radius: fox.radius }, [king.x, king.y]));
+  }
+  return null;
+}
+function hopTo(unit, [x, y]) {
+  leapFrom(unit, unit.x, unit.y);
+  if (unit === king) { viewOffset.x += king.x - x; viewOffset.y += king.y - y; } // the view follows gently, without a jump
+  unit.x = x; unit.y = y;
+  unit.combatPath = null;
+}
+function stepAside() {
+  if (!flight.airborne && !boat.aboard && !canStand(king.x, king.y, king.radius)) {
+    const land = landNumber(king.x, king.y);
+    const spot = clearSpot(king, spot => landNumber(...spot) === land && !walledIn(spot, king.radius));
+    if (spot) hopTo(king, spot);
+  }
+  for (const fox of workers) {
+    if (!canStand(...fox.parking, fox.radius)) fox.parking = campfireSpot(fox);
+    if (fox.raft || canStand(fox.x, fox.y, fox.radius)) continue;
+    const spot = clearSpot(fox, spot => findFoxPath({ x: spot[0], y: spot[1], radius: fox.radius }, [king.x, king.y])) ??
+      clearSpot(fox, spot => !walledIn(spot, fox.radius));
+    if (spot) hopTo(fox, spot);
+  }
+  for (const pile of supplyPiles) {
+    if (canStand(pile.x, pile.y, 11)) continue;
+    const spot = clearSpot({ ...pile, radius: 11 }, spot => !walledIn(spot, 11));
     if (!spot) continue;
-    [fox.x, fox.y] = spot;
-    fox.combatPath = null;
+    [pile.x, pile.y] = spot;
+    // Those already on their way walk to the new place.
+    for (const { task } of workers) if (task?.type === "pickup" && task.target === pile) task.goal = spot;
   }
 }
 
@@ -1821,7 +1845,7 @@ function staffNewBuilding(site, builder, assignment) {
   }
 }
 
-// The view normally centers on the King, and drifts away only while a gathering area is being moved.
+// The view normally centers on the King. It drifts away while a gathering area is being moved, and catches up after he hops aside.
 const viewOffset = { x: 0, y: 0 };
 // Near a walled camp the view draws back and leans toward its hall, so the player sees what they are about to attack.
 // `amount` goes from 0, the usual view, to 1.
@@ -1865,7 +1889,7 @@ function easeView(dt) {
   if (areaPreview?.follow === "cursor") return; // a view that chased the cursor would never settle
   const x = areaPreview ? areaPreview.x - king.x : 0, y = areaPreview ? areaPreview.y - king.y : 0;
   if (x === viewOffset.x && y === viewOffset.y) return;
-  const blend = Math.hypot(x - viewOffset.x, y - viewOffset.y) < .5 ? 1 : 1 - Math.exp(-dt * 10);
+  const blend = Math.hypot(x - viewOffset.x, y - viewOffset.y) < .5 ? 1 : 1 - Math.exp(-dt * (areaPreview ? 10 : 6));
   viewOffset.x += (x - viewOffset.x) * blend;
   viewOffset.y += (y - viewOffset.y) * blend;
   needsDraw = true;
@@ -4015,8 +4039,10 @@ const BASE_SECONDS = 8;
 const baseAt = camp => bases.find(base => base.camp === camp);
 function lightRestFire(camp) {
   if (!camp.restful || camp.rest) return;
-  camp.rest = { x: camp.x, y: camp.y, fire: { x: camp.x, y: camp.y, rx: 120, ry: 58 } };
-  groundPieces.clear();
+  // Where a base can be built, the fire lies in front of the sign for it, to show that it warms the squad without one.
+  const x = camp.x, y = camp.y + (camp.base ? 45 : 0);
+  camp.rest = { x, y, fire: { x, y, rx: 150, ry: 73 } };
+  repaintGround();
 }
 function planBase(camp) {
   const { fire: { down, rx, ry } } = BASES[camp.base], x = camp.x, y = camp.y - 60;
@@ -4025,17 +4051,20 @@ function planBase(camp) {
 // Whether the player had built something in the way, before the spot was kept free.
 const baseBlocked = ({ x, y, fire }) => constructionSites.some(site =>
   Math.abs(site.x - x) < fire.rx + 100 && site.y > y - 150 && site.y < fire.y + fire.ry + 110);
+const CAMP_FADE = 2.5; // seconds in which the beaten camp fades away around the new building
+let fadingCamp = { items: [], until: 0 };
 function addBase(camp, progress = 0) {
   const base = { ...planBase(camp), progress }, { size, footprint } = BASES[base.kind];
   const near = item => Math.hypot(item.x - camp.x, item.y - camp.y) < camp.radius + 120 && /^(tent|lodge|fence .*)$/.test(item.kind);
   for (const item of solidLandmarks.filter(near)) { solidLandmarks.splice(solidLandmarks.indexOf(item), 1); solidIndex.remove(item); }
+  fadingCamp = { items: progress < 1 ? scenery.filter(near) : [], until: villageTime + CAMP_FADE };
   for (const item of scenery.filter(near)) { scenery.splice(scenery.indexOf(item), 1); sceneryIndex.remove(item); }
   const landmark = { kind: base.kind, x: base.x, y: base.y, footprint, size };
   base.site = { ...landmark, source: landmark, ...getScenerySprite(landmark), progress };
   solidLandmarks.push(landmark); solidIndex.add(landmark);
   scenery.push(base.site); sceneryIndex.add(base.site);
   bases.push(base);
-  groundPieces.clear();
+  repaintGround();
   terrainVersion++;
   needsDraw = true;
   return base;
@@ -4082,19 +4111,11 @@ function claimCamp() {
   if (missing.length) { refuse(`Need ${missing.join(" and ")}`); return; }
   for (const [name, amount] of Object.entries(cost)) resources[name] -= amount;
   notice.hidden = true; // it may still be saying that this can be built
-  addBase(camp);
-  if (!canStand(king.x, king.y, king.radius)) stepOut(king, camp);
+  const base = addBase(camp);
+  if (guardedFire === camp.rest?.fire) guardedFire = base.fire;
   stepAside();
   updateResourceHud();
   saveVillage();
-}
-function stepOut(unit, { x, y }) {
-  for (let distance = 10; distance <= 240; distance += 10) {
-    for (let turn = 0; turn < 16; turn++) {
-      const spot = [unit.x + Math.cos(turn * Math.PI / 8) * distance, unit.y + Math.sin(turn * Math.PI / 8) * distance];
-      if (canStand(...spot, unit.radius) && findFoxPath({ x: spot[0], y: spot[1], radius: unit.radius }, [x, y + 100])) { [unit.x, unit.y] = spot; return; }
-    }
-  }
 }
 function updateBases() {
   for (const base of bases) {
@@ -6501,6 +6522,15 @@ function groundPiece(column, row) {
   return piece;
 }
 
+// Paints the ground anew after a change to it. The old picture fades over the new one, so that a clearing doesn't pop up.
+const GROUND_FADE = 1.5;
+let oldGround = null;
+function repaintGround() {
+  oldGround = { pieces: new Map(groundPieces), until: villageTime + GROUND_FADE };
+  groundPieces.clear();
+  needsDraw = true;
+}
+
 const pieceRange = (low, high) => [Math.floor(low / PIECE), Math.floor(high / PIECE)];
 function drawGround() {
   const [left, right] = pieceRange(camera.x, camera.x + camera.width);
@@ -6510,6 +6540,18 @@ function drawGround() {
       ctx.drawImage(groundPiece(column, row), column * PIECE - PIECE_RIM, row * PIECE - PIECE_RIM);
     }
   }
+  const fade = oldGround ? clamp((oldGround.until - villageTime) / GROUND_FADE, 0, 1) : 0;
+  if (fade) {
+    ctx.globalAlpha = fade;
+    for (let row = top; row <= bottom; row++) {
+      for (let column = left; column <= right; column++) {
+        const piece = oldGround.pieces.get(row * 65536 + column);
+        if (piece) ctx.drawImage(piece, column * PIECE - PIECE_RIM, row * PIECE - PIECE_RIM);
+      }
+    }
+    ctx.globalAlpha = 1;
+    needsDraw = true;
+  } else oldGround = null;
   const spare = 12;
   const keep = (right - left + 1) * (bottom - top + 1) + spare;
   while (groundPieces.size > keep) groundPieces.delete(groundPieces.keys().next().value);
@@ -8155,8 +8197,10 @@ function draw(now = 0) {
   const shownEnemies = activeEnemies();
   // Objects lower on the screen appear in front of objects behind them, and whoever flies is above everything.
   const inTheAir = item => item === king ? 2 * flight.airborne : Number(item.kind === "hawk");
-  const visible = [...inView(sceneryIndex), ...animals.filter(unit => !isAboard(unit)),
-    ...vessels.filter(vessel => !passing.includes(vessel)), ...finishedBases().map(({ kind, fire }) => ({ kind: "campfire", small: kind === "outpost", x: fire.x, y: fire.y })), ...restFires().map(({ x, y }) => ({ kind: "campfire", small: true, x, y })), ...campFires(), ...activeEnemies(), ...eventFolk()].filter(isVisible)
+  const campFade = clamp((fadingCamp.until - villageTime) / CAMP_FADE, 0, 1);
+  if (campFade) needsDraw = true; else fadingCamp.items = [];
+  const visible = [...inView(sceneryIndex), ...fadingCamp.items, ...animals.filter(unit => !isAboard(unit)),
+    ...vessels.filter(vessel => !passing.includes(vessel)), ...litBases().map(({ kind, fire }) => ({ kind: "campfire", small: kind === "outpost", x: fire.x, y: fire.y })), ...restFires().map(({ x, y }) => ({ kind: "campfire", small: true, x, y })), ...campFires(), ...activeEnemies(), ...eventFolk()].filter(isVisible)
     .sort((a, b) => inTheAir(a) - inTheAir(b) || a.y - b.y);
   for (const item of visible) {
     const source = item.source ?? item;
@@ -8182,7 +8226,7 @@ function draw(now = 0) {
       }
       // Keep depth order and let the character show through foreground scenery.
       const underConstruction = item.progress < 1 && !item.broken;
-      ctx.globalAlpha = underConstruction ? .4 + item.progress * .55 : 1;
+      ctx.globalAlpha = underConstruction ? .4 + item.progress * .55 : fadingCamp.items.includes(item) ? campFade : 1;
       if ((!flight.airborne && obscuresAnimal(item, king)) || (item.kind === "tree" &&
           ((shownEnemies.some(enemy => obscuresAnimal(item, enemy))) ||
            meatDrops.some(drop => obscuresAnimal(item, drop)) ||
@@ -9472,8 +9516,28 @@ function drawTowerMark(paint, x, y, size) {
   paint.restore();
 }
 
-// Draw the part of the world that starts at (left, top) into a map. `scale` is pixels of screen per pixel of world.
-function drawMap(target, left, top, scale, mark) {
+// What the maps show for a town hall, an outpost, a free campfire and the boat, about 14 across. Dark lines go around all shapes.
+const MAP_ICONS = {
+  hall: [["#f5e3a4", "M-5 -1 L5 -1 L5 6 L-5 6 Z"], ["#d8452f", "M-7.5 0 L0 -7.5 L7.5 0 Z"], ["#493524", "M-1.5 6 L-1.5 2 L1.5 2 L1.5 6 Z"]],
+  outpost: [["#c08a52", "M-3.6 -1 L3.6 -1 L5 7 L2.4 7 L0 2.5 L-2.4 7 L-5 7 Z"], ["#f5e3a4", "M-5.5 -5 L5.5 -5 L5.5 0 L-5.5 0 Z"], ["#5a9a4a", "M-7 -4.5 L0 -9 L7 -4.5 Z"]],
+  campfire: [["#e2702d", "M0 -7.5 C2 -4 5.5 -2.5 5.5 1.5 C5.5 5 3 6.5 0 6.5 C-3 6.5 -5.5 5 -5.5 1.5 C-5.5 -1 -4 -2 -3.2 -4 C-2 -3 -1 -4 0 -7.5 Z"], ["#ffce54", "M0 -1 C2 1 2.6 2 2.6 3.4 C2.6 5 1.4 5.6 0 5.6 C-1.4 5.6 -2.6 5 -2.6 3.4 C-2.6 2 -1 1.4 0 -1 Z"]],
+  boat: [["#fffbf0", "M-.8 -8 L-.8 1 L-6 1 Z"], ["#fffbf0", "M.8 -6.5 L6 1 L.8 1 Z"], ["#a9683a", "M-7.5 2.2 L7.5 2.2 L4.8 7 L-4.8 7 Z"]],
+};
+for (const shapes of Object.values(MAP_ICONS)) for (const shape of shapes) shape[1] = new Path2D(shape[1]);
+function drawMapIcon(paint, kind, x, y, size) {
+  paint.save();
+  paint.translate(x, y);
+  paint.scale(size, size);
+  paint.lineJoin = "round";
+  paint.strokeStyle = "#3a2a1c"; paint.lineWidth = 3.4;
+  for (const [, path] of MAP_ICONS[kind]) paint.stroke(path);
+  for (const [color, path] of MAP_ICONS[kind]) { paint.fillStyle = color; paint.fill(path); }
+  paint.restore();
+}
+
+// Draw the part of the world that starts at (left, top) into a map. `scale` is pixels of screen per pixel of world. `mark` sizes
+// the dots and pins, and `icon` is how many of the map's own pixels make one on the page, so that icons look as large on any map.
+function drawMap(target, left, top, scale, mark, icon) {
   const paint = target.getContext("2d");
   const wide = target.width / scale, high = target.height / scale;
   const sx = x => (x - left) * scale, sy = y => (y - top) * scale;
@@ -9491,18 +9555,18 @@ function drawMap(target, left, top, scale, mark) {
     paint.setLineDash([]);
   }
   for (const site of constructionSites) dot(sx(site.x), sy(site.y), "#806043", 2.5);
-  if (boat.dock && !boat.aboard) { dot(sx(boat.x), sy(boat.y), "#493524", 4); dot(sx(boat.x), sy(boat.y), "#f0a848", 2.8); }
-  for (const { x, y } of [...finishedBases().slice(1), ...restFires()]) { dot(sx(x), sy(y), "#493524", 4.5); dot(sx(x), sy(y), "#f5e3a4", 3.5); }
-  // The town hall waits at the rim when it is out of view, to point the way home.
-  const rim = 6 * mark, hallX = clamp(sx(townHall.x), rim, target.width - rim), hallY = clamp(sy(townHall.y), rim, target.height - rim);
-  dot(hallX, hallY, "#493524", 4.5); dot(hallX, hallY, "#f5e3a4", 3.5);
-  // So do the stronghold, until it falls, and a special event, on the straight line from the King to them.
+  // The home town hall, the stronghold until it falls, and a special event wait at the rim when they are out of view, on the
+  // straight line from the King to them.
   const onLineTo = (place, edge) => {
     const fromX = sx(king.x), fromY = sy(king.y), dx = sx(place.x) - fromX, dy = sy(place.y) - fromY;
     const room = (from, step, size) => step > 0 ? Math.max(0, size - edge - from) / step : step < 0 ? Math.max(0, from - edge) / -step : 1;
     const along = Math.min(1, room(fromX, dx, target.width), room(fromY, dy, target.height));
     return [fromX + dx * along, fromY + dy * along];
   };
+  if (boat.dock && !boat.aboard) drawMapIcon(paint, "boat", sx(boat.x), sy(boat.y), icon * .85);
+  for (const { x, y } of restFires()) drawMapIcon(paint, "campfire", sx(x), sy(y), icon * .8);
+  for (const { kind, x, y } of finishedBases().slice(1)) drawMapIcon(paint, kind, sx(x), sy(y), icon * .9);
+  drawMapIcon(paint, "hall", ...onLineTo(townHall, 10 * icon), icon);
   if (!stronghold.cleared) drawTowerMark(paint, ...onLineTo(stronghold, 14 * mark), mark);
   for (const place of [...oreVeins, ...finds]) {
     if (!place.found || place.claimed) continue;
@@ -9555,7 +9619,7 @@ function drawMinimap() {
   if (mapPictureVersion < 0) paintMapPicture();
   const scale = minimap.width / MINIMAP_SPAN, high = minimap.height / scale;
   drawMap(minimap, clamp(king.x - MINIMAP_SPAN / 2, WORLD.left, WORLD.right - MINIMAP_SPAN),
-    clamp(king.y - high / 2, WORLD.top, WORLD.bottom - high), scale, 2);
+    clamp(king.y - high / 2, WORLD.top, WORLD.bottom - high), scale, 2, .85 * minimap.width / (minimap.clientWidth || 150));
 }
 
 // The full map. The game waits while it is open.
@@ -9579,7 +9643,7 @@ function openMap() {
   const mapGoal = document.querySelector("#map-goal");
   mapGoal.hidden = !openingWaypoint;
   mapGoal.querySelector("strong").textContent = document.querySelector("#opening-title").textContent;
-  drawMap(fullMap, WORLD.left, WORLD.top, fullMap.width / WORLD.width, density * 1.3);
+  drawMap(fullMap, WORLD.left, WORLD.top, fullMap.width / WORLD.width, density * 1.3, density * 1.15);
 }
 document.querySelector("#open-map").addEventListener("click", openMap);
 let lastMapDraw = -Infinity;
