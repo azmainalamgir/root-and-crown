@@ -149,16 +149,25 @@ const openingProgress = {
   assignedWood: false, woodPile: false, deliveredWood: false, recruited: false, farm: false, cottage: false,
   secondFarmer: false, mill: false, quarry: false, barracks: false, twoWarriors: false, boar: false, healed: false,
   wildcat: false, newWeapon: false, bear: false, ratCamp: false,
+  // Not goals: whether the player has ever ordered one by hand. Until then a tree and a rock say that they can be tapped.
+  tappedTree: false, tappedRock: false,
 };
 let openingDismissed = false;
 let openingShown = "";
 
 let openingStep = "";
+// A finished goal says so for a moment. Then the box stays away for a while, so that goals don't chase the player.
+const GOAL_DONE_SECONDS = 3, GOAL_REST_SECONDS = 8; // the rest includes the moment
+let goalRest = null;
 function setOpeningDetails(open) {
   openingGoal.setAttribute("aria-expanded", String(open));
   document.querySelector("#opening-details").hidden = !open;
 }
-openingGoal.addEventListener("click", () => setOpeningDetails(openingGoal.getAttribute("aria-expanded") !== "true"));
+openingGoal.addEventListener("click", () => {
+  events.followed = false; // the pointer goes with the box that was tapped last
+  setOpeningDetails(openingGoal.getAttribute("aria-expanded") !== "true");
+  needsDraw = true;
+});
 // What holds a goal back, in a few words, and a button for it where one tap helps. An urgent one shows even while the goal
 // is folded to its title, because the village is standing still.
 const idleVillagers = () => workers.filter(fox => fox.assignment === "idle").length;
@@ -285,18 +294,36 @@ function refreshOpeningGuide() {
   const next = steps.find((step, index) => index > passed && !step.done);
   document.querySelector("#show-goals").hidden = !openingDismissed || !next;
   openingGuide.hidden = !ruler || openingDismissed || !next;
-  const waypoint = openingGuide.hidden ? null : next.waypoint ?? null;
-  if (Boolean(waypoint) !== Boolean(openingWaypoint) || (waypoint && openingStep !== String(steps.indexOf(next) + 1))) needsDraw = true;
+  const step = next ? String(steps.indexOf(next) + 1) : "";
+  if (openingDismissed) { openingStep = step; goalRest = null; }
+  if (openingStep && openingStep !== step && !goalRest) {
+    const last = steps[openingStep - 1];
+    goalRest = { title: last.done ? `Done: ${last.title}` : "", startedAt: villageTime };
+  }
+  if (goalRest && villageTime - goalRest.startedAt >= GOAL_REST_SECONDS) {
+    goalRest = null;
+    if (!next) openingStep = "";
+  }
+  const celebrating = Boolean(goalRest?.title) && villageTime - goalRest.startedAt < GOAL_DONE_SECONDS;
+  if (goalRest) openingGuide.hidden = !ruler || openingDismissed || !celebrating;
+  openingGuide.classList.toggle("done", celebrating);
+  const waypoint = openingGuide.hidden || goalRest ? null : next.waypoint ?? null;
+  if (Boolean(waypoint) !== Boolean(openingWaypoint) || (waypoint && openingStep !== step)) needsDraw = true;
   openingWaypoint = waypoint;
   showTheWay.hidden = !waypoint;
   if (openingGuide.hidden) return;
+  if (celebrating) {
+    if (openingShown === goalRest.title) return;
+    openingShown = document.querySelector("#opening-title").textContent = goalRest.title;
+    setOpeningDetails(false);
+    return;
+  }
   const { title, hint } = next, blocker = next.blocker?.() ?? null, needs = next.needs?.() ?? [];
   openingAction = blocker?.act ?? null;
   const shown = [title, hint, blocker?.text, blocker?.label, blocker?.urgent, ...needs.flatMap(({ text, now, met }) => [text, now, met])].join("|");
   if (openingShown === shown) return;
   openingShown = shown;
   // The first goal opens with its hint. Later ones arrive as one line that opens on tap.
-  const step = String(steps.indexOf(next) + 1);
   if (openingStep !== step) setOpeningDetails(!openingStep);
   openingStep = step;
   const titleText = document.querySelector("#opening-title");
@@ -439,7 +466,8 @@ function refuse(reason) {
 const banner = document.querySelector("#banner");
 const BANNER_SECONDS = 5.5;
 let bannerTimeout;
-function showBanner(title, hint, loot) {
+function showBanner(title, hint, loot, isEvent = false) {
+  banner.classList.toggle("event", isEvent);
   banner.querySelector("strong").textContent = title;
   banner.querySelector("span").replaceChildren(...(loot ? [lootChips(loot)] : []), hint);
   banner.style.animationDuration = `${BANNER_SECONDS}s`;
@@ -1514,10 +1542,12 @@ function setPlacement(x, y) {
   if (near) { placement.x = bank; placement.footprint = footprint; }
 }
 
-// Center the footprint, not the roof, on the cursor.
 function placeUnderCursor() {
-  if (!cursor.inside) return;
-  const [x, y] = worldPoint(cursor);
+  if (cursor.inside) centerPlacement(...worldPoint(cursor));
+}
+
+// Center the footprint, not the roof, on a point.
+function centerPlacement(x, y) {
   const bounds = footprintBounds({ x: 0, y: 0, size: placement.size }, placement.footprint);
   movePlacement(x - (bounds.left + bounds.right) / 2, y - (bounds.top + bounds.bottom) / 2);
 }
@@ -1525,6 +1555,23 @@ function placeUnderCursor() {
 function movePlacement(x, y) {
   // Walking or rotating a phone could otherwise leave the preview off screen.
   setPlacement(clamp(x, camera.x, camera.x + camera.width), clamp(y, camera.y, camera.y + camera.height));
+  refreshPlacement();
+  needsDraw = true;
+}
+
+// Whether a finger at this point is on the building being placed, with some room around it.
+function touchesPreview(x, y) {
+  const { left, right, top, bottom } = footprintBounds(placement, placement.footprint), room = 14 * camera.width / canvas.clientWidth;
+  return x > left - room && x < right + room && y > top - 60 * placement.size - room && y < bottom + room;
+}
+
+// A building that was put somewhere by touch stays there while the King walks. Once it is out of view, he carries it again.
+function keepPlacementOnGround() {
+  const { x, y } = placement.spot;
+  if (x < camera.x - 1 || x > camera.x + camera.width + 1 || y < camera.y - 1 || y > camera.y + camera.height + 1) {
+    placement.follow = "king";
+    placeBesideKing();
+  }
   refreshPlacement();
   needsDraw = true;
 }
@@ -1631,7 +1678,7 @@ function staffNewBuilding(site, builder, assignment) {
 const viewOffset = { x: 0, y: 0 };
 // Near a walled camp the view draws back and leans toward its hall, so the player sees what they are about to attack.
 // `amount` goes from 0, the usual view, to 1.
-const raidView = { amount: 0, x: 0, y: 0, camp: null };
+const raidView = { amount: 0, x: 0, y: 0, camp: null, released: false }; // `released` once the player pinches there
 const RAID_VIEW_FROM = 620;
 // On a phone, zoomed out until the wall fits, but no farther than this.
 const RAID_VIEW_ZOOM = [.6, .8];
@@ -1649,12 +1696,17 @@ function updateRaidView(dt) {
   const lean = Math.min(1, far / 150) * wanted;
   raidView.x += (dx / far * camera.width * .2 * lean - raidView.x) * blend;
   raidView.y += (dy / far * camera.height * .2 * lean - raidView.y) * blend;
-  if (!raidView.amount) raidView.x = raidView.y = 0;
+  if (!raidView.amount) { raidView.x = raidView.y = 0; raidView.released = false; }
   needsDraw = true;
 }
+// How close the player has set the view by pinching. 1 is the usual view. Like the goal pointer, it belongs to the player.
+const ZOOM_KEY = "root-and-crown-zoom", ZOOM_LIMITS = [.65, 1.6];
+let playerZoom = 1;
+try { playerZoom = clamp(Number(localStorage.getItem(ZOOM_KEY)) || 1, ...ZOOM_LIMITS); } catch { /* storage is blocked: the usual view */ }
 function updateCamera() {
   const fits = raidView.camp ? clamp(camera.fullWidth / (raidView.camp.wall.half * 2 + 40), ...RAID_VIEW_ZOOM) : 1;
-  const zoom = 1 - (1 - fits) * raidView.amount;
+  const zoom = playerZoom - (raidView.released ? 0 : Math.max(0, playerZoom - fits) * raidView.amount);
+  camera.zoom = zoom;
   camera.width = camera.fullWidth / zoom;
   camera.height = camera.fullHeight / zoom;
   camera.x = clamp(king.x + viewOffset.x + raidView.x - camera.width / 2, WORLD.left, WORLD.right - camera.width);
@@ -1847,6 +1899,7 @@ function orderHarvest(target = null) {
   const resource = target && wildResource(target) ? target : nearbyResource;
   if (!resource) return;
   if (!target && Math.hypot(resource.x - king.x, resource.y - king.y) >= WORK_RANGE) return;
+  openingProgress[resource.kind === "tree" ? "tappedTree" : "tappedRock"] = true;
   // Ordering a tree or rock that a fox is already working on keeps their progress.
   if (!resource.queued && resource.claimed?.task?.type === "extract") {
     resource.queued = true;
@@ -1882,6 +1935,43 @@ function orderHarvest(target = null) {
   villageStatus.textContent = resource.kind === "tree" ? "Tree chopping ordered" : "Rock mining ordered";
   refreshResourceAction();
   needsDraw = true;
+}
+
+// Until the player has ordered a tree by hand, one near the King glows and says that it can be tapped. A rock follows once
+// the first wood is home.
+const harvestTip = { target: null, checkAt: 0, boxes: [] }; // `boxes` are the bars and messages over the map, measured at each check
+const TIP_WORD = matchMedia("(hover: none) and (pointer: coarse)").matches ? "Tap" : "Click";
+function tipKind() {
+  if (!ruler || flight.airborne || boat.aboard || placement || areaPreview || villageDialog.open || !help.hidden || !buildMenu.hidden || inFight()) return null;
+  if (!openingProgress.tappedTree) return "tree";
+  return !openingProgress.tappedRock && openingProgress.deliveredWood ? "rock" : null;
+}
+function updateHarvestTip() {
+  const kind = tipKind(), due = villageTime >= harvestTip.checkAt, view = camera.width / canvas.clientWidth;
+  if (kind && due) {
+    harvestTip.checkAt = villageTime + .5;
+    const { left, top } = canvas.getBoundingClientRect();
+    harvestTip.boxes = [...coveringPanels, menuBar, actionStack].map(panel => panel.getBoundingClientRect()).filter(box => box.height)
+      .map(box => ({ left: box.left - left, right: box.right - left, top: box.top - top, bottom: box.bottom - top }));
+  }
+  const inTheOpen = item => {
+    const x = (item.x - camera.x) / view, y = (item.y - camera.y) / view, side = 60 / view, above = 90 / view, below = 50 / view;
+    return x > side && x < canvas.clientWidth - side && y > above && y < canvas.clientHeight - below &&
+      !harvestTip.boxes.some(box => x + side > box.left && x - side < box.right && y + below > box.top && y - above < box.bottom);
+  };
+  const hidesKing = ({ x, y }) => kind === "tree" && Math.abs(x - king.x) < 50 && y > king.y && y < king.y + 105; // drawn see-through
+  const fits = item => item.kind === kind && !item.queued && !item.claimed && inTheOpen(item) && !hidesKing(item);
+  const { target } = harvestTip;
+  if (target) needsDraw = true;
+  if (target && !(fits(target) && solidIndex.around(target.x, target.y, 1).includes(target))) harvestTip.target = null;
+  if (!kind || harvestTip.target || !due) return;
+  const away = item => Math.hypot(item.x - king.x, item.y - king.y);
+  harvestTip.target = solidIndex.around(king.x, king.y, 420).filter(fits).sort((a, b) => away(a) - away(b))[0] ?? null;
+}
+const tipGlow = () => .6 + .4 * Math.sin(villageTime * 4);
+function drawHarvestTip() {
+  const { target } = harvestTip;
+  if (target) drawPill(target.x, target.y + 20, `${TIP_WORD} to ${target.kind === "tree" ? "chop" : "mine"}`, 16);
 }
 
 function removeWildSource(target) {
@@ -3623,7 +3713,7 @@ function settlerDefeated(enemy) {
   if (camp === stronghold) flyOwnColors();
   refreshOpeningGuide();
   showBanner(`${camp.name[0].toUpperCase()}${camp.name.slice(1)} cleared!`, captives ? `${captives} villagers freed` : "", camp.loot);
-  const buildable = camp.base && !baseBlocked(planBase(camp)) ? `You can build ${BASES[camp.base].article} ${BASES[camp.base].label} here.` : "";
+  const buildable = openCamps().includes(camp) ? `You can build ${BASES[camp.base].article} ${BASES[camp.base].label} here. Tap the marked spot.` : "";
   if (buildable || camp.rest) showNotice([camp.rest && "Your warriors can heal at this campfire.", buildable].filter(Boolean).join(" "));
   return `The ${camp.name} is cleared! You win ${lootLabel(camp.loot)}.` + (captives ? ` The ${captives} villagers held there are on their way to your village.` : "");
 }
@@ -3663,10 +3753,40 @@ function addBase(camp, progress = 0) {
   needsDraw = true;
   return base;
 }
+// The beaten camps where an outpost or a town hall can still be built.
+const openCamps = () => settlements.filter(camp => camp.base && camp.cleared && !baseAt(camp) && !baseBlocked(planBase(camp)));
 function claimableCamp() {
   if (flight.airborne || boat.aboard) return null;
-  const camp = settlements.find(camp => camp.base && camp.cleared && Math.hypot(king.x - camp.x, king.y - camp.y) < camp.radius + 60);
-  return camp && !baseAt(camp) && !baseBlocked(planBase(camp)) ? camp : null;
+  return openCamps().find(camp => Math.hypot(king.x - camp.x, king.y - camp.y) < camp.radius + 60) ?? null;
+}
+// Tapping the marked spot does the same as the button.
+function tapCampSpot(camp) {
+  if (inFight()) refuse("Finish the fight first");
+  else if (claimableCamp() === camp) claimCamp();
+  else refuse("Bring the King closer");
+}
+const spotBox = ({ x, y }) => ({ left: x - 62, right: x + 62, top: y - 78, bottom: y + 42 });
+// A dashed plot with the build sign over it.
+function drawCampSpots() {
+  for (const camp of openCamps()) {
+    const { x, y } = planBase(camp);
+    if (!isVisible({ x, y })) continue;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.beginPath(); ctx.ellipse(0, 0, 62, 30, 0, 0, Math.PI * 2);
+    ctx.fillStyle = "#fff6de66"; ctx.fill();
+    ctx.setLineDash([11, 8]); ctx.lineWidth = 6; ctx.strokeStyle = ink; ctx.stroke();
+    ctx.lineWidth = 3; ctx.strokeStyle = "#fffbf0"; ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.translate(0, -38);
+    ctx.rotate(Math.PI / 2);
+    smoothOutlined(ctx, BUILD_SIGN.back, SIGN_SHAPE, 2.8);
+    ctx.rotate(-Math.PI / 2);
+    ctx.translate(0, -2);
+    BUILD_SIGN.paint(ctx);
+    ctx.restore();
+    drawPill(x, y + 6, `Build ${BASES[camp.base].label}`, 16);
+  }
 }
 function claimCamp() {
   const camp = claimableCamp();
@@ -5454,6 +5574,8 @@ function update(dt) {
   updateCombat(dt);
   updateEvents(dt);
   updateDanger();
+  updateWayHome();
+  updateHarvestTip();
   updateMeatDrops();
   refreshFightAction();
   refreshFallBack();
@@ -5466,6 +5588,7 @@ function update(dt) {
   updateCamera();
   noticeEnemies();
   if (placement?.follow === "cursor") placeUnderCursor();
+  else if (placement?.follow === "ground") keepPlacementOnGround();
   else if (placement) movePlacement(placement.spot.x + king.x - kingX, placement.spot.y + king.y - kingY);
   else if (areaPreview?.follow === "cursor" && cursor.inside) moveAreaPreview(...worldPoint(cursor));
   refreshHover();
@@ -7281,13 +7404,20 @@ function drawOrderStatus(target, y) {
   ctx.fillText(label, target.x, y + 13);
 }
 
-function drawPill(x, y, label) {
-  ctx.font = "600 11px Nunito, system-ui";
+// Marks a villager who has nothing to do. The others show what they do by what they carry and hold.
+function drawIdleMark(paint) {
+  for (const [x, y, size] of [[4, -62, 5], [13, -73, 7]]) {
+    for (const [color, width] of [[ink, 6], ["#fffbf0", 2.6]]) smoothLine(paint, color, width, `M${x - size / 2} ${y - size / 2} h${size} l${-size} ${size} h${size}`);
+  }
+}
+
+function drawPill(x, y, label, size = 11) {
+  ctx.font = `${size > 11 ? 800 : 600} ${size}px Nunito, system-ui`;
   ctx.textAlign = "center";
-  const width = ctx.measureText(label).width + 14;
-  block(ctx, x - width / 2, y, width, 18, 7, "#493524", null);
+  const width = ctx.measureText(label).width + size * 1.27;
+  block(ctx, x - width / 2, y, width, size * 1.64, 7, "#493524", null);
   ctx.fillStyle = "#fff1c7";
-  ctx.fillText(label, x, y + 13);
+  ctx.fillText(label, x, y + size * 1.18);
 }
 
 // Farms without a fox always say so. Staffed farms show their count when the King is close.
@@ -7556,12 +7686,15 @@ function draw(now = 0) {
     const source = item.source ?? item;
     const active = isTimedWork(source.claimed?.task);
     const resource = wildResource(item);
-    const highlighted = resource && (source === hovered?.target || source === nearbyResource && !strolling() || source.queued ||
+    const tipped = source === harvestTip.target;
+    const highlighted = resource && (tipped || source === hovered?.target || source === nearbyResource && !strolling() || source.queued ||
       visibleAreas.some(area => area.resource === resource && inWorkArea(area, source)));
     const jitter = active && resource ? Math.sin(villageTime * 22) * 2 : item.hurtUntil > villageTime && item.footprint ? 2 : 0;
     if (item.kind === "rock") {
       ctx.save();
+      if (tipped) ctx.globalAlpha = tipGlow();
       if (highlighted) drawResourceHighlight(ctx, "rock", item.x + jitter, item.y, item.size || 1);
+      ctx.globalAlpha = 1;
       ctx.translate(item.x + jitter, item.y);
       drawRock(ctx, item.size);
       ctx.restore();
@@ -7578,7 +7711,10 @@ function draw(now = 0) {
           ((shownEnemies.some(enemy => obscuresAnimal(item, enemy))) ||
            meatDrops.some(drop => obscuresAnimal(item, drop)) ||
            supplyPiles.some(pile => pile.resource === "food" && obscuresAnimal(item, pile))))) ctx.globalAlpha *= .30;
+      const solidity = ctx.globalAlpha;
+      if (tipped) ctx.globalAlpha *= tipGlow();
       if (highlighted) drawResourceHighlight(ctx, item.kind, item.x + jitter, item.y, size);
+      ctx.globalAlpha = solidity;
       ctx.drawImage(item.broken ? getBrokenSprite(item) : source.skin ? getScenerySprite({ kind: source.skin }).sprite : item.sprite, item.x + jitter - item.originX * size, item.y - item.originY * size,
         item.sprite.width * size, item.sprite.height * size);
       ctx.globalAlpha = 1;
@@ -7614,11 +7750,7 @@ function draw(now = 0) {
       if (showsHealth(item)) drawCombatHealth(ctx, item);
       // A crowded settlement shares one level, so only one of its defenders shows it: the chieftain while one stands.
       if (item.level > 1 && item === groupLabel(item)) drawEnemyLevel(ctx, item);
-      if (item.kind === "fox" && !isWarrior(item) && !["training", "stranded"].includes(item.assignment)) {
-        const color = item.load ? "#f6cd64" : item.task ? "#70a55b" : "#eee0bf";
-        ellipse(ctx, 0, -64, 5, 5, ink);
-        ellipse(ctx, 0, -64, 3.5, 3.5, color);
-      }
+      if (item.kind === "fox" && item.assignment === "idle" && !item.load && (!item.task || item.task.type === "leave")) drawIdleMark(ctx);
       ctx.restore();
     }
   }
@@ -7667,8 +7799,10 @@ function draw(now = 0) {
     if (isTimedWork(target.claimed?.task)) drawWorkChips(target, target.kind === "tree" ? "#deb17b" : "#b9c2b9");
   }
   if (placement?.kind === "tower") for (const tower of [placement, ...towers()]) drawTowerRange(tower);
+  drawCampSpots();
   drawFarmStaffing();
   drawStuckFoxes();
+  drawHarvestTip();
   drawEventSigns();
   if (recruitment.length) {
     for (const hall of halls()) if (isVisible(hall)) drawRecruitmentIndicator(hall);
@@ -7706,9 +7840,12 @@ function draw(now = 0) {
   const raidSpot = raid.coming?.start ?? (raid.party && raiders().reduce((best, enemy) =>
     !best || Math.hypot(enemy.x - clearing.x, enemy.y - clearing.y) < Math.hypot(best.x - clearing.x, best.y - clearing.y) ? enemy : best, null));
   const raidPointer = PLUS ? showPointer(RAID_SIGN, raidSpot, true) : undefined;
-  const eventPointer = showPointer(EVENT_SIGN, events.active, !inFight() && !raidSpot, raidPointer);
-  showPointer(GOAL_SIGN, openingWaypoint?.(), goalPointer && !raidSpot && !placement && !areaPreview && buildMenu.hidden && help.hidden &&
-    !villageDialog.open && !inFight(), eventPointer);
+  // One of these at a time, so that it is always clear where to go: home, then a special event, then the goal.
+  const calm = !raidSpot && !wayHome && !inFight(), goalSpot = goalPointer ? openingWaypoint?.() : null, toEvent = eventLeads() || !goalSpot;
+  const homePointer = showPointer(HOME_SIGN, wayHome, !raidSpot, raidPointer);
+  const eventPointer = showPointer(EVENT_SIGN, events.active, calm && toEvent, raidPointer ?? homePointer);
+  showPointer(GOAL_SIGN, goalSpot, calm && !toEvent && !placement && !areaPreview && buildMenu.hidden && help.hidden && !villageDialog.open,
+    eventPointer ?? homePointer);
   drawDangerSigns();
 
 }
@@ -7875,6 +8012,11 @@ function thingAt(x, y) {
   if (villager) return { type: "villager", target: villager };
   const trader = events.active?.trader;
   if (trader && Math.abs(trader.x - x) < 36 && y >= trader.y - 66 && y <= trader.y + 12) return { type: "trader", target: trader };
+  const camp = openCamps().find(camp => {
+    const { left, right, top, bottom } = spotBox(planBase(camp));
+    return x > left && x < right && y > top && y < bottom;
+  });
+  if (camp) return { type: "camp", target: camp };
   const source = resourceAt(x, y);
   if (source) return { type: "resource", target: source };
   const hall = halls().find(hall => Math.abs(x - hall.x) <= 82 * HALL_SCALE && y >= hall.y - 90 * HALL_SCALE && y <= hall.y + 23 * HALL_SCALE);
@@ -7901,6 +8043,10 @@ function hoverText({ type, target }) {
   if (type === "enemy") return [`Fight ${kindName(target)}`, workers.some(isWarrior) ? "" : "Needs a warrior"];
   if (type === "villager") return [target.name, workerActivity(target)];
   if (type === "trader") return ["Traveling trader", "See the offers"];
+  if (type === "camp") {
+    const { label, cost } = BASES[target.base];
+    return [`Build ${label}`, Object.entries(cost).map(([name, amount]) => `${amount} ${name}`).join(", ")];
+  }
   if (type === "resource") {
     const tree = target.kind === "tree";
     return [target.queued ? (tree ? "Cancel chopping" : "Cancel mining") : tree ? "Chop tree" : "Mine rock", "R to gather around here"];
@@ -7967,7 +8113,7 @@ canvas.addEventListener("click", event => {
   const [x, y] = worldPoint(event);
   // A mouse click confirms a preview that follows the cursor. A tap only moves it.
   if (placement) {
-    if (event.pointerType === "touch") return; // the placement gesture already moved the preview
+    if (event.pointerType === "touch") return; // the touch itself already moved the preview
     if (placement.follow !== "cursor" || !cursor.inside) { movePlacement(x, y); return; }
     placeUnderCursor();
     const problem = placementProblem(placement);
@@ -7985,6 +8131,7 @@ canvas.addEventListener("click", event => {
   if (thing.type === "enemy") fightBoar(thing.target);
   else if (thing.type === "villager") openVillageDialog(thing.target);
   else if (thing.type === "trader") openTrade();
+  else if (thing.type === "camp") tapCampSpot(thing.target);
   else if (thing.type === "resource") orderHarvest(thing.target);
   else if (thing.type === "hall") openVillageDialog();
   else if (thing.type === "workplace") useWorkplace(thing.target);
@@ -8104,8 +8251,8 @@ function updateStick(event) {
   const distance = Math.hypot(x, y), past = Math.max(0, 1 - STICK_REACH / (distance || 1));
   if (past) placeStick(stick.left + x * past, stick.top + y * past);
   x *= 1 - past; y *= 1 - past;
-  // Moving a building or a gather area needs a slow pace too, so there the speed grows with the distance.
-  const share = placement || areaPreview ? Math.min(1, distance / STICK_REACH) : 1;
+  // Moving a gather area needs a slow pace too, so there the speed grows with the distance.
+  const share = areaPreview ? Math.min(1, distance / STICK_REACH) : 1;
   const strength = distance > STICK_START ? share / distance / (1 - past) : 0;
   stick.x = x * strength;
   stick.y = y * strength;
@@ -8131,45 +8278,93 @@ function releaseStick() {
 let touchOrigin = null;
 let placementTouch = null;
 const resourceTouches = new Map();
+// Every finger on the map: where it is, where and when it came down, and whether it has moved since.
+const fingers = new Map();
+let pinch = null;
+const TOUCH_SLOP = 8, PINCH_SLOP = 12; // pixels a finger may slip before it counts as a drag, or two as a pinch
+const PINCH_TOGETHER = .25; // seconds between two fingers that come down as one
+const fingersApart = ([a, b]) => Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
+
+// A second finger taps trees while the first one walks. So it is a pinch only once that second finger slides, or when both
+// came down together and either one slides.
+function startsPinch() {
+  if (pinch || fingers.size !== 2) return false;
+  const [first, second] = fingers.values(), slid = finger => Math.hypot(finger.x - finger.fromX, finger.y - finger.fromY) > PINCH_SLOP;
+  return slid(second) || (slid(first) && second.at - first.at < PINCH_TOGETHER * 1000);
+}
+function startPinch() {
+  releaseStick();
+  touchOrigin = placementTouch = null;
+  resourceTouches.clear();
+  if (raidView.amount) raidView.released = true;
+  playerZoom = clamp(camera.zoom, ...ZOOM_LIMITS);
+  pinch = { apart: fingersApart([...fingers.values()]), zoom: playerZoom };
+}
+function movePinch() {
+  playerZoom = clamp(pinch.zoom * fingersApart([...fingers.values()]) / pinch.apart, ...ZOOM_LIMITS);
+  updateCamera();
+  needsDraw = true;
+}
+function endPinch() {
+  pinch = null;
+  suppressNextClick();
+  try { localStorage.setItem(ZOOM_KEY, String(playerZoom)); } catch { /* it holds until the page closes */ }
+}
+function suppressNextClick() {
+  suppressTouchClick = true;
+  setTimeout(() => { suppressTouchClick = false; }, 500);
+}
+
 canvas.addEventListener("pointerdown", event => {
-  if (event.pointerType !== "touch" || !ruler || villageDialog.open || !help.hidden || !buildMenu.hidden) return;
-  if (placement) {
-    if (placementTouch) return;
-    placementTouch = { pointer: event.pointerId, preview: placement };
-    placement.follow = "king";
-    canvas.setPointerCapture(event.pointerId);
-    movePlacement(...worldPoint(event));
+  if (event.pointerType !== "touch" || !ruler || villageDialog.open || !help.hidden || !buildMenu.hidden || fingers.size === 2) return;
+  const x = event.clientX, y = event.clientY;
+  fingers.set(event.pointerId, { x, y, fromX: x, fromY: y, at: event.timeStamp });
+  canvas.setPointerCapture(event.pointerId);
+  if (stick.pointer !== null || placementTouch) {
+    resourceTouches.set(event.pointerId, { x, y, moved: false });
     return;
   }
-  if (stick.pointer !== null) {
-    resourceTouches.set(event.pointerId, { x: event.clientX, y: event.clientY, moved: false });
-    canvas.setPointerCapture(event.pointerId);
-    return;
+  if (placement) {
+    // A finger on the building drags it. Anywhere else it walks the King, or taps a new spot for the building.
+    const [worldX, worldY] = worldPoint(event);
+    if (touchesPreview(worldX, worldY)) {
+      placementTouch = { pointer: event.pointerId, preview: placement, dx: placement.spot.x - worldX, dy: placement.spot.y - worldY };
+      placement.follow = "ground";
+      return;
+    }
   }
   stick.pointer = event.pointerId;
-  touchOrigin = { x: event.clientX, y: event.clientY, moved: false };
-  placeStick(event.clientX, event.clientY);
+  touchOrigin = { x, y, moved: false };
+  placeStick(x, y);
   moveStick.classList.add("active");
-  canvas.setPointerCapture(event.pointerId);
 });
 canvas.addEventListener("pointermove", event => {
+  const finger = fingers.get(event.pointerId);
+  if (!finger) return;
+  finger.x = event.clientX;
+  finger.y = event.clientY;
+  if (startsPinch()) startPinch();
+  if (pinch) { movePinch(); return; }
   if (placementTouch && event.pointerId === placementTouch.pointer) {
-    if (placement === placementTouch.preview) movePlacement(...worldPoint(event));
+    if (placement !== placementTouch.preview) return;
+    const [x, y] = worldPoint(event);
+    movePlacement(x + placementTouch.dx, y + placementTouch.dy);
     return;
   }
   const resourceTouch = resourceTouches.get(event.pointerId);
   if (resourceTouch) {
-    if (Math.hypot(event.clientX - resourceTouch.x, event.clientY - resourceTouch.y) > 8) resourceTouch.moved = true;
+    if (Math.hypot(event.clientX - resourceTouch.x, event.clientY - resourceTouch.y) > TOUCH_SLOP) resourceTouch.moved = true;
     return;
   }
   if (event.pointerId !== stick.pointer || !touchOrigin) return;
-  if (Math.hypot(event.clientX - touchOrigin.x, event.clientY - touchOrigin.y) > 8) touchOrigin.moved = true;
+  if (Math.hypot(event.clientX - touchOrigin.x, event.clientY - touchOrigin.y) > TOUCH_SLOP) touchOrigin.moved = true;
   if (touchOrigin.moved) updateStick(event);
 });
 for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
   canvas.addEventListener(type, event => {
+    if (!fingers.delete(event.pointerId)) return;
+    if (pinch) { endPinch(); return; } // a finger that stays down does nothing until it is lifted, or joined by another
     if (placementTouch && event.pointerId === placementTouch.pointer) {
-      if (type === "pointerup" && placement === placementTouch.preview) movePlacement(...worldPoint(event));
       placementTouch = null;
       return;
     }
@@ -8178,17 +8373,17 @@ for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
       resourceTouches.delete(event.pointerId);
       if (type === "pointerup" && !resourceTouch.moved && !placement && !villageDialog.open &&
           !areaPreview && help.hidden && buildMenu.hidden) {
-        const bounds = canvas.getBoundingClientRect();
-        const x = camera.x + (event.clientX - bounds.left) * camera.width / bounds.width;
-        const y = camera.y + (event.clientY - bounds.top) * camera.height / bounds.height;
-        const source = resourceAt(x, y);
+        const source = resourceAt(...worldPoint(event));
         if (source) orderHarvest(source);
       }
       return;
     }
     if (event.pointerId === stick.pointer) {
-      suppressTouchClick = Boolean(touchOrigin?.moved);
-      if (suppressTouchClick) setTimeout(() => { suppressTouchClick = false; }, 500);
+      if (touchOrigin?.moved) suppressNextClick();
+      else if (type === "pointerup" && placement) {
+        placement.follow = "ground";
+        centerPlacement(...worldPoint(event));
+      }
       touchOrigin = null;
       releaseStick();
     }
@@ -8198,7 +8393,8 @@ for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
 function clearInput() {
   keys.clear();
   resourceTouches.clear();
-  placementTouch = null;
+  fingers.clear();
+  placementTouch = pinch = null;
   releaseStick();
 }
 window.addEventListener("blur", clearInput);
@@ -8228,12 +8424,13 @@ const BEAST_HEALTH = { 1: 900, 2: 1800, 3: 4000, 4: 7500 };
 const BEAST_LOOT = { 1: { wood: 100, stone: 100 }, 2: { wood: 150, stone: 150 }, 3: { wood: 200, stone: 220 }, 4: { wood: 300, stone: 300 } };
 const TRADES = { 1: [30, 100, 60], 2: [40, 160, 100], 3: [60, 240, 150], 4: [80, 320, 200] }; // food for wood, or for stone
 const eventKinds = {
-  grove: { title: "Golden grove", hint: `Trees near the village have turned gold. Tap one, and idle and wood villagers will chop them all for ${GROVE_WOOD} wood each.`, needs: 0 },
-  trader: { title: "Traveling trader", hint: "A trader is waiting by the campfire. Tap the otter to see what they offer for your food.", needs: 0 },
-  stranded: { title: "Stranded villagers", hint: "Wild animals have three villagers cornered. Beat the animals, and all three join your village, even if it's full.", needs: 2 },
-  beast: { title: "Giant boar", hint: "A giant boar has been seen. It slams the ground, so tap Dodge when the red circle appears. Beating it wins wood and stone.", needs: 5 },
+  grove: { title: "Golden grove", news: "Trees near your village turned gold", hint: `Trees near the village have turned gold. Tap one, and idle and wood villagers will chop them all for ${GROVE_WOOD} wood each.`, needs: 0 },
+  trader: { title: "Traveling trader", news: "On the way to your campfire", hint: "A trader is waiting by the campfire. Tap the otter to see what they offer for your food.", needs: 0 },
+  stranded: { title: "Stranded villagers", news: "Rescue them, and they join you", hint: "Wild animals have three villagers cornered. Beat the animals, and all three join your village, even if it's full.", needs: 2 },
+  beast: { title: "Giant boar", news: "Beat it to win wood and stone", hint: "A giant boar has been seen. It slams the ground, so tap Dodge when the red circle appears. Beating it wins wood and stone.", needs: 5 },
 };
-const events = { active: null, nextAt: null, last: null, counts: {}, leaving: null };
+// `followed` is whether the pointer leads to the event: null until the player taps its box or the goal's.
+const events = { active: null, nextAt: null, last: null, counts: {}, leaving: null, followed: null };
 const eventCard = document.querySelector("#event-card"), statusPanel = document.querySelector(".status-panel"), eventGoal = document.querySelector("#event-goal");
 const tradeDialog = document.querySelector("#trade-dialog"), tradeButton = document.querySelector("#trade-action");
 const awayFrom = ({ x, y }) => Math.hypot(king.x - x, king.y - y);
@@ -8322,6 +8519,7 @@ function startEvent(kind) {
   events.counts[kind] = (events.counts[kind] ?? 0) + 1;
   eventCard.dataset.kind = "";
   refreshEventCard();
+  showBanner(eventKinds[kind].title, eventKinds[kind].news, null, true);
   needsDraw = true;
   return true;
 }
@@ -8427,26 +8625,33 @@ function updateEvents(dt) {
   if (!openingProgress.wildcat) return;
   events.nextAt ??= villageTime + FIRST_EVENT;
   const besideCamp = settlements.some(camp => !camp.cleared && awayFrom(camp) < camp.radius + 250);
-  if (villageTime < events.nextAt || inFight() || besideCamp || boat.aboard || flight.airborne || placement || areaPreview) return;
+  if (villageTime < events.nextAt || inFight() || besideCamp || boat.aboard || flight.airborne || placement || areaPreview ||
+      villageDialog.open || !buildMenu.hidden || !help.hidden) return; // behind a menu, its news would be missed
   startNextEvent();
 }
 
-// The card under the resource bar opens with its hint, then closes to one line after a while.
+// After the banner, the card under the resource bar opens with its hint, then closes to one line after a while. Its icon
+// pulses until the player taps it.
+const EVENT_CARD_SECONDS = 12;
 const hudEventButton = document.querySelector("#open-hud-event");
 function setEventDetails(open) {
   eventGoal.setAttribute("aria-expanded", String(open));
   document.querySelector("#event-details").hidden = !open;
   needsDraw = true;
 }
+function touchEventCard() {
+  events.cardTouched = events.followed = true;
+  eventCard.classList.remove("unseen");
+}
 eventGoal.addEventListener("click", () => {
-  events.cardTouched = true;
+  touchEventCard();
   const open = eventGoal.getAttribute("aria-expanded") !== "true";
   setEventDetails(open);
   if (!open && hudEventButton.getClientRects().length) hudEventButton.focus();
 });
 hudEventButton.addEventListener("click", () => {
   if (!events.active) return;
-  events.cardTouched = true;
+  touchEventCard();
   setEventDetails(true);
   eventGoal.focus();
 });
@@ -8459,9 +8664,12 @@ function refreshEventCard() {
     document.querySelector("#event-title").textContent = eventKinds[event.kind].title;
     document.querySelector("#event-details").textContent = eventKinds[event.kind].hint;
     events.cardTouched = false;
-    setEventDetails(true);
+    events.followed = null;
+    eventCard.classList.add("unseen");
+    setEventDetails(false);
   }
-  if (!events.cardTouched && villageTime - event.startedAt > 12) { events.cardTouched = true; setEventDetails(false); }
+  const shownFor = villageTime - event.startedAt - BANNER_SECONDS, open = shownFor > 0 && shownFor < EVENT_CARD_SECONDS;
+  if (!events.cardTouched && open !== (eventGoal.getAttribute("aria-expanded") === "true")) setEventDetails(open);
   const left = Math.max(0, Math.ceil(event.endsAt - villageTime));
   const time = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`, shown = document.querySelector("#event-time");
   if (shown.textContent !== time) shown.textContent = time;
@@ -8573,12 +8781,36 @@ const RAID_SIGN = { strength: 0, drawnAt: 0, back: "#7d5296", front: "#fffbf0", 
 const EVENT_SIGN = { strength: 0, drawnAt: 0, back: "#e27a2c", front: "#fffbf0", paint(target) {
   smoothLine(target, this.front, 4.6, "M0 -9 L0 1.5 M0 8.4 L0 8.5");
 } };
+// The way to the nearest campfire, for a squad that has had enough: a house on brown.
+const HOME_SIGN = { strength: 0, drawnAt: 0, back: "#6b4a35", front: "#fffbf0", paint(target) {
+  smoothFill(target, this.front, "M0 -11 L11 -1.5 L7.5 -1.5 L7.5 9 L2.4 9 L2.4 2.5 L-2.4 2.5 L-2.4 9 L-7.5 9 L-7.5 -1.5 L-11 -1.5 Z");
+} };
+// A beaten camp where something can be built: a hammer on green.
+const BUILD_SIGN = { back: "#527a3a", front: "#fffbf0", paint(target) {
+  smoothLine(target, this.front, 3.6, "M-1 -2 L7 9");
+  smoothFill(target, this.front, "M-10 -2.5 L1 -11.5 L6.5 -7 L-4.5 3 Z");
+} };
 // The drop behind the icon, its tip to the right.
 const SIGN_SHAPE = "M30 0 L14 -14.5 C5 -22 -9 -21 -16 -12.5 C-22 -5 -22 5 -16 12.5 C-9 21 5 22 14 14.5 Z";
 const POINTER_SIZE = .75; // small, to leave a phone's screen clear: about 40 pixels long
 // A pointer fades with the distance that is left between it and its place, so that it is gone before it gets there.
 const POINTER_GONE = 44, POINTER_FULL = 204; // pixels on the screen
 const POINTER_FADE = .3; // seconds it takes at least, also when a fight or a menu hides it
+// The nearest campfire while the squad or the King is badly hurt, retreating, or all the warriors have fallen. Otherwise null.
+let wayHome = null;
+const HURT_BELOW = .6, HURT_UNTIL = .8;
+function updateWayHome() {
+  const warriors = workers.filter(isWarrior), squad = warriors.filter(fox => !fox.guard);
+  const health = units => units.reduce((sum, unit) => sum + unit.hp, 0) / units.reduce((sum, unit) => sum + unit.maxHp, 0);
+  const hurt = Math.min(health([king]), squad.length ? health(squad) : 1) < (wayHome ? HURT_UNTIL : HURT_BELOW);
+  const wanted = ruler && !inClearing(king) && (hurt || (combat.order === "retreat" && squad.length) || (openingProgress.twoWarriors && !warriors.length));
+  const fire = wanted ? nearestFire(king) : null;
+  if (fire !== wayHome) needsDraw = true;
+  wayHome = fire;
+}
+// A special event leads the way while its box is open, and for as long as it lasts once the player has tapped it. Tapping the
+// goal's box gives the pointer back to the goal.
+const eventLeads = () => Boolean(events.active) && (events.followed ?? eventGoal.getAttribute("aria-expanded") === "true");
 function pointerStrength(target) {
   if (Math.hypot(target.x - king.x, target.y - king.y) < 120) return 0; // the King is there
   const { x, y } = pointerSpot(target), away = Math.hypot(target.x - x, target.y - y) * canvas.clientWidth / camera.width;
@@ -8805,6 +9037,10 @@ function drawMap(target, left, top, scale, mark) {
   const goal = openingWaypoint?.();
   if (goal) pin(goal, GOAL_SIGN);
   if (events.active) pin(events.active, EVENT_SIGN);
+  for (const camp of openCamps()) {
+    const x = sx(camp.x), y = sy(camp.y);
+    if (x > 0 && x < target.width && y > 0 && y < target.height) pin(camp, BUILD_SIGN);
+  }
   dot(sx(king.x), sy(king.y), "#fff8d9", 3.5); dot(sx(king.x), sy(king.y), "#344d35", 1.5);
   if (ruler && flight.airborne) {
     const [x, y] = onLineTo(flight.perch, 7 * mark);
@@ -8874,7 +9110,7 @@ function frame(now) {
   if (now - lastMapDraw >= 250) {
     drawMinimap();
     lastMapDraw = now;
-    if (events.active || openingWaypoint) needsDraw = true; // a pointer may have to come or go while all stands still
+    if (events.active || openingWaypoint || wayHome) needsDraw = true; // a pointer may have to come or go while all stands still
   }
   if ([...bases, ...restFires()].some(({ fire }) => isVisible(fire))) needsDraw = true;
   const riverVisible = [0, .25, .5, .75, 1].some(part =>
@@ -8884,7 +9120,7 @@ function frame(now) {
   if (needsDraw || ((riverVisible || streamVisible) && now - lastDraw >= 30)) {
     draw(now);
     lastDraw = now;
-    needsDraw = Boolean(GOAL_SIGN.fading || EVENT_SIGN.fading || RAID_SIGN.fading);
+    needsDraw = Boolean(HOME_SIGN.fading || GOAL_SIGN.fading || EVENT_SIGN.fading || RAID_SIGN.fading);
   }
   prepareGround();
   requestAnimationFrame(frame);
