@@ -333,6 +333,15 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 .build-description { color: var(--muted); font-size: 12.5px; }
 .build-card .cost { gap: 6px; margin-top: auto; padding-top: 5px; font-size: 14px; }
 .build-card .cost .icon { width: 18px; height: 18px; }
+/* The next step toward an open goal, in the blue of its flag. */
+.goal-next { --goal: #3b76ad; }
+.main-nav button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shadow: 0 0 0 3px var(--goal); animation: goal-next .8s ease-in-out infinite alternate; }
+.goal-next > .build-card { background: #e2eefa; }
+.main-nav button.goal-next::after, .goal-next::before {
+  content: ""; position: absolute; z-index: 1; left: -9px; top: -13px; width: 28px; height: 32px; pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-24 -24 48 57'%3E%3Cpath transform='rotate(90)' d='M30 0L14-14.5C5-22-9-21-16-12.5-22-5-22 5-16 12.5-9 21 5 22 14 14.5Z' fill='%233b76ad' stroke='%2343302a' stroke-width='3.4' stroke-linejoin='round'/%3E%3Cg transform='translate(0 -2)'%3E%3Cpath d='M-7-11V12' fill='none' stroke='%23fffbf0' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M-7-11.500C-2-14 2-8.500 9-11V1C2 3.500-2-2-7 .5Z' fill='%23fffbf0'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
+}
+@keyframes goal-next { to { box-shadow: 0 0 0 3px var(--goal), 0 0 0 9px #8ec5f5aa; } }
 .build-info-button { position: absolute; top: -4px; right: -4px; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; background: none; }
 .build-info-glyph { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--wood); color: var(--cream); font-size: 13px; font-weight: 800; line-height: 1; }
 
