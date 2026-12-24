@@ -7800,7 +7800,7 @@ const GOAL_SIGN = { back: GOLD, front: "#493524", paint(target) {
   smoothFill(target, this.front, "M-9 10 C-13 -4 -2 -13 11 -11 C13 2 4 13 -9 10 Z");
   smoothLine(target, this.back, 2, "M-7 8 C-2 3 2 -1 6 -6");
 } };
-const EVENT_SIGN = { back: "#8a5f9e", front: "#fff6dc", paint(target) {
+const EVENT_SIGN = { back: "#ee8a3c", front: "#fff6dc", paint(target) {
   smoothLine(target, this.front, 4.6, "M0 -9 L0 1.5 M0 8.4 L0 8.5");
 } };
 const POINTER_SIZE = .75; // small, to leave a phone's screen clear: about 40 pixels long
