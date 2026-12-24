@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#6b4a35">
   <link rel="icon" href="data:,">
   <title>Root and Crown</title>
-  <link rel="stylesheet" href="style.css?v=58882c58">
-  <script src="game.js?v=e2451235" defer></script>
+  <link rel="stylesheet" href="style.css?v=c38f6b6b">
+  <script src="game.js?v=7f07c7de" defer></script>
 </head>
 <body>
   <main class="game" aria-label="Root and Crown">
@@ -220,21 +220,23 @@
             <button type="button" data-barracks-tab="upgrades" aria-pressed="false">Upgrades</button>
           </div>
           <div id="train-view">
-            <div id="squad-split" class="squad-split" hidden>
+            <div id="squad-split" class="squad-split">
               <p><span data-split-count="swordsman"></span><span id="squad-total"></span><span data-split-count="archer"></span></p>
               <div class="squad-switch">
                 <button class="button" type="button" data-switch="swordsman">+</button>
                 <div aria-hidden="true"><span data-split="swordsman"></span><span data-split="archer"></span></div>
                 <button class="button" type="button" data-switch="archer">+</button>
               </div>
-              <p id="switch-help" hidden>To switch warriors, bring them to the barracks or the home campfire.</p>
             </div>
             <div id="home-guard" role="group" aria-label="Who follows the King and who guards the village" hidden>
               <output data-marching="swordsman" aria-label="Swordsmen in the King's squad"></output><span><span class="icon crown" aria-hidden="true"></span>King's squad</span><output data-marching="archer" aria-label="Archers in the King's squad"></output>
               <span class="pill" data-guard="swordsman"><button type="button" data-change="-1" aria-label="One fewer swordsman at home">−</button><output></output><button type="button" data-change="1" aria-label="One more swordsman at home">+</button></span><span><span class="icon army" aria-hidden="true"></span>Home guard</span><span class="pill" data-guard="archer"><button type="button" data-change="-1" aria-label="One fewer archer at home">−</button><output></output><button type="button" data-change="1" aria-label="One more archer at home">+</button></span>
             </div>
-            <p id="barracks-summary"></p>
-            <ul id="training-list" aria-label="Training now" hidden></ul>
+            <div class="training-row">
+              <p id="training-empty"></p>
+              <ul id="training-list" aria-label="In training, tap to cancel" hidden></ul>
+              <p class="train-ready"><span class="icon fox" aria-hidden="true"></span><span id="train-ready"></span></p>
+            </div>
             <div class="train-card" data-train="swordsman">
               <canvas data-warrior-face="swordsman" aria-hidden="true"></canvas>
               <h3>Swordsmen</h3>
@@ -243,7 +245,7 @@
                 <div><dt>Attack</dt><dd data-stat="attack"></dd></div>
                 <div><dt>Defense</dt><dd data-stat="defense"></dd></div>
               </dl>
-              <button class="button go" type="button">Train <span class="cost"></span></button>
+              <button class="button go" type="button"><span class="train-label">Train</span> <span class="cost"></span></button>
             </div>
             <div class="train-card" data-train="archer">
               <canvas data-warrior-face="archer" aria-hidden="true"></canvas>
@@ -253,7 +255,7 @@
                 <div><dt>Attack</dt><dd data-stat="attack"></dd></div>
                 <div><dt>Defense</dt><dd data-stat="defense"></dd></div>
               </dl>
-              <button class="button go" type="button">Train <span class="cost"></span></button>
+              <button class="button go" type="button"><span class="train-label">Train</span> <span class="cost"></span></button>
             </div>
           </div>
           <div id="upgrade-view" hidden>
