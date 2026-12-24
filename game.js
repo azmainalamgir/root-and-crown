@@ -145,7 +145,7 @@ const openingProgress = {
   wildcat: false, newWeapon: false, bear: false, ratCamp: false,
   // Not goals: whether the player has ever ordered one by hand. Until then a tree and a rock say that they can be tapped.
   tappedTree: false, tappedRock: false,
-  // Whether the player has ever looked at a villager's job. Until then one of them says that it can be changed.
+  // Whether the player has ever looked at a villager's job. Until then, early on, villagers say which one they picked.
   sawJobs: false,
 };
 let openingDismissed = false;
@@ -2073,14 +2073,6 @@ function updateHarvestTip() {
   harvestTip.target = solidIndex.around(king.x, king.y, 420).filter(fits).sort((a, b) => away(a) - away(b))[0] ?? null;
 }
 const tipGlow = () => .6 + .4 * Math.sin(villageTime * 4);
-// Early on, once trees and rocks need no tip, the villager closest to the King says that a tap changes their job.
-function drawJobTip() {
-  if (openingProgress.sawJobs || !openingProgress.recruited || openingProgress.twoWarriors || harvestTip.target || !tipsFit()) return;
-  const working = workers.filter(fox => ["wood", "stone", "food"].includes(fox.assignment) && isVisible(fox));
-  if (!working.length) return;
-  const fox = nearestOf(working, king);
-  if (Math.hypot(fox.x - king.x, fox.y - king.y) < 260) drawPill(fox.x, fox.y + 12, `${TIP_WORD} to change job`, 14);
-}
 function drawHarvestTip() {
   const { target } = harvestTip;
   if (target) drawPill(target.x, target.y + 20, `${TIP_WORD} to ${target.kind === "tree" ? "chop" : "mine"}`, 16);
@@ -2502,7 +2494,7 @@ function updateJobs() {
     const job = pickJob(fox);
     if (!job) continue;
     takeJob(fox, job);
-    if (!openingProgress.sawJobs && isVisible(fox)) floatEvent(fox.x, fox.y - 70, { food: "Off to farm", wood: "Off to chop", stone: "Off to mine" }[job], "#fff5d7", NEWS_SECONDS);
+    if (!openingProgress.sawJobs && !openingProgress.twoWarriors && isVisible(fox)) floatEvent(fox.x, fox.y - 70, { food: "Off to farm", wood: "Off to chop", stone: "Off to mine" }[job], "#fff5d7", NEWS_SECONDS);
   }
   // At most one villager a second changes from a job they picked.
   const picked = workers.filter(fox => fox.auto && settled(fox));
@@ -8672,7 +8664,6 @@ function draw(now = 0) {
   drawFarmStaffing();
   drawStuckFoxes();
   drawHarvestTip();
-  drawJobTip();
   drawEventSigns();
   if (recruitment.length) {
     for (const hall of halls()) if (isVisible(hall)) drawRecruitmentIndicator(hall);

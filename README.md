@@ -127,7 +127,7 @@ When the goal is a building the village can afford, the Build button glows, also
 
 After the first rat camp the player finds the camps. Until the King has seen one (`camp.spotted`), its goal leads only to a wide circle around it (`searchArea`, `SEARCH_RADIUS`), drawn on both maps. The pointer goes away inside the circle, and after a minute of looking around there the circle shrinks (`SEARCH_NARROW`). The stronghold keeps its pointer, because its tower is on the map from the start. A goal never says what squad or gear a camp takes. The Danger sign warns when the squad in view would probably lose.
 
-Placing a lumber camp shows the trees within `LUMBER_REACH` and says when there are few, or when it stands close to another place that takes wood (`lumberSpot`). Early on, villagers say which job they picked, and one near the King says that a tap changes it, until the player has looked at a villager's jobs once.
+Placing a lumber camp shows the trees within `LUMBER_REACH` and says when there are few, or when it stands close to another place that takes wood (`lumberSpot`). Early on, villagers say which job they picked, until the player has looked at a villager's jobs once or has two warriors. Nothing on the map asks the player to change jobs; Help says how.
 
 ## Words on the screen
 
