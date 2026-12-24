@@ -832,6 +832,7 @@ const LANDS = {
   hills: { ground: PLUS ? [164, 174, 128] : [163, 181, 122], filled: .4, rocks: .55 },
 };
 const GRASS = `rgb(${LANDS.woods.ground})`, GRASS_SHADE = PLUS ? "#6b8745" : "#649640";
+let groundShade = GRASS_SHADE; // the shadow color of the scenery being painted, which follows the country it stands in
 const LAND_SIZE = 1500, MEADOW_BELOW = .42, HILLS_ABOVE = .58;
 // Low values are meadow, high ones hills and the middle woods, which also surround HOME.
 function landValue(x, y) {
@@ -850,7 +851,53 @@ function landColor(x, y) {
   const other = value < .5 ? LANDS.meadow : LANDS.hills;
   const edge = value < .5 ? MEADOW_BELOW - value : value - HILLS_ABOVE;
   const amount = smoothStep(clamp(edge / .04 + .5, 0, 1));
-  return LANDS.woods.ground.map((base, i) => base + (other.ground[i] - base) * amount);
+  const shares = countryShares(x, y);
+  return LANDS.woods.ground.map((base, i) => {
+    let color = base + (other.ground[i] - base) * amount;
+    const own = color;
+    // Meadows and hills still show a little inside a country.
+    for (const kind in shares) color += (COUNTRIES[kind].ground[i] + (own - base) * .2 - own) * shares[kind];
+    return color;
+  });
+}
+
+// Each kind of enemy colors the land around its camps, so that a journey leads through different country. HOME keeps its
+// own green, and so does the first rat camp beside it. The colors belong to the camps, wherever a game puts them.
+// `leaves` holds palettes for the trees, and `shade` is the shadow that things cast on that ground.
+const COUNTRIES = PLUS ? {
+  rat: { ground: [122, 158, 96], shade: "#58763f", leaves: [["#9c3a35", "#b64c42", "#cf6d5c"], ["#7d3038", "#98404a", "#b35d64"], ["#5a8a4c", "#6f9f5a", "#8fb873"]] },
+  raccoon: { ground: [196, 188, 116], shade: "#918a4c", leaves: [["#d9a02c", "#ebbb48", "#f8d982"], ["#c98a2a", "#dfa540", "#f0c46c"], ["#a3933c", "#b9aa50", "#d2c676"]] },
+  badger: { ground: [158, 176, 170], shade: "#75897f", leaves: [["#6d5a78", "#836f8e", "#a08cab"], ["#4f6a72", "#63808a", "#839fa8"], ["#7d6468", "#957a7e", "#b2989b"]] },
+} : {
+  rat: { ground: [126, 172, 92], shade: "#5a8544", leaves: [["#3f8a5c", "#55a26c", "#74b983"]] },
+  raccoon: { ground: [190, 190, 104], shade: "#8f9148", leaves: [["#8f9a3c", "#a8b24c", "#c6cb6c"]] },
+  badger: { ground: [122, 146, 122], shade: "#5b7262", leaves: [["#3c6660", "#4d7b72", "#6a968a"]] },
+};
+const COUNTRY_CORE = 1050, COUNTRY_EDGE = 1950, HOME_CORE = 1000, HOME_EDGE = 1700; // px from a camp, and from the town hall
+// How strongly each kind's colors show at a spot, from 0 to 1. The border wanders, as the kinds of land do.
+function countryShares(x, y) {
+  const wander = (chanceField(x / 620, y / 620, 90) - .5) * 700, shares = {};
+  const home = smoothStep(clamp((Math.hypot(x - townHall.x, y - townHall.y) + wander - HOME_CORE) / (HOME_EDGE - HOME_CORE), 0, 1));
+  if (!home) return shares;
+  let total = 0, most = 0;
+  for (const kind in COUNTRIES) {
+    let nearest = Infinity;
+    for (const camp of settlements) if (camp.kind === kind && camp !== settlements[0]) nearest = Math.min(nearest, Math.hypot(camp.x - x, camp.y - y));
+    const share = smoothStep(clamp((COUNTRY_EDGE - nearest - wander) / (COUNTRY_EDGE - COUNTRY_CORE), 0, 1));
+    if (!share) continue;
+    // Where two countries meet, the nearer camp's soon wins, so that their colors don't turn to mud.
+    total += shares[kind] = (100 / (nearest + 1)) ** 8;
+    most = Math.max(most, share);
+  }
+  for (const kind in shares) shares[kind] *= home * most / total;
+  return shares;
+}
+// The country that a tree or a thing on the ground takes its colors from. Along a border the trees mix.
+function countryOf({ x, y }) {
+  let pick = chance(Math.round(x), Math.round(y), 96);
+  const shares = countryShares(x, y);
+  for (const kind in shares) if ((pick -= shares[kind]) < 0) return kind;
+  return "";
 }
 
 // Past HOME the river wanders away from its home course. The drift is worked out once, every few pixels.
@@ -1863,6 +1910,8 @@ function stepAside() {
 function completeConstruction(site, builder) {
   if (site.broken) { finishRepair(site); return; }
   site.progress = 1;
+  const { left, right, bottom } = footprintBounds(site, site.footprint);
+  raiseDust(site.x, bottom - 4, (right - left) / 2 + 8);
   const milestone = site.kind === "garden" ? "farm" : site.kind;
   if (milestone in openingProgress) markOpeningProgress(milestone);
   if (!["garden", "dock"].includes(site.kind)) showNews(site.x, site.y - 60, site.name + " built", site.name + " constructed");
@@ -2102,6 +2151,31 @@ function drawHarvestTip() {
   if (target) drawPill(target.x, target.y + 20, `${TIP_WORD} to ${target.kind === "tree" ? "chop" : "mine"}`, 16);
 }
 
+// What a chopped tree, a mined rock or a beaten enemy leaves for a moment: it fades instead of vanishing. These happen all
+// the time, so they stay quiet: nothing bounces, spins or shakes. Finished buildings settle in a little dust.
+const FADE_SECONDS = .35, DUST_SECONDS = .6;
+const leaving = [];
+function fadeAway(item, art) { leaving.push({ ...art, kind: "leaving", x: item.x, y: item.y, started: villageTime, seconds: FADE_SECONDS }); }
+function raiseDust(x, y, reach) { leaving.push({ kind: "leaving", dust: reach, x, y, started: villageTime, seconds: DUST_SECONDS }); }
+function drawLeaving(paint, item) {
+  const progress = clamp((villageTime - item.started) / item.seconds, 0, 1), slowing = 1 - (1 - progress) ** 2;
+  paint.save();
+  paint.translate(item.x, item.y);
+  paint.globalAlpha = 1 - progress;
+  if (item.dust) { // along the front and the sides
+    paint.globalAlpha *= .75;
+    for (let i = 0; i < 10; i++) {
+      const angle = (i / 9 * 1.2 - .1) * Math.PI, size = (6 + i % 3 * 2) * (1 - progress * .4);
+      ellipse(paint, Math.cos(angle) * item.dust * (.85 + .3 * slowing), Math.sin(angle) * item.dust * .32 * (.85 + .3 * slowing) - 5 * slowing, size, size * .75, "#efe0ba");
+    }
+  } else if (item.enemy) {
+    paint.translate(item.away.x * slowing, item.away.y * slowing - liftOf(item.enemy));
+    drawEnemy(paint, item.enemy);
+  } else if (item.sprite) paint.drawImage(item.sprite, -item.originX * item.size, -item.originY * item.size, item.sprite.width * item.size, item.sprite.height * item.size);
+  else drawRock(paint, item.size);
+  paint.restore();
+}
+
 function removeWildSource(target) {
   const [drawn] = scenery.splice(scenery.findIndex(item => item.kind === target.kind && item.x === target.x && item.y === target.y), 1);
   sceneryIndex.remove(drawn);
@@ -2111,6 +2185,8 @@ function removeWildSource(target) {
 }
 const spotName = ({ x, y }) => Math.round(x) + "," + Math.round(y);
 function clearWildSource(target) {
+  const size = target.size || 1;
+  fadeAway(target, target.kind === "rock" ? { size } : { ...getScenerySprite({ ...target, kind: target.skin ?? target.kind }), size });
   removeWildSource(target);
   const orderIndex = harvestOrders.indexOf(target);
   if (orderIndex !== -1) harvestOrders.splice(orderIndex, 1);
@@ -4949,6 +5025,10 @@ function updateCombat(dt) {
     boar.site.enemy = null;
     boar.site.respawnAt = villageTime + respawnDelay(boar.site);
     boar.site.fellAt = villageTime;
+    const from = nearestOf([king, ...workers.filter(isWarrior)], boar), apart = Math.hypot(boar.x - from.x, boar.y - from.y) || 1;
+    boar.windup = null;
+    fadeAway(boar, { enemy: boar, away: { x: (boar.x - from.x) / apart * 14, y: (boar.y - from.y) / apart * 14 } });
+    if (boar.role === "chieftain") raiseDust(boar.x, boar.y, 46);
     if (combat.order === "fight" && combat.fightTarget === boar) {
       combat.fightTarget = next || null;
       if (!next) setSquadOrder("follow");
@@ -6911,11 +6991,13 @@ function drawStreamRipples(now) {
 
 // Autumn leaves: orange, red, rust and the last of the green. Yellow is left to the golden grove, so that it still stands out.
 const AUTUMN_LEAVES = [["#d9742f", "#e98f3f", "#f5b265"], ["#b9432f", "#d25a3c", "#e68059"], ["#a8592c", "#c27338", "#d99555"], ["#6f9a4a", "#86ae56", "#a3c26c"]];
-const autumnLeaf = item => Math.floor(chance(Math.round(item.x), Math.round(item.y), 95) * AUTUMN_LEAVES.length);
+// A tree's palettes to choose from, and which of them it wears.
+const leavesIn = country => country ? COUNTRIES[country].leaves : PLUS ? AUTUMN_LEAVES : [undefined];
+const leafOf = (item, palettes) => Math.floor(chance(Math.round(item.x), Math.round(item.y), 95) * palettes.length);
 const TREE_LEAVES = "M-29 -38 C-34 -52 -27 -65 -15 -69 C-6 -77 12 -76 18 -67 C29 -62 34 -48 29 -37 C29 -22 14 -13 2 -16 C-12 -11 -29 -21 -29 -38 Z";
 const TREE_TRUNK = "M-6 -24 L-6.5 -4 C-7 0 -10 2 -8 3.6 C-4 5 4 5 8 3.6 C10 2 7 0 6.5 -4 L6 -24 Z";
 function drawTree(paint, [leaf, light, lightest] = ["#56a34d", "#6cb851", "#82bf61"]) {
-  ellipse(paint, 0, 2, 27, 9, GRASS_SHADE);
+  ellipse(paint, 0, 2, 27, 9, groundShade);
   smoothOutlined(paint, "#a2683b", TREE_TRUNK);
   smoothOutlined(paint, leaf, TREE_LEAVES, 2.8);
   smoothFill(paint, light, "M-23 -43 C-27 -54 -20 -63 -11 -64 C-4 -70 9 -69 13 -62 C8 -60 6 -53 -2 -52 C-10 -53 -13 -44 -23 -43 Z");
@@ -6937,7 +7019,7 @@ function drawRock(paint, size = 1) {
 
 // A bank of rock with rust-colored iron ore showing through. Once mined, only the rock is left.
 function drawOreVein(paint, mined) {
-  ellipse(paint, 0, 4, 58, 15, GRASS_SHADE);
+  ellipse(paint, 0, 4, 58, 15, groundShade);
   smoothOutlined(paint, "#7f8c8a", "M-52 4 C-56 -12 -46 -30 -32 -34 C-26 -50 -6 -58 8 -48 C22 -50 34 -40 38 -28 C50 -24 56 -8 50 4 C30 13 -32 13 -52 4 Z", 3);
   smoothFill(paint, "#a9b3ac", "M-44 -14 C-40 -26 -32 -31 -26 -31 C-22 -44 -6 -51 5 -45 C-4 -38 -8 -30 -10 -22 C-22 -24 -34 -20 -44 -14 Z M14 -40 C24 -42 32 -34 33 -27 C26 -28 18 -26 13 -22 C15 -28 15 -34 14 -40 Z");
   smoothFill(paint, "#6b7775", "M-30 6 C-20 -4 6 -6 20 6 C6 10 -16 10 -30 6 Z");
@@ -6956,14 +7038,14 @@ function drawOreVein(paint, mined) {
 
 // A handcart left in the grass, with logs and stones in it until the King takes them.
 function drawCrate(paint) {
-  ellipse(paint, 1, 5, 25, 7, GRASS_SHADE);
+  ellipse(paint, 1, 5, 25, 7, groundShade);
   smoothOutlined(paint, "#d39a58", "M-20 -27 L20 -27 L20 5 L-20 5 Z", 3);
   smoothOutlined(paint, "#ecc07f", "M-20 -27 L-14 -36 L25 -36 L20 -27 Z", 2.6);
   smoothOutlined(paint, "#9d6838", "M20 -27 L25 -36 L25 -4 L20 5 Z", 2.4);
   smoothLine(paint, "#8f5b34", 4, "M-17 2 L17 -24"); smoothLine(paint, "#8f5b34", 2.2, "M-20 -21 L20 -21 M-20 -1 L20 -1");
 }
 function drawBarrel(paint) {
-  ellipse(paint, 1, 5, 20, 7, GRASS_SHADE);
+  ellipse(paint, 1, 5, 20, 7, groundShade);
   smoothOutlined(paint, "#b97843", "M-13 -34 C-19 -22 -19 -8 -13 4 C-5 8 5 8 13 4 C19 -8 19 -22 13 -34 Z", 3);
   ellipse(paint, 0, -34, 14.4, 5.8, ink); ellipse(paint, 0, -34, 11.6, 3.6, "#e0a868");
   smoothLine(paint, ink, 5.4, "M-16.6 -22 C-6 -18 6 -18 16.6 -22 M-16.6 -6 C-6 -2 6 -2 16.6 -6"); smoothLine(paint, "#a9b7c0", 2.6, "M-16.6 -22 C-6 -18 6 -18 16.6 -22 M-16.6 -6 C-6 -2 6 -2 16.6 -6");
@@ -6985,7 +7067,7 @@ function drawTornTent(paint) {
   for (const pole of ["M-27 -7 L6 6", "M24 -9 L-8 5"]) { smoothLine(paint, ink, 6.4, pole); smoothLine(paint, "#8a5f3c", 2.8, pole); }
 }
 function drawCart(paint, empty) {
-  ellipse(paint, 2, 5, 60, 12, GRASS_SHADE);
+  ellipse(paint, 2, 5, 60, 12, groundShade);
   smoothLine(paint, ink, 8, "M38 -20 L66 -2");
   smoothLine(paint, "#a8703f", 4, "M38 -20 L66 -2");
   if (!empty) {
@@ -7922,7 +8004,12 @@ const inView = index => index.within(camera.x - KEEP_REACH, camera.y - KEEP_REAC
 
 // Share drawings between props of the same kind and palette.
 const scenerySprites = new Map();
-const artKey = item => item.kind + (item.side < 0 ? " mirrored" : "") + (PLUS && item.kind === "tree" ? " " + autumnLeaf(item) : ""); // a Dock faces either bank
+const COUNTRY_ART = new Set(["tree", "crate", "barrel", "cart", "empty cart", "ore vein", "mined vein"]); // drawn anew in each country
+function artKey(item) {
+  if (!COUNTRY_ART.has(item.kind)) return item.kind + (item.side < 0 ? " mirrored" : ""); // a Dock faces either bank
+  const country = countryOf(item);
+  return `${item.kind} ${country} ${item.kind === "tree" ? leafOf(item, leavesIn(country)) : ""}`;
+}
 // The raccoons' hall: the shape of the player's town hall in dark timber, with a masked face over the door.
 function drawLodge(paint) {
   ellipse(paint, 0, 12, 92, 11, "#34432844");
@@ -8092,9 +8179,11 @@ function getScenerySprite(item) {
   const paint = sprite.getContext("2d");
   paint.translate(originX, originY);
   if (item.side < 0) paint.scale(-1, 1);
+  const country = COUNTRY_ART.has(item.kind) ? countryOf(item) : "", leaves = leavesIn(country);
+  groundShade = country ? COUNTRIES[country].shade : GRASS_SHADE;
   switch (item.kind) {
     case "dock": drawDock(paint); break;
-    case "tree": drawTree(paint, PLUS ? AUTUMN_LEAVES[autumnLeaf(item)] : undefined); break;
+    case "tree": drawTree(paint, leaves[leafOf(item, leaves)]); break;
     case "golden tree": drawTree(paint, ["#e8b02f", "#f7cf57", "#ffeaa0"]); break;
     case "crate": drawCrate(paint); break;
     case "barrel": drawBarrel(paint); break;
@@ -8118,6 +8207,7 @@ function getScenerySprite(item) {
     case "fence across": case "fence down": case "fence post": drawFence(paint, item.kind.slice(6)); break;
     case "rampart across": case "rampart down": case "rampart post": case "rampart tower": drawRampart(paint, item.kind.slice(8)); break;
   }
+  groundShade = GRASS_SHADE;
   // Sample the painted silhouette, including transparent gaps between fence posts.
   const pixels = paint.getImageData(0, 0, sprite.width, sprite.height).data;
   const opacity = Uint8Array.from({ length: sprite.width * sprite.height }, (_, index) => pixels[index * 4 + 3]);
@@ -8563,10 +8653,13 @@ function draw(now = 0) {
   const inTheAir = item => item === king ? 2 * flight.airborne : Number(item.kind === "hawk");
   const campFade = clamp((fadingCamp.until - villageTime) / CAMP_FADE, 0, 1);
   if (campFade) needsDraw = true; else fadingCamp.items = [];
-  const visible = [...inView(sceneryIndex), ...fadingCamp.items, ...animals.filter(unit => !isAboard(unit)),
+  for (let i = leaving.length - 1; i >= 0; i--) if (villageTime >= leaving[i].started + leaving[i].seconds) leaving.splice(i, 1);
+  if (leaving.length) needsDraw = true;
+  const visible = [...inView(sceneryIndex), ...fadingCamp.items, ...leaving, ...animals.filter(unit => !isAboard(unit)),
     ...vessels.filter(vessel => !passing.includes(vessel)), ...litBases().map(({ kind, fire }) => ({ kind: "campfire", small: kind === "outpost", x: fire.x, y: fire.y })), ...restFires().map(({ x, y }) => ({ kind: "campfire", small: true, x, y })), ...campFires(), ...activeEnemies(), ...eventFolk()].filter(isVisible)
     .sort((a, b) => inTheAir(a) - inTheAir(b) || a.y - b.y);
   for (const item of visible) {
+    if (item.kind === "leaving") { drawLeaving(ctx, item); continue; }
     const source = item.source ?? item;
     const active = isTimedWork(source.claimed?.task);
     const resource = wildResource(item);
@@ -8598,7 +8691,7 @@ function draw(now = 0) {
       if (tipped) ctx.globalAlpha *= tipGlow();
       if (highlighted) drawResourceHighlight(ctx, item.kind, item.x + jitter, item.y, size);
       ctx.globalAlpha = solidity;
-      ctx.drawImage(item.broken ? getBrokenSprite(item) : source.skin ? getScenerySprite({ kind: source.skin }).sprite : item.sprite, item.x + jitter - item.originX * size, item.y - item.originY * size,
+      ctx.drawImage(item.broken ? getBrokenSprite(item) : source.skin ? getScenerySprite({ kind: source.skin, x: item.x, y: item.y }).sprite : item.sprite, item.x + jitter - item.originX * size, item.y - item.originY * size,
         item.sprite.width * size, item.sprite.height * size);
       ctx.globalAlpha = 1;
     } else {
@@ -9821,7 +9914,8 @@ function paintMapPicture() {
   paintLand(paint, WORLD.left, WORLD.top, WORLD.right, WORLD.bottom, 100);
   for (const item of solidLandmarks) {
     if (!wildResource(item)) continue;
-    paint.fillStyle = item.kind === "tree" ? PLUS ? AUTUMN_LEAVES[autumnLeaf(item)][0] : "#6fae50" : "#8f9a92";
+    const country = item.kind === "tree" ? countryOf(item) : "", leaves = leavesIn(country);
+    paint.fillStyle = item.kind === "rock" ? "#8f9a92" : country || PLUS ? leaves[leafOf(item, leaves)][country ? 1 : 0] : "#6fae50";
     paint.fillRect(item.x - 25, item.y - 30, 50, 50);
   }
   const course = [Math.ceil(WORLD.top / 4) * 4 - 4, Math.floor(WORLD.bottom / 4) * 4 + 4];
