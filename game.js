@@ -689,9 +689,10 @@ const attackOf = (job, extra = 0) => (FIGHTERS[job].attack + upgradePoints(job, 
 const defenseOf = (job, extra = 0) => FIGHTERS[job].defense + upgradePoints(job, "armor") + renownBonus("defense") + extra;
 // Renown: every camp or band of rats, raccoons or badgers beaten counts, and wild animals don't. Each rank strengthens all warriors for the
 // rest of the game, new ones too, so a lost squad doesn't lose it. In scripted fights the four ranks together cut the losses at a
-// camp by about half. The camps before the stronghold are just enough for all four; New game plus has fewer of them.
+// camp by about half. The camps before the stronghold are only enough for two ranks, so that the badgers stay hard. Each band
+// around lost villagers is worth one more. New game plus has fewer camps.
 const CAMP_RENOWN = 2, BAND_RENOWN = 1; // for a camp, and for the rats or raccoons around lost villagers
-const RENOWN_RANKS = ["attack", "defense", "attack", "defense"].map((stat, index) => ({ at: (index + 1) * (PLUS ? 2 : 3), stat }));
+const RENOWN_RANKS = (PLUS ? [3, 6, 9, 10] : [4, 9, 13, 14]).map((at, index) => ({ at, stat: index % 2 ? "defense" : "attack" }));
 const renown = { points: 0, announced: 0, explained: false };
 const renownRank = () => RENOWN_RANKS.filter(({ at }) => renown.points >= at).length;
 const renownBonus = stat => RENOWN_RANKS.filter(rank => rank.stat === stat && renown.points >= rank.at).length;
