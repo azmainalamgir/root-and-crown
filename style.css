@@ -364,8 +364,12 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 @media (max-width: 760px) { .context-actions { bottom: calc(var(--nav-height) + 24px); } } /* clear of the main buttons */
 .game:has(#help:not([hidden]), #build-menu:not([hidden]), #village-dialog[open]) .action-stack { visibility: hidden; }
 
-.movement-hint { position: absolute; z-index: 1; left: 50%; bottom: calc(var(--bottom) + 8px); padding: 7px 14px; border-radius: 12px; background: #43302ab8; color: var(--cream); font-size: 13px; transform: translateX(-50%); pointer-events: none; }
-.game:has(.sheet:not([hidden]):not(dialog), #village-dialog[open]) .movement-hint { display: none; }
+/* On the bottom row, just right of the main buttons. A narrow window has no room there, so it sits above them. */
+.movement-hint { position: absolute; z-index: 1; left: calc(var(--left) + 500px); bottom: calc(var(--bottom) + var(--nav-height) / 2 - 8px); width: max-content; padding: 7px 14px; border-radius: 12px; background: #43302ab8; color: var(--cream); font-size: 13px; pointer-events: none; }
+@media (max-width: 719px) { .movement-hint { left: var(--left); bottom: var(--above-nav); } }
+.game:has(.sheet:not([hidden]):not(dialog), #village-dialog[open], #upgrade-tray:not([hidden]), #placement-panel:not([hidden])) .movement-hint { display: none; }
+/* The squad's orders take that corner in a window this size. Whoever has warriors has already walked. */
+@media (min-width: 720px) and (max-width: 999px) { .game:has(.squad-actions:not([hidden])) .movement-hint { display: none; } }
 
 /* Menus: a card above the buttons on wide screens, a sheet from the bottom edge on phones. */
 .sheet {
@@ -633,18 +637,23 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 .queue { display: flex; gap: 6px; height: 100%; padding: 0; list-style: none; }
 .queue[hidden] { display: none; }
 .queue li { flex: none; }
-.queue button { position: relative; display: flex; align-items: center; gap: 3px; width: 58px; height: 100%; padding: 0 3px; border: 2px solid var(--line); border-radius: 11px; background: none; color: var(--ink); }
-.queue li:first-child { flex: 0 1 158px; min-width: 0; }
+.queue button { position: relative; display: flex; align-items: center; gap: 3px; width: 62px; height: 100%; padding: 0 3px; border: 2px solid var(--line); border-radius: 11px; background: none; color: var(--ink); }
+.queue li:first-child:has(~ li:not([hidden])) button { padding-left: 6px; }
+.queue li:first-child { flex: 0 1 176px; min-width: 0; }
 .queue li:first-child button { width: 100%; border-color: var(--ink); background: var(--card); }
 .queue button:focus-visible { outline-offset: -4px; }
-.queue button::after { content: "×"; position: absolute; top: -1px; right: 4px; font-size: 14px; font-weight: 800; line-height: 1; color: var(--muted); }
+/* The × has a place of its own, so that it never lies over the countdown or a number. */
+.queue button::after { content: "×"; flex: none; width: 13px; font-size: 16px; font-weight: 800; line-height: 1; text-align: center; color: var(--muted); }
 .queue canvas { width: 36px; height: 36px; }
 .queue span { flex: 1; min-width: 0; text-align: left; }
-.queue li:not(:first-child) canvas { width: 30px; height: 30px; }
-.queue li:not(:first-child) button { gap: 1px; padding: 0 2px; }
-.queue b { flex: 1; margin-top: 9px; font-size: 15px; line-height: 1; text-align: center; font-variant-numeric: tabular-nums; }
+/* With more on the way, the faces make room for the words. */
+.queue li:not(:first-child) canvas, .queue li:first-child:has(~ li:not([hidden])) canvas { display: none; }
+.queue li:not(:first-child) button { width: 50px; gap: 1px; padding: 0 2px; }
+.queue li:not(:first-child) b::before { content: "+"; }
+.queue b { flex: 1; font-size: 15px; line-height: 1; text-align: center; font-variant-numeric: tabular-nums; }
 @media (max-width: 380px) { .queue li:first-child canvas { display: none; } .queue li:first-child button { padding: 2px 2px 0 7px; } .queue small { font-size: 14px; } .queue { gap: 4px; } }
 .queue small { display: block; font-size: 15px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+@media (max-width: 380px) { .queue li:first-child:has(~ li:not([hidden])) small { font-size: 13px; } }
 .queue span > i { display: block; height: 9px; margin: 3px 5px 0 0; overflow: hidden; border: 2px solid var(--ink); border-radius: 5px; background: var(--parchment); }
 .queue i > i { display: block; height: 100%; background: var(--gold); }
 
@@ -682,10 +691,10 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 #perk-list[hidden] { display: none; }
 #perk-list .perk { padding: 7px 10px; border: 2px solid var(--line); }
 #perk-list .icon { width: 30px; height: 30px; }
-#plus-switch { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; margin-top: 10px; padding: 8px 12px; border: 2px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink); text-align: left; line-height: 1.25; }
-#plus-switch[hidden] { display: none; }
-#plus-switch strong { display: block; font-family: var(--title); font-size: 17px; }
-#plus-switch small { font-size: 14px; font-weight: 600; }
+.option-switch { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; margin-top: 10px; padding: 8px 12px; border: 2px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink); text-align: left; line-height: 1.25; }
+.option-switch[hidden] { display: none; }
+.option-switch strong { display: block; font-family: var(--title); font-size: 17px; }
+.option-switch small { font-size: 14px; font-weight: 600; }
 #replace-note { margin-top: 14px; }
 #replace-note .button { margin-top: 10px; padding: 0 16px; }
 .king-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; margin-top: 16px; }
@@ -973,7 +982,9 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   #perk-choices .perk { flex-direction: column; align-items: flex-start; gap: 6px; }
   #perk-list { grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; }
   .king-options { margin-top: 8px; }
-  #plus-switch { min-height: 44px; margin-top: 8px; padding: 5px 12px; }
+  .option-switch { min-height: 44px; margin-top: 8px; padding: 5px 12px; }
+  .switch-row { display: flex; gap: 8px; }
+  .switch-row .option-switch { flex: 1; }
   .staffing-controls > div { min-height: 50px; margin-top: 5px; padding-block: 1px; }
   .staffing-controls > div:first-child { margin-top: 0; }
   .idle-strip { min-height: 26px; }
