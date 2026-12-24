@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#6b4a35">
   <link rel="icon" href="data:,">
   <title>Root and Crown</title>
-  <link rel="stylesheet" href="style.css?v=51b839ac">
-  <script src="game.js?v=3311a15b" defer></script>
+  <link rel="stylesheet" href="style.css?v=1ea14270">
+  <script src="game.js?v=90dc44b4" defer></script>
 </head>
 <body>
   <main class="game" aria-label="Root and Crown">
@@ -84,7 +84,7 @@
           <p>The minimap shows the land around your King. Tap it<span class="keyboard-help">, or press <kbd>M</kbd>,</span> to see the whole map. Land appears once your King has been near it, and enemies appear as red dots once you have seen them. The game waits while the map is open.</p>
         </section>
         <section class="help-section"><h3>Gather &amp; manage</h3>
-          <p>Tap or click a visible tree or rock to order a villager to gather it. Use <strong>Gather area</strong> to choose a circle for workers to gather in, then move it where you like.</p>
+          <p>Tap or click a visible tree or rock to order a villager to gather it. Villagers with nothing else to do find trees and rocks near your town halls and lumber camps themselves.</p>
           <p>Open <strong>Villagers</strong> to recruit villagers and give them jobs. The row under your supplies counts workers, warriors and idle villagers. Tap <strong>Idle</strong> there to give one a job right away. Villagers you leave alone find work by themselves, and change jobs when the village needs something else. A job you give stays until you change it or tap <strong>Auto</strong>.</p>
         </section>
         <section class="help-section"><h3>Watch your villagers</h3>
@@ -124,7 +124,7 @@
           <p>When a slam draws a red circle, tap <strong>Dodge</strong> right away. The bar on the button shows how much time is left for your warriors to move.</p>
         </section>
         <section class="help-section keyboard-help"><h3>Keyboard shortcuts</h3>
-          <p><kbd>E</kbd> recruits nearby or opens a nearby barracks. <kbd>F</kbd> fights or gathers nearby; <kbd>R</kbd> sets a gathering area. <kbd>Q</kbd> makes the Owl King fly or land. <kbd>C</kbd> boards or leaves the boat; <kbd>X</kbd> sails it home.</p>
+          <p><kbd>E</kbd> recruits nearby or opens a nearby barracks. <kbd>F</kbd> fights or gathers nearby. <kbd>Q</kbd> makes the Owl King fly or land. <kbd>C</kbd> boards or leaves the boat; <kbd>X</kbd> sails it home.</p>
           <p><kbd>V</kbd> opens Villagers, <kbd>G</kbd> opens Warriors and <kbd>B</kbd> opens Build. In a menu, use <kbd>↑</kbd> / <kbd>↓</kbd> to move between buttons and <kbd>Enter</kbd> to use one.</p>
           <p><kbd>H</kbd> toggles Help; <kbd>Esc</kbd> closes any menu.</p>
         </section>
@@ -142,17 +142,6 @@
         <button class="button go" id="place-building" type="button">Place</button>
       </div>
     </section>
-    <section id="area-panel" class="sheet" aria-labelledby="area-title" tabindex="-1" hidden>
-      <div class="sheet-header"><h2 id="area-title"></h2></div>
-      <p class="touch-help">Drag or tap to move the circle.</p>
-      <p class="keyboard-help">Move the circle with the mouse and click, or use the arrow keys and Enter.</p>
-      <p id="area-details" role="status"></p>
-      <div class="button-row">
-        <button class="button" id="cancel-area" type="button">Cancel</button>
-        <button class="button" id="end-area" type="button" hidden>Remove</button>
-        <button class="button go" id="confirm-area" type="button">Set area</button>
-      </div>
-    </section>
     <div id="hover-label" aria-hidden="true" hidden><strong></strong><small></small></div>
     <p id="build-announcement" class="sr-only" role="status"></p>
 
@@ -165,7 +154,6 @@
         <button id="sail-home" class="button" type="button" aria-keyshortcuts="X" hidden></button>
         <button id="trade-action" class="button" type="button" aria-keyshortcuts="P" hidden>Trade <kbd>P</kbd></button>
         <button id="resource-order" class="button" type="button" aria-keyshortcuts="F" hidden>Chop tree</button>
-        <button id="area-order" class="button" type="button" aria-keyshortcuts="R" hidden>Gather area <kbd>R</kbd></button>
         <button id="claim-camp" class="button" type="button" aria-keyshortcuts="N" hidden></button>
         <button id="barracks-action" class="button" type="button" aria-keyshortcuts="E" hidden>Train warriors <kbd>E</kbd></button>
         <button id="town-hall-action" class="button" type="button" aria-keyshortcuts="E" hidden>Recruit villager <kbd>E</kbd></button>
