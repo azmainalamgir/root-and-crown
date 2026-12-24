@@ -218,7 +218,7 @@ function recruitBlocker() {
 function trainingBlocker() {
   if (trainingLine().length) return { text: "In training." };
   if (!WARRIOR_JOBS.some(job => armyShort(job) > 0)) return { text: "Say how many you want.", ...openTrainingMenu };
-  return { text: armyStatus() + "." };
+  return { text: (armyStatus() || "Training soon") + "." };
 }
 const isHurt = unit => unit.hp < unit.maxHp;
 function squadHurt() {
@@ -231,7 +231,7 @@ function squadBlocker(size) {
   if (squad.length < size) return { text: size === 1 ? "You have no warriors." : `You have ${squad.length} of ${size} warriors.`, ...openTrainingMenu };
   return squadHurt() ? { text: "Heal at a campfire first.", urgent: !inFight() } : null;
 }
-const openUpgrades = { label: "Open Upgrades", act: () => openBarracks("upgrades") };
+const openUpgrades = { label: "Open Upgrades", act: () => openUpgradeTray() };
 // The goal to beat a camp. Until the King has seen it, the goal leads to a wide area around it, and says nothing more once he
 // is inside. A full minute of looking around makes the area smaller. It never says what squad or gear to bring: that is
 // for the player to judge, with the Danger sign as the warning.
@@ -2939,7 +2939,7 @@ const shownMenu = () => !villageDialog.open ? null : barracksPanel.hidden ? "vil
 function refreshMenuButtons() {
   const shown = shownMenu();
   for (const [menu, button] of Object.entries(MENU_BUTTONS))
-    document.querySelector(button).setAttribute("aria-expanded", String(menu === shown));
+    document.querySelector(button).setAttribute("aria-expanded", String(menu === shown || menu === "upgrades" && !upgradeTray.hidden));
 }
 function showVillageDialog() {
   if (!villageDialog.open) villageDialog.show();
@@ -2965,15 +2965,18 @@ function refreshBarracks() {
   refreshSpearmen();
   refreshHomeGuard();
   refreshPerks();
-  refreshTrainingList();
   document.querySelector("#train-view").hidden = barracksTab !== "train";
   document.querySelector("#upgrade-view").hidden = barracksTab !== "upgrades";
   document.querySelector("#army-status").textContent = armyStatus();
   for (const card of barracksPanel.querySelectorAll("[data-train]")) {
-    const job = card.dataset.train, count = countOf(job), wanted = armyPlan[job], coming = wanted - count;
-    const stats = { health: FIGHTERS[job].health, attack: Math.round(attackOf(job)), defense: defenseOf(job) };
-    for (const [name, amount] of Object.entries(stats)) card.querySelector(`[data-stat="${name}"]`).textContent = amount;
-    card.querySelector(".army-now").textContent = `${count} now` + (coming > 0 ? `, ${coming} to come` : coming < 0 ? `, ${-coming} extra` : "");
+    const job = card.dataset.train, count = countOf(job), wanted = armyPlan[job];
+    card.querySelector(".army-now").textContent = `${count} ready`;
+    // The bar shows how far along the next one of this kind is.
+    const ends = Math.min(...trainingLine().filter(entry => entry.job === job).map(({ readyAt }) => readyAt ?? Infinity)), left = Math.max(0, ends - villageTime);
+    const next = card.querySelector(".army-next");
+    next.classList.toggle("on", ends < Infinity);
+    next.querySelector("i > i").style.width = ends < Infinity ? (1 - left / TRAIN_SECONDS) * 100 + "%" : 0;
+    next.querySelector("small").textContent = ends < Infinity ? `${Math.ceil(left)}s` : "";
     card.querySelector("output").textContent = wanted;
     card.querySelector('[data-plan="-1"]').disabled = !wanted;
     card.querySelector('[data-plan="1"]').disabled = wanted >= ARMY_MOST;
@@ -3023,47 +3026,6 @@ function learnSpearmen() {
   needsDraw = true;
 }
 for (const button of barracksPanel.querySelectorAll("[data-learn]")) button.addEventListener("click", learnSpearmen);
-// Whoever is training now with their progress, then how many swordsmen and archers wait. A tap takes one out again.
-function refreshTrainingList() {
-  const list = document.querySelector("#training-list"), queue = trainingLine().sort((a, b) => (a.readyAt ?? Infinity) - (b.readyAt ?? Infinity));
-  const empty = document.querySelector("#training-empty");
-  list.hidden = !queue.length;
-  empty.hidden = queue.length > 0;
-  empty.textContent = "No one in training";
-  const waiting = WARRIOR_JOBS.map(job => ({ job, count: queue.slice(1).filter(entry => entry.job === job).length })).filter(({ count }) => count);
-  const order = queue.length ? [queue[0].job, ...waiting.map(({ job, count }) => job + count)].join() : "";
-  if (list.dataset.order !== order) {
-    list.dataset.order = order;
-    list.replaceChildren(...(queue.length ? [{ job: queue[0].job }, ...waiting] : []).map(({ job, count }) => {
-      const item = document.createElement("li"), button = document.createElement("button"), face = document.createElement("canvas");
-      drawPortrait(face, "fox", job);
-      button.type = "button";
-      button.setAttribute("aria-label", count ? `${warriorCount(job, count)} waiting. Cancel one` : `Cancel the ${job} in training`);
-      // The last one to join leaves first.
-      button.addEventListener("click", () => {
-        const line = trainingLine().sort((a, b) => (a.readyAt ?? Infinity) - (b.readyAt ?? Infinity));
-        changeArmyPlan(job, -1, count ? line.slice(1).findLast(entry => entry.job === job) : line[0]);
-      });
-      const text = document.createElement(count ? "b" : "span");
-      if (count) text.textContent = count;
-      else {
-        const bar = document.createElement("i");
-        bar.append(document.createElement("i"));
-        text.append(document.createElement("small"), bar);
-      }
-      button.append(face, text);
-      item.append(button);
-      return item;
-    }));
-  }
-  if (!queue.length) return;
-  const [{ fox, readyAt }] = queue, first = list.firstElementChild;
-  const left = Math.max(0, (readyAt ?? villageTime + TRAIN_SECONDS) - villageTime), arrival = Math.ceil(nextRecruitAt() - villageTime);
-  const label = fox ? left ? `Ready in ${Math.ceil(left)}s` : "Dropping off" : arrival > 0 && arrival < Infinity ? `Arrives in ${arrival}s` : "Waiting";
-  const time = first.querySelector("small");
-  if (time.textContent !== label) time.textContent = label;
-  first.querySelector("i > i").style.width = (fox ? (1 - left / TRAIN_SECONDS) * 100 : 0) + "%";
-}
 function nextUpgrade(job, part) {
   const { tool, level, levels = UPGRADE_LEVELS, names } = upgrades[job][part];
   if (level < levels) return { cost: { wood: upgradeLevelCosts[tool][level] }, label: "Improve" };
@@ -3196,17 +3158,18 @@ function canSpareVillager() {
   const working = workers.filter(fox => !isWarrior(fox) && fox.assignment !== "training" && !fox.militia).length;
   return working > clamp(Math.ceil(resources.population / 4), ...WORKERS_KEPT) && workers.some(isFree);
 }
+// What the army waits for, or nothing while it simply grows.
 function armyStatus() {
   if (!WARRIOR_JOBS.some(job => armyPlan[job])) return "Tap + to ask for warriors";
   if (!WARRIOR_JOBS.some(job => armyShort(job) > 0)) return trainingLine().length ? "The last ones are training" : "Your army is complete";
   if (!canSpareVillager()) return recruitment.length ? "A villager is on the way" : !hasRoom() ? "No room. Build a cottage" : resources.food < RECRUIT_COST ? "Waiting for food" : "Waiting for villagers";
-  return resources.food < TRAIN_COST.food ? "Waiting for food" : "Training";
+  return resources.food < TRAIN_COST.food ? "Waiting for food" : "";
 }
-// `entry` is the trainee to take out of the line when the plan shrinks. Otherwise the last one of that kind leaves, if any.
-function changeArmyPlan(job, change, entry = null) {
+// When the plan shrinks below what is on the way, the last trainee of that kind leaves the line, with a full refund.
+function changeArmyPlan(job, change) {
   if (job === "spearman" && !learned.spearman) return;
   armyPlan[job] = clamp(armyPlan[job] + change, 0, ARMY_MOST);
-  if (change < 0 && (entry || armyShort(job) < 0)) cancelTraining(entry ?? trainingLine().findLast(waiting => waiting.job === job));
+  if (change < 0 && armyShort(job) < 0) cancelTraining(trainingLine().findLast(entry => entry.job === job));
   army.nextCheck = 0;
   document.querySelector("#training-status").textContent = `${armyPlan[job]} ${JOB_NAMES[job][1]} wanted`;
   refreshBarracks(); needsDraw = true;
@@ -3237,57 +3200,78 @@ function trainWarrior(job) {
   villageStatus.textContent = "Warrior training queued";
   needsDraw = true;
 }
-// The next upgrade the village can pay for, on a button over the game: whatever is furthest behind, for the kinds in the army.
-// Spearmen come before any gear. It keeps back what the goal's building, or the spot the King stands on, still needs.
-const quickUpgrade = document.querySelector("#quick-upgrade");
-let quickOffer = null, quickCheckAt = 0;
-function nextOffer() {
-  if (hasPlan("spearman") && !learned.spearman) return missingSupplies(SPEAR_COST).length ? null : { cost: SPEAR_COST, label: "Learn to train spearmen", buy: learnSpearmen };
-  const camp = claimableCamp(), goal = goalBuilding && !goalBuilding.ready && buildings.find(building => building.name === goalBuilding.name);
-  const kept = camp ? BASES[camp.base].cost : goal ? goal.cost : {};
-  const seen = new Set(), offers = [];
-  for (const job of [...WARRIOR_JOBS.filter(job => countOf(job) || armyPlan[job]), "king"]) for (const [part, ladder] of Object.entries(upgrades[job])) {
-    const next = nextUpgrade(job, part);
-    if (seen.has(ladder) || !next || next.locked) continue;
-    seen.add(ladder);
-    if (Object.entries(next.cost).some(([name, amount]) => resources[name] < amount + (kept[name] ?? 0))) continue;
-    offers.push({ job, part, cost: next.cost, tool: ladder.tool + (ladder.level === (ladder.levels ?? UPGRADE_LEVELS)), newTool: ladder.level === (ladder.levels ?? UPGRADE_LEVELS),
-      order: job === "king" ? (ladder.tool + 1) * 2 * UPGRADE_PER_TOOL : ladderPoints(ladder) });
-  }
-  return offers.sort((a, b) => a.order - b.order)[0] ?? null;
+// The Upgrades button opens a low tray over the running game, with the next upgrade of every kind of gear, each always in the same
+// place. A tap buys it and shows the one after. The button carries the number the village can pay for now. The full ladders
+// are behind "All gear".
+const upgradeTray = document.querySelector("#upgrade-tray"), traySpots = [["swordsman", "weapon", "Sword"], ["swordsman", "armor", "Shield"],
+  ["archer", "weapon", "Bow"], ["archer", "armor", "Archer armor"], ["spearman", "weapon", "Spear"], ["king", "emblem", "King"]];
+let trayCheckAt = 0;
+const trayTiles = traySpots.map(([job, part]) => {
+  const tile = document.createElement("button");
+  tile.type = "button";
+  tile.dataset.offer = `${job}-${part}`;
+  tile.innerHTML = '<canvas width="96" height="96" aria-hidden="true"></canvas><span><strong></strong><small></small></span><span class="cost"></span>';
+  tile.addEventListener("click", () => {
+    if (job === "spearman" && !learned.spearman) learnSpearmen(); else buyUpgrade(job, part);
+    trayCheckAt = 0;
+    refreshUpgradeTray();
+  });
+  return tile;
+});
+upgradeTray.querySelector(".tray-tiles").append(...trayTiles);
+// What a tile offers now: its name, what it adds, its price, and whether it can be bought.
+function trayOffer(job, part, name) {
+  if (job === "spearman" && !learned.spearman) return hasPlan("spearman")
+    ? { tool: 0, title: "Spearmen", gain: "Learn to train", cost: SPEAR_COST, fresh: true, open: !missingSupplies(SPEAR_COST).length }
+    : { tool: 0, title: "Spearmen", gain: "Not found yet", cost: {}, unknown: true };
+  const ladder = upgrades[job][part], next = nextUpgrade(job, part), fresh = ladder.level === (ladder.levels ?? UPGRADE_LEVELS);
+  if (!next) return { tool: ladder.tool, title: gearName(job, part, ladder.tool), gain: "Complete", cost: {} };
+  if (next.locked) return { tool: ladder.tool + 1, title: "Steel", gain: "Not found yet", cost: {}, unknown: true };
+  const gain = part === "emblem" ? `${ruler.boost} ${boostText(ladder.tool + 1)}` : `+${upgradeGain(ladder)} ${part === "weapon" ? "attack" : "defense"}`;
+  return { tool: ladder.tool + fresh, title: fresh ? gearName(job, part, ladder.tool + 1).split(" and ")[0] : name, gain, cost: next.cost, fresh, open: !missingSupplies(next.cost).length };
 }
-function refreshQuickUpgrade() {
-  const away = !ruler || !hasBarracks() || inFight() || Boolean(placement) || villageDialog.open || !help.hidden || !buildMenu.hidden;
-  if (!away && villageTime >= quickCheckAt) {
-    quickCheckAt = villageTime + .25;
-    quickOffer = nextOffer();
-    if (quickOffer) {
-      const { job, part, tool, newTool, cost } = quickOffer, key = [job, part, tool, newTool, costLabel(cost)].join();
-      if (quickUpgrade.dataset.offer !== key) {
-        quickUpgrade.dataset.offer = key;
-        const icon = quickUpgrade.querySelector("canvas");
-        if (job) drawTool(icon, job, part, tool); else drawPortrait(icon, "fox", "spearman");
-        showCost(quickUpgrade.querySelector(".cost"), cost);
-        quickUpgrade.classList.toggle("new-tool", !job || newTool);
-        const label = quickOffer.label ?? (newTool ? `Buy ${gearName(job, part, tool)}` : `Improve ${gearName(job, part, tool)}`);
-        quickUpgrade.setAttribute("aria-label", `${label}, ${costLabel(cost)}`);
-      }
-    }
-  }
-  quickUpgrade.hidden = away || !quickOffer;
+function refreshUpgradeTray() {
+  if (!upgradeTray.hidden && (inFight() || placement || villageDialog.open || !help.hidden || !buildMenu.hidden)) closeUpgradeTray();
+  if (villageTime < trayCheckAt) return;
+  trayCheckAt = villageTime + .25;
+  let ready = 0;
+  traySpots.forEach(([job, part, name], index) => {
+    const { tool, title, gain, cost, fresh = false, open = false, unknown = false } = trayOffer(job, part, name), tile = trayTiles[index];
+    if (open) ready++;
+    if (upgradeTray.hidden) return;
+    const shown = [tool, title, gain, costLabel(cost), fresh, open].join();
+    if (tile.dataset.shown === shown) return;
+    tile.dataset.shown = shown;
+    drawTool(tile.querySelector("canvas"), job, part, tool);
+    tile.querySelector("strong").textContent = title;
+    tile.querySelector("small").textContent = gain;
+    showCost(tile.querySelector(".cost"), cost);
+    tile.classList.toggle("new-tool", fresh && open);
+    tile.classList.toggle("unknown", unknown);
+    tile.disabled = !open;
+    const missing = missingSupplies(cost);
+    tile.setAttribute("aria-label", `${title}, ${gain}` + (Object.keys(cost).length ? `, ${costLabel(cost)}` : "") + (missing.length ? `. Needs ${missing.join(", ")}` : ""));
+  });
+  const badge = document.querySelector("#upgrades-ready"), count = hasBarracks() ? ready : 0;
+  badge.hidden = !count;
+  if (badge.textContent !== String(count)) badge.textContent = count;
 }
-function buyQuickUpgrade() {
-  if (!quickOffer || quickUpgrade.hidden) return;
-  const { job, part, buy } = quickOffer;
-  quickCheckAt = 0;
-  if (buy) { buy(); return; }
-  const before = upgradeEffect(job, part), { tool } = upgrades[job][part];
-  buyUpgrade(job, part);
-  const { tool: now } = upgrades[job][part], after = upgradeEffect(job, part);
-  if (now !== tool) showNews(king.x, king.y - 90, `${gearName(job, part, now)}!`);
-  else if (after !== before) showNews(king.x, king.y - 90, `${capitalized(JOB_NAMES[job][1])}: ${after.toLowerCase()}`);
+function openUpgradeTray() {
+  if (!hasBarracks()) { openBarracks("upgrades"); return; }
+  if (inFight()) { refuse("Finish the fight first"); return; }
+  clearInput(); setHelp(false); closeBuild(); closeVillageDialog(); closeQuickAssign();
+  upgradeTray.hidden = false;
+  trayCheckAt = 0;
+  refreshUpgradeTray();
+  refreshMenuButtons();
 }
-quickUpgrade.addEventListener("click", buyQuickUpgrade);
+function closeUpgradeTray() {
+  upgradeTray.hidden = true;
+  refreshMenuButtons();
+}
+const toggleUpgradeTray = () => upgradeTray.hidden ? openUpgradeTray() : closeUpgradeTray();
+document.querySelector("#tray-close").addEventListener("click", closeUpgradeTray);
+document.querySelector("#tray-all").addEventListener("click", () => { closeUpgradeTray(); openBarracks("upgrades"); });
 
 // Gives the orders in line a villager each, as long as anyone is free. The rest wait for the next one.
 function enlistTrainees(site) {
@@ -6260,7 +6244,7 @@ function update(dt) {
   refreshFlyAction();
   refreshBoatActions();
   refreshClaimAction();
-  refreshQuickUpgrade();
+  refreshUpgradeTray();
   refreshActionPresentation();
   easeView(dt);
   updateRaidView(dt);
@@ -8952,11 +8936,15 @@ for (const id of ["#village-shortcut", "#workers-role"]) document.querySelector(
   if (!ruler) return;
   if (villageDialog.open && !villagersPanel.hidden && !selectedFox) closeVillageDialog(); else openVillageDialog();
 });
-for (const [id, menu] of [["#warriors-shortcut", "train"], ["#warriors-role", "train"], ["#squad-count", "train"], ["#upgrades-shortcut", "upgrades"]])
+for (const [id, menu] of [["#warriors-shortcut", "train"], ["#warriors-role", "train"], ["#squad-count", "train"]])
   document.querySelector(id).addEventListener("click", () => {
     if (!ruler) return;
     if (shownMenu() === menu) closeVillageDialog(); else openBarracks(menu);
   });
+document.querySelector("#upgrades-shortcut").addEventListener("click", () => {
+  if (!ruler) return;
+  if (shownMenu() === "upgrades") closeVillageDialog(); else toggleUpgradeTray();
+});
 document.querySelector("#barracks-build").addEventListener("click", toggleBuild);
 hallButton.addEventListener("click", () => {
   if (nearTownHall()) recruitFox();
@@ -9234,14 +9222,14 @@ window.addEventListener("keydown", event => {
   if (key === "c" && !boatButton.hidden) useBoat();
   if (key === "x" && !sailHomeButton.hidden) sailHomeButton.click();
   if (key === "n" && !claimButton.hidden) claimCamp();
-  if (key === "r") buyQuickUpgrade();
   if (key === "g") openBarracks();
-  if (key === "u") openBarracks("upgrades");
+  if (key === "u") toggleUpgradeTray();
   if (key === "v") openVillageDialog();
   if (key === "b") toggleBuild();
   if (key === "m") openMap();
   if (key === "h") setHelp(help.hidden);
   if (key === "escape") {
+    if (!upgradeTray.hidden) { closeUpgradeTray(); document.querySelector("#upgrades-shortcut").focus(); return; }
     if (!quickAssign.hidden) { closeQuickAssign(); idleRole.focus(); }
     else if (placement || !buildMenu.hidden) closeBuild(true);
     else setHelp(false);
