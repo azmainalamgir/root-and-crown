@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#6b4a35">
   <link rel="icon" href="data:,">
   <title>Root and Crown</title>
-  <link rel="stylesheet" href="style.css?v=505befb8">
-  <script src="game.js?v=d808fcad" defer></script>
+  <link rel="stylesheet" href="style.css?v=590a9322">
+  <script src="game.js?v=7370780f" defer></script>
 </head>
 <body>
   <main class="game" aria-label="Root and Crown">
@@ -174,7 +174,7 @@
     </section>
 
     <dialog id="village-dialog" class="sheet" aria-labelledby="village-title">
-      <div class="sheet-header"><h2 id="village-title">Villagers</h2><span id="village-homes"></span><p id="army-line" class="army-line"><span id="army-status" role="status"></span><span class="train-price"><span class="icon food" aria-hidden="true"></span>15 each</span></p><form method="dialog"><button class="close-button" type="submit" aria-label="Close menu">×</button></form></div>
+      <div class="sheet-header"><h2 id="village-title">Villagers</h2><span id="village-homes"></span><p id="army-line" class="army-line"><span id="army-status" role="status"></span><span class="train-price"><span class="icon food" aria-hidden="true"></span>15 each</span></p><div id="renown" hidden><strong>Renown</strong><span class="pips" aria-hidden="true"></span><small></small><output aria-label="Renown toward the next rank"></output></div><form method="dialog"><button class="close-button" type="submit" aria-label="Close menu">×</button></form></div>
       <p id="village-notice" class="village-notice" role="status" hidden><span></span></p>
       <div id="villagers-panel">
         <p id="village-details" hidden></p>
@@ -207,8 +207,8 @@
       <section id="barracks-panel" hidden>
         <div id="barracks-empty">
           <canvas id="barracks-picture" width="208" height="150" aria-hidden="true"></canvas>
-          <p>Build a barracks to train villagers as warriors.</p>
-          <button id="barracks-build" class="button go" type="button">Open Build</button>
+          <div><p>Build a barracks to train villagers as warriors.</p>
+          <button id="barracks-build" class="button go" type="button">Open Build</button></div>
         </div>
         <div id="barracks-ready">
           <div id="train-view">
@@ -240,7 +240,6 @@
             </div>
           </div>
           <div id="upgrade-view" hidden>
-          <div id="renown" hidden><strong>Renown</strong><span class="pips" aria-hidden="true"></span><small></small><output aria-label="Renown toward the next rank"></output></div>
           <div class="warrior-tabs" role="group" aria-label="Whose gear">
             <button type="button" data-warrior-tab="swordsman" aria-pressed="true"><canvas data-warrior-face="swordsman" aria-hidden="true"></canvas>Swordsmen</button>
             <button type="button" data-warrior-tab="archer" aria-pressed="false"><canvas data-warrior-face="archer" aria-hidden="true"></canvas>Archers</button>
@@ -267,7 +266,7 @@
             <p class="iron-note" hidden>Win iron from camps and ore veins.</p>
           </div>
           <div class="gear-card" data-ladder="armor">
-            <div class="gear-name"><strong></strong><small class="shared" hidden>Shared with swordsmen</small></div>
+            <div class="gear-name"><strong></strong><small class="shared" hidden>Shared</small></div>
             <ol class="tool-path" aria-hidden="true"></ol>
             <button class="button go" type="button" data-upgrade="armor"><span><b></b><small></small></span><span class="cost"></span></button>
             <p class="iron-note" hidden>Win iron from camps and ore veins.</p>
