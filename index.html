@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#6b4a35">
   <link rel="icon" href="data:,">
   <title>Root and Crown</title>
-  <link rel="stylesheet" href="style.css?v=6e90110b">
-  <script src="game.js?v=29fc707e" defer></script>
+  <link rel="stylesheet" href="style.css?v=7ec7df2a">
+  <script src="game.js?v=be9d4384" defer></script>
 </head>
 <body>
   <main class="game" aria-label="Root and Crown">
@@ -217,8 +217,13 @@
           </div>
           <div id="train-view">
             <div id="squad-split" class="squad-split" hidden>
-              <p><span>Your squad</span><span id="squad-total"></span></p>
-              <div><span data-split="swordsman"></span><span data-split="archer"></span></div>
+              <p><span data-split-count="swordsman"></span><span id="squad-total"></span><span data-split-count="archer"></span></p>
+              <div class="squad-switch">
+                <button class="button" type="button" data-switch="swordsman">+</button>
+                <div aria-hidden="true"><span data-split="swordsman"></span><span data-split="archer"></span></div>
+                <button class="button" type="button" data-switch="archer">+</button>
+              </div>
+              <p id="switch-help" hidden>To switch warriors, bring them to the barracks or the home campfire.</p>
             </div>
             <div id="home-guard" role="group" aria-label="Who follows the King and who guards the village" hidden>
               <output data-marching="swordsman" aria-label="Swordsmen in the King's squad"></output><span><span class="icon crown" aria-hidden="true"></span>King's squad</span><output data-marching="archer" aria-label="Archers in the King's squad"></output>
