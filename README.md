@@ -236,13 +236,19 @@ Once the wildcat is beaten, a special event is announced about every 5 minutes, 
 | Event | What happens | Reward |
 | --- | --- | --- |
 | Golden grove | Six trees near home turn gold; tapping one sends the villagers to chop them all | 100 wood each |
-| Traveling trader | An otter waits by the campfire for one swap | Wood or stone for food (`TRADES`) |
+| Traveling trader | An otter waits by the campfire for one swap | Takes whichever of food, wood and stone there is most of, for one of the other two (`TRADES`). Never iron |
 | Stranded villagers | Wild animals have three villagers cornered; needs 2 warriors | All three join, even past the population limit |
 | Giant boar | One huge boar with a ground slam to dodge; needs 5 warriors and a cleared settlement | Wood and stone (`BEAST_LOOT`) |
 
 Three **ore veins** also lie on the map from the start of a game, unannounced, until the King finds them. Wild animals guard each one, and beating them wins 10 iron. Hawks guard one of the veins, so it takes archers. They show on the maps as orange diamonds once found.
 
+**Finds** (`FINDS`, `placeFinds`) also wait from the start of a game, away from the ways to the camps (`nearTrail`): six abandoned carts with wood and stone (`CART_LOADS`), free for a King who walks up to one, and two pairs of lost villagers with wild animals around them. They show on the maps once seen, carts as yellow diamonds and villagers as blue ones. Older saved villages get them too.
+
 Rewards and strengths are guesses to tune in play: `EVENT_EVERY`, `EVENT_SECONDS`, `GROVE_WOOD`, `TRADES`, `BEAST_HEALTH`, `BEAST_LOOT`, `STRANDED_GUARDS`, `VEINS` and `VEIN_IRON` in `game.js`. To add an event, add it to `eventKinds` and `eventMakers`.
+
+### Renown
+
+Every group of enemies beaten earns Renown: 1 for wild animals, 2 for a camp, an ore vein, lost villagers or a fight event. Raiders in New game plus earn none. At 4, 9, 15 and 22 (`RENOWN_RANKS`) all warriors gain 1 attack or 1 defense, new ones included, so it outlasts a lost squad. Enemies don't grow to match. In scripted fights all four ranks together cut the losses at a camp by about half, and twice as much was too easy. The Upgrades tab shows it, and a banner announces a rank once the fight is over. A village saved before there was Renown gets it for what it had beaten.
 
 ### Upgrades and the bear
 

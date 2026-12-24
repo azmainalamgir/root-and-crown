@@ -458,6 +458,12 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 .pips i { width: 10px; height: 10px; border: 2px solid var(--ink); border-radius: 50%; }
 .pips i.on { background: var(--gold); }
 .ahead .pips { opacity: .4; }
+#renown { display: flex; align-items: center; gap: 8px; grid-column: 1 / -1; min-height: 34px; margin-top: 8px; font-size: 15px; }
+#renown[hidden] { display: none; }
+#renown strong { font-family: var(--title); }
+#renown .pips { display: flex; gap: 3px; }
+#renown small { flex: 1; min-width: 0; color: var(--muted); font-size: 14px; line-height: 1.2; }
+#renown output { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .train-card .cost:empty { display: none; }
 /* One row of fixed height for the line of trainees, so the buttons below never move. */
 .training-row { display: flex; align-items: center; gap: 8px; height: 50px; margin-top: 8px; }
@@ -721,6 +727,7 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   #barracks-ready { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 0 10px; }
   #train-view, #upgrade-view { display: contents; }
   .training-row { grid-column: 1 / -1; margin-top: 6px; }
+  #renown { order: 1; }
   .barracks-tabs button { min-height: 40px; }
   .squad-split { margin-top: 0; }
   .squad-split p { margin-bottom: 2px; font-size: 13px; line-height: 1; }

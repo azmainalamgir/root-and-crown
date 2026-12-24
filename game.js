@@ -681,8 +681,27 @@ const boostText = tier => {
   return `+${Math.round((steps[tier] - 1) * 100)}%`;
 };
 const upgradePoints = (job, part) => upgrades[job] ? ladderPoints(upgrades[job][part]) : 0;
-const attackOf = (job, extra = 0) => (FIGHTERS[job].attack + upgradePoints(job, "weapon") + extra) * rulerBoost("might");
-const defenseOf = (job, extra = 0) => FIGHTERS[job].defense + upgradePoints(job, "armor") + extra;
+const attackOf = (job, extra = 0) => (FIGHTERS[job].attack + upgradePoints(job, "weapon") + renownBonus("attack") + extra) * rulerBoost("might");
+const defenseOf = (job, extra = 0) => FIGHTERS[job].defense + upgradePoints(job, "armor") + renownBonus("defense") + extra;
+// Renown: every group of enemies beaten counts, and each rank strengthens all warriors for the rest of the game, new ones
+// too. So a lost squad doesn't lose it. In scripted fights the four ranks together cut the losses at a camp by about half.
+const RENOWN_RANKS = [{ at: 4, stat: "attack" }, { at: 9, stat: "defense" }, { at: 15, stat: "attack" }, { at: 22, stat: "defense" }];
+const PACK_RENOWN = 1, CAMP_RENOWN = 2; // for wild animals, and for a camp, an ore vein or anything else worth guarding
+const renown = { points: 0, announced: 0 };
+const renownRank = () => RENOWN_RANKS.filter(({ at }) => renown.points >= at).length;
+const renownBonus = stat => RENOWN_RANKS.filter(rank => rank.stat === stat && renown.points >= rank.at).length;
+const renownLabel = () => ["attack", "defense"].filter(renownBonus).map(stat => `+${renownBonus(stat)} ${stat}`).join(", ");
+function gainRenown(points, { x, y }) {
+  if (renownRank() === RENOWN_RANKS.length) return;
+  renown.points += points;
+  floatEvent(x, y - 112, `+${points} Renown`, "#ffe28d", NEWS_SECONDS);
+}
+// A new rank is announced once the fight is over and no other banner is up.
+function announceRenown() {
+  if (renown.announced >= renownRank() || inFight() || !banner.hidden) return;
+  const { stat } = RENOWN_RANKS[renown.announced++];
+  showBanner(`Renown rank ${renown.announced}`, `All your warriors gain +1 ${stat} for good`);
+}
 // The Owl King's flight. Speed, feather tiers and the delays after landing or taking a hit can be tuned.
 const FLY_SPEED = WALK_SPEED * 1.6, STEP_LENGTH = 10, FLY_EDGE = 110, FLY_LIFT = 58, FLY_HIT_DELAY = 3, FLY_EASE = 7;
 const flyRange = () => rulers.owl.range[upgrades.king.emblem.tool];
@@ -2922,7 +2941,20 @@ function missingSupplies(cost) {
   return Object.entries(cost).filter(([name, amount]) => resources[name] < amount)
     .map(([name, amount]) => `${amount - resources[name]} more ${name}`);
 }
+// Stars for the ranks reached, what they add, and how far the next one is.
+function refreshRenown() {
+  const row = document.querySelector("#renown"), rank = renownRank(), next = RENOWN_RANKS[rank];
+  row.hidden = !renown.points;
+  row.querySelector(".pips").replaceChildren(...RENOWN_RANKS.map((_, index) => {
+    const pip = document.createElement("i");
+    pip.classList.toggle("on", index < rank);
+    return pip;
+  }));
+  row.querySelector("small").textContent = renownLabel() || "Win fights to strengthen all warriors";
+  row.querySelector("output").textContent = next ? `${renown.points} / ${next.at}` : "Complete";
+}
 function refreshUpgrades() {
+  refreshRenown();
   const setText = (element, text) => { if (element.textContent !== text) element.textContent = text; };
   const job = shownWarrior;
   const gear = job + king.kind + Object.values(upgrades).flatMap(ladders => Object.values(ladders).map(ladder => ladder.tool)).join();
@@ -3332,6 +3364,48 @@ function placeWildPacks() {
   return packs;
 }
 const wildPacks = placeWildPacks();
+// Finds lie away from the usual ways to the camps, in new places each game, and show on the maps only once seen: carts
+// left behind with supplies, free for a King who walks up to one, and lost villagers with wild animals around them.
+// The numbers are guesses, to tune in play.
+const FINDS = [
+  { kind: "lost", level: 2, guards: ["weasel", "wildcat", "weasel", "wildcat"] },
+  { kind: "lost", level: 3, guards: ["weasel", "porcupine", "bear", "porcupine", "weasel"] },
+  ...[2, 2, 3, 3, 4, 4].map(level => ({ kind: "cart", level })),
+];
+const CART_LOADS = { 2: { wood: 80, stone: 40 }, 3: { wood: 120, stone: 60 }, 4: { wood: 160, stone: 80 } };
+const LOST_VILLAGERS = 2, CART_REACH = 105, FIND_SPACING = 900;
+function findFits(kind, x, y, level, finds, fromPacks) {
+  const near = (spot, distance) => Math.hypot(spot.x - x, spot.y - y) < distance;
+  return threatAt(x, y) === level && !nearTrail(x, y) && packFits(x, y) && !finds.some(find => near(find, FIND_SPACING)) &&
+    !wildPacks.some(pack => near(pack, fromPacks)) && (kind === "cart" || canStand(x, y, 110)) &&
+    Boolean(findFoxPath({ x: clearing.x, y: clearing.y + 30, radius: 14 }, [x, y]));
+}
+function placeFinds() {
+  if (loadedVillage?.finds) return loadedVillage.finds.map(find => ({ ...find, radius: 150 }));
+  const finds = [];
+  FINDS.forEach(({ kind, level }, number) => {
+    // Lost villagers keep their distance from the packs, or settle closer where no spot is left.
+    for (let attempt = 0; attempt < 3000; attempt++) {
+      const x = Math.round(WORLD.left + 300 + chance(attempt, number, 110) * (WORLD.width - 600));
+      const y = Math.round(WORLD.top + 300 + chance(attempt, number, 111) * (WORLD.height - 600));
+      if (!findFits(kind, x, y, level, finds, kind === "lost" && attempt < 1500 ? 650 : 450)) continue;
+      finds.push({ kind, x, y, level, claimed: false, found: false, radius: 150 });
+      break;
+    }
+  });
+  return finds;
+}
+const finds = placeFinds();
+for (const find of finds) {
+  if (find.kind === "lost") {
+    find.guards = FINDS.find(({ kind, level }) => kind === "lost" && level === find.level).guards;
+    find.folk = [-24, 22].slice(0, LOST_VILLAGERS).map((dx, i) =>
+      ({ kind: "fox", assignment: "stranded", x: find.x + dx, y: find.y - 4, radius: 11, facing: i ? -1 : 1, step: 0 }));
+    continue;
+  }
+  find.cart = { kind: "cart", x: find.x, y: find.y, size: 1, footprint: [[-40, -20], [40, -20], [40, 6], [-40, 6]], skin: find.claimed ? "empty cart" : undefined };
+  landmarks.push(find.cart); solidLandmarks.push(find.cart); solidIndex.add(find.cart);
+}
 const packSites = pack => Array.from({ length: pack.count }, (_, i) => {
   const angle = i * Math.PI * 2 / pack.count, away = pack.count > 1 ? 30 + pack.count * 5 : 0;
   return { kind: pack.kind, pack, number: i, x: Math.round(pack.x + Math.cos(angle) * away), y: Math.round(pack.y + Math.sin(angle) * away), reach: 200, step: 20, respawnAt: 0 };
@@ -3347,6 +3421,7 @@ const enemySites = [
   ...settlements.flatMap(camp => camp.defenders.map(([x, y, role, inside, perch]) =>
     ({ kind: camp.kind, role, inside, perch, level: (role === "chieftain" && camp.chieftainLevel) || camp.level, x: camp.x + x, y: camp.y + y, reach: 120, step: 20, respawnAt: 0, settlement: camp }))),
   ...oreVeins.flatMap((vein, number) => guardSites(vein, VEINS[number].guards, vein.claimed ? Infinity : 0)),
+  ...finds.filter(find => find.guards).flatMap(find => guardSites(find, find.guards, find.claimed ? Infinity : 0)),
   ...wildPacks.flatMap(packSites),
 ];
 // Animals that stand together around something worth having. What they guard takes the place of a settlement, so they
@@ -4565,6 +4640,9 @@ function updateCombat(dt) {
       combat.fightTarget = next || null;
       if (!next) setSquadOrder("follow");
     }
+    const band = bandOf(boar);
+    if (!boar.site.raid && !(band && enemySites.some(site => (site.settlement ?? site.pack) === band && site.enemy)))
+      gainRenown(boar.site.settlement ? CAMP_RENOWN : PACK_RENOWN, boar);
     let message, loot;
     if (isSettler(boar)) message = settlerDefeated(boar);
     else if (boar.site.settlement) ({ message, loot } = guardDefeated(boar));
@@ -5713,6 +5791,8 @@ function update(dt) {
   healWarriorsAtTownHall(dt);
   updateCombat(dt);
   updateEvents(dt);
+  updateFinds();
+  announceRenown();
   updateDanger();
   updateWayHome();
   updateHarvestTip();
@@ -5744,6 +5824,24 @@ function noticeEnemies() {
     if (vein.found || vein.x < camera.x || vein.x > camera.x + camera.width || vein.y < camera.y || vein.y > camera.y + camera.height) continue;
     vein.found = true;
     showNotice(`You found an ore vein! Beat its guards to win ${VEIN_IRON} iron.`);
+  }
+  for (const find of finds) {
+    if (find.found || find.x < camera.x || find.x > camera.x + camera.width || find.y < camera.y || find.y > camera.y + camera.height) continue;
+    find.found = true;
+    showNotice(find.kind === "cart" ? "You found an abandoned cart! Walk up to it to take the supplies."
+      : `You found ${LOST_VILLAGERS} lost villagers! Beat the animals around them, and they join you.`);
+  }
+}
+function updateFinds() {
+  if (flight.airborne || boat.aboard) return;
+  for (const find of finds) {
+    if (find.kind !== "cart" || find.claimed || awayFrom(find) > CART_REACH) continue;
+    find.claimed = find.found = true;
+    find.cart.skin = "empty cart";
+    const loot = CART_LOADS[find.level];
+    win(loot, find);
+    showNotice("You take the supplies from the cart.", loot);
+    needsDraw = true;
   }
 }
 
@@ -6330,6 +6428,26 @@ function drawOreVein(paint, mined) {
     smoothFill(paint, "#fff0cf", "M-5 -4.6 L-2.6 -7.4 L.6 -6.6 L-2 -4 Z");
     paint.restore();
   }
+}
+
+// A handcart left in the grass, with logs and stones in it until the King takes them.
+function drawCart(paint, empty) {
+  ellipse(paint, 2, 5, 60, 12, GRASS_SHADE);
+  smoothLine(paint, ink, 8, "M38 -20 L66 -2");
+  smoothLine(paint, "#a8703f", 4, "M38 -20 L66 -2");
+  if (!empty) {
+    for (const [x, y] of [[-26, -36], [-10, -37], [-18, -47]]) {
+      ellipse(paint, x, y, 10, 9, ink); ellipse(paint, x, y, 7.6, 6.6, "#d9a566"); ellipse(paint, x, y, 3.4, 2.8, "#a8703f");
+    }
+    smoothOutlined(paint, "#a9b3ac", "M3 -30 C2 -42 10 -49 18 -46 C27 -47 34 -40 33 -30 Z", 2.6);
+    smoothFill(paint, "#cdd4cd", "M8 -38 C10 -44 16 -45 20 -42 C16 -41 12 -39 8 -38 Z");
+  }
+  smoothOutlined(paint, "#8f5b34", "M-46 -34 L44 -34 L36 -8 L-38 -8 Z", 3.4);
+  smoothFill(paint, "#c0834b", "M-42 -31 L40 -31 L38 -24 L-40 -24 Z");
+  smoothLine(paint, "#5b3a26", 2, "M-40 -17 L38 -17");
+  ellipse(paint, -14, -5, 17, 17, ink); ellipse(paint, -14, -5, 13, 13, "#c0834b"); ellipse(paint, -14, -5, 9.5, 9.5, "#6d4730");
+  smoothLine(paint, "#c0834b", 3, "M-24 -5 L-4 -5 M-14 -15 L-14 5");
+  ellipse(paint, -14, -5, 3.6, 3.6, ink);
 }
 
 function drawRoof(paint, half, top, eave, light, shaded) {
@@ -7376,6 +7494,7 @@ function getScenerySprite(item) {
     case "dock": drawDock(paint); break;
     case "tree": drawTree(paint, PLUS ? AUTUMN_LEAVES[autumnLeaf(item)] : undefined); break;
     case "golden tree": drawTree(paint, ["#e8b02f", "#f7cf57", "#ffeaa0"]); break;
+    case "cart": case "empty cart": drawCart(paint, item.kind === "empty cart"); break;
     case "ore vein": case "mined vein": drawOreVein(paint, item.kind === "mined vein"); break;
     case "hall": drawBuilding(paint, "hall"); break;
     case "outpost": drawOutpost(paint); break;
@@ -8588,10 +8707,10 @@ const STRANDED_GUARDS = {
 };
 const BEAST_HEALTH = { 1: 900, 2: 1800, 3: 4000, 4: 7500 };
 const BEAST_LOOT = { 1: { wood: 100, stone: 100 }, 2: { wood: 150, stone: 150 }, 3: { wood: 200, stone: 220 }, 4: { wood: 300, stone: 300 } };
-const TRADES = { 1: [30, 100, 60], 2: [40, 160, 100], 3: [60, 240, 150], 4: [80, 320, 200] }; // food for wood, or for stone
+const TRADES = { 1: [30, 100, 60], 2: [40, 160, 100], 3: [60, 240, 150], 4: [80, 320, 200] }; // food, wood and stone worth the same to the trader
 const eventKinds = {
   grove: { title: "Golden grove", news: "Trees near your village turned gold", hint: `Trees near the village have turned gold. Tap one, and idle and wood villagers will chop them all for ${GROVE_WOOD} wood each.`, needs: 0 },
-  trader: { title: "Traveling trader", news: "On the way to your campfire", hint: "A trader is waiting by the campfire. Tap the otter to see what they offer for your food.", needs: 0 },
+  trader: { title: "Traveling trader", news: "On the way to your campfire", hint: "A trader is waiting by the campfire. Tap the otter to see what they offer for the supply you have most of.", needs: 0 },
   stranded: { title: "Stranded villagers", news: "Rescue them, and they join you", hint: "Wild animals have three villagers cornered. Beat the animals, and all three join your village, even if it's full.", needs: 2 },
   beast: { title: "Giant boar", news: "Beat it to win wood and stone", hint: "A giant boar has been seen. It slams the ground, so tap Dodge when the red circle appears. Beating it wins wood and stone.", needs: 5 },
 };
@@ -8611,7 +8730,7 @@ function findEventSpot(room) {
     if (x < WORLD.left + 300 || x > WORLD.right - 300 || y < WORLD.top + 300 || y > WORLD.bottom - 300) continue;
     if (near(townHall, 1000) || !canStand(x, y, room) || constructionSites.some(site => near(site, 500)) ||
         settlements.some(camp => !camp.cleared && near(camp, camp.radius + ALARM_CHASE + 150)) ||
-        oreVeins.some(vein => !vein.claimed && near(vein, 800)) || enemySites.some(site => !site.settlement && near(site, 600))) continue;
+        oreVeins.some(vein => !vein.claimed && near(vein, 800)) || finds.some(find => !find.claimed && near(find, 600)) || enemySites.some(site => !site.settlement && near(site, 600))) continue;
     searches++;
     const path = findFoxPath({ x: king.x, y: king.y, radius: 14 }, [x, y]);
     let length = 0, from = [king.x, king.y];
@@ -8755,6 +8874,12 @@ function guardDefeated(enemy) {
     win(loot, guarded);
     return { message: "The ore vein is yours!", loot };
   }
+  if (finds.includes(guarded)) {
+    guarded.claimed = true;
+    welcomeVillagers(guarded.folk);
+    refreshOpeningGuide();
+    return { message: `The ${LOST_VILLAGERS} lost villagers are safe, and on their way to your village.` };
+  }
   let message, loot;
   if (guarded.kind === "beast") {
     loot = BEAST_LOOT[guarded.level];
@@ -8851,33 +8976,37 @@ function openTrade() {
   face.clearRect(0, 0, 192, 168);
   face.setTransform(2.4, 0, 0, 2.4, 106, 142);
   drawTrader(face, { ...trader, facing: 1, step: 0 });
-  const [food, wood, stone] = events.active.food, holder = document.querySelector("#trade-offers");
-  holder.replaceChildren(...[["wood", wood], ["stone", stone]].map(([resource, amount]) => {
+  // The trader takes whichever supply there is most of, and offers the other two. Never iron, which has to be won.
+  const [food, wood, stone] = events.active.food, worth = { food, wood, stone }, holder = document.querySelector("#trade-offers");
+  const taken = Object.keys(worth).reduce((most, resource) => resources[resource] > resources[most] ? resource : most), price = worth[taken];
+  holder.replaceChildren(...Object.entries(worth).filter(([resource]) => resource !== taken).map(([resource, amount]) => {
     const offer = document.createElement("div"), button = document.createElement("button");
     button.type = "button"; button.className = "button go";
-    button.setAttribute("aria-label", `Give ${food} food for ${amount} ${resource}`);
-    button.innerHTML = `Give <span class="icon food" aria-hidden="true"></span>${food} for <span class="icon ${resource}" aria-hidden="true"></span>${amount}`;
-    button.disabled = resources.food < food;
+    button.setAttribute("aria-label", `Give ${price} ${taken} for ${amount} ${resource}`);
+    button.innerHTML = `Give <span class="icon ${taken}" aria-hidden="true"></span>${price} for <span class="icon ${resource}" aria-hidden="true"></span>${amount}`;
+    button.disabled = resources[taken] < price;
     button.addEventListener("click", () => {
-      if (resources.food < food || !events.active?.trader) return;
-      resources.food -= food;
+      if (resources[taken] < price || !events.active?.trader) return;
+      resources[taken] -= price;
       win({ [resource]: amount }, trader);
-      endEvent(`You swapped ${food} food for`, { [resource]: amount });
+      endEvent(`You swapped ${price} ${taken} for`, { [resource]: amount });
     });
     offer.append(button);
     return offer;
   }));
-  if (resources.food < food) {
+  if (resources[taken] < price) {
     const note = document.createElement("small");
-    note.textContent = `You need ${food} food and have ${Math.floor(resources.food)}.`;
+    note.textContent = `You need ${price} ${taken} and have ${Math.floor(resources[taken])}.`;
     holder.append(note);
   }
   tradeDialog.showModal();
 }
 tradeButton.addEventListener("click", openTrade);
 
-const eventFolk = () => [...(events.active?.folk ?? []), events.active?.trader, events.leaving].filter(Boolean);
+const lostFolk = () => finds.filter(find => find.folk && !find.claimed).flatMap(find => find.folk);
+const eventFolk = () => [...(events.active?.folk ?? []), ...lostFolk(), events.active?.trader, events.leaving].filter(Boolean);
 function drawEventSigns() {
+  for (const find of finds) if (find.folk && !find.claimed && isVisible(find)) drawPill(find.x, find.y - 96, "Help!");
   const event = events.active;
   if (!event) return;
   if (event.folk && isVisible(event)) drawPill(event.x, event.y - 96, "Help!");
@@ -9177,11 +9306,11 @@ function drawMap(target, left, top, scale, mark) {
     return [fromX + dx * along, fromY + dy * along];
   };
   if (!stronghold.cleared) drawTowerMark(paint, ...onLineTo(stronghold, 14 * mark), mark);
-  for (const vein of oreVeins) {
-    if (!vein.found || vein.claimed) continue;
-    paint.save(); paint.translate(sx(vein.x), sy(vein.y)); paint.rotate(Math.PI / 4);
+  for (const place of [...oreVeins, ...finds]) {
+    if (!place.found || place.claimed) continue;
+    paint.save(); paint.translate(sx(place.x), sy(place.y)); paint.rotate(Math.PI / 4);
     paint.fillStyle = "#493524"; paint.fillRect(-4 * mark, -4 * mark, 8 * mark, 8 * mark);
-    paint.fillStyle = "#f08a3c"; paint.fillRect(-2.7 * mark, -2.7 * mark, 5.4 * mark, 5.4 * mark);
+    paint.fillStyle = { cart: "#f7cf57", lost: "#8fd3f0" }[place.kind] ?? "#f08a3c"; paint.fillRect(-2.7 * mark, -2.7 * mark, 5.4 * mark, 5.4 * mark);
     paint.restore();
   }
   for (const enemy of activeEnemies()) {
@@ -9506,6 +9635,8 @@ function describeVillage() {
     packs: wildPacks,
     settlements: Object.fromEntries(settlements.map(camp => [siteName(camp), { cleared: camp.cleared, foughtAt: camp.foughtAt, everHalved: camp.everHalved }])),
     veins: oreVeins.map(vein => pick(vein, ["x", "y", "level", "claimed", "found"])),
+    finds: finds.map(find => pick(find, ["kind", "x", "y", "level", "claimed", "found"])),
+    renown: renown.points,
     events: describeEvents(),
     floats: floats.map(item => pick(item, ["turn", "backAt"])), floatsNoticed,
     boat: { ...pick(boat, BOAT_FIELDS), dock: boat.dock && spotName(boat.dock),
@@ -9607,6 +9738,10 @@ function restoreVillage(save) {
   if (stronghold.cleared) flyOwnColors();
   // Camps gave less iron before bronze gear needed it. A village that had cleared some by then gets the difference.
   if (!save.bronzeIron) [5, 5, 10, 50].forEach((iron, index) => { if (settlements[index].cleared) resources.iron += iron; });
+  // A village saved before there was Renown gets it for what it had beaten by then.
+  renown.points = save.renown ?? PACK_RENOWN * ["boar", "wildcat", "bear"].filter(kind => openingProgress[kind]).length +
+    CAMP_RENOWN * (campsCleared() + oreVeins.filter(vein => vein.claimed).length);
+  renown.announced = save.renown === undefined ? 0 : renownRank();
   restoreEvents(save.events, wild);
   for (const site of enemySites) {
     if (site.kind === "bear" && !site.settlement && openingProgress.bear) {
