@@ -51,7 +51,7 @@ Recruitment costs 10 food and reserves a population slot when queued. The Villag
 
 Wood and stone villagers look for trees and rocks up to 1,200 pixels from any drop-off that takes the resource (`wildInReach`), and choose by the length of the walk, mostly the haul back (`bestWild`). More than 346 pixels from a drop-off they keep clear of uncleared camps and wild animals. Golden trees wait for the player's tap. Stone villagers fill completed quarries first.
 
-Villagers choose trees and rocks themselves. To clear a certain one, tap it. A pop-up appears only when nothing is left within reach of any drop-off. Each farm takes one villager, who keeps that farm; an unstaffed farm shows a 0/1 label. Tap a farm or quarry to send someone there, or to see who works there. Tap a villager to see what they are doing or why they stopped.
+Villagers choose trees and rocks themselves. To clear a certain one, tap it. A pop-up appears only when nothing is left within reach of any drop-off. Each farm takes one villager, who keeps that farm; an empty farm or quarry says it is resting while the village has plenty, and gets a bobbing sign when its supply is low and no villager is free. Tap a farm or quarry to send someone there, or to see who works there. Tap a villager to see what they are doing or why they stopped.
 
 The settlement starts with **20 Food**, **40 Wood**, **20 Stone**, **3 Population**, and a **Population Capacity of 5**.
 

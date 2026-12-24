@@ -6219,7 +6219,7 @@ function useWorkplace(site) {
   const worker = staffOf(site), job = site.production.resource;
   if (worker) { openVillageDialog(worker); return; }
   const fox = freeVillagers(site).find(fox => !fox.workplace);
-  if (!fox) { refuse("No villager is free"); return; }
+  if (!fox) { openVillageDialog(); return; } // to recruit one, or move one from another job
   if (fox.assignment === job) fox.auto = false; else assignWorker(fox, job);
   if (fox.task && !fox.load && fox.task.type !== "build") releaseTask(fox);
   fox.workplace = site;
@@ -7963,13 +7963,55 @@ function drawPill(x, y, label, size = 11) {
   ctx.fillText(label, x, y + size * 1.18);
 }
 
-// Farms without a fox always say so. Staffed farms show their count when the King is close.
-function drawFarmStaffing() {
-  for (const farm of completedFarms()) {
-    if (!isVisible(farm)) continue;
-    const staffed = Boolean(staffOf(farm));
-    if (staffed && Math.hypot(king.x - farm.x, king.y - farm.y) > 170) continue;
-    drawPill(farm.x, footprintBounds(farm, farm.footprint).bottom + 8, staffed ? "1/1 villager" : "0/1 · needs a villager");
+// An empty farm or quarry is "resting" while the village has plenty, "short" when its supply is low and no villager is free
+// to come, and otherwise "waiting" for one who will.
+function emptyState(site) {
+  const { resource } = site.production;
+  if (resources[resource] >= PLENTY[resource]) return "resting";
+  return workers.some(fox => isFree(fox) && !fox.workplace) ? "waiting" : "short";
+}
+// Only a shortage that lasts gets the sign, so it doesn't flash while villagers change jobs.
+const SHORT_WAIT = 4;
+function needsVillager(site) {
+  if (staffOf(site) || emptyState(site) !== "short") { site.shortSince = null; return false; }
+  site.shortSince ??= villageTime;
+  return villageTime - site.shortSince >= SHORT_WAIT;
+}
+
+// A villager's face and a plus, bobbing over a building the village needs staffed.
+const signHeight = site => footprintBounds(site, site.footprint).top - (site.kind === "garden" ? 104 : 62);
+function drawVillagerSign(site) {
+  const x = site.x, y = signHeight(site) + Math.sin(villageTime * 3.5) * 4;
+  polygon(ctx, ink, [[x - 11, y + 17], [x + 11, y + 17], [x, y + 33]]);
+  ellipse(ctx, x, y, 24, 24, ink);
+  ellipse(ctx, x, y, 21, 21, "#fff1c7");
+  polygon(ctx, "#fff1c7", [[x - 7, y + 18], [x + 7, y + 18], [x, y + 28]]);
+  ctx.save();
+  ctx.translate(x, y + 1);
+  ctx.scale(1.35, 1.35);
+  drawFoxFace(0, 14);
+  ctx.restore();
+  ellipse(ctx, x + 19, y - 16, 11, 11, ink);
+  ellipse(ctx, x + 19, y - 16, 8.5, 8.5, "#5f9b4c");
+  line(ctx, "#fffbf0", 3, [[x + 14, y - 16], [x + 24, y - 16]]);
+  line(ctx, "#fffbf0", 3, [[x + 19, y - 21], [x + 19, y - 11]]);
+}
+
+// Staffed farms show their count when the King is close.
+function drawStaffing() {
+  const farms = completedFarms();
+  for (const site of [...farms, ...finishedQuarries()]) {
+    const needed = needsVillager(site);
+    if (!isVisible(site)) continue;
+    const y = footprintBounds(site, site.footprint).bottom + 8, farm = farms.includes(site);
+    if (needed) {
+      drawVillagerSign(site);
+      needsDraw = true;
+      drawPill(site.x, y, "Needs a villager", 15);
+    } else if (staffOf(site)) {
+      if (farm && Math.hypot(king.x - site.x, king.y - site.y) <= 170) drawPill(site.x, y, "1/1 villager");
+    } else if (emptyState(site) === "resting") drawPill(site.x, y, `Resting · plenty of ${site.production.resource}`);
+    else if (farm) drawPill(site.x, y, "Needs a villager");
   }
 }
 
@@ -7982,6 +8024,16 @@ function drawStuckFoxes() {
   }
 }
 
+function drawFoxFace(x, y) {
+  outlined(ctx, "#e78843", [[x - 11, y - 14], [x - 10, y - 25], [x - 4, y - 20],
+    [x + 4, y - 20], [x + 10, y - 25], [x + 11, y - 14], [x + 7, y - 8], [x, y - 5], [x - 7, y - 8]], 2);
+  polygon(ctx, "#fff1d1", [[x - 8, y - 13], [x, y - 11], [x + 8, y - 13],
+    [x + 5, y - 8], [x, y - 6], [x - 5, y - 8]]);
+  ellipse(ctx, x - 4, y - 15, 1.4, 1.6, ink);
+  ellipse(ctx, x + 4, y - 15, 1.4, 1.6, ink);
+  ellipse(ctx, x, y - 10, 1.6, 1.3, ink);
+}
+
 function drawRecruitmentIndicator(hall) {
   const x = hall.x;
   const y = hall.y - 157 * HALL_SCALE;
@@ -7990,13 +8042,7 @@ function drawRecruitmentIndicator(hall) {
   block(ctx, x - 45, y + 3, 90, 11, 5, "#8c6a46", null);
   if (progress > 0) block(ctx, x - 45, y + 3, 90 * progress, 11, 5, "#f7c962", null);
   ellipse(ctx, x, y - 14, 15, 15, "#f9e2a8");
-  outlined(ctx, "#e78843", [[x - 11, y - 14], [x - 10, y - 25], [x - 4, y - 20],
-    [x + 4, y - 20], [x + 10, y - 25], [x + 11, y - 14], [x + 7, y - 8], [x, y - 5], [x - 7, y - 8]], 2);
-  polygon(ctx, "#fff1d1", [[x - 8, y - 13], [x, y - 11], [x + 8, y - 13],
-    [x + 5, y - 8], [x, y - 6], [x - 5, y - 8]]);
-  ellipse(ctx, x - 4, y - 15, 1.4, 1.6, ink);
-  ellipse(ctx, x + 4, y - 15, 1.4, 1.6, ink);
-  ellipse(ctx, x, y - 10, 1.6, 1.3, ink);
+  drawFoxFace(x, y);
   block(ctx, x + 15, y - 27, 24, 20, 7, "#493524", null);
   ctx.font = "bold 13px Nunito, system-ui";
   ctx.textAlign = "center";
@@ -8326,7 +8372,7 @@ function draw(now = 0) {
   if (placement?.kind === "tower") for (const tower of [placement, ...towers()]) drawTowerRange(tower);
   if (placement?.kind === "mill") drawTowerRange(placement, LUMBER_REACH);
   drawCampSigns();
-  drawFarmStaffing();
+  drawStaffing();
   drawStuckFoxes();
   drawHarvestTip();
   drawJobTip();
@@ -8551,6 +8597,7 @@ function thingAt(x, y) {
   const workplace = scenery.find(site => {
     if (!["garden", "quarry", "mill"].includes(site.kind) || (site.progress ?? 1) !== 1) return false;
     const bounds = footprintBounds(site, site.footprint);
+    if (site.kind !== "mill" && needsVillager(site) && Math.hypot(x - site.x, y - signHeight(site)) < 34) return true;
     return x >= bounds.left && x <= bounds.right && y >= bounds.top - (site.kind === "garden" ? 0 : 50) && y <= bounds.bottom;
   });
   return workplace ? { type: "workplace", target: completedFarms().find(farm => farm.x === workplace.x && farm.y === workplace.y) ?? workplace } : null;
