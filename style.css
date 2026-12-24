@@ -65,6 +65,12 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 .icon.stone { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M4 24l2-10 8-7 9 3 5 9-3 6z' fill='%2397a5a5' stroke='%2343302a' stroke-width='2.6' stroke-linejoin='round' stroke-linecap='round'/%3E%3Cpath d='M9 14l6-4 5 2-5 5z' fill='%23c3cecb'/%3E%3C/svg%3E"); }
 .icon.iron { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M3 23l5-12h16l5 12z' fill='%237d93a5' stroke='%2343302a' stroke-width='2.6' stroke-linejoin='round'/%3E%3Cpath d='M10 13.500h12l1 3H9z' fill='%23b4c5d1'/%3E%3C/svg%3E"); }
 /* The same drops as GOAL_SIGN and EVENT_SIGN in game.js. */
+.icon.fire { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M6 27l20-5M6 22l20 5' stroke='%2343302a' stroke-width='2.6' stroke-linejoin='round' stroke-linecap='round'/%3E%3Cpath d='M16 22c-7 0-9-6-6-11l3 3c0-5 2-8 5-11 0 5 6 7 6 13 0 4-4 6-8 6z' fill='%23e8803a' stroke='%2343302a' stroke-width='2.6' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E"); }
+.icon.danger { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='5' width='26' height='22' rx='6' fill='%23c8362b' stroke='%2343302a' stroke-width='2.6' stroke-linejoin='round' stroke-linecap='round'/%3E%3Cpath d='M16 10v7M16 22v.1' stroke='%23fffbf0' stroke-width='3.4' stroke-linecap='round'/%3E%3C/svg%3E"); }
+.icon.retreat { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M14 6L4 16l10 10v-6h14v-8H14z' fill='%23d29a5c' stroke='%2343302a' stroke-width='2.6' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E"); }
+.icon.dodge { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cellipse cx='16' cy='17' rx='13' ry='9' fill='%23e0523f88' stroke='%23c8362b' stroke-width='3'/%3E%3C/svg%3E"); }
+.icon.star { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 3l4 9 9 1-7 6 2 10-8-5-8 5 2-10-7-6 9-1z' fill='%23f7cf57' stroke='%2343302a' stroke-width='2.6' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E"); }
+.icon.boat { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 4v16' stroke='%2343302a' stroke-width='2.6' stroke-linejoin='round' stroke-linecap='round'/%3E%3Cpath d='M18 5l8 12h-8z' fill='%23fff6de' stroke='%2343302a' stroke-width='2.6' stroke-linejoin='round' stroke-linecap='round'/%3E%3Cpath d='M3 20h26l-4 8H7z' fill='%23c48148' stroke='%2343302a' stroke-width='2.6' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E"); }
 .icon.goal { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-24 -24 48 57'%3E%3Cpath transform='rotate(90)' d='M30 0L14-14.5C5-22-9-21-16-12.5-22-5-22 5-16 12.5-9 21 5 22 14 14.5Z' fill='%233b76ad' stroke='%2343302a' stroke-width='3.4' stroke-linejoin='round'/%3E%3Cg transform='translate(0 -2)'%3E%3Cpath d='M-7-11V12' fill='none' stroke='%23fffbf0' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M-7-11.500C-2-14 2-8.500 9-11V1C2 3.500-2-2-7 .5Z' fill='%23fffbf0'/%3E%3C/g%3E%3C/svg%3E"); }
 .icon.event, .banner.event strong::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-24 -24 48 57'%3E%3Cpath transform='rotate(90)' d='M30 0L14-14.5C5-22-9-21-16-12.5-22-5-22 5-16 12.5-9 21 5 22 14 14.5Z' fill='%23e27a2c' stroke='%2343302a' stroke-width='3.4' stroke-linejoin='round'/%3E%3Cpath d='M0-11V-.5M0 6.4v.1' fill='none' stroke='%23fffbf0' stroke-width='4.6' stroke-linecap='round'/%3E%3C/svg%3E"); }
 .icon.lock { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M10 15v-4a6 6 0 0 1 12 0v4' fill='none' stroke='%2343302a' stroke-width='4'/%3E%3Crect x='6' y='14' width='20' height='14' rx='3' fill='%23f7cf57' stroke='%2343302a' stroke-width='3'/%3E%3C/svg%3E"); }
@@ -160,12 +166,6 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 #opening-guide.done :is(.caret, #opening-blocker, #opening-details) { display: none; }
 #show-goals { width: 100%; margin-bottom: 12px; }
 #opening-details { padding: 0 14px 4px; font-size: 14px; line-height: 1.3; }
-#opening-needs { margin: 0 0 6px; padding: 0; list-style: none; font-weight: 700; }
-#opening-needs[hidden] { display: none; }
-#opening-needs li { display: flex; align-items: center; gap: 7px; padding: 3px 0; }
-#opening-needs li::before { content: ""; flex: none; box-sizing: border-box; width: 15px; height: 15px; border: 2px solid var(--ink); border-radius: 50%; background: var(--card); }
-#opening-needs .met::before { background: var(--green); }
-#opening-needs span { margin-left: auto; font-weight: 600; text-align: right; }
 #show-the-way { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; font-size: 14px; font-weight: 800; text-align: left; }
 #show-the-way[hidden] { display: none; }
 .switch { flex: none; width: 40px; height: 24px; padding: 2px; border: 2px solid var(--ink); border-radius: 99px; background: #cdb891; }
@@ -497,12 +497,17 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 #placement-panel { bottom: var(--bottom); width: 360px; }
 #placement-panel p { font-size: 14px; }
 #placement-status { font-weight: 800; color: var(--green); }
+#placement-status.weak { color: #94590f; }
 #placement-status:has(+ .button-row #place-building:disabled) { color: var(--red); }
 
 #help { inset: var(--top) var(--right) auto auto; width: 380px; }
 .help-section { margin-top: 10px; padding: 11px 14px 13px; border-radius: 12px; background: var(--card); }
 .help-section h3 { font-size: 17px; font-weight: 800; }
 .help-section p { margin-top: 5px; font-size: 14.5px; }
+.help-section ul { display: grid; gap: 9px; margin: 8px 0 0; padding: 0; list-style: none; font-size: 15px; line-height: 1.3; }
+.help-section li { display: flex; align-items: center; gap: 11px; }
+.help-section li .touch-help { display: none; }
+.help-saved { margin: 12px 4px 0; font-size: 14px; }
 #help-toggle[aria-expanded="true"] { visibility: hidden; }
 
 /* Pop-ups */
@@ -570,6 +575,7 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 @media (hover: none) and (pointer: coarse) {
   .keyboard-help, .context-actions kbd { display: none; }
   .touch-help { display: block; }
+  .help-section li .touch-help { display: inline; }
   /* On touch screens, tapping the tree, rock or enemy itself does this. Dodge has no such tap, so it stays. */
   #resource-order, #fight-boar:not(.dodge) { display: none; }
   /* The stack is anchored at the bottom, so its last nearby action sits right above the squad orders. */
