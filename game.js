@@ -7804,33 +7804,25 @@ const EVENT_SIGN = { strength: 0, drawnAt: 0, back: "#ee8a3c", front: "#fff6dc",
 // The drop behind the icon, its tip to the right.
 const SIGN_SHAPE = "M30 0 L14 -14.5 C5 -22 -9 -21 -16 -12.5 C-22 -5 -22 5 -16 12.5 C-9 21 5 22 14 14.5 Z";
 const POINTER_SIZE = .75; // small, to leave a phone's screen clear: about 40 pixels long
-// Whether the player can see a place: on the screen and not under a bar, a box or a button. A message passes too soon to
-// count. A pointer that is up waits until the place is `margin` pixels clear, so that it doesn't flicker at an edge.
-function inClearView(place, margin) {
-  if (Math.hypot(place.x - king.x, place.y - king.y) < 120) return true; // the King is there
-  const unit = camera.width / canvas.clientWidth, view = canvas.getBoundingClientRect();
-  const x = (place.x - camera.x) / unit, y = (place.y - 20 - camera.y) / unit;
-  if (x < margin || x > view.width - margin || y < margin || y > view.height - margin) return false;
-  return ![...coveringPanels, ...lowerBars, ...actionStack.children].some(panel => {
-    if (panel === notice) return false;
-    const box = panel.getBoundingClientRect();
-    return box.height && x + margin > box.left - view.left && x - margin < box.right - view.left &&
-      y + margin > box.top - view.top && y - margin < box.bottom - view.top;
-  });
+// A pointer fades with the distance that is left between it and its place, so that it is gone before it gets there.
+const POINTER_GONE = 44, POINTER_FULL = 204; // pixels on the screen
+const POINTER_FADE = .3; // seconds it takes at least, also when a fight or a menu hides it
+function pointerStrength(target) {
+  if (Math.hypot(target.x - king.x, target.y - king.y) < 120) return 0; // the King is there
+  const { x, y } = pointerSpot(target), away = Math.hypot(target.x - x, target.y - y) * canvas.clientWidth / camera.width;
+  return clamp((away - POINTER_GONE) / (POINTER_FULL - POINTER_GONE), 0, 1);
 }
-// A pointer leads to its place until that is in clear view, and then fades. It fades in and out for every other reason too.
-const POINTER_FADE = .5; // seconds
 function showPointer(sign, target, wanted, avoid) {
-  const now = performance.now(), seconds = Math.min((now - sign.drawnAt) / 1000, .1);
+  const now = performance.now(), step = Math.min((now - sign.drawnAt) / 1000, .1) / POINTER_FADE;
   sign.drawnAt = now;
   if (target) sign.target = target;
-  const goal = wanted && target && !inClearView(target, sign.up ? 24 : 0) ? 1 : 0;
-  sign.up = Boolean(goal);
-  sign.strength += clamp(goal - sign.strength, -seconds / POINTER_FADE, seconds / POINTER_FADE);
+  const goal = wanted && target ? pointerStrength(target) : 0;
+  sign.strength += clamp(goal - sign.strength, -step, step);
   sign.fading = sign.strength !== goal;
   return sign.strength > 0 ? drawPointer(sign.target, sign, avoid) : undefined;
 }
-function drawPointer(target, sign, avoid) {
+// Where a pointer stands: at the edge of the open part of the screen, on the line from the King to its place.
+function pointerSpot(target) {
   const unit = camera.width / canvas.clientWidth, upright = canvas.clientHeight > canvas.clientWidth;
   const topInset = Math.min(upright ? 215 : 80, canvas.clientHeight * .32) * unit;
   const bottomInset = Math.min(upright ? 235 : 100, canvas.clientHeight * .33) * unit;
@@ -7838,11 +7830,15 @@ function drawPointer(target, sign, avoid) {
   const top = camera.y + topInset, bottom = camera.y + camera.height - bottomInset;
   const middleX = clamp(king.x, left + 1, right - 1), middleY = clamp(king.y - 25, top + 1, bottom - 1);
   const dx = target.x - middleX, dy = target.y - middleY;
-  // It stops at the edge of the open part of the screen, or just short of a place that is closer.
-  const share = Math.min(Math.max(0, 1 - 34 * unit / Math.hypot(dx, dy)), dx > 0 ? (right - middleX) / dx : dx < 0 ? (left - middleX) / dx : Infinity, dy > 0 ? (bottom - middleY) / dy : dy < 0 ? (top - middleY) / dy : Infinity);
-  let [x, y] = clearOfPanels(middleX + dx * share, middleY + dy * share, 24, 24, 24);
+  const share = Math.min(1, dx > 0 ? (right - middleX) / dx : dx < 0 ? (left - middleX) / dx : Infinity, dy > 0 ? (bottom - middleY) / dy : dy < 0 ? (top - middleY) / dy : Infinity);
+  const [x, y] = clearOfPanels(middleX + dx * share, middleY + dy * share, 24, 24, 24);
+  return { x, y, right, bottom, sideways: Math.abs(dx * share) / (right - left) > Math.abs(dy * share) / (bottom - top) };
+}
+function drawPointer(target, sign, avoid) {
+  const unit = camera.width / canvas.clientWidth, { right, bottom, sideways, ...spot } = pointerSpot(target);
+  let { x, y } = spot;
   if (avoid && Math.hypot(avoid[0] - x, avoid[1] - y) < 48 * unit) {
-    if (Math.abs(dx * share) / (right - left) > Math.abs(dy * share) / (bottom - top)) {
+    if (sideways) {
       y = avoid[1] + (avoid[1] + 48 * unit <= bottom ? 48 : -48) * unit;
     } else {
       x = avoid[0] + (avoid[0] + 48 * unit <= right ? 48 : -48) * unit;
