@@ -203,6 +203,14 @@ The game is won when the badger stronghold falls. The keep then flies the King's
 
 Wins and the best time are recorded for each King in this browser under `root-and-crown-wins`, apart from the village, so they outlast it. Once any King has won, the choice of King shows each one's record. Test maps are not recorded.
 
+### New game plus
+
+Any recorded win opens **New game plus**, a switch in the choice of King. The village then stands in the middle of autumn woods (`PLUS`, saved as `layout: "middle"`) with the five settlements in the corners around it, each about a tenth larger. Wins are recorded apart from the normal game. For testing, add `&plus=1` to a `?map=` address.
+
+The nearest standing camp attacks the village, first at about 8 minutes and then every 4 (`RAID_FIRST`, `RAID_EVERY`), with a 15-second warning and never more than 6 raiders. Clearing a camp brings a 3-minute lull. Raiders hit buildings for a flat 5. A broken building stops working until a villager repairs it for half its wood, which happens by itself after the attack. Nothing is lost for good, and docks are left alone. **Towers** (4 at most) shoot raiders. Warriors on **home guard**, set for each kind in Warriors > Train, stay behind to defend.
+
+Each camp cleared before the stronghold gives a **perk** for this village only (`PERKS`): rat camps offer militia, sturdy walls or watchful towers, and raccoon villages offer thorned armor, piercing arrows or first strike. The choice waits until the fight is over.
+
 ### Special events
 
 Once the wildcat is beaten, a special event is announced about every 5 minutes, with a card under the supplies, a gold arrow and a mark on the maps. It lasts 3 minutes, and ignoring it costs nothing. A fight event waits while the King is near it. Events don't start during a fight, beside a settlement, or on the boat. Kinds seen least come first. An event's level rises with the settlements cleared.

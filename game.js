@@ -5,7 +5,7 @@
 // game's number, so each game gets new woods. Positions outside HOME can be negative.
 const HOME = { left: 0, top: 0, right: 2240, bottom: 1520 };
 // Adding ?map=123 to the address grows the same land every time, for testing.
-const TEST_MAP = Number(new URLSearchParams(location.search).get("map"));
+const ADDRESS = new URLSearchParams(location.search), TEST_MAP = Number(ADDRESS.get("map"));
 // The village saved in this browser, read before anything else because its land has to be grown again. Test maps are
 // never saved, so they can't replace it. See "Saving" near the end.
 const SAVE_KEY = "root-and-crown-village", RELOAD_KEY = "root-and-crown-reload", SAVE_VERSION = 1;
@@ -17,7 +17,7 @@ const savedVillage = (() => {
   } catch { return null; }
 })();
 // What the player chose before the page loaded again: "new" for a new village, "unreadable" when the saved one didn't
-// open, or "continue".
+// open, "new plus" for a village in New game plus, or "continue".
 const reloadReason = (() => {
   try {
     const reason = sessionStorage.getItem(RELOAD_KEY);
@@ -25,16 +25,25 @@ const reloadReason = (() => {
     return reason;
   } catch { return null; }
 })();
-const freshStart = reloadReason === "new" || reloadReason === "unreadable";
+const freshStart = ["new", "new plus", "unreadable"].includes(reloadReason);
+// New game plus is a harder game that opens once any King has won. HOME sits in the middle of an autumn wood with camps on
+// all sides, and those camps attack the village until they are cleared. See "New game plus" further down. A test map
+// plays it with &plus=1 in the address.
+const PLUS = freshStart ? reloadReason === "new plus" : savedVillage ? savedVillage.layout === "middle" : Boolean(TEST_MAP && ADDRESS.get("plus"));
 const GAME_NUMBER = TEST_MAP || (!freshStart && savedVillage?.map) || 1 + Math.floor(Math.random() * 999999);
 // HOME sits near one corner of the map, a different one from game to game, and the journey leads to the opposite corner.
 // `AWAY` is the way there: 1 for east or south, -1 for west or north. Villages saved before the corner start have no
 // `layout` and keep the larger map they grew on, with HOME in the middle.
-const OLD_LAYOUT = !TEST_MAP && !freshStart && Boolean(savedVillage) && savedVillage.layout !== "corner";
+const OLD_LAYOUT = !TEST_MAP && !freshStart && Boolean(savedVillage) && !["corner", "middle"].includes(savedVillage.layout);
 const AWAY = { x: chance(0, 0, 80) < .5 ? 1 : -1, y: chance(1, 0, 80) < .5 ? 1 : -1 };
 const HOME_MARGIN = 1090; // land between HOME and the two near edges
 const WORLD = OLD_LAYOUT ? { left: -5090, top: -3690, width: 12600, height: 8600 } : { width: 10080, height: 6880 };
-if (!OLD_LAYOUT) {
+if (PLUS) {
+  // The town hall stands in the middle. The squares that routes are searched on start here, and their rows have to line up
+  // with the home bridge as they do in other games, or large animals find no way over it.
+  WORLD.left = -3830;
+  WORLD.top = -2830;
+} else if (!OLD_LAYOUT) {
   WORLD.left = AWAY.x > 0 ? HOME.left - HOME_MARGIN : HOME.right + HOME_MARGIN - WORLD.width;
   WORLD.top = AWAY.y > 0 ? HOME.top - HOME_MARGIN : HOME.bottom + HOME_MARGIN - WORLD.height;
 }
@@ -495,7 +504,7 @@ const isSettler = enemy => enemy.kind in settlerLooks;
 // Enemies get stronger with distance from the town hall. Threat 1 covers everything within SAFE_DISTANCE pixels.
 // Past that, threats 2 to 5 begin at these shares of the way from the hall to the far corner, so they fit a map of any
 // size. An enemy's level is the threat at its home, unless its settlement sets one.
-const SAFE_DISTANCE = 1200, THREAT_SHARES = [.2, .45, .7, .9];
+const SAFE_DISTANCE = 1200, THREAT_SHARES = PLUS ? [.2, .54, .72, .93] : [.2, .45, .7, .9];
 // How far a spot is from the town hall, across and down, at these shares of the way to the far edges.
 const farCorner = (across, down) => [
   across * (AWAY.x > 0 ? WORLD.right - townHall.x : WORLD.left - townHall.x),
@@ -663,10 +672,11 @@ function chanceField(x, y, channel) {
 
 // The kinds of land outside HOME. `trees` is how often a spot holds something, `rocks` how much of that is rock.
 const LANDS = {
-  meadow: { ground: [167, 207, 98], filled: .12, rocks: .06 },
-  woods: { ground: [139, 195, 85], filled: .56, rocks: .06 },
-  hills: { ground: [163, 181, 122], filled: .4, rocks: .55 },
+  meadow: { ground: PLUS ? [176, 196, 116] : [167, 207, 98], filled: .12, rocks: .06 },
+  woods: { ground: PLUS ? [149, 178, 98] : [139, 195, 85], filled: .56, rocks: .06 },
+  hills: { ground: PLUS ? [164, 174, 128] : [163, 181, 122], filled: .4, rocks: .55 },
 };
+const GRASS = `rgb(${LANDS.woods.ground})`, GRASS_SHADE = PLUS ? "#6b8745" : "#649640";
 const LAND_SIZE = 1500, MEADOW_BELOW = .42, HILLS_ABOVE = .58;
 // Low values are meadow, high ones hills and the middle woods, which also surround HOME.
 function landValue(x, y) {
@@ -720,6 +730,7 @@ function straightestBridge(middle) {
 }
 const bridges = [makeBridge(BRIDGE.y), ...(OLD_LAYOUT
   ? [WORLD.top, WORLD.bottom].flatMap(edge => [.55, .85].map(share => townHall.y + (edge - townHall.y) * share))
+  : PLUS ? [WORLD.top, WORLD.bottom].flatMap(edge => [.4, .75].map(share => townHall.y + (edge - townHall.y) * share))
   : [farY(.45), farY(.8), AWAY.y > 0 ? HOME.top - HOME_MARGIN / 2 : HOME.bottom + HOME_MARGIN / 2]).map(straightestBridge)];
 const nearBridge = (y, margin = 0) => bridges.some(bridge => Math.abs(y - bridge.y) <= BRIDGE.halfHeight + margin);
 
@@ -744,8 +755,10 @@ function makeStream(side, from, to, channel) {
     has: x => side * (x - start) >= 0,
     top: Math.min(...course) - 200, bottom: Math.max(...course) + 200 };
 }
-// Two cross the land between HOME and the far corner. The third runs to the near side.
+// Two cross the land between HOME and the far corner. The third runs to the near side. In New game plus one runs east in the
+// north, one east in the south, and one west in either.
 const streams = OLD_LAYOUT ? [makeStream(1, -900, -2100, 41), makeStream(1, 2050, 2500, 42), makeStream(-1, 1900, 500, 43)]
+  : PLUS ? [makeStream(1, -1390, -1050, 41), makeStream(1, 2590, 2300, 42), makeStream(-1, ...(AWAY.y > 0 ? [2590, 2250] : [-1390, -1000]), 43)]
   : [makeStream(AWAY.x, farY(.115), farY(.3), 41), makeStream(AWAY.x, farY(.58), farY(.68), 42), makeStream(-AWAY.x, farY(.27), farY(.3), 43)];
 const inStream = (x, y, margin = 0) => streams.some(stream => y > stream.top && y < stream.bottom && stream.has(x) &&
   Math.abs(y - stream.y(x)) < stream.reach(x, margin));
@@ -801,6 +814,7 @@ const buildings = [
   { name: "Cottage", kind: "cottage", cost: { wood: 100, stone: 20 }, footprint: cottageFootprint },
   { name: "Barracks", kind: "barracks", cost: { wood: 250, stone: 50 }, footprint: [[-77, -38], [85, -38], [85, 23], [-77, 23]] },
   { name: "Dock", kind: "dock", cost: { wood: 120, stone: 30 }, footprint: dockFootprint },
+  ...(PLUS ? [{ name: "Tower", kind: "tower", cost: { wood: 120, stone: 40 }, footprint: [[-27, -20], [27, -20], [27, 8], [-27, 8]] }] : []),
 ].map(building => ({ ...building, size: BUILDING_SCALE }));
 
 const landmarks = [
@@ -967,15 +981,17 @@ const raccoonVillage = (spot, outside, trappers, inside, archersInside, iron, ca
     ...inTents(RACCOON_TENTS, inside, archersInside)],
   hall: { kind: "lodge", y: -46, size: 1, footprint: [[-76, -31], [76, -31], [76, 14], [-76, 14]] },
   wall: RACCOON_WALL, tents: RACCOON_TENTS, snared: true, loot: { food: 120, wood: 200, stone: 100, iron }, captives });
+// New game plus has about a tenth more defenders in every camp, and a camp on each side of home.
+const plusOnly = count => PLUS ? count : 0;
 const settlements = [
-  { name: "rat camp", kind: "rat", x: 1120, y: 1345, radius: 150, defenders: [[-62, 12], [58, 22], [0, 62, "slinger"]],
+  { name: "rat camp", kind: "rat", x: 1120, y: 1345, radius: 150, defenders: [[-62, 12], [58, 22], [0, 62, "slinger"], ...(PLUS ? [[4, -28]] : [])],
     tents: RAT_TENTS, loot: { food: 60, wood: 60, stone: 30, iron: 25 } },
-  { name: "rat camp", kind: "rat", spot: [.28, .3], level: 2, radius: 160, base: "outpost", defenders: [...patrol(3, { radius: 160 }), ...inTents(RAT_TENTS, 8, 3, "slinger")],
+  { name: "rat camp", kind: "rat", spot: [.28, .3], level: 2, radius: 160, base: "outpost", defenders: [...patrol(3, { radius: 160 }), ...inTents(RAT_TENTS, 8 + plusOnly(2), 3, "slinger")],
     tents: RAT_TENTS, loot: { food: 80, wood: 120, stone: 60, iron: 25 }, captives: 2 },
-  raccoonVillage([.74, .14], 4, 1, 6, 1, 50, 3),
-  raccoonVillage([.3, .8], 6, 2, 15, 5, 90, 4),
+  raccoonVillage([.74, .14], 4, 1, 6 + plusOnly(2), 1, 50, 3),
+  raccoonVillage([.3, .8], 6, 2, 15 + plusOnly(3), 5, 90, 4),
   { name: "badger stronghold", kind: "badger", spot: [.87, .81], level: 4, radius: 530,
-    defenders: [[0, 44, "chieftain"], ...patrol(6, { wall: BADGER_WALL }, "shieldbearer", 3), ...inTents(BADGER_TENTS, 13, 4),
+    defenders: [[0, 44, "chieftain"], ...patrol(6, { wall: BADGER_WALL }, "shieldbearer", 3), ...inTents(BADGER_TENTS, 13 + plusOnly(3), 4),
       ...[-60, -36, 36, 60].map(x => [x, -22, Math.abs(x) === 36 ? "shieldbearer" : undefined, "reserve"]),
       ...towerSpots(BADGER_WALL).map(([x, y]) => [x, y + 9, "archer", undefined, true])],
     hall: { kind: "keep", y: -60, size: 1, footprint: [[-160, -56], [160, -56], [160, 14], [-160, 14]] },
@@ -1032,7 +1048,11 @@ function placeSettlements() {
     return;
   }
   const camps = settlements.filter(camp => camp.spot), [, one, other] = camps;
-  if (chance(0, 0, 50) < .5) [one.spot, other.spot] = [other.spot, one.spot];
+  if (PLUS) {
+    // One camp in each corner, in a new order every game. The distances keep the camps in their usual order.
+    const corners = [[1, 1], [1, -1], [-1, 1], [-1, -1]].map((corner, i) => ({ corner, turn: chance(i, 0, 57) })).sort((a, b) => a.turn - b.turn);
+    camps.forEach((camp, i) => { camp.spot = [[.46, .5], [.63, .6], [.63, .6], [.78, .72]][i].map((share, axis) => share * corners[i].corner[axis]); });
+  } else if (chance(0, 0, 50) < .5) [one.spot, other.spot] = [other.spot, one.spot];
   for (const [number, camp] of [...camps.entries()].reverse()) {
     for (let attempt = 0; attempt < 5000 && camp.x === undefined; attempt++) {
       const wander = .1 + attempt * .0002;
@@ -1358,6 +1378,7 @@ function placementProblem(item) {
       circleOverlaps(bounds, { x: fox.parking[0], y: fox.parking[1] }, fox.radius))) {
     return "Leave room for villagers at the town hall.";
   }
+  if (item.kind === "tower" && towers().length >= TOWER_MOST) return `You can have ${TOWER_MOST} towers.`;
   if (item.kind === "dock") {
     if (constructionSites.some(site => site.kind === "dock")) return "You already have a Dock.";
     if (!item.side) return "Place it on the bank of the river.";
@@ -1510,6 +1531,7 @@ function stepAside() {
 }
 
 function completeConstruction(site, builder) {
+  if (site.broken) { finishRepair(site); return; }
   site.progress = 1;
   const milestone = site.kind === "garden" ? "farm" : site.kind;
   if (milestone in openingProgress) markOpeningProgress(milestone);
@@ -2151,6 +2173,7 @@ function claimFarm(fox) {
 
 function assignRecurringTask(fox, assignment = fox.assignment, limit = 3) {
   if (assignment === "idle") return false;
+  if (assignment === "food" && fox.farm?.broken) return false; // the farmer waits for the repairs
   const matches = site => site.production?.resource === assignment;
   const sites = landmarks.filter(matches).concat(constructionSites.filter(site => site.progress === 1 && matches(site)));
   const harvestWild = assignment === "wood" ||
@@ -2180,7 +2203,7 @@ function dispatchWorkOrders(targets, type) {
     const resource = wildResource(target);
     const building = type === "build";
     const available = workers.filter(fox => {
-      if (isWarrior(fox) || fox.assignment === "training") return false;
+      if (isWarrior(fox) || fox.militia || fox.assignment === "training") return false;
       const idle = fox.assignment === "idle";
       if (!building && !idle && fox.assignment !== resource) return false;
       if (fox.pendingOrder && !(building && idle && fox.pendingOrder.type === "extract")) return false;
@@ -2205,7 +2228,7 @@ function dispatchWorkOrders(targets, type) {
         if (fox.pendingOrder) fox.pendingOrder.target.claimed = null;
         target.claimed = fox;
         fox.pendingOrder = { type, target };
-        if (building) showNotice("A villager will deliver supplies, then build.");
+        if (building) showNotice(`A villager will deliver supplies, then ${target.broken ? "repair" : "build"}.`);
         needsDraw = true;
         return true;
       }
@@ -2310,7 +2333,7 @@ function updateWorkerTask(fox, dt) {
     if (!pile.amount) supplyPiles.splice(supplyPiles.indexOf(pile), 1);
     startDelivery(fox, pile.resource, task.load, pile.area);
   } else if (task.type === "extract" || task.type === "build") {
-    const duration = task.type === "build" ? BUILD_SECONDS : CLEAR_SECONDS / rulerBoost("gathering");
+    const duration = task.type === "build" ? task.target.broken ? REPAIR_SECONDS : BUILD_SECONDS : CLEAR_SECONDS / rulerBoost("gathering");
     task.readyAt ??= villageTime + duration;
     task.target.progress = clamp(1 - (task.readyAt - villageTime) / duration, 0, 1);
     needsDraw = true;
@@ -2357,11 +2380,12 @@ function updateWorkers(dt) {
   if (recruitment.length && halls().some(isVisible)) needsDraw = true;
   updateBases();
   if (constructionSites.some(s => s.trainingQueue?.length && isVisible(s))) needsDraw = true;
-  dispatchWorkOrders(constructionSites.filter(site => site.progress < 1), "build");
+  dispatchWorkOrders(constructionSites.filter(site => site.progress < 1 && (!site.broken || canBeRepaired(site))), "build");
+  if (PLUS) payForRepairs();
   dispatchWorkOrders(harvestOrders, "extract");
   const byHaulPriority = [...workers].sort((a, b) => Number(a.assignment !== "idle") - Number(b.assignment !== "idle"));
   for (const fox of byHaulPriority) {
-    if (isWarrior(fox) || (fox.assignment === "training" && !fox.task)) continue;
+    if (isWarrior(fox) || fox.militia || (fox.assignment === "training" && !fox.task)) continue;
     if (fox.task) {
       updateWorkerTask(fox, dt);
       continue;
@@ -2480,6 +2504,10 @@ function refreshBarracks() {
   const count = job => workers.filter(f => f.assignment === job).length;
   const queued = job => (selectedBarracks?.trainingQueue || []).filter(t => t.job === job).length;
   document.querySelector("#barracks-empty").hidden = Boolean(selectedBarracks);
+  const broken = constructionSites.some(site => site.kind === "barracks" && site.broken);
+  document.querySelector("#barracks-empty p").textContent = broken ? "Your barracks is broken. A villager has to repair it before you can train or upgrade warriors."
+    : "Build a barracks to train villagers as swordsmen and archers.";
+  document.querySelector("#barracks-build").hidden = broken;
   document.querySelector("#barracks-ready").hidden = !selectedBarracks;
   const ready = workers.filter(canTrainIdleFox).length;
   // Says why nobody can train. The first warrior also comes with a warning, since there is no way back.
@@ -2491,6 +2519,8 @@ function refreshBarracks() {
   summary.hidden = !summary.textContent;
   refreshSquadSplit(count("swordsman"), count("archer"));
   refreshSwitching();
+  refreshHomeGuard();
+  refreshPerks();
   refreshTrainingList();
   for (const tab of barracksPanel.querySelectorAll("[data-barracks-tab]"))
     tab.setAttribute("aria-pressed", String(tab.dataset.barracksTab === barracksTab));
@@ -3096,7 +3126,7 @@ function addEnemy(kind, home, site) {
   return enemy;
 }
 // Settlers patrol, so what they guard and how far they chase are measured from the middle of their settlement.
-const guardedSpot = enemy => enemy.site.settlement ?? enemy.home;
+const guardedSpot = enemy => enemy.site.raid ? enemy : enemy.site.settlement ?? enemy.home; // raiders are far from theirs
 const RECOVER_AFTER = 5; // seconds without a target before an alarmed camp settles down
 const alarmed = camp => villageTime - (camp?.alarmedAt ?? -Infinity) < RECOVER_AFTER;
 // Once a camp is alarmed, all of it goes after the squad, however far apart they are, and gives up only well outside.
@@ -3386,8 +3416,10 @@ function welcomeVillagers(spots) {
 }
 function settlerDefeated(enemy) {
   const camp = enemy.site.settlement;
+  if (enemy.site.raid) return raiders().length ? enemyName(enemy) + " defeated." : "The raiders are beaten. Your village is safe.";
   if (enemySites.some(site => site.settlement === camp && site.enemy)) return enemyName(enemy) + " defeated.";
   camp.cleared = true;
+  raid.nextAt = Math.max(raid.nextAt, villageTime + RAID_LULL);
   clearSnares(camp);
   // Camps are too far from home for villagers to fetch the loot, so the squad brings it back.
   for (const [resource, amount] of Object.entries(camp.loot)) resources[resource] += amount;
@@ -3485,26 +3517,27 @@ function refreshClaimAction() {
   }
   showCost(claimButton.querySelector(".cost"), cost);
 }
-function hitEnemy(boar, attack, from) {
+function hitEnemy(boar, attack, from, share = 1) { // `share` is how much of the damage gets through
   if (!activeEnemies().includes(boar)) return;
   const shielded = from?.assignment === "archer" && stopsArrows(boar, from);
-  const damage = hitDamage(attack, boar.defense) * (shielded ? SHIELD_LETS_THROUGH : 1);
+  const damage = hitDamage(attack, boar.defense) * (shielded ? SHIELD_LETS_THROUGH : 1) * share;
   if (shielded && !combat.shieldNoticed) {
     combat.shieldNoticed = true;
     showNotice("Tall shields stop arrows. Leave these badgers to your swordsmen.");
   }
-  if (boar.kind === "bear" && from && upgrades[from.assignment].weapon.tool === 0 && !boar.hideNoticed) {
+  if (boar.kind === "bear" && from && upgrades[from.assignment]?.weapon.tool === 0 && !boar.hideNoticed) {
     boar.hideNoticed = true;
     showNotice("The bear's thick hide dulls your blows. Better weapons will help.");
   }
   boar.hp -= damage; boar.hurtUntil = villageTime + .18;
-  combat.lastBlowAt = villageTime;
+  const tower = from?.kind === "tower"; // nobody can hit back at a tower, and its shots don't put the squad in a fight
+  if (!tower) combat.lastBlowAt = villageTime;
   knockBack(boar, from || king, 1.5);
   floatEvent(boar.x, boar.y - liftOf(boar) - 55, shielded ? "Blocked" : "−" + Math.round(damage), shielded ? "#d5dde0" : "#fff2ce");
   const rank = unit => unit?.assignment === "swordsman" ? 2 : unit?.assignment === "archer" ? 1 : 0;
-  if (from && boar.kind !== "weasel" && rank(from) > rank(boar.target)) boar.target = from;
+  if (from && !tower && boar.kind !== "weasel" && rank(from) > rank(boar.target)) boar.target = from;
   if (boar.site.settlement) boar.site.settlement.foughtAt = boar.site.settlement.alarmedAt = villageTime;
-  for (const ally of groupOf(boar)) ally.target ||= from || king;
+  if (!tower) for (const ally of groupOf(boar)) ally.target ||= from || king;
   needsDraw = true;
 }
 const BEAST_SCALE = 1.95, BOAR_SCALE = 1.4, WILDCAT_SCALE = 1.65, BEAR_SCALE = 1.95;
@@ -3816,11 +3849,11 @@ function formationSpot(fox, fighters) {
 }
 
 // Swordsmen stand along the clearing's edge and archers inside it. All of it heals and stays free of buildings.
-function guardSpot(fox, fighters) {
+function guardSpot(fox, fighters, fire) {
   const group = fighters.filter(unit => unit.assignment === fox.assignment), archer = fox.assignment === "archer";
   const angle = Math.PI * 2 * (group.indexOf(fox) + (archer ? .5 : 0)) / group.length + Math.PI / 2;
   const reach = archer ? .55 : .9;
-  return { x: guardedFire.x + Math.cos(angle) * guardedFire.rx * reach, y: guardedFire.y + Math.sin(angle) * guardedFire.ry * reach };
+  return { x: fire.x + Math.cos(angle) * fire.rx * reach, y: fire.y + Math.sin(angle) * fire.ry * reach };
 }
 
 // In a raid, each warrior stays with one opponent until it falls, and then takes the nearest that isn't crowded. The enemy
@@ -4002,15 +4035,19 @@ function updateCombat(dt) {
   combat.searches = 1;
   updateSettlements();
   updateEnemySpawns();
+  updateRaids();
+  updateTowers();
+  updateMilitia(dt);
   const enemies = [...activeEnemies()], leader = squadLeader();
   const nearestEnemy = (unit, range) => enemies.filter(e => e.hp > 0 && !outOfReach(e, unit) && Math.hypot(e.x-unit.x,e.y-unit.y) < range)
     .sort((a,b) => Math.hypot(a.x-unit.x,a.y-unit.y)-Math.hypot(b.x-unit.x,b.y-unit.y))[0] || null;
   const fighters = workers.filter(fox => isWarrior(fox) && !isAboard(fox));
   const dist = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
+  const squad = fighters.filter(fox => !fox.guard), guards = fighters.filter(fox => fox.guard);
   // A settlement is wide, so an attack on one lasts while the King stays near any part of it.
   const besieged = combat.fightTarget?.site.settlement;
   const nearFight = besieged && dist(leader, besieged) < besieged.radius + FIGHT_DISENGAGE_RANGE;
-  if (combat.order === "fight" && (!fighters.length || !enemies.includes(combat.fightTarget) ||
+  if (combat.order === "fight" && (!squad.length || !enemies.includes(combat.fightTarget) ||
       combat.fightTarget.hp <= 0 || (!nearFight && dist(leader, combat.fightTarget) > FIGHT_DISENGAGE_RANGE))) {
     setSquadOrder("follow");
   }
@@ -4023,14 +4060,18 @@ function updateCombat(dt) {
     if (d <= step + 8) {
       arrows.splice(i,1);
       if (isSettler(a.from)) applyEnemyStrike(a.from, boar, fighters);
-      else hitEnemy(boar,a.attack,a.from);
+      else {
+        if (perks.has("piercing") && a.from.assignment === "archer") pierce(a, boar);
+        hitEnemy(boar,a.attack,a.from,a.share);
+      }
     }
     else { a.x += dx/d*step; a.y += dy/d*step; }
     needsDraw = true;
   }
   updateSnares(fighters);
   const defending = combat.order === "defend";
-  const intruders = defending ? enemies.filter(e => e.hp > 0 && dist(e, guardedFire) < GUARD_RANGE) : [];
+  const intrudersAt = fire => enemies.filter(e => e.hp > 0 && (dist(e, fire) < GUARD_RANGE || fire === clearing && e.site.raid && atBuildings(e)));
+  const intruders = defending ? intrudersAt(guardedFire) : [], homeIntruders = guards.length ? intrudersAt(clearing) : [];
   // A slam throws its targets back, stopping at walls and trees.
   for (const unit of [king, ...fighters]) {
     if (!unit.push) continue;
@@ -4041,8 +4082,9 @@ function updateCombat(dt) {
   }
   for (const fox of fighters) {
     if (fox.push) continue;
-    if (inClearing(leader) && combat.order !== "fight" && !defending) {
-      const i = fighters.indexOf(fox), count = Math.max(1, fighters.length);
+    const onGuard = defending || fox.guard;
+    if (inClearing(leader) && combat.order !== "fight" && !onGuard) {
+      const i = squad.indexOf(fox), count = Math.max(1, squad.length);
       const angle = Math.PI * 2 * i / count + Math.PI / 2;
       const fire = nearestFire(leader), spot = {x: fire.x + Math.cos(angle)*72, y: fire.y + Math.sin(angle)*43};
       combatMove(fox, spot, dt, WALK_SPEED * 1.4, 6);
@@ -4051,10 +4093,10 @@ function updateCombat(dt) {
     }
     const fighting = combat.order === "follow" || combat.order === "fight";
     if (dodge(fox, dt)) continue;
-    const ordered = combat.order === "fight" && enemies.includes(combat.fightTarget) ? combat.fightTarget : null;
-    const boar = ordered ? opponentFor(fox, ordered, fighters) : defending ? intruders.filter(e => !outOfReach(e, fox)).sort((a, b) => dist(a, fox) - dist(b, fox))[0] : nearestEnemy(fox, 450);
+    const ordered = combat.order === "fight" && !fox.guard && enemies.includes(combat.fightTarget) ? combat.fightTarget : null;
+    const boar = ordered ? opponentFor(fox, ordered, fighters) : onGuard ? (fox.guard ? homeIntruders : intruders).filter(e => !outOfReach(e, fox)).sort((a, b) => dist(a, fox) - dist(b, fox))[0] : nearestEnemy(fox, 450);
     const orderedTarget = Boolean(ordered);
-    const engage = boar && boar.hp > 0 && (defending || fighting && (orderedTarget ||
+    const engage = boar && boar.hp > 0 && (onGuard || fighting && (orderedTarget ||
       (dist(fox,boar) < (isSettler(boar) && !boar.target ? SETTLER_NOTICE_RANGE : AUTO_FIGHT_WARRIOR_RANGE) && dist(leader,boar) < AUTO_FIGHT_KING_RANGE && dist(boar,guardedSpot(boar)) < chaseRange(boar))));
     if (engage) {
       const archer = fox.assignment === "archer", range = archer ? ARCHER_RANGE : boar.radius+fox.radius+8;
@@ -4083,20 +4125,21 @@ function updateCombat(dt) {
         // Varied, so that a squad doesn't swing in step. An archer with an enemy at close quarters shoots more slowly.
         fox.attackAt = villageTime + ATTACK_SECONDS + (Math.random() - .5) * .12 + (archer && distance < ARCHER_CROWDED ? .45 : 0);
         if (archer) {
-          arrows.push({x:fox.x,y:fox.y,target:boar,from:fox,attack:attackOf("archer"),life:2});
+          arrows.push({x:fox.x,y:fox.y,target:boar,from:fox,attack:attackOf("archer"),life:2,share:strikesFirst(fox)});
         } else {
-          hitEnemy(boar,attackOf("swordsman"),fox);
+          hitEnemy(boar,attackOf("swordsman"),fox,strikesFirst(fox));
           if (!isSettler(boar)) shiftFeet(fox, boar, fighters, range - 5); // in a crowd everyone holds their place
         }
         needsDraw = true;
       }
       if (dist(fox, boar) <= range + 40) fox.facing = boar.x >= fox.x ? 1 : -1;
-    } else if (defending) {
-      const spot = guardSpot(fox, fighters);
+    } else if (onGuard) {
+      const fire = fox.guard ? clearing : guardedFire;
+      const spot = guardSpot(fox, defending && guardedFire === clearing ? fighters : fox.guard ? guards : squad, fire);
       followMove(fox, spot, dt, Math.min(WARRIOR_SPEED, dist(fox, spot) * FOLLOW_SETTLE));
-      if (dist(fox, spot) <= 6) fox.facing = Math.sign(spot.x - guardedFire.x) || 1; // look outward
+      if (dist(fox, spot) <= 6) fox.facing = Math.sign(spot.x - fire.x) || 1; // look outward
     } else {
-      const spot = formationSpot(fox,fighters), lag=Math.min(1,dist(fox,spot)/100);
+      const spot = formationSpot(fox,squad), lag=Math.min(1,dist(fox,spot)/100);
       // Catching up is a brisk run, faster than the King but slow enough to follow by eye. Only those left far behind hurry more.
       const far=dist(fox,leader)>800 ? 1.4 : 1;
       followMove(fox, spot, dt, Math.min(WARRIOR_SPEED*far*(1+CATCH_UP*lag), dist(fox,spot)*FOLLOW_SETTLE));
@@ -4140,14 +4183,15 @@ function updateCombat(dt) {
     needsDraw = true; continue;
   }
   const home = boar.home, guarded = guardedSpot(boar), stats = ENEMY_KINDS[boar.kind];
-  const targets = flight.airborne || boat.aboard ? fighters : [king,...fighters];
+  const targets = flight.airborne || boat.aboard ? [...fighters] : [king,...fighters];
+  if (boar.site.raid) targets.push(...militia().filter(fox => fox.hp > 0));
   const inReach = unit => dist(unit, guarded) <= chaseRange(boar);
   // While a warrior is anywhere near, enemies leave the King alone.
   const defender = targets.includes(king) ? fighters.filter(unit => dist(unit, boar) < KING_GUARD_RANGE && inReach(unit))
     .sort((a, b) => dist(a, boar) - dist(b, boar))[0] : null;
   if (boar.target === king && defender) boar.target = defender;
   if (boar.target && (!targets.includes(boar.target) || !inReach(boar.target))) boar.target = null;
-  if (!boar.target) {
+  if (!boar.target && !boar.site.raid?.leaving) {
     // The King doesn't fight, so enemies go for him only when no warrior is close.
     boar.target = targets.filter(t => dist(t,boar)<(alarmed(boar.site.settlement) ? Infinity : isSettler(boar) ? SETTLER_NOTICE_RANGE : ENEMY_NOTICE_RANGE) && inReach(t)).sort((a,b)=>(a===king)-(b===king)||dist(a,boar)-dist(b,boar))[0] || null;
     if (boar.target === king && defender) boar.target = defender;
@@ -4218,7 +4262,7 @@ function updateCombat(dt) {
         if (unit === king && defender) continue; // thrown back, but unhurt while his warriors are there
         // The opening slam leaves everyone standing.
         if (opening && unit.hp <= MIN_DAMAGE) continue;
-        const attack = boar.attack + slam.slam, defense = unit === king ? 0 : defenseOf(unit.assignment);
+        const attack = boar.attack + slam.slam, defense = armorOf(unit);
         applyEnemyStrike(boar, unit, fighters, opening ? Math.min(attack, unit.hp - 1 + defense) : attack);
       }
       continue;
@@ -4269,6 +4313,10 @@ function updateCombat(dt) {
     beginEnemyWindup(boar, target, "snare", .38);
     continue;
   }
+  if (boar.site.raid && !target) {
+    updateRaider(boar, dt);
+    continue;
+  }
   if (!target || !inReach(boar)) {
     boar.target = null; boar.slamAt = undefined; if (boar.hp >= boar.maxHp) boar.slams = 0;
     // An enemy that rests heals when left alone, so it can't be worn down over several visits.
@@ -4310,6 +4358,319 @@ function updateCombat(dt) {
   }
 }
 
+// New game plus: attacks on the village. The nearest camp still standing sends raiders every few minutes, tougher ones once
+// the weaker camps have fallen. They go for buildings. One that is beaten down stops working until a villager repairs it,
+// and nothing is lost for good. All numbers are guesses, to tune in play.
+const RAID_FIRST = 480, RAID_EVERY = 240, RAID_LULL = 180; // seconds before the first attack, between two, and of quiet after a camp falls
+const RAID_WARNING = 15, RAID_HINT = 120, RAID_LASTS = 60, RAID_GIVES_UP = 150, RAID_BREAKS = 3, RAID_MOST = 6;
+const RAID_SIZES = { rat: 2, raccoon: 3, badger: 4 }; // and one more for each camp cleared
+const BUILDING_HEALTH = 300, RAID_BLOW = 5, REPAIR_SECONDS = 20, VILLAGE_REACH = 600;
+const TOWER_MOST = 4, TOWER_SECONDS = .75, TOWER_TOP = 92;
+// `coming` is an attack that has been announced: the camp, where its raiders appear, and when. `party` is one under way.
+// `way` is the road from the village to the camp that attacks next.
+const raid = { nextAt: RAID_FIRST, hinted: false, coming: null, party: null, way: null };
+const raiders = () => combat.enemies.filter(enemy => enemy.site.raid && enemy.hp > 0);
+const raidersNear = (reach = VILLAGE_REACH) => raid.party !== null && raiders().some(enemy => Math.hypot(enemy.x - clearing.x, enemy.y - clearing.y) < reach);
+// The home guard meets raiders at any building, but doesn't follow them back toward their camp.
+const atBuildings = enemy => constructionSites.some(site => site.kind !== "dock" && Math.hypot(enemy.x - site.x, enemy.y - site.y) < 170) &&
+  !settlements.some(camp => !camp.cleared && Math.hypot(enemy.x - camp.x, enemy.y - camp.y) < camp.radius + 200);
+const repairCost = site => Math.round(buildings.find(({ kind }) => kind === site.kind).cost.wood / (perks.has("walls") ? 4 : 2));
+
+// Perks: after each camp but the stronghold, the player picks one that lasts for this village. Rat camps give one for the
+// village, and raccoon villages one for all warriors of a kind, never for a single warrior.
+const PERKS = {
+  militia: { camp: "rat", name: "Militia", text: "Up to 6 villagers near your hall fight raiders. Beaten ones sit out the attack, and none die." },
+  walls: { camp: "rat", name: "Sturdy walls", text: "Raiders do half the damage to buildings, and repairs cost half the wood." },
+  towers: { camp: "rat", name: "Watchful towers", text: "Your towers shoot 30% farther, and warnings come 15 seconds sooner." },
+  thorns: { camp: "raccoon", name: "Thorned armor", text: "Enemies lose 4 health whenever they hit a warrior up close." },
+  piercing: { camp: "raccoon", name: "Piercing arrows", text: "Your archers' arrows also hit an enemy behind, for half the damage." },
+  strike: { camp: "raccoon", name: "First strike", text: "A warrior's first hit in a fight does double damage. It is ready again after 20 calm seconds." },
+};
+const perks = new Set();
+const MILITIA_MOST = 6, MILITIA_REACH = 450, MILITIA_HEALTH = 60, MILITIA_ATTACK = 10;
+const THORNS = 4, PIERCE_REACH = 90, PIERCE_WIDTH = 28, CALM_SECONDS = 20;
+const raidWarning = () => RAID_WARNING + (perks.has("towers") ? 15 : 0);
+const towerRange = () => TOWER_RANGE * (perks.has("towers") ? 1.3 : 1);
+// The kind of camp a perk is still owed for, if any.
+const owedPerk = () => PLUS ? ["rat", "raccoon"].find(kind => settlements.filter(camp => camp.kind === kind && camp.cleared).length >
+  [...perks].filter(perk => PERKS[perk].camp === kind).length) : undefined;
+// Whether this hit is a warrior's first after a calm spell. Hitting or being hit starts the wait again.
+function strikesFirst(fox) {
+  const first = perks.has("strike") && villageTime - (fox.foughtAt ?? -Infinity) >= CALM_SECONDS;
+  fox.foughtAt = villageTime;
+  return first ? 2 : 1;
+}
+function pierce(arrow, struck) {
+  const dx = struck.x - arrow.from.x, dy = struck.y - arrow.from.y, d = Math.hypot(dx, dy) || 1;
+  const along = enemy => ((enemy.x - struck.x) * dx + (enemy.y - struck.y) * dy) / d;
+  const beside = enemy => Math.abs((enemy.x - struck.x) * dy - (enemy.y - struck.y) * dx) / d;
+  const behind = activeEnemies().filter(enemy => enemy !== struck && enemy.hp > 0 && !outOfReach(enemy, arrow.from) &&
+    along(enemy) > 0 && along(enemy) < PIERCE_REACH && beside(enemy) < PIERCE_WIDTH).sort((a, b) => along(a) - along(b))[0];
+  if (behind) hitEnemy(behind, arrow.attack, arrow.from, .5);
+}
+// The militia: villagers near the hall drop their work while raiders are in the village. Whoever is beaten walks to the
+// campfire and is well again once the attack is over.
+const militia = () => workers.filter(fox => fox.militia);
+function updateMilitia(dt) {
+  const group = militia(), foes = raidersNear() ? raiders().filter(enemy => !enemy.site.raid.leaving) : [];
+  if (!foes.length || !perks.has("militia")) {
+    for (const fox of group) standDown(fox);
+    return;
+  }
+  const toHall = fox => Math.hypot(fox.x - clearing.x, fox.y - clearing.y);
+  const free = workers.filter(fox => !fox.militia && !isWarrior(fox) && fox.assignment !== "training" && toHall(fox) < MILITIA_REACH);
+  for (const fox of free.sort((a, b) => toHall(a) - toHall(b)).slice(0, MILITIA_MOST - group.length)) {
+    if (fox.pendingOrder) { fox.pendingOrder.target.claimed = null; fox.pendingOrder = null; }
+    releaseTask(fox);
+    Object.assign(fox, { militia: true, hp: MILITIA_HEALTH, maxHp: MILITIA_HEALTH, attackAt: 0, combatPath: null });
+    group.push(fox);
+  }
+  const fighting = group.filter(fox => fox.hp > 0);
+  for (const fox of group) {
+    if (fox.assignment === "training") { standDown(fox); continue; }
+    const away = enemy => Math.hypot(enemy.x - fox.x, enemy.y - fox.y);
+    const foe = fox.hp > 0 && foes.filter(enemy => enemy.hp > 0 && toHall(enemy) < MILITIA_REACH + 150).sort((a, b) => away(a) - away(b))[0];
+    if (!foe) {
+      const [x, y] = fox.parking;
+      combatMove(fox, { x, y }, dt, WALK_SPEED, 6);
+      continue;
+    }
+    const range = foe.radius + fox.radius + 8;
+    combatMove(fox, meleePosition(fox, foe, fighting, range - 5), dt, WALK_SPEED * 1.3, 4);
+    if (away(foe) > range || villageTime < fox.attackAt) continue;
+    fox.facing = foe.x >= fox.x ? 1 : -1;
+    fox.attackUntil = villageTime + SWING_SECONDS;
+    fox.attackAt = villageTime + ATTACK_SECONDS + (Math.random() - .5) * .12;
+    hitEnemy(foe, MILITIA_ATTACK + upgradePoints("swordsman", "weapon"), fox);
+  }
+  needsDraw = true;
+}
+function standDown(fox) {
+  for (const field of ["militia", "hp", "maxHp", "combatPath", "attackUntil"]) delete fox[field];
+  fox.step = fox.retryAt = 0;
+  if (fox.load) startDelivery(fox, fox.load.resource, fox.load.amount, fox.load.area);
+  needsDraw = true;
+}
+// The camps attack in order of strength, and the nearer of two alike goes first.
+const raidingCamp = () => settlements.filter(camp => !camp.cleared)
+  .sort((a, b) => (a.level ?? 1) - (b.level ?? 1) || Math.hypot(a.x - townHall.x, a.y - townHall.y) - Math.hypot(b.x - townHall.x, b.y - townHall.y))[0];
+
+// Finding the way to a far camp takes a moment, so it is done once, as soon as it is known which camp comes next.
+function wayToCamp(camp) {
+  if (raid.way?.camp !== camp) {
+    const front = [camp.x, camp.y + (camp.wall ? camp.wall.bottom + 70 : camp.radius * .6)];
+    raid.way = { camp, path: findFoxPath({ x: clearing.x, y: clearing.y + 30, radius: 14 }, front) };
+  }
+  return raid.way.path;
+}
+// Raiders appear out of sight on the way from their camp, close enough to arrive when the warning runs out.
+function raidStart(camp) {
+  const path = wayToCamp(camp);
+  if (!path) return null;
+  const speed = ENEMY_KINDS[camp.kind].chaseSpeed, wanted = VILLAGE_REACH * .6 + speed * RAID_WARNING;
+  let from = [clearing.x, clearing.y + 30], walked = 0, start = null;
+  for (const to of path) {
+    const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
+    for (let along = 0; along < length; along += 20) {
+      const x = from[0] + (to[0] - from[0]) * along / length, y = from[1] + (to[1] - from[1]) * along / length;
+      if (walked + along < wanted || !canStand(x, y, 14)) continue;
+      start = { x, y, away: walked + along };
+      if (!isVisible(start)) return start;
+    }
+    walked += length;
+    from = to;
+  }
+  return start ?? { x: from[0], y: from[1], away: walked };
+}
+function announceRaid() {
+  const camp = raidingCamp();
+  if (!camp) return;
+  const start = raidStart(camp);
+  raid.nextAt = villageTime + RAID_EVERY;
+  if (!start) return;
+  const walk = Math.max(0, start.away - VILLAGE_REACH * .6) / ENEMY_KINDS[camp.kind].chaseSpeed;
+  raid.coming = { camp, start, at: villageTime + Math.max(0, raidWarning() - walk) };
+  const name = camp.kind[0].toUpperCase() + camp.kind.slice(1) + "s", from = compassFromHall(camp);
+  showBanner(`${name} are coming!`, `They will reach your village from the ${from} in ${raidWarning()} seconds.`);
+  villageStatus.textContent = `${name} are coming from the ${from}.`;
+}
+function startRaid() {
+  const { camp, start } = raid.coming, cleared = settlements.filter(({ cleared }) => cleared).length;
+  const party = { x: start.x, y: start.y, startedAt: villageTime, arrivedAt: null, leaving: false, broken: 0, building: null, avoid: new Set() };
+  party.count = Math.min(RAID_MOST, RAID_SIZES[camp.kind] + cleared);
+  for (let number = 0; number < party.count; number++) {
+    let spot = { x: start.x, y: start.y };
+    for (let turn = 0; turn < 24; turn++) {
+      const angle = turn * 2.4 + number, away = 14 + turn * 3 + number * 6;
+      const x = start.x + Math.cos(angle) * away, y = start.y + Math.sin(angle) * away;
+      if (canStand(x, y, 13) && landNumber(x, y) === landNumber(start.x, start.y)) { spot = { x, y }; break; }
+    }
+    const site = { kind: camp.kind, level: Math.max(1, (camp.level ?? 1) - 1), pack: party, raid: party, number, x: spot.x, y: spot.y, respawnAt: Infinity };
+    site.enemy = addEnemy(camp.kind, spot, site);
+    combat.discovered.add(site); // the warning puts them on the map
+  }
+  raid.party = party;
+  raid.coming = null;
+}
+function updateRaids() {
+  if (!PLUS) return;
+  const next = raidingCamp();
+  if (next) wayToCamp(next);
+  if (!raid.hinted && villageTime >= raid.nextAt - RAID_HINT) {
+    raid.hinted = true;
+    if (next) showNotice("The rats know where you live. Build a Tower, or keep a few warriors at home, before they come.");
+  }
+  if (villageTime >= raid.nextAt && !raid.party && !raid.coming) announceRaid();
+  if (raid.coming) { if (villageTime >= raid.coming.at) startRaid(); return; }
+  const { party } = raid;
+  if (!party) return;
+  needsDraw = true;
+  if (!raiders().some(enemy => enemy.site.raid === party)) { endRaid(); return; }
+  if (!party.arrivedAt && raidersNear()) party.arrivedAt = villageTime;
+  if (party.leaving) return;
+  const over = party.broken >= RAID_BREAKS || party.arrivedAt && villageTime - party.arrivedAt >= RAID_LASTS || villageTime - party.startedAt >= RAID_GIVES_UP;
+  if (!over) return;
+  party.leaving = true;
+  party.leftAt = villageTime;
+  showNotice("The raiders are going home.");
+}
+function endRaid() {
+  raid.party = null;
+  // Scratches mend by themselves. Only a building that was beaten down needs repairs.
+  for (const site of constructionSites) if (!site.broken) site.hurt = 0;
+  needsDraw = true;
+}
+const canBeRaided = site => site.progress === 1 && site.kind !== "dock"; // the Dock stands in the river
+// Places around a building where a raider can stand and hit it.
+function raidSpots(site) {
+  const { left, right, top, bottom } = footprintBounds(site, site.footprint), spots = [], out = 15;
+  for (let i = 0; i < 4; i++) {
+    const x = left + (right - left) * (i + .5) / 4, y = top + (bottom - top) * (i + .5) / 4;
+    spots.push([x, bottom + out], [x, top - out], [left - out, y], [right + out, y]);
+  }
+  return spots.filter(([x, y]) => canStand(x, y, 13)).map(([x, y]) => ({ x, y }));
+}
+// What a raider does while no warrior keeps it busy: walk to the building its party picked and beat on it, or go home.
+function updateRaider(enemy, dt) {
+  const party = enemy.site.raid, stats = ENEMY_KINDS[enemy.kind];
+  const away = spot => Math.hypot(spot.x - enemy.x, spot.y - enemy.y);
+  if (party.leaving) {
+    combatMove(enemy, party, dt, stats.chaseSpeed, 20);
+    if (away(party) < 60 || !isVisible(enemy) && villageTime - party.leftAt > 12 || villageTime - party.leftAt > 60) {
+      combat.enemies.splice(combat.enemies.indexOf(enemy), 1);
+      enemy.site.enemy = null;
+    }
+    return;
+  }
+  if (!party.building || !canBeRaided(party.building)) {
+    party.building = constructionSites.filter(site => canBeRaided(site) && !party.avoid.has(site)).sort((a, b) => away(a) - away(b))[0] ?? null;
+  }
+  const site = party.building;
+  if (!site) { // nothing to break, so they make a nuisance of themselves at the campfire
+    const angle = enemy.site.number * 1.7;
+    combatMove(enemy, { x: clearing.x + Math.cos(angle) * 90, y: clearing.y + Math.sin(angle) * 45 }, dt, stats.chaseSpeed, 8);
+    return;
+  }
+  if (enemy.raidSite !== site) {
+    const taken = raiders().filter(other => other !== enemy && other.raidSite === site).map(other => other.raidSpot);
+    const spots = raidSpots(site).filter(spot => !taken.some(other => Math.hypot(other.x - spot.x, other.y - spot.y) < 20));
+    if (!spots.length) { party.avoid.add(site); party.building = null; return; }
+    enemy.raidSite = site;
+    enemy.raidSpot = spots.sort((a, b) => away(a) - away(b))[0];
+    enemy.combatPath = null;
+    enemy.setOffAt = villageTime;
+  }
+  if (away(enemy.raidSpot) > 6) {
+    combatMove(enemy, enemy.raidSpot, dt, stats.chaseSpeed, 5);
+    if (villageTime < enemy.noWayUntil && villageTime - enemy.setOffAt > 4) { party.avoid.add(site); party.building = null; }
+    if (away(enemy.raidSpot) > 6) return;
+  }
+  enemy.step = 0;
+  enemy.facing = site.x >= enemy.x ? 1 : -1;
+  if (villageTime < enemy.attackAt) return;
+  const distance = away(site) || 1;
+  enemy.aim = { x: (site.x - enemy.x) / distance, y: (site.y - enemy.y) / distance };
+  enemy.attackUntil = villageTime + SWING_SECONDS;
+  enemy.attackAt = villageTime + stats.interval;
+  party.arrivedAt ??= villageTime;
+  site.hurt = (site.hurt ?? 0) + RAID_BLOW * (perks.has("walls") ? .5 : 1);
+  site.hurtUntil = villageTime + .12;
+  if (site.hurt >= BUILDING_HEALTH) breakBuilding(site, party);
+}
+// A broken building counts as unfinished, so nothing can use it until it is repaired.
+function breakBuilding(site, party) {
+  Object.assign(site, { broken: true, repairPaid: false, progress: 0, claimed: null, blockedVersion: null });
+  party.broken++;
+  party.building = null;
+  if (site.kind === "cottage") resources.capacity -= COTTAGE_ROOM;
+  for (const fox of workers) if (fox.task?.target === site) { releaseTask(fox); fox.retryAt = 0; }
+  site.progress = 0;
+  if (villageDialog.open && !barracksPanel.hidden && selectedBarracks === site) showVillageTab("barracks");
+  updateResourceHud();
+  showNotice(`${site.name} broken! Repairs take ${repairCost(site)} wood and a villager.`);
+  needsDraw = true;
+}
+function finishRepair(site) {
+  Object.assign(site, { broken: false, repairPaid: false, hurt: 0, progress: 1 });
+  if (site.kind === "cottage") resources.capacity += COTTAGE_ROOM;
+  for (const fox of workers) if (site.kind === "garden" && fox.farm === site) fox.retryAt = 0;
+  updateResourceHud();
+  showNews(site.x, site.y - 60, site.name + " repaired");
+}
+// Villagers wait until the raiders are gone and there is wood for the repairs, which is paid when one sets off.
+const canBeRepaired = site => !raid.party && (site.repairPaid || resources.wood >= repairCost(site));
+function payForRepairs() {
+  for (const site of constructionSites) {
+    if (!site.broken || !site.claimed || site.repairPaid) continue;
+    site.repairPaid = true;
+    resources.wood -= repairCost(site);
+    updateResourceHud();
+  }
+}
+// Towers shoot at raiders with the archers' bows, so better bows help them too.
+const towers = () => constructionSites.filter(site => site.kind === "tower");
+function updateTowers() {
+  if (!raid.party) return;
+  const targets = raiders();
+  for (const site of towers()) {
+    if (site.progress !== 1 || villageTime < (site.shootAt ?? 0)) continue;
+    const far = enemy => Math.hypot(enemy.x - site.x, enemy.y - site.y);
+    const target = targets.filter(enemy => far(enemy) < towerRange()).sort((a, b) => far(a) - far(b))[0];
+    if (!target) continue;
+    site.shootAt = villageTime + TOWER_SECONDS;
+    arrows.push({ x: site.x, y: site.y - TOWER_TOP, target, from: site, attack: attackOf("archer"), life: 2 });
+  }
+}
+// The home guard: warriors who stay by the home campfire, whatever the squad is told, and take on raiders in the village.
+const homeGuard = () => workers.filter(fox => isWarrior(fox) && fox.guard);
+function changeHomeGuard(job, change) {
+  // The nearest to home first.
+  const home = fox => Math.hypot(fox.x - clearing.x, fox.y - clearing.y);
+  const fox = workers.filter(fox => fox.assignment === job && Boolean(fox.guard) === change < 0 && !isAboard(fox)).sort((a, b) => home(a) - home(b))[0];
+  if (!fox) return;
+  fox.guard = change > 0;
+  fox.combatPath = fox.opponent = null;
+  refreshBarracks();
+  needsDraw = true;
+}
+// Who marches with the King and who stays, under the bar that counts each kind: swordsmen on the left, archers on the right.
+function refreshHomeGuard() {
+  const panel = document.querySelector("#home-guard");
+  panel.hidden = !PLUS || !workers.some(isWarrior);
+  if (panel.hidden) return;
+  for (const cell of panel.querySelectorAll("[data-guard]")) {
+    const job = cell.dataset.guard, all = workers.filter(fox => fox.assignment === job).length;
+    const guards = homeGuard().filter(fox => fox.assignment === job).length, [fewer, more] = cell.querySelectorAll("button");
+    cell.querySelector("output").textContent = guards;
+    fewer.disabled = !guards;
+    more.disabled = guards === all;
+    panel.querySelector(`[data-marching="${job}"]`).textContent = all - guards;
+  }
+}
+for (const button of document.querySelectorAll("#home-guard button")) {
+  button.addEventListener("click", () => changeHomeGuard(button.parentElement.dataset.guard, Number(button.dataset.change)));
+}
+
 function enemyName(enemy) {
   const name = kindName(enemy)[0].toUpperCase() + kindName(enemy).slice(1);
   return enemy.role ? name + " " + enemy.role : name;
@@ -4321,22 +4682,31 @@ function beginEnemyWindup(enemy, target, kind, duration, slam) {
   needsDraw = true;
 }
 
+const armorOf = unit => unit === king || unit.militia ? 0 : defenseOf(unit.assignment);
 function applyEnemyStrike(enemy, target, fighters, attack = enemy.attack) {
   if (target !== king && !workers.includes(target)) return; // another blow felled them this same frame
   if (target.assignment === "archer") target.backUntil = villageTime + ARCHER_BACK_SECONDS;
-  const damage = hitDamage(attack, target === king ? 0 : defenseOf(target.assignment));
+  const damage = hitDamage(attack, armorOf(target));
   target.hp -= damage;
   target.hurtUntil = villageTime + .18;
   combat.lastBlowAt = villageTime;
   knockBack(target, enemy, 3);
   if (target === king) king.struckAt = villageTime;
   floatEvent(target.x, target.y - 70, "−" + Math.round(damage), "#ffe3da");
+  if (isWarrior(target)) {
+    target.foughtAt = villageTime;
+    if (perks.has("thorns") && enemy.hp > 0 && !shootsFrom(enemy)) {
+      enemy.hp -= THORNS; enemy.hurtUntil = villageTime + .18;
+      floatEvent(enemy.x, enemy.y - liftOf(enemy) - 55, "−" + THORNS, "#cfe6a4");
+    }
+  }
   if (target.hp > 0) return;
   enemy.target = null;
+  if (target.militia) { target.hp = 0; target.combatPath = null; return; }
   if (target === king) {
     king.x = 1210; king.y = 750; king.hp = king.maxHp; boat.walk = null;
     if (combat.order !== "defend") {
-      for (const fox of fighters) { fox.x = 1190; fox.y = 750; fox.combatPath = null; }
+      for (const fox of fighters) if (!fox.guard) { fox.x = 1190; fox.y = 750; fox.combatPath = null; }
       setSquadOrder("retreat");
     }
     villageStatus.textContent = "King defeated · returned home";
@@ -4399,7 +4769,8 @@ function fightBoar(target = null) {
   needsDraw = true;
 }
 function healWarriorsAtTownHall(dt) {
-  const eligible = [king, ...workers.filter(isWarrior)].filter(unit => inClearing(unit) && !(unit === king && flight.airborne));
+  const disturbed = raidersNear(); // nobody rests at the home campfire while raiders are in the village
+  const eligible = [king, ...workers.filter(isWarrior)].filter(unit => inClearing(unit) && !(disturbed && nearestFire(unit) === clearing) && !(unit === king && flight.airborne));
   const wounded = eligible.filter(unit => unit.hp < unit.maxHp);
   const wasActive = healingDisplay.active;
   for (const unit of [king, ...workers.filter(isWarrior)]) unit.healing = false;
@@ -4580,7 +4951,7 @@ function boardBoat() {
   boat.walk = null;
   if (combat.order === "fight") setSquadOrder("follow");
   const crew = combat.order === "defend" ? [] // they stay to guard the town hall
-    : workers.filter(fox => isWarrior(fox) && Math.hypot(fox.x - king.x, fox.y - king.y) <= BOARDING_REACH);
+    : workers.filter(fox => isWarrior(fox) && !fox.guard && Math.hypot(fox.x - king.x, fox.y - king.y) <= BOARDING_REACH);
   boat.perch = { x: king.x, y: king.y };
   boat.aboard = true;
   boat.vx = boat.vy = 0;
@@ -4750,6 +5121,7 @@ const squadCount = document.querySelector("#squad-count");
 function refreshSquadCount(swordsman, archer) {
   squadCount.hidden = !swordsman && !archer;
   if (squadCount.hidden) return;
+  squadCount.classList.toggle("kings", homeGuard().length > 0); // a crown, as these are only the ones who follow the King
   const gear = ["swordsman", "archer"].flatMap(job => Object.values(upgrades[job]).map(ladder => ladder.tool)).join();
   if (squadCount.dataset.gear !== gear) {
     squadCount.dataset.gear = gear;
@@ -4823,8 +5195,8 @@ function update(dt) {
     refreshOpeningGuide();
   }
   document.querySelector(".squad-actions").hidden = !counts.warriors;
-  const swordsmen = workers.filter(fox => fox.assignment === "swordsman").length;
-  refreshSquadCount(swordsmen, counts.warriors - swordsmen);
+  const squadOf = job => workers.filter(fox => fox.assignment === job && !fox.guard).length;
+  refreshSquadCount(squadOf("swordsman"), squadOf("archer"));
   // Defend can be given near the town hall, and stays in view while it is the current order.
   defendButton.hidden = combat.order !== "defend" && Math.hypot(king.x - nearestFire(king).x, king.y - nearestFire(king).y) > GUARD_RANGE;
 
@@ -4955,7 +5327,7 @@ function workerActivity(fox) {
   if (!task.path) return "Route blocked";
   switch (task.type) {
     case "train": return task.readyAt === null ? "Heading to barracks" : "Training · " + Math.ceil(task.readyAt - villageTime) + "s";
-    case "build": return task.readyAt === null ? "Heading to build " + task.target.name : "Building " + task.target.name;
+    case "build": return (task.readyAt === null ? task.target.broken ? "Heading to repair " : "Heading to build " : task.target.broken ? "Repairing " : "Building ") + task.target.name;
     case "extract": {
       const tree = task.target.kind === "tree";
       return task.readyAt === null ? (tree ? "Heading to a tree" : "Heading to a rock") :
@@ -5193,7 +5565,7 @@ function paintGroundPiece(column, row) {
   ground.width = ground.height = side;
   const paint = ground.getContext("2d", { alpha: false });
   paint.translate(-left, -top);
-  paint.fillStyle = "#8bc355";
+  paint.fillStyle = GRASS;
   paint.fillRect(left, top, side, side);
   paintLand(paint, left, top, right, bottom, 32);
 
@@ -5221,7 +5593,12 @@ function paintGroundPiece(column, row) {
       if (noise(x, y, 4) > .12 + growth * .44) continue;
 
       const tall = noise(x, y, 14) > .58;
-      paint.fillStyle = "rgba(61,105,38,.28)";
+      if (PLUS && noise(x, y, 15) < .3) { // a fallen leaf instead of a tuft
+        paint.fillStyle = AUTUMN_LEAVES[Math.floor(noise(x, y, 16) * 3)][0] + "99";
+        paint.fillRect(px, py, 5, 3); paint.fillRect(px + 1, py - 1, 3, 5);
+        continue;
+      }
+      paint.fillStyle = PLUS ? "rgba(70,86,40,.3)" : "rgba(61,105,38,.28)";
       paint.fillRect(px - 4, py - 4, 2, 3);
       paint.fillRect(px - 2, py - 2, 2, 3);
       paint.fillRect(px + 1, py - (tall ? 7 : 5), 2, tall ? 8 : 6);
@@ -5400,9 +5777,12 @@ function drawStreamRipples(now) {
   }
 }
 
-function drawTree(paint, golden = false) {
-  const [leaf, light, lightest] = golden ? ["#e8b02f", "#f7cf57", "#ffeaa0"] : ["#56a34d", "#6cb851", "#82bf61"];
-  ellipse(paint, 0, 2, 29, 11, "#649640");
+// Autumn leaves: orange, red, rust and the last of the green. Yellow is left to the golden grove, so that it still stands out.
+const AUTUMN_LEAVES = [["#d9742f", "#e98f3f", "#f5b265"], ["#b9432f", "#d25a3c", "#e68059"], ["#a8592c", "#c27338", "#d99555"], ["#6f9a4a", "#86ae56", "#a3c26c"]];
+const autumnLeaf = item => Math.floor(chance(Math.round(item.x), Math.round(item.y), 95) * AUTUMN_LEAVES.length);
+function drawTree(paint, colors = ["#56a34d", "#6cb851", "#82bf61"]) {
+  const [leaf, light, lightest] = colors;
+  ellipse(paint, 0, 2, 29, 11, GRASS_SHADE);
   block(paint, -8, -29, 16, 34, 4, "#a2683b");
   outlined(paint, leaf, [[-31,-46],[-30,-61],[-22,-71],[-9,-75],[5,-74],
     [17,-69],[27,-59],[32,-45],[29,-29],[19,-16],[7,-12],[-11,-13],[-24,-22],[-31,-33]], 4);
@@ -5423,7 +5803,7 @@ function drawRock(paint, size = 1, weight = 3) {
 
 // A bank of rock with rust-colored iron ore showing through. Once mined, only the rock is left.
 function drawOreVein(paint, mined) {
-  ellipse(paint, 0, 4, 58, 15, "#649640");
+  ellipse(paint, 0, 4, 58, 15, GRASS_SHADE);
   smoothOutlined(paint, "#7f8c8a", "M-52 4 C-56 -12 -46 -30 -32 -34 C-26 -50 -6 -58 8 -48 C22 -50 34 -40 38 -28 C50 -24 56 -8 50 4 C30 13 -32 13 -52 4 Z", 3);
   smoothFill(paint, "#a9b3ac", "M-44 -14 C-40 -26 -32 -31 -26 -31 C-22 -44 -6 -51 5 -45 C-4 -38 -8 -30 -10 -22 C-22 -24 -34 -20 -44 -14 Z M14 -40 C24 -42 32 -34 33 -27 C26 -28 18 -26 13 -22 C15 -28 15 -34 14 -40 Z");
   smoothFill(paint, "#6b7775", "M-30 6 C-20 -4 6 -6 20 6 C6 10 -16 10 -30 6 Z");
@@ -6238,9 +6618,18 @@ function drawAnimal(paint, animal) {
     }
     paint.restore();
   }
+  if (animal.militia && animal.hp > 0) {
+    const jab = animal.attackUntil > villageTime ? Math.sin(Math.PI * (animal.attackUntil - villageTime) / SWING_SECONDS) : 0;
+    paint.save();
+    paint.translate(12 + 9 * jab, -14); paint.rotate(1.05);
+    for (const [color, width] of [[ink, 5.6], ["#b98352", 2.6]]) smoothLine(paint, color, width, "M0 14 L0 -17");
+    for (const [color, width] of [[ink, 5], ["#c3cecb", 2.2]]) smoothLine(paint, color, width, "M-6 -27 L-6 -19 C-6 -16 6 -16 6 -19 L6 -27 M0 -17 L0 -28");
+    paint.restore();
+  }
   if (animal.role === "chieftain") drawChieftainHelm(paint, animal.kind);
   if (royal) {
     smoothOutlined(paint, "#f8cf56", "M-8.6 -48 L-11 -57 C-11 -58.6 -9.6 -58.6 -8.8 -57.6 L-4.4 -54.4 L-1 -61 C-.4 -62.4 1 -62.4 1.6 -61 L5.2 -55.4 L10.6 -58.8 C11.8 -59.4 12.6 -58.6 12.2 -57.4 L10 -48 Z", 1.9);
+  } else if (animal.militia) { // both paws are on the pitchfork
   } else if (animal.load?.resource === "food" || (!animal.load && animal.assignment === "food")) {
     block(paint, 7, -17, 17, 12, 5, "#ba7e42");
     if (animal.load) ellipse(paint, 16, -18, 4, 3, "#e5814f");
@@ -6276,7 +6665,7 @@ const inView = index => index.within(camera.x - KEEP_REACH, camera.y - KEEP_REAC
 
 // Share drawings between props of the same kind and palette.
 const scenerySprites = new Map();
-const artKey = item => item.kind + (item.side < 0 ? " mirrored" : ""); // a Dock faces either bank
+const artKey = item => item.kind + (item.side < 0 ? " mirrored" : "") + (PLUS && item.kind === "tree" ? " " + autumnLeaf(item) : ""); // a Dock faces either bank
 // The raccoons' hall: the shape of the player's town hall in dark timber, with a masked face over the door.
 function drawLodge(paint) {
   ellipse(paint, 0, 12, 92, 11, "#34432844");
@@ -6448,13 +6837,14 @@ function getScenerySprite(item) {
   if (item.side < 0) paint.scale(-1, 1);
   switch (item.kind) {
     case "dock": drawDock(paint); break;
-    case "tree": drawTree(paint); break;
-    case "golden tree": drawTree(paint, true); break;
+    case "tree": drawTree(paint, PLUS ? AUTUMN_LEAVES[autumnLeaf(item)] : undefined); break;
+    case "golden tree": drawTree(paint, ["#e8b02f", "#f7cf57", "#ffeaa0"]); break;
     case "ore vein": case "mined vein": drawOreVein(paint, item.kind === "mined vein"); break;
     case "hall": drawBuilding(paint, "hall"); break;
     case "outpost": drawOutpost(paint); break;
     case "cottage": drawBuilding(paint, "cottage"); break;
     case "garden": drawGarden(paint); break;
+    case "tower": drawTower(paint); break;
     case "mill": drawLumberCamp(paint); break;
     case "quarry": drawQuarry(paint); break;
     case "barracks": drawBuilding(paint, "barracks"); break;
@@ -6472,6 +6862,58 @@ function getScenerySprite(item) {
   const artwork = { sprite, originX, originY, opacity };
   scenerySprites.set(key, artwork);
   return artwork;
+}
+// The village's own tower: a stone foot, a boarded platform and a green roof, with an archer looking out.
+function drawTower(paint) {
+  ellipse(paint, 0, 8, 38, 9, "#34432844");
+  outlined(paint, "#a5aba3", [[-27, 8], [-22, -34], [22, -34], [27, 8]], 4);
+  polygon(paint, "#8d9996", [[-24, 5], [-22, -9], [22, -9], [24, 5]]);
+  for (const [x, y] of [[-12, -22], [10, -26], [-15, -2], [15, -4], [13, -15]]) block(paint, x - 5, y - 3, 10, 6, 2.5, "#c3c9bd");
+  block(paint, -8, -17, 16, 25, 6, "#885034", ink, 3);
+  outlined(paint, "#edb96d", [[-18, -32], [-20, -66], [20, -66], [18, -32]], 4);
+  for (const x of [-7, 7]) line(paint, "#c4915a", 2, [[x, -63], [x, -36]]);
+  for (const side of [-1, 1]) { line(paint, ink, 8, [[side * 25, -66], [side * 25, -112]]); line(paint, "#a86a3f", 3.5, [[side * 25, -66], [side * 25, -112]]); }
+  paint.save(); paint.translate(0, -58); paint.scale(.7, .7);
+  drawAnimal(paint, { kind: "fox", assignment: "archer", facing: 1, step: 0 });
+  paint.restore();
+  block(paint, -32, -77, 64, 19, 4, "#c98f50", ink, 4);
+  for (const x of [-16, 0, 16]) line(paint, "#8f5a35", 2, [[x, -74], [x, -61]]);
+  outlined(paint, "#5d8a4a", [[-40, -112], [0, -140], [40, -112]], 4);
+  polygon(paint, "#446c39", [[2, -135], [35, -114], [2, -114]]);
+}
+// A building beaten down by raiders: darkened, with cracks across it.
+const brokenSprites = new Map();
+function getBrokenSprite(item) {
+  const key = artKey(item);
+  if (brokenSprites.has(key)) return brokenSprites.get(key);
+  const { sprite, originX, originY } = getScenerySprite(item), broken = document.createElement("canvas");
+  broken.width = sprite.width; broken.height = sprite.height;
+  const paint = broken.getContext("2d");
+  paint.drawImage(sprite, 0, 0);
+  paint.globalCompositeOperation = "source-atop";
+  paint.fillStyle = "rgba(58,40,44,.5)";
+  paint.fillRect(0, 0, broken.width, broken.height);
+  paint.translate(originX, originY);
+  for (const crack of [[[-34, -66], [-22, -48], [-30, -34], [-14, -14], [-20, 4]], [[30, -74], [20, -56], [32, -42], [22, -22], [30, -4]], [[-4, -92], [6, -74], [-4, -60]]]) {
+    line(paint, "#2a1c1c", 4, crack);
+  }
+  brokenSprites.set(key, broken);
+  return broken;
+}
+function drawTowerRange({ x, y }) {
+  ctx.save();
+  ctx.beginPath(); ctx.arc(x, y, towerRange(), 0, Math.PI * 2);
+  ctx.fillStyle = "#fffdf522"; ctx.fill();
+  ctx.setLineDash([10, 8]); ctx.lineWidth = 3; ctx.strokeStyle = "#fffdf5cc"; ctx.stroke();
+  ctx.restore();
+}
+function drawSmoke(site) {
+  for (let puff = 0; puff < 3; puff++) {
+    const age = (villageTime * .45 + puff / 3) % 1;
+    ctx.globalAlpha = .55 * Math.sin(Math.PI * age);
+    ellipse(ctx, site.x - 6 + puff * 9 + Math.sin(age * 5 + puff) * 7, site.y - 62 - age * 62, 8 + age * 12, 7 + age * 10, "#6b6468");
+  }
+  ctx.globalAlpha = 1;
 }
 // A timber lookout tower with a red roof and the village's flag.
 function drawOutpost(paint) {
@@ -6781,18 +7223,19 @@ function drawSlam(enemy) {
 function drawWoodsBeyond() {
   const bottom = camera.y + camera.height;
   if (bottom <= WORLD.bottom) return;
-  const { sprite, originX, originY } = getScenerySprite({ kind: "tree" });
   for (let row = Math.floor(WORLD.bottom / 46); row * 46 < bottom + 80; row++) {
     for (let column = Math.floor(camera.x / 46) - 1; column * 46 < camera.x + camera.width + 46; column++) {
       const x = (column + .4 + chance(column, row, 20) * .2) * 46, y = (row + .4 + chance(column, row, 21) * .2) * 46;
-      if (y > WORLD.bottom - 5) ctx.drawImage(sprite, x - originX, y - originY);
+      if (y <= WORLD.bottom - 5) continue;
+      const { sprite, originX, originY } = getScenerySprite({ kind: "tree", x, y });
+      ctx.drawImage(sprite, x - originX, y - originY);
     }
   }
 }
 const campFires = () => settlements.filter(camp => !camp.cleared).map(camp => ({ kind: "campfire", small: true, x: camp.x, y: camp.y }));
 function draw(now = 0) {
   ctx.setTransform(canvas.width / camera.width, 0, 0, canvas.height / camera.height, 0, 0);
-  ctx.fillStyle = "#8bc355";
+  ctx.fillStyle = GRASS;
   ctx.fillRect(0, 0, camera.width, camera.height);
   ctx.translate(-camera.x, -camera.y);
   drawGround();
@@ -6866,7 +7309,7 @@ function draw(now = 0) {
     const resource = wildResource(item);
     const highlighted = resource && (source === hovered?.target || source === nearbyResource && !strolling() || source.queued ||
       visibleAreas.some(area => area.resource === resource && inWorkArea(area, source)));
-    const jitter = active && resource ? Math.sin(villageTime * 22) * 2 : 0;
+    const jitter = active && resource ? Math.sin(villageTime * 22) * 2 : item.hurtUntil > villageTime && item.footprint ? 2 : 0;
     if (item.kind === "rock") {
       ctx.save();
       if (highlighted) drawResourceHighlight(ctx, "rock", item.x + jitter, item.y, item.size || 1);
@@ -6880,14 +7323,14 @@ function draw(now = 0) {
           item.sprite.width * size, item.sprite.height * size);
       }
       // Keep depth order and let the character show through foreground scenery.
-      const underConstruction = item.progress < 1;
+      const underConstruction = item.progress < 1 && !item.broken;
       ctx.globalAlpha = underConstruction ? .4 + item.progress * .55 : 1;
       if ((!flight.airborne && obscuresAnimal(item, king)) || (item.kind === "tree" &&
           ((shownEnemies.some(enemy => obscuresAnimal(item, enemy))) ||
            meatDrops.some(drop => obscuresAnimal(item, drop)) ||
            supplyPiles.some(pile => pile.resource === "food" && obscuresAnimal(item, pile))))) ctx.globalAlpha *= .30;
       if (highlighted) drawResourceHighlight(ctx, item.kind, item.x + jitter, item.y, size);
-      ctx.drawImage(source.skin ? getScenerySprite({ kind: source.skin }).sprite : item.sprite, item.x + jitter - item.originX * size, item.y - item.originY * size,
+      ctx.drawImage(item.broken ? getBrokenSprite(item) : source.skin ? getScenerySprite({ kind: source.skin }).sprite : item.sprite, item.x + jitter - item.originX * size, item.y - item.originY * size,
         item.sprite.width * size, item.sprite.height * size);
       ctx.globalAlpha = 1;
     } else {
@@ -6949,9 +7392,16 @@ function draw(now = 0) {
   }
   for (const site of constructionSites) {
     if (site.trainingQueue?.length && isVisible(site)) drawTrainingIndicator(site);
-    if (site.progress === 1 || !isVisible(site)) continue;
+    if (!isVisible(site)) continue;
     const bounds = footprintBounds(site, site.footprint);
-    drawOrderStatus(site, bounds.bottom + 8);
+    if (site.broken) { drawSmoke(site); needsDraw = true; }
+    else if (site.hurt > 0 && site.progress === 1) {
+      block(ctx, site.x - 30, bounds.bottom + 8, 60, 8, 4, "#6c4b34", null);
+      block(ctx, site.x - 29, bounds.bottom + 9, 58 * (1 - site.hurt / BUILDING_HEALTH), 6, 3, "#e65050", null);
+    }
+    if (site.progress === 1) continue;
+    if (site.broken && !site.claimed) drawPill(site.x, bounds.bottom + 8, !raid.party && resources.wood < repairCost(site) ? `Needs ${repairCost(site)} wood` : "Needs repair");
+    else drawOrderStatus(site, bounds.bottom + 8);
     if (isTimedWork(site.claimed?.task)) drawWorkChips(site, "#e6bd82");
   }
   for (const { site } of bases.slice(1)) {
@@ -6967,6 +7417,7 @@ function draw(now = 0) {
     drawOrderStatus(target, target.y + 17);
     if (isTimedWork(target.claimed?.task)) drawWorkChips(target, target.kind === "tree" ? "#deb17b" : "#b9c2b9");
   }
+  if (placement?.kind === "tower") for (const tower of [placement, ...towers()]) drawTowerRange(tower);
   drawFarmStaffing();
   drawStuckFoxes();
   drawEventSigns();
@@ -7002,8 +7453,12 @@ function draw(now = 0) {
     ctx.drawImage(getPreviewSprite(placement, valid), -art.originX, -art.originY);
     ctx.restore();
   }
-  const eventPointer = showPointer(EVENT_SIGN, events.active, !inFight());
-  showPointer(GOAL_SIGN, openingWaypoint?.(), goalPointer && !placement && !areaPreview && buildMenu.hidden && help.hidden &&
+  // The raider closest to home, or where they are about to appear.
+  const raidSpot = raid.coming?.start ?? (raid.party && raiders().reduce((best, enemy) =>
+    !best || Math.hypot(enemy.x - clearing.x, enemy.y - clearing.y) < Math.hypot(best.x - clearing.x, best.y - clearing.y) ? enemy : best, null));
+  const raidPointer = PLUS ? showPointer(RAID_SIGN, raidSpot, true) : undefined;
+  const eventPointer = showPointer(EVENT_SIGN, events.active, !inFight() && !raidSpot, raidPointer);
+  showPointer(GOAL_SIGN, openingWaypoint?.(), goalPointer && !raidSpot && !placement && !areaPreview && buildMenu.hidden && help.hidden &&
     !villageDialog.open && !inFight(), eventPointer);
   drawDangerSigns();
 
@@ -7016,12 +7471,14 @@ for (const card of kingPicker.querySelectorAll("[data-king]")) {
   card.addEventListener("click", () => chooseKing(kind));
 }
 kingPicker.addEventListener("cancel", event => event.preventDefault());
+document.querySelector("#plus-help").hidden = !PLUS;
 const buildingOptions = document.querySelector("#building-options");
 const buildingInfo = {
   garden: { description: "+Food", detail: "Assign food workers to grow food here. Villagers deliver food to a suitable drop-off; the farm also accepts food deliveries." },
   mill: { description: "Wood Drop-off", detail: "Villagers can deliver wood here. Once complete, the latest lumber camp also becomes the automatic wood-gathering area unless you have set a manual area." },
   quarry: { description: "+Stone", detail: "Assign stone workers to collect stone at the quarry. A manually set stone-gathering area takes priority over the quarry." },
   cottage: { description: "Room for 4 more", detail: "Adds room for four more villagers when construction is complete." },
+  tower: { description: "Shoots raiders", detail: "Shoots arrows at raiders who come near. The circle shows how far they fly. Better bows for your archers help it too. You can have four." },
   dock: { description: "Boat travel", detail: "Build it on the bank of the river to get a boat. The King steers it along the rivers, and his warriors follow on rafts. You can have one Dock." },
   barracks: { description: "Train Warriors", detail: "Train available idle villagers as swordsmen or archers. Warriors cannot return to civilian jobs, and each one costs 15 food to train. They can switch between swordsman and archer here for free." },
 };
@@ -7277,7 +7734,7 @@ document.querySelector("#help-close").addEventListener("click", () => setHelp(fa
 
 window.addEventListener("keydown", event => {
   if (!ruler || kingPicker.open || event.metaKey || event.ctrlKey || event.altKey) return;
-  if (document.querySelector("#building-info-dialog").open || tradeDialog.open || victory.dialog.open) return;
+  if (document.querySelector("#building-info-dialog").open || tradeDialog.open || perkDialog.open || victory.dialog.open) return;
   const key = event.key.toLowerCase();
   if (mapDialog.open) { if (key === "m" && !event.repeat) mapDialog.close(); return; }
   if (villageDialog.open) {
@@ -7291,7 +7748,7 @@ window.addEventListener("keydown", event => {
         : barracksPanel.hidden ? villagersPanel : barracksPanel;
       if (panel.hidden) return;
       const selector = selectedFox ? "[data-job]"
-        : barracksPanel.hidden ? "[data-staff] [data-change]" : "[data-barracks-tab], [data-switch], [data-train] button, [data-warrior-tab], [data-upgrade]";
+        : barracksPanel.hidden ? "[data-staff] [data-change]" : "[data-barracks-tab], [data-switch], #home-guard button, [data-train] button, [data-warrior-tab], [data-upgrade]";
       const buttons = [...panel.querySelectorAll(selector)].filter(button => !button.disabled && button.offsetParent);
       if (buttons.length) {
         event.preventDefault();
@@ -7837,6 +8294,11 @@ const GOAL_SIGN = { strength: 0, drawnAt: 0, back: GOLD, front: "#493524", paint
   smoothFill(target, this.front, "M-9 10 C-13 -4 -2 -13 11 -11 C13 2 4 13 -9 10 Z");
   smoothLine(target, this.back, 2, "M-7 8 C-2 3 2 -1 6 -6");
 } };
+// An attack on the village: crossed swords on slate blue. Red is kept for Danger.
+const RAID_SIGN = { strength: 0, drawnAt: 0, back: "#51708f", front: "#fff6dc", paint(target) {
+  smoothLine(target, this.front, 3.2, "M-7.5 -8.5 L7 6.5 M7.5 -8.5 L-7 6.5");
+  smoothLine(target, this.front, 2.6, "M2.6 8.4 L8.6 2.6 M-2.6 8.4 L-8.6 2.6");
+} };
 const EVENT_SIGN = { strength: 0, drawnAt: 0, back: "#ee8a3c", front: "#fff6dc", paint(target) {
   smoothLine(target, this.front, 4.6, "M0 -9 L0 1.5 M0 8.4 L0 8.5");
 } };
@@ -7980,7 +8442,7 @@ function paintMapPicture() {
   paintLand(paint, WORLD.left, WORLD.top, WORLD.right, WORLD.bottom, 100);
   for (const item of solidLandmarks) {
     if (!wildResource(item)) continue;
-    paint.fillStyle = item.kind === "tree" ? "#6fae50" : "#8f9a92";
+    paint.fillStyle = item.kind === "tree" ? PLUS ? AUTUMN_LEAVES[autumnLeaf(item)][0] : "#6fae50" : "#8f9a92";
     paint.fillRect(item.x - 25, item.y - 30, 50, 50);
   }
   const course = [Math.ceil(WORLD.top / 4) * 4 - 4, Math.floor(WORLD.bottom / 4) * 4 + 4];
@@ -8126,10 +8588,11 @@ function frame(now) {
   // Limit a long frame so returning to the tab cannot jump through an obstacle.
   const seconds = clamp((now - lastFrame) / 1000, 0, .05);
   lastFrame = now;
-  if (ruler && !mapDialog.open && !tradeDialog.open && !victory.dialog.open) {
+  if (ruler && !mapDialog.open && !tradeDialog.open && !perkDialog.open && !victory.dialog.open) {
     update(seconds);
     if (villageTime - savedAt >= SAVE_SECONDS) saveVillage();
     if (victoryDue()) openVictory();
+    else if (perkDue()) openPerks();
   }
   if (floatingEvents.length) {
     for (let i = floatingEvents.length - 1; i >= 0; i--) {
@@ -8150,7 +8613,7 @@ function frame(now) {
   if (needsDraw || ((riverVisible || streamVisible) && now - lastDraw >= 30)) {
     draw(now);
     lastDraw = now;
-    needsDraw = Boolean(GOAL_SIGN.fading || EVENT_SIGN.fading);
+    needsDraw = Boolean(GOAL_SIGN.fading || EVENT_SIGN.fading || RAID_SIGN.fading);
   }
   prepareGround();
   requestAnimationFrame(frame);
@@ -8183,7 +8646,7 @@ function paintVictoryScene() {
   const left = stronghold.x - (view.left + view.width / 2) / scale;
   const above = stronghold.y + (top + bottom) / 2 - (view.top + view.height / 2) / scale;
   const right = left + scene.clientWidth / scale, below = above + scene.clientHeight / scale;
-  paint.fillStyle = "#8bc355";
+  paint.fillStyle = GRASS;
   paint.fillRect(0, 0, scene.width, scene.height);
   paint.setTransform(density * scale, 0, 0, density * scale, -left * density * scale, -above * density * scale);
   const [firstColumn, lastColumn] = pieceRange(left, right), [firstRow, lastRow] = pieceRange(above, below);
@@ -8219,21 +8682,73 @@ function paintVictoryScene() {
 function readWins() {
   try { return JSON.parse(localStorage.getItem(WINS_KEY)) ?? {}; } catch { return {}; }
 }
+// Wins in New game plus have a record of their own.
+const winsName = kind => PLUS ? kind + " plus" : kind;
 // Add this village's win to its King's record. Returns whether it beat an earlier best time.
 function recordWin(seconds) {
   if (TEST_MAP) return false;
-  const wins = readWins(), { count = 0, best = Infinity } = wins[king.kind] ?? {};
-  wins[king.kind] = { count: count + 1, best: Math.min(best, seconds) };
+  const wins = readWins(), { count = 0, best = Infinity } = wins[winsName(king.kind)] ?? {};
+  wins[winsName(king.kind)] = { count: count + 1, best: Math.min(best, seconds) };
   try { localStorage.setItem(WINS_KEY, JSON.stringify(wins)); } catch { /* storage is full or blocked: only the record is lost */ }
   return count > 0 && seconds < best;
 }
 const wholeMinutes = seconds => Math.max(1, Math.round(seconds / 60));
-// Once any King has won, the cards that offer the Kings show each one's record.
+// The land is grown while the page loads, so the switch for New game plus loads it again.
+// The choice of a perk waits until the fight is over, the camp's banner has been read and no menu is open.
+const perkDialog = document.querySelector("#perk-dialog"), PERK_DELAY = 5;
+const perkDue = () => PLUS && owedPerk() && !inFight() && !raid.party && !raid.coming && !placement && !areaPreview && buildMenu.hidden && help.hidden &&
+  !villageDialog.open && banner.hidden && villageTime - Math.max(...settlements.filter(camp => camp.cleared).map(camp => camp.foughtAt ?? -Infinity)) > PERK_DELAY;
+function perkCard(perk, tag) {
+  const card = document.createElement(tag), icon = document.createElement("span"), words = document.createElement("span");
+  const name = document.createElement("strong"), text = document.createElement("small");
+  card.className = "perk";
+  icon.className = "icon perk-" + perk;
+  icon.setAttribute("aria-hidden", "true");
+  name.textContent = PERKS[perk].name;
+  text.textContent = PERKS[perk].text;
+  words.append(name, text);
+  card.append(icon, words);
+  return card;
+}
+// `chosen` is the perk just picked, when another is owed at once, so that the second choice doesn't look like the first.
+function openPerks(chosen = null) {
+  const kind = owedPerk(), owed = settlements.filter(camp => camp.cleared && camp !== stronghold).length - perks.size;
+  document.querySelector("#perk-title").textContent = chosen ? "Choose another perk" : "Choose a perk";
+  document.querySelector("#perk-intro").textContent = chosen ? `${PERKS[chosen].name} is yours. You cleared more than one camp, so pick ${owed > 1 ? owed + " more" : "one more"}.`
+    : owed > 1 ? `You cleared ${owed} camps, so you get ${owed} perks. Pick the first.` : "Pick one. It lasts for as long as this village does.";
+  document.querySelector("#perk-choices").replaceChildren(...Object.keys(PERKS).filter(perk => PERKS[perk].camp === kind && !perks.has(perk)).map(perk => {
+    const card = perkCard(perk, "button");
+    card.type = "button";
+    card.addEventListener("click", () => {
+      perks.add(perk);
+      saveVillage();
+      if (owedPerk()) { openPerks(perk); return; }
+      perkDialog.close();
+      showNotice(`${PERKS[perk].name} is yours for this village.`);
+    });
+    return card;
+  }));
+  clearInput();
+  if (!perkDialog.open) perkDialog.showModal();
+}
+perkDialog.addEventListener("cancel", event => event.preventDefault());
+perkDialog.addEventListener("close", () => { needsDraw = true; });
+function refreshPerks() {
+  const list = document.querySelector("#perk-list");
+  list.hidden = !perks.size;
+  if (list.childElementCount !== perks.size) list.replaceChildren(...[...perks].map(perk => perkCard(perk, "li")));
+}
+
+const plusSwitch = document.querySelector("#plus-switch");
+plusSwitch.addEventListener("click", () => reloadFor(PLUS ? "new" : "new plus"));
+// Once any King has won, the cards that offer the Kings show each one's record, and New game plus can be chosen.
 function showWins() {
   const wins = readWins();
-  if (!Object.keys(wins).length) return;
+  if (!Object.keys(wins).length && !PLUS) return;
+  plusSwitch.hidden = false;
+  plusSwitch.setAttribute("aria-checked", String(PLUS));
   for (const card of document.querySelectorAll(".king-card")) {
-    const record = wins[card.dataset.king], label = card.querySelector(".king-wins");
+    const record = wins[winsName(card.dataset.king)], label = card.querySelector(".king-wins");
     label.hidden = false;
     label.classList.toggle("won", Boolean(record));
     label.querySelector("b").textContent = record ? `${record.count} ${record.count === 1 ? "win" : "wins"}` : "No wins";
@@ -8246,7 +8761,9 @@ function openVictory() {
   const totals = { minutes: wholeMinutes(won), villagers: resources.population,
     warriors: workers.filter(isWarrior).length, camps: `${campsCleared()} / ${settlements.length}` };
   for (const [name, total] of Object.entries(totals)) dialog.querySelector(`[data-total="${name}"]`).textContent = total;
-  dialog.querySelector("#victory-line").textContent = recordWin(won) ? `Your fastest win as ${rulers[king.kind].name}!` : `The woods are yours, ${rulers[king.kind].name}.`;
+  const firstWin = !Object.keys(readWins()).length && !PLUS, { name } = rulers[king.kind];
+  dialog.querySelector("#victory-line").textContent = recordWin(won) ? `Your fastest win as ${name}!`
+    : firstWin ? "New game plus is open. Choose it with your next village." : `The woods are yours, ${name}.`;
   victory.seen = true;
   saveVillage(); // at once, so that a win is never counted twice
   const leaves = dialog.querySelector(".victory-leaves");
@@ -8278,7 +8795,7 @@ window.addEventListener("resize", () => { if (victory.dialog.open) paintVictoryS
 const SAVE_SECONDS = 5;
 let savedAt = 0, saving = !TEST_MAP;
 const pick = (item, names) => Object.fromEntries(names.filter(name => item[name] !== undefined).map(name => [name, item[name]]));
-const WORKER_FIELDS = ["name", "x", "y", "facing", "assignment", "parking", "returnHome", "idleReason", "hp", "maxHp"];
+const WORKER_FIELDS = ["name", "x", "y", "facing", "assignment", "parking", "returnHome", "idleReason", "hp", "maxHp", "guard"];
 const BOAT_FIELDS = ["x", "y", "angle", "aboard", "sailingHome", "perch"];
 const siteName = ({ kind, x, y }) => `${kind} ${Math.round(x)},${Math.round(y)}`;
 
@@ -8286,7 +8803,7 @@ function describeVillage() {
   const farms = completedFarms();
   const cargo = ({ resource, amount, area }) => ({ resource, amount, inArea: Boolean(area) && area === workAreas[resource] });
   return {
-    version: SAVE_VERSION, map: GAME_NUMBER, layout: OLD_LAYOUT ? undefined : "corner", villageTime, resources, workAreas, clearedLand, openingProgress, openingDismissed,
+    version: SAVE_VERSION, map: GAME_NUMBER, layout: PLUS ? "middle" : OLD_LAYOUT ? undefined : "corner", villageTime, resources, workAreas, clearedLand, openingProgress, openingDismissed,
     king: pick(king, ["kind", "x", "y", "facing", "hp", "maxHp", "struckAt"]), kingHeading,
     workers: workers.map(fox => ({ ...pick(fox, WORKER_FIELDS), load: fox.load && cargo(fox.load),
       farm: farms.includes(fox.farm) ? spotName(fox.farm) : null, raft: fox.raft ? boat.rafts.indexOf(fox.raft) : null })),
@@ -8294,7 +8811,7 @@ function describeVillage() {
     piles: supplyPiles.map(pile => ({ x: pile.x, y: pile.y, ...cargo(pile) })),
     orders: harvestOrders.map(spotName),
     calledOff: solidLandmarks.filter(item => item.cancelled).map(spotName),
-    sites: constructionSites.map(site => ({ ...pick(site, ["kind", "x", "y", "side", "nextHarvestAt"]), built: site.progress === 1,
+    sites: constructionSites.map(site => ({ ...pick(site, ["kind", "x", "y", "side", "nextHarvestAt", "broken", "repairPaid"]), built: site.progress === 1,
       training: (site.trainingQueue || []).map(({ fox, job, readyAt }) => ({ fox: workers.indexOf(fox), job, readyAt })) })),
     upgrades: Object.fromEntries(Object.entries(upgrades).map(([job, parts]) => [job,
       Object.fromEntries(Object.entries(parts).map(([part, ladder]) => [part, pick(ladder, ["tool", "level"])]))])),
@@ -8307,6 +8824,9 @@ function describeVillage() {
     bases: bases.slice(1).map(({ camp, progress }) => ({ camp: settlements.indexOf(camp), progress })),
     guard: bases.findIndex(base => base.fire === guardedFire),
     victorySeen: victory.seen,
+    // An attack under way starts over with a new warning.
+    raid: PLUS ? { nextAt: raid.coming || raid.party ? villageTime + 10 : raid.nextAt, hinted: raid.hinted } : undefined,
+    perks: PLUS ? [...perks] : undefined,
     packs: wildPacks,
     settlements: Object.fromEntries(settlements.map(camp => [siteName(camp), { cleared: camp.cleared, foughtAt: camp.foughtAt }])),
     veins: oreVeins.map(vein => pick(vein, ["x", "y", "level", "claimed", "found"])),
@@ -8367,6 +8887,7 @@ function restoreVillage(save) {
     const { x, y, side } = saved;
     const site = addConstructionSite({ kind, x, y, footprint, size, side }, name, production);
     if (saved.built) site.progress = 1;
+    if (saved.broken) Object.assign(site, { broken: true, repairPaid: saved.repairPaid });
     if (saved.nextHarvestAt) site.nextHarvestAt = saved.nextHarvestAt;
   }
 
@@ -8383,6 +8904,7 @@ function restoreVillage(save) {
     fox.farm = completedFarms().find(farm => spotName(farm) === saved.farm) ?? null;
     fox.raft = boat.rafts[saved.raft] ?? null;
     if (isWarrior(fox)) Object.assign(fox, { attackAt: 0, combatPath: null });
+    else delete fox.hp, delete fox.maxHp; // saved while in the militia
   }
   save.sites.forEach(({ training }, index) => {
     if (training.length) constructionSites[index].trainingQueue = training.map(({ fox, job, readyAt }) => ({ fox: workers[fox], job, readyAt }));
@@ -8435,6 +8957,8 @@ function restoreVillage(save) {
   }
   setSquadOrder(save.order);
   guardedFire = bases[save.guard]?.fire ?? clearing;
+  Object.assign(raid, save.raid);
+  for (const perk of save.perks ?? []) if (perk in PERKS) perks.add(perk);
   explored.restore(save.explored);
   terrainVersion++;
   for (const fox of workers) if (fox.load) startDelivery(fox, fox.load.resource, fox.load.amount, fox.load.area);

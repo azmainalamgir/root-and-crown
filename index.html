@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#6b4a35">
   <link rel="icon" href="data:,">
   <title>Root and Crown</title>
-  <link rel="stylesheet" href="style.css?v=339ea613">
-  <script src="game.js?v=7fe4afb2" defer></script>
+  <link rel="stylesheet" href="style.css?v=7ec7df2a">
+  <script src="game.js?v=dd3033ef" defer></script>
 </head>
 <body>
   <main class="game" aria-label="Root and Crown">
@@ -100,6 +100,12 @@
         <section class="help-section"><h3>Special events</h3>
           <p>Now and then something happens near your village: a golden grove, a traveling trader, stranded villagers or a giant boar. A gold arrow points the way, and each one lasts about three minutes. Nothing is lost if you let one pass.</p>
           <p>Ore veins stay on the map until you find them. Beat the animals around one to win its iron.</p>
+        </section>
+        <section class="help-section" id="plus-help" hidden><h3>New game plus</h3>
+          <p>The nearest camp sends raiders to your village every few minutes, until you clear it. You get a warning, and a blue pointer with crossed swords shows where they are.</p>
+          <p>Build a <strong>Tower</strong> to shoot at them, and set a <strong>Home guard</strong> in the Warriors menu. Those warriors stay when you lead the others away.</p>
+          <p>A broken building stops working until a villager repairs it for half its wood. Nothing is lost for good. No one can heal at your campfire while raiders are close.</p>
+          <p>Each camp you clear before the stronghold brings a perk of your choice. Yours are listed under <strong>Upgrades</strong> in the Warriors menu.</p>
         </section>
         <section class="help-section"><h3>Lead your warriors</h3>
           <p>Open <strong>Warriors</strong> to train idle villagers. Its <strong>Upgrades</strong> tab improves their weapons and armor.</p>
@@ -219,6 +225,10 @@
               </div>
               <p id="switch-help" hidden>To switch warriors, bring them to the barracks or the home campfire.</p>
             </div>
+            <div id="home-guard" role="group" aria-label="Who follows the King and who guards the village" hidden>
+              <output data-marching="swordsman" aria-label="Swordsmen in the King's squad"></output><span><span class="icon crown" aria-hidden="true"></span>King's squad</span><output data-marching="archer" aria-label="Archers in the King's squad"></output>
+              <span class="pill" data-guard="swordsman"><button type="button" data-change="-1" aria-label="One fewer swordsman at home">−</button><output></output><button type="button" data-change="1" aria-label="One more swordsman at home">+</button></span><span><span class="icon army" aria-hidden="true"></span>Home guard</span><span class="pill" data-guard="archer"><button type="button" data-change="-1" aria-label="One fewer archer at home">−</button><output></output><button type="button" data-change="1" aria-label="One more archer at home">+</button></span>
+            </div>
             <p id="barracks-summary"></p>
             <ul id="training-list" aria-label="Training now" hidden></ul>
             <div class="train-card" data-train="swordsman">
@@ -273,6 +283,7 @@
             <ol class="tool-path" aria-hidden="true"></ol>
             <button class="button go" type="button" data-upgrade="emblem"><span><b></b><small></small></span><span class="cost"></span></button>
           </div>
+          <ul id="perk-list" aria-label="Your perks" hidden></ul>
           </div>
           <p id="training-status" class="sr-only" role="status"></p>
         </div>
@@ -294,6 +305,11 @@
     <div class="sheet-header"><h2 id="trade-title">Traveling trader</h2><form method="dialog"><button class="close-button" type="submit" aria-label="Close trader">×</button></form></div>
     <div class="trade-intro"><canvas id="trader-face" width="192" height="168" aria-hidden="true"></canvas><p>“I have room in my pack for one swap. Which will it be?”</p></div>
     <div id="trade-offers"></div>
+  </dialog>
+  <dialog id="perk-dialog" class="popup" aria-labelledby="perk-title">
+    <h2 id="perk-title">Choose a perk</h2>
+    <p id="perk-intro"></p>
+    <div id="perk-choices"></div>
   </dialog>
   <dialog id="map-dialog" class="popup" aria-labelledby="map-title">
     <div class="sheet-header"><h2 id="map-title">Map</h2><form method="dialog"><button class="close-button" type="submit" aria-label="Close map">×</button></form></div>
@@ -341,6 +357,9 @@
           <canvas width="96" height="96" aria-hidden="true"></canvas><strong>Owl King</strong><small>Flies over the woods</small><span class="king-wins" hidden><b></b><span></span></span>
         </button>
       </div>
+      <button id="plus-switch" type="button" role="switch" aria-checked="false" hidden>
+        <span class="switch" aria-hidden="true"></span><span><strong>New game plus</strong><small>Your village stands amid the camps, and they attack it.</small></span>
+      </button>
       <div id="replace-note" hidden><p></p><button id="keep-village" class="button" type="button">Go back to my village</button></div>
     </section>
   </dialog>
