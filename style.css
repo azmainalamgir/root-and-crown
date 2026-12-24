@@ -449,17 +449,20 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 #training-empty { color: var(--muted); font-size: 14px; }
 .train-ready { display: flex; align-items: center; gap: 5px; flex: none; margin: 0; font-size: 15px; font-weight: 800; }
 .train-ready .icon { width: 22px; height: 22px; }
-#training-list { display: flex; gap: 6px; height: 100%; padding: 0; overflow: auto hidden; list-style: none; scrollbar-width: none; }
+#training-list { display: flex; gap: 6px; height: 100%; padding: 0; list-style: none; }
 #training-list[hidden] { display: none; }
 #training-list li { flex: none; }
-#training-list button { position: relative; display: flex; align-items: center; gap: 4px; width: 46px; height: 100%; padding: 0 3px; border: 2px solid var(--line); border-radius: 11px; background: none; color: var(--ink); }
-#training-list li:first-child button { width: 140px; border-color: var(--ink); background: var(--card); }
+#training-list button { position: relative; display: flex; align-items: center; gap: 3px; width: 58px; height: 100%; padding: 0 3px; border: 2px solid var(--line); border-radius: 11px; background: none; color: var(--ink); }
+#training-list li:first-child { flex: 0 1 140px; min-width: 0; }
+#training-list li:first-child button { width: 100%; border-color: var(--ink); background: var(--card); }
 #training-list button:focus-visible { outline-offset: -4px; }
 #training-list button::after { content: "×"; position: absolute; top: -1px; right: 4px; font-size: 14px; font-weight: 800; line-height: 1; color: var(--muted); }
 #training-list canvas { width: 36px; height: 36px; }
-#training-list li:not(:first-child) canvas { opacity: .7; }
 #training-list span { flex: 1; min-width: 0; text-align: left; }
-#training-list li:not(:first-child) span { display: none; }
+#training-list li:not(:first-child) canvas { width: 30px; height: 30px; }
+#training-list li:not(:first-child) button { gap: 1px; padding: 0 2px; }
+#training-list b { flex: 1; margin-top: 9px; font-size: 15px; line-height: 1; text-align: center; font-variant-numeric: tabular-nums; }
+@media (max-width: 380px) { .train-ready .icon, #training-list li:first-child canvas { display: none; } #training-list li:first-child button { padding: 6px 2px 0 7px; } #training-list small { font-size: 12px; } #training-list { gap: 4px; } }
 #training-list small { display: block; font-size: 12.5px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
 #training-list span > i { display: block; height: 9px; margin: 3px 5px 0 0; overflow: hidden; border: 2px solid var(--ink); border-radius: 5px; background: var(--parchment); }
 #training-list i > i { display: block; height: 100%; background: var(--gold); }

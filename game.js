@@ -2789,25 +2789,34 @@ function refreshSwitching() {
       Object.keys(before).map(name => `${name} ${before[name]} to ${after[name]}`).join(", "));
   }
 }
-// Everyone in line, in order, in a row whose height never changes. The first shows its progress. A tap takes one out again.
+// Whoever is training now with their progress, then how many swordsmen and archers wait. A tap takes one out again.
 function refreshTrainingList() {
   const list = document.querySelector("#training-list"), queue = selectedBarracks?.trainingQueue || [];
   const empty = document.querySelector("#training-empty");
   list.hidden = !queue.length;
   empty.hidden = queue.length > 0;
   empty.textContent = workers.some(isWarrior) ? "No one in training" : "Warriors stay warriors for good";
-  const order = queue.map(({ fox, job }) => (fox?.name ?? "") + job).join();
+  const waiting = ["swordsman", "archer"].map(job => ({ job, count: queue.slice(1).filter(entry => entry.job === job).length })).filter(({ count }) => count);
+  const order = queue.length ? [queue[0].job, ...waiting.map(({ job, count }) => job + count)].join() : "";
   if (list.dataset.order !== order) {
     list.dataset.order = order;
-    list.replaceChildren(...queue.map((entry, index) => {
+    list.replaceChildren(...(queue.length ? [{ job: queue[0].job }, ...waiting] : []).map(({ job, count }) => {
       const item = document.createElement("li"), button = document.createElement("button"), face = document.createElement("canvas");
-      drawPortrait(face, "fox", entry.job);
+      drawPortrait(face, "fox", job);
       button.type = "button";
-      button.setAttribute("aria-label", `Cancel ${entry.job}, number ${index + 1} in line`);
-      button.addEventListener("click", () => cancelTraining(entry));
-      const text = document.createElement("span"), bar = document.createElement("i");
-      bar.append(document.createElement("i"));
-      text.append(document.createElement("small"), bar);
+      button.setAttribute("aria-label", count ? `${warriorCount(job, count)} waiting. Cancel one` : `Cancel the ${job} in training`);
+      // The last one to join leaves first.
+      button.addEventListener("click", () => {
+        const line = selectedBarracks?.trainingQueue ?? [];
+        cancelTraining(count ? line.slice(1).findLast(entry => entry.job === job) : line[0]);
+      });
+      const text = document.createElement(count ? "b" : "span");
+      if (count) text.textContent = count;
+      else {
+        const bar = document.createElement("i");
+        bar.append(document.createElement("i"));
+        text.append(document.createElement("small"), bar);
+      }
       button.append(face, text);
       item.append(button);
       return item;
