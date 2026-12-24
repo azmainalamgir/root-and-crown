@@ -670,11 +670,11 @@ function chanceField(x, y, channel) {
 
 // The kinds of land outside HOME. `trees` is how often a spot holds something, `rocks` how much of that is rock.
 const LANDS = {
-  meadow: { ground: PLUS ? [213, 196, 104] : [167, 207, 98], filled: .12, rocks: .06 },
-  woods: { ground: PLUS ? [184, 178, 82] : [139, 195, 85], filled: .56, rocks: .06 },
-  hills: { ground: PLUS ? [181, 168, 114] : [163, 181, 122], filled: .4, rocks: .55 },
+  meadow: { ground: PLUS ? [176, 196, 116] : [167, 207, 98], filled: .12, rocks: .06 },
+  woods: { ground: PLUS ? [149, 178, 98] : [139, 195, 85], filled: .56, rocks: .06 },
+  hills: { ground: PLUS ? [164, 174, 128] : [163, 181, 122], filled: .4, rocks: .55 },
 };
-const GRASS = `rgb(${LANDS.woods.ground})`, GRASS_SHADE = PLUS ? "#94863a" : "#649640";
+const GRASS = `rgb(${LANDS.woods.ground})`, GRASS_SHADE = PLUS ? "#6b8745" : "#649640";
 const LAND_SIZE = 1500, MEADOW_BELOW = .42, HILLS_ABOVE = .58;
 // Low values are meadow, high ones hills and the middle woods, which also surround HOME.
 function landValue(x, y) {
@@ -5560,7 +5560,7 @@ function paintGroundPiece(column, row) {
         paint.fillRect(px, py, 5, 3); paint.fillRect(px + 1, py - 1, 3, 5);
         continue;
       }
-      paint.fillStyle = PLUS ? "rgba(112,92,30,.3)" : "rgba(61,105,38,.28)";
+      paint.fillStyle = PLUS ? "rgba(70,86,40,.3)" : "rgba(61,105,38,.28)";
       paint.fillRect(px - 4, py - 4, 2, 3);
       paint.fillRect(px - 2, py - 2, 2, 3);
       paint.fillRect(px + 1, py - (tall ? 7 : 5), 2, tall ? 8 : 6);
@@ -5740,7 +5740,7 @@ function drawStreamRipples(now) {
 }
 
 // Autumn leaves: orange, red, rust and the last of the green. Yellow is left to the golden grove, so that it still stands out.
-const AUTUMN_LEAVES = [["#d9742f", "#e98f3f", "#f5b265"], ["#b9432f", "#d25a3c", "#e68059"], ["#a8592c", "#c27338", "#d99555"], ["#8c9440", "#a4ab4c", "#bfc465"]];
+const AUTUMN_LEAVES = [["#d9742f", "#e98f3f", "#f5b265"], ["#b9432f", "#d25a3c", "#e68059"], ["#a8592c", "#c27338", "#d99555"], ["#6f9a4a", "#86ae56", "#a3c26c"]];
 const autumnLeaf = item => Math.floor(chance(Math.round(item.x), Math.round(item.y), 95) * AUTUMN_LEAVES.length);
 function drawTree(paint, colors = ["#56a34d", "#6cb851", "#82bf61"]) {
   const [leaf, light, lightest] = colors;
