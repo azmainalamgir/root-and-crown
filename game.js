@@ -2998,13 +2998,18 @@ function refreshBarracks() {
   refreshUpgrades();
 }
 const warriorCount = (job, count) => `${count} ${JOB_NAMES[job][count === 1 ? 0 : 1]}`;
-// Once their plan is found, spearmen have a card in the Train menu, with a gold button to learn them. The Upgrades menu shows
+// Spearmen always have a row in the Train menu, so its height never changes: an outline, then a gold button to learn them, then
+// their count. The Upgrades menu shows
 // their outline until then, and offers the same.
 function refreshSpearmen() {
   const known = learned.spearman, found = hasPlan("spearman"), waiting = found && !known;
   document.querySelector("#train-view").classList.toggle("three", known);
-  for (const part of document.querySelectorAll("#train-view .spear-part")) part.hidden = part.matches("[data-train]") ? !found && !known : !known;
-  barracksPanel.querySelector('[data-train="spearman"]').classList.toggle("learn", waiting);
+  for (const part of document.querySelectorAll("#train-view .spear-part")) {
+    if (!part.matches("[data-train]")) part.hidden = !known;
+  }
+  const row = barracksPanel.querySelector('[data-train="spearman"]');
+  row.classList.toggle("learn", waiting);
+  row.classList.toggle("unknown", !found && !known);
   document.querySelector("#upgrade-view").classList.toggle("unlearned", shownWarrior === "spearman" && !known);
   const tab = barracksPanel.querySelector('[data-warrior-tab="spearman"]'), card = document.querySelector("#spear-plan");
   tab.classList.toggle("unknown", !found);
@@ -3016,7 +3021,7 @@ function refreshSpearmen() {
   for (const button of barracksPanel.querySelectorAll("[data-learn]")) {
     button.hidden = !waiting;
     button.disabled = !hasBarracks() || missing.length > 0;
-    button.querySelector("b").textContent = missing.length ? `Need ${missing.join(" and ")}` : "Learn to train spearmen";
+    button.querySelector("b").textContent = missing.length ? `Need ${missing.join(" and ")}` : button.closest("[data-train]") ? "Learn" : "Learn to train spearmen";
     showCost(button.querySelector(".cost"), missing.length ? {} : SPEAR_COST);
   }
 }
