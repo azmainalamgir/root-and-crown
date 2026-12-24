@@ -287,7 +287,7 @@ function spearmanBlocker() {
 const SEARCH_RADIUS = 850, SEARCH_NARROW = 420, SEARCH_SECONDS = 60;
 function campGoal(camp, name, hint, count = "") {
   const spotted = camp.spotted || camp.cleared || camp.hall?.kind === "keep", inside = !spotted && inSearchArea(camp);
-  return { fights: true, waypoint: () => spotted ? camp : searchArea(camp), blocker: () => squadBlocker(1),
+  return { fights: true, camp, waypoint: () => spotted ? camp : searchArea(camp), blocker: () => squadBlocker(1),
     title: (spotted ? `Clear ${name}` : inside ? `Look around for ${name}` : `Find ${name}`) + count, hint: spotted ? hint : inside ? "Your scouts say it is close by." : "Your scouts say it is somewhere in the blue circle." };
 }
 // The camp lies off the middle, toward a side that stays the same in one village.
@@ -310,6 +310,7 @@ function updateSearch(dt) {
   }
 }
 const SHORT_OF_STONE = 60; // enough for a Dock and an outpost
+const goalDanger = document.querySelector("#goal-danger");
 let openingAction = null;
 let openingWaypoint = null;
 let goalHeals = false; // the goal leads to a campfire
@@ -346,7 +347,7 @@ function refreshOpeningGuide() {
       hint: "If it goes badly, tap Retreat." },
     { done: done.newWeapon, title: "Make a better weapon", blocker: weaponBlocker,
       hint: "Buy three levels, then the next weapon." },
-    { done: done.ratCamp, fights: true, waypoint: () => settlements[0], passes: true, title: "Clear the rat camp", blocker: () => squadBlocker(4),
+    { done: done.ratCamp, fights: true, camp: settlements[0], waypoint: () => settlements[0], passes: true, title: "Clear the rat camp", blocker: () => squadBlocker(4),
       hint: "Bring 4 healthy warriors. Win iron." },
     { done: done.quarry || !done.needsQuarry, title: "Build a quarry", blocker: () => buildingBlocker("Quarry", "quarry"),
       hint: "Its stone never runs out." },
@@ -400,6 +401,8 @@ function refreshOpeningGuide() {
   if (turned || Boolean(waypoint) !== Boolean(openingWaypoint) || (waypoint && openingStep !== step)) needsDraw = true;
   openingWaypoint = waypoint;
   showTheWay.hidden = !waypoint;
+  // A camp's goal carries the Danger sign from the start, so the player knows before the walk, and loses it once the squad would do.
+  goalDanger.hidden = !waypoint || !shownGoal.camp || !tooStrong(shownGoal.camp);
   if (openingGuide.hidden || goalRest) goalPath = null;
   if (openingGuide.hidden) { refreshGoalPath(); return; }
   if (celebrating) {
@@ -709,7 +712,7 @@ const TOUCH = matchMedia("(hover: none) and (pointer: coarse)").matches;
 const FIGHT_COMMAND_RANGE = TOUCH ? 420 : 320, FIGHT_DISENGAGE_RANGE = TOUCH ? 480 : 375, TOWN_HEAL_PER_SECOND = 10;
 // On touch screens, warriors go for an enemy in view once the King is this close to it. They hold back from one that would probably win until
 // it is as near as WARY_KING_RANGE to him and WARY_WARRIOR_RANGE to one of them, so the player can still turn away.
-const AUTO_FIGHT_KING_RANGE = 380, AUTO_FIGHT_WARRIOR_RANGE = 480, WARY_KING_RANGE = 300, WARY_WARRIOR_RANGE = 250, WARY_SETTLER_RANGE = TOUCH ? 120 : 135, WARY_DISENGAGE_RANGE = 375;
+const AUTO_FIGHT_KING_RANGE = 380, AUTO_FIGHT_WARRIOR_RANGE = 480, WARY_KING_RANGE = 300, WARY_WARRIOR_RANGE = 250, WARY_SETTLER_RANGE = TOUCH ? 150 : 135, WARY_DISENGAGE_RANGE = 375;
 const KING_GUARD_RANGE = 480; // enemies ignore the King while a warrior is this close to them
 const ENEMY_HOME_RANGE = 325;
 // How far away enemies notice the squad. Those that would probably win notice it later, so that there is time to see their
@@ -3111,6 +3114,9 @@ function learnSpearmen() {
   if (learned.spearman || !hasPlan("spearman") || !hasBarracks() || missingSupplies(SPEAR_COST).length) return;
   for (const [name, amount] of Object.entries(SPEAR_COST)) resources[name] -= amount;
   learned.spearman = true;
+  // Their first spear is as good as the swordsmen's swords, so that they don't start far behind.
+  const { tool, level } = upgrades.swordsman.weapon;
+  Object.assign(upgrades.spearman.weapon, { tool, level });
   updateResourceHud(); refreshBarracks();
   showNotice("Spearmen can join you. Set how many under Train.");
   needsDraw = true;
@@ -3982,7 +3988,7 @@ const groupLabel = enemy => { const group = groupOf(enemy); return group.find(ot
 // Whether the King's squad would probably lose to an enemy and everyone who fights beside it. It weighs how fast each side
 // wears the other down against how much each can take, so it is a rough guess: the ground and the dodging decide the rest.
 // The estimate runs low against a camp, so its sign waits for a lower one. These come from scripted fights.
-const DANGER_BELOW = { wild: .8, small: .65, rat: .65, raccoon: .65, badger: .45 }, DANGER_LINGERS = .05, SQUAD_RANGE = 600;
+const DANGER_BELOW = { wild: .8, small: .75, rat: .7, raccoon: .5, badger: .45 }, DANGER_LINGERS = .05, SQUAD_RANGE = 600;
 const dangerBelow = enemy => enemy.site.settlement?.stop ? DANGER_BELOW.small : enemy.site.settlement ? DANGER_BELOW[enemy.kind] ?? DANGER_BELOW.wild : DANGER_BELOW.wild;
 // Fighters fall one by one, and each who falls stops hitting. So many small fighters get less out of the same strength
 // than one big animal, which hits as hard as ever until it drops. One fighter gives 1, and a large group nears a half.
@@ -3991,9 +3997,10 @@ const lastingPower = units => {
   return (1 + units.reduce((sum, unit) => sum + (unit.hp / total) ** 2, 0)) / 2;
 };
 const SLAM_CATCHES = 2; // how many warriors a slam is taken to hit, as a player dodges some of them
-function fightOdds(enemy) {
+// `everyone` counts all warriors who go along with the King, wherever they are now.
+function fightOdds(enemy, everyone = false) {
   const foes = bandOf(enemy) ? combat.enemies.filter(other => other.hp > 0 && bandOf(other) === bandOf(enemy)) : [enemy];
-  const squad = workers.filter(fox => isWarrior(fox) && (flight.airborne || Math.hypot(fox.x - king.x, fox.y - king.y) < SQUAD_RANGE));
+  const squad = workers.filter(fox => isWarrior(fox) && (everyone ? !fox.guard : flight.airborne || Math.hypot(fox.x - king.x, fox.y - king.y) < SQUAD_RANGE));
   if (!squad.length) return 0;
   const sum = (units, value) => units.reduce((total, unit) => total + value(unit), 0);
   const foeHealth = sum(foes, foe => foe.hp / (isGuarded(foe) ? GUARDED_SHARE : 1)), squadHealth = sum(squad, fox => foes.every(foe => outOfReach(foe, fox)) ? 0 : fox.hp);
@@ -4018,6 +4025,11 @@ function isDangerous(enemy) {
   const is = fightOdds(enemy) < dangerBelow(enemy) + (last?.is ? DANGER_LINGERS : 0);
   dangerous.set(group, { is, at: villageTime });
   return is;
+}
+// Whether the whole squad, as it is now, would probably lose at a camp.
+function tooStrong(camp) {
+  const enemy = combat.enemies.find(({ hp, site }) => hp > 0 && site.settlement === camp);
+  return Boolean(enemy) && fightOdds(enemy, true) < dangerBelow(enemy) + (goalDanger.hidden ? 0 : DANGER_LINGERS);
 }
 // A red sign warns about enemies in view that would probably win. One enemy carries it for its whole group. It stays
 // during the fight for as long as the squad is losing, and it never stops anyone from fighting.

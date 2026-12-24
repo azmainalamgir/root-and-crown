@@ -178,6 +178,8 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 .icon.home { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M7 14h18v14H7z' fill='%23f6e7c3' stroke='%2343302a' stroke-width='2.6' stroke-linejoin='round'/%3E%3Cpath d='M2 16L16 3l14 13z' fill='%23d9694f' stroke='%2343302a' stroke-width='2.6' stroke-linejoin='round'/%3E%3Cpath d='M13 28v-8h6v8z' fill='%2343302a'/%3E%3C/svg%3E"); }
 .icon.crown { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M5 26L3 9l8 6 5-10 5 10 8-6-2 17z' fill='%23f7cf57' stroke='%2343302a' stroke-width='2.6' stroke-linejoin='round'/%3E%3C/svg%3E"); }
 .icon.goal-step { width: 30px; height: 34px; }
+#goal-danger { flex: none; padding: 3px 8px; border: 2px solid var(--ink); border-radius: 8px; background: #c62f24; color: #fff6e0; font-size: 13px; font-weight: 800; }
+#goal-danger[hidden], .done #goal-danger { display: none; }
 .caret { flex: none; width: 9px; height: 9px; margin: -5px 2px 0 auto; border: solid var(--ink); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
 [aria-expanded="true"] > .caret { margin-top: 5px; transform: rotate(225deg); }
 /* What holds the goal back. While the goal is folded it only shows when the village is standing still. */
