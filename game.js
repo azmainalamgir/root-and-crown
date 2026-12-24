@@ -8710,21 +8710,26 @@ function perkCard(perk, tag) {
   card.append(icon, words);
   return card;
 }
-function openPerks() {
-  const kind = owedPerk();
+// `chosen` is the perk just picked, when another is owed at once, so that the second choice doesn't look like the first.
+function openPerks(chosen = null) {
+  const kind = owedPerk(), owed = settlements.filter(camp => camp.cleared && camp !== stronghold).length - perks.size;
+  document.querySelector("#perk-title").textContent = chosen ? "Choose another perk" : "Choose a perk";
+  document.querySelector("#perk-intro").textContent = chosen ? `${PERKS[chosen].name} is yours. You cleared more than one camp, so pick ${owed > 1 ? owed + " more" : "one more"}.`
+    : owed > 1 ? `You cleared ${owed} camps, so you get ${owed} perks. Pick the first.` : "Pick one. It lasts for as long as this village does.";
   document.querySelector("#perk-choices").replaceChildren(...Object.keys(PERKS).filter(perk => PERKS[perk].camp === kind && !perks.has(perk)).map(perk => {
     const card = perkCard(perk, "button");
     card.type = "button";
     card.addEventListener("click", () => {
       perks.add(perk);
+      saveVillage();
+      if (owedPerk()) { openPerks(perk); return; }
       perkDialog.close();
       showNotice(`${PERKS[perk].name} is yours for this village.`);
-      saveVillage();
     });
     return card;
   }));
   clearInput();
-  perkDialog.showModal();
+  if (!perkDialog.open) perkDialog.showModal();
 }
 perkDialog.addEventListener("cancel", event => event.preventDefault());
 perkDialog.addEventListener("close", () => { needsDraw = true; });
