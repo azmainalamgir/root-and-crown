@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#6b4a35">
   <link rel="icon" href="data:,">
   <title>Root and Crown</title>
-  <link rel="stylesheet" href="style.css?v=8e3a60fa">
-  <script src="game.js?v=9bb22acc" defer></script>
+  <link rel="stylesheet" href="style.css?v=339ea613">
+  <script src="game.js?v=7fe4afb2" defer></script>
 </head>
 <body>
   <main class="game" aria-label="Root and Crown">
@@ -211,8 +211,13 @@
           </div>
           <div id="train-view">
             <div id="squad-split" class="squad-split" hidden>
-              <p><span>Your squad</span><span id="squad-total"></span></p>
-              <div><span data-split="swordsman"></span><span data-split="archer"></span></div>
+              <p><span data-split-count="swordsman"></span><span id="squad-total"></span><span data-split-count="archer"></span></p>
+              <div class="squad-switch">
+                <button class="button" type="button" data-switch="swordsman">+</button>
+                <div aria-hidden="true"><span data-split="swordsman"></span><span data-split="archer"></span></div>
+                <button class="button" type="button" data-switch="archer">+</button>
+              </div>
+              <p id="switch-help" hidden>To switch warriors, bring them to the barracks or the home campfire.</p>
             </div>
             <p id="barracks-summary"></p>
             <ul id="training-list" aria-label="Training now" hidden></ul>

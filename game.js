@@ -511,6 +511,8 @@ function threatAt(x, y) {
 }
 king.hp = king.maxHp = rulers.stag.health;
 const TRAIN_SECONDS = 10, TRAIN_COST = { food: 15 };
+// A warrior switches between swordsman and archer for free, within this distance of the barracks or at the home campfire.
+const SWITCH_RANGE = 420;
 const WILDCAT_POUNCE_SECONDS = .36, WILDCAT_SWIPE_SECONDS = .32;
 const FIGHT_COMMAND_RANGE = 320, FIGHT_DISENGAGE_RANGE = 375, TOWN_HEAL_PER_SECOND = 10;
 const AUTO_FIGHT_KING_RANGE = 300, AUTO_FIGHT_WARRIOR_RANGE = 250;
@@ -2480,12 +2482,15 @@ function refreshBarracks() {
   document.querySelector("#barracks-empty").hidden = Boolean(selectedBarracks);
   document.querySelector("#barracks-ready").hidden = !selectedBarracks;
   const ready = workers.filter(canTrainIdleFox).length;
-  document.querySelector("#barracks-summary").textContent = (ready && missingSupplies(TRAIN_COST).length
-    ? `Training a warrior costs ${costLabel(TRAIN_COST)}. Farm or hunt for more.`
-    : ready ? `${ready} idle ${ready === 1 ? "villager" : "villagers"} can train.`
-    : count("idle") ? "Your idle villagers are building or gathering for you. They can train when they finish."
-      : "Training needs an idle villager.") + " Warriors stay warriors for good.";
+  // Says why nobody can train. The first warrior also comes with a warning, since there is no way back.
+  const summary = document.querySelector("#barracks-summary");
+  summary.textContent = !ready
+    ? count("idle") ? "Your idle villagers are building or gathering for you. They can train when they finish." : "Training needs an idle villager."
+    : missingSupplies(TRAIN_COST).length ? `Training a warrior costs ${costLabel(TRAIN_COST)}. Farm or hunt for more.`
+    : workers.some(isWarrior) ? "" : "Warriors stay warriors for good.";
+  summary.hidden = !summary.textContent;
   refreshSquadSplit(count("swordsman"), count("archer"));
+  refreshSwitching();
   refreshTrainingList();
   for (const tab of barracksPanel.querySelectorAll("[data-barracks-tab]"))
     tab.setAttribute("aria-pressed", String(tab.dataset.barracksTab === barracksTab));
@@ -2514,7 +2519,7 @@ function refreshBarracks() {
   refreshUpgrades();
 }
 const warriorCount = (job, count) => `${count} ${job === "swordsman" ? (count === 1 ? "swordsman" : "swordsmen") : (count === 1 ? "archer" : "archers")}`;
-// A bar split between swordsmen and archers in proportion, so the balance shows at a glance.
+// A bar split between swordsmen and archers in exact proportion. The counts stand above it, so a small share can be a sliver.
 function refreshSquadSplit(swordsman, archer) {
   const total = swordsman + archer, split = document.querySelector("#squad-split");
   split.hidden = !total;
@@ -2523,7 +2528,20 @@ function refreshSquadSplit(swordsman, archer) {
     const part = split.querySelector(`[data-split="${job}"]`);
     part.hidden = !count;
     part.style.flexGrow = count;
-    part.textContent = warriorCount(job, count);
+    split.querySelector(`[data-split-count="${job}"]`).textContent = warriorCount(job, count);
+  }
+}
+// The + at each end of the bar moves a warrior to that side. The cards below compare the two. A line explains when the squad is too far away.
+function refreshSwitching() {
+  const warriors = workers.filter(isWarrior), help = document.querySelector("#switch-help");
+  help.hidden = !selectedBarracks || !warriors.length || warriors.some(canSwitch);
+  if (!selectedBarracks) return;
+  const numbers = job => ({ health: FIGHTERS[job].health, attack: Math.round(attackOf(job)), defense: defenseOf(job) });
+  for (const button of barracksPanel.querySelectorAll("[data-switch]")) {
+    const job = button.dataset.switch, from = otherJob(job), before = numbers(from), after = numbers(job);
+    button.disabled = !warriorToSwitch(job);
+    button.setAttribute("aria-label", `Switch ${from === "archer" ? "an archer" : "a swordsman"} to ${job}: ` +
+      Object.keys(before).map(name => `${name} ${before[name]} to ${after[name]}`).join(", "));
   }
 }
 // One card per trainee, in order. The first fills up as it trains and the rest wait their turn.
@@ -2671,6 +2689,23 @@ function trainWarrior(job) {
   document.querySelector("#training-status").textContent = "";
   villageStatus.textContent = "Warrior training queued";
   refreshBarracks(); needsDraw = true;
+}
+const otherJob = job => job === "swordsman" ? "archer" : "swordsman";
+const canSwitch = fox => isWarrior(fox) && !isAboard(fox) &&
+  (Math.hypot(fox.x - selectedBarracks.x, fox.y - selectedBarracks.y) <= SWITCH_RANGE || nearestFire(fox) === clearing && inClearing(fox));
+// The healthiest warrior goes first.
+const warriorToSwitch = job => workers.filter(fox => fox.assignment === otherJob(job) && canSwitch(fox))
+  .sort((a, b) => b.hp / b.maxHp - a.hp / a.maxHp)[0];
+// They pick up the gear of their new job at once. Wounds carry over as a share of health, so switching never heals.
+function switchWarrior(job) {
+  const fox = selectedBarracks && warriorToSwitch(job);
+  if (!fox) return;
+  const share = fox.hp / fox.maxHp;
+  fox.assignment = job;
+  fox.maxHp = FIGHTERS[job].health; fox.hp = fox.maxHp * share;
+  Object.assign(fox, { combatPath: null, opponent: null, positionTarget: null, archerSpot: null, backUntil: 0 });
+  document.querySelector("#training-status").textContent = `Switched to ${job}`;
+  updateResourceHud(); refreshBarracks(); needsDraw = true;
 }
 function updateTrainingQueues() {
   for (const site of constructionSites) {
@@ -6988,7 +7023,7 @@ const buildingInfo = {
   quarry: { description: "+Stone", detail: "Assign stone workers to collect stone at the quarry. A manually set stone-gathering area takes priority over the quarry." },
   cottage: { description: "Room for 4 more", detail: "Adds room for four more villagers when construction is complete." },
   dock: { description: "Boat travel", detail: "Build it on the bank of the river to get a boat. The King steers it along the rivers, and his warriors follow on rafts. You can have one Dock." },
-  barracks: { description: "Train Warriors", detail: "Train available idle villagers as swordsmen or archers. Warriors cannot return to civilian jobs, and each one costs 15 food to train." },
+  barracks: { description: "Train Warriors", detail: "Train available idle villagers as swordsmen or archers. Warriors cannot return to civilian jobs, and each one costs 15 food to train. They can switch between swordsman and archer here for free." },
 };
 function showBuildings() {
   for (const building of buildings) {
@@ -7060,6 +7095,9 @@ for (const button of document.querySelectorAll("[data-upgrade]")) {
 }
 for (const card of document.querySelectorAll("[data-train]")) {
   card.querySelector("button").addEventListener("click", () => trainWarrior(card.dataset.train));
+}
+for (const button of document.querySelectorAll("[data-switch]")) {
+  button.addEventListener("click", () => switchWarrior(button.dataset.switch));
 }
 for (const tab of document.querySelectorAll("[data-barracks-tab]")) {
   tab.addEventListener("click", () => {
@@ -7253,7 +7291,7 @@ window.addEventListener("keydown", event => {
         : barracksPanel.hidden ? villagersPanel : barracksPanel;
       if (panel.hidden) return;
       const selector = selectedFox ? "[data-job]"
-        : barracksPanel.hidden ? "[data-staff] [data-change]" : "[data-barracks-tab], [data-train] button, [data-warrior-tab], [data-upgrade]";
+        : barracksPanel.hidden ? "[data-staff] [data-change]" : "[data-barracks-tab], [data-switch], [data-train] button, [data-warrior-tab], [data-upgrade]";
       const buttons = [...panel.querySelectorAll(selector)].filter(button => !button.disabled && button.offsetParent);
       if (buttons.length) {
         event.preventDefault();
