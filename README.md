@@ -120,11 +120,19 @@ The numbers are guesses to tune in play: `BOAT_SPEED`, the Dock's cost in `build
 
 ## Opening goals
 
-The guide leads through a wood delivery, a recruit, a second farm with its own villager, a cottage, a lumber camp, a barracks, two warriors, the boar, healing at the campfire, the wildcat, a better weapon, the first rat camp, a quarry and the bear. A goal marked `passes` in `refreshOpeningGuide` drops the ones before it, so the guide keeps up with players who move ahead. Under a goal's title, `blocker` says what holds it back, with a button where one tap helps. It shows on a folded goal only when the village is standing still. **Hide goals** can be undone from Help. A finished goal shows a check mark for 3 seconds, and the next one waits until 8 have passed (`GOAL_REST_SECONDS`). A blue pointer with a flag leads to the current destination. Only one pointer shows at a time: a special event takes it over while its box is open, or until it ends once the player taps it, and tapping the goal gives it back. A brown pointer with a house replaces both when the squad or the King is badly hurt, retreating, or out of warriors, and leads to the nearest campfire.
+The game opens without a goal: a tree near the King says that it can be tapped. Once the first wood is home, the guide leads through a recruit, a second farm with its own villager, a cottage, a lumber camp, a barracks, two warriors, the boar, the wildcat (by way of the campfire if the squad is hurt), a better weapon and the first rat camp. Then come the farther camps, with a Dock after the second rat camp. A goal marked `passes` in `refreshOpeningGuide` drops the ones before it, so the guide keeps up with players who move ahead. Under a goal's title, `blocker` says what holds it back, with a button where one tap helps. It shows on a folded goal only when the village is standing still. **Hide goals** can be undone from Help. A finished goal shows a check mark for 3 seconds, and the next one waits until 8 have passed (`GOAL_REST_SECONDS`). A blue pointer with a flag leads to the current destination. Only one pointer shows at a time: a special event takes it over while its box is open, or until it ends once the player taps it, and tapping the goal gives it back. A brown pointer with a house replaces both when the squad or the King is badly hurt, retreating, or out of warriors, and leads to the nearest campfire.
 
 Until the player has ordered a tree and a rock by hand, one near the King glows and says that it can be tapped. Building costs and the 50-unit piles (`buildings` and `WILD_YIELD` in `game.js`) set the pace.
 
-When the open goal is a building the village can afford, the Build button glows in the goal's blue, and the Build menu marks that building with the goal's flag.
+When the goal is a building the village can afford, the Build button glows, also while the goal is folded, in the goal's blue, and the Build menu marks that building with the goal's flag.
+
+After the first rat camp the player finds the camps. Until the King has seen one (`camp.spotted`), its goal leads only to a wide circle around it (`searchArea`, `SEARCH_RADIUS`), drawn on both maps. The pointer goes away inside the circle, and after a minute of looking around there the circle shrinks (`SEARCH_NARROW`). The stronghold keeps its pointer, because its tower is on the map from the start.
+
+Placing a lumber camp shows the trees within `LUMBER_REACH` and says when there are few, or when it stands close to another place that takes wood (`lumberSpot`). Early on, villagers say which job they picked, and one near the King says that a tap changes it, until the player has looked at a villager's jobs once.
+
+## Words on the screen
+
+Keep them few. A popup has about five words, a goal's line about eight, and a row in Help one or two short sentences with a picture. Don't announce what the player can already see. Longer explanations go behind the round i in the Build menu.
 
 ## Combat test
 
