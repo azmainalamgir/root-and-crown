@@ -6966,10 +6966,9 @@ function draw(now = 0) {
     ctx.drawImage(getPreviewSprite(placement, valid), -art.originX, -art.originY);
     ctx.restore();
   }
-  const eventPointer = drawPointer(events.active, EVENT_SIGN);
-  if (goalPointer && !placement && !areaPreview && buildMenu.hidden && help.hidden && !villageDialog.open && !inFight()) {
-    drawPointer(openingWaypoint?.(), GOAL_SIGN, eventPointer);
-  }
+  const eventPointer = showPointer(EVENT_SIGN, events.active, !inFight());
+  showPointer(GOAL_SIGN, openingWaypoint?.(), goalPointer && !placement && !areaPreview && buildMenu.hidden && help.hidden &&
+    !villageDialog.open && !inFight(), eventPointer);
   drawDangerSigns();
 
 }
@@ -7795,29 +7794,52 @@ function clearOfLowerBars(x, y, half) {
 }
 // What marks the current goal and a special event, on the ground, on the maps and (as pictures in style.css) in their boxes: a back color, a front color and an icon
 // around the origin, about 24 wide. Every goal has the same leaf, so that nothing gives away what waits there.
-const GOAL_SIGN = { back: GOLD, front: "#493524", paint(target) {
+const GOAL_SIGN = { strength: 0, drawnAt: 0, back: GOLD, front: "#493524", paint(target) {
   smoothFill(target, this.front, "M-9 10 C-13 -4 -2 -13 11 -11 C13 2 4 13 -9 10 Z");
   smoothLine(target, this.back, 2, "M-7 8 C-2 3 2 -1 6 -6");
 } };
-const EVENT_SIGN = { back: "#ee8a3c", front: "#fff6dc", paint(target) {
+const EVENT_SIGN = { strength: 0, drawnAt: 0, back: "#ee8a3c", front: "#fff6dc", paint(target) {
   smoothLine(target, this.front, 4.6, "M0 -9 L0 1.5 M0 8.4 L0 8.5");
 } };
 // The drop behind the icon, its tip to the right.
 const SIGN_SHAPE = "M30 0 L14 -14.5 C5 -22 -9 -21 -16 -12.5 C-22 -5 -22 5 -16 12.5 C-9 21 5 22 14 14.5 Z";
 const POINTER_SIZE = .75; // small, to leave a phone's screen clear: about 40 pixels long
-// A pointer at the edge of the screen leads to an event or the current goal while its destination is off screen.
+// Whether the player can see a place: on the screen and not under a bar, a box or a button. A message passes too soon to
+// count. A pointer that is up waits until the place is `margin` pixels clear, so that it doesn't flicker at an edge.
+function inClearView(place, margin) {
+  if (Math.hypot(place.x - king.x, place.y - king.y) < 120) return true; // the King is there
+  const unit = camera.width / canvas.clientWidth, view = canvas.getBoundingClientRect();
+  const x = (place.x - camera.x) / unit, y = (place.y - 20 - camera.y) / unit;
+  if (x < margin || x > view.width - margin || y < margin || y > view.height - margin) return false;
+  return ![...coveringPanels, ...lowerBars, ...actionStack.children].some(panel => {
+    if (panel === notice) return false;
+    const box = panel.getBoundingClientRect();
+    return box.height && x + margin > box.left - view.left && x - margin < box.right - view.left &&
+      y + margin > box.top - view.top && y - margin < box.bottom - view.top;
+  });
+}
+// A pointer leads to its place until that is in clear view, and then fades. It fades in and out for every other reason too.
+const POINTER_FADE = .5; // seconds
+function showPointer(sign, target, wanted, avoid) {
+  const now = performance.now(), seconds = Math.min((now - sign.drawnAt) / 1000, .1);
+  sign.drawnAt = now;
+  if (target) sign.target = target;
+  const goal = wanted && target && !inClearView(target, sign.up ? 24 : 0) ? 1 : 0;
+  sign.up = Boolean(goal);
+  sign.strength += clamp(goal - sign.strength, -seconds / POINTER_FADE, seconds / POINTER_FADE);
+  sign.fading = sign.strength !== goal;
+  return sign.strength > 0 ? drawPointer(sign.target, sign, avoid) : undefined;
+}
 function drawPointer(target, sign, avoid) {
-  if (!target) return;
   const unit = camera.width / canvas.clientWidth, upright = canvas.clientHeight > canvas.clientWidth;
   const topInset = Math.min(upright ? 215 : 80, canvas.clientHeight * .32) * unit;
   const bottomInset = Math.min(upright ? 235 : 100, canvas.clientHeight * .33) * unit;
   const left = camera.x + 29 * unit, right = camera.x + camera.width - 29 * unit;
   const top = camera.y + topInset, bottom = camera.y + camera.height - bottomInset;
-  if (target.x >= camera.x && target.x <= camera.x + camera.width &&
-      target.y >= camera.y && target.y <= camera.y + camera.height) return;
   const middleX = clamp(king.x, left + 1, right - 1), middleY = clamp(king.y - 25, top + 1, bottom - 1);
   const dx = target.x - middleX, dy = target.y - middleY;
-  const share = Math.min(dx > 0 ? (right - middleX) / dx : dx < 0 ? (left - middleX) / dx : Infinity, dy > 0 ? (bottom - middleY) / dy : dy < 0 ? (top - middleY) / dy : Infinity);
+  // It stops at the edge of the open part of the screen, or just short of a place that is closer.
+  const share = Math.min(Math.max(0, 1 - 34 * unit / Math.hypot(dx, dy)), dx > 0 ? (right - middleX) / dx : dx < 0 ? (left - middleX) / dx : Infinity, dy > 0 ? (bottom - middleY) / dy : dy < 0 ? (top - middleY) / dy : Infinity);
   let [x, y] = clearOfPanels(middleX + dx * share, middleY + dy * share, 24, 24, 24);
   if (avoid && Math.hypot(avoid[0] - x, avoid[1] - y) < 48 * unit) {
     if (Math.abs(dx * share) / (right - left) > Math.abs(dy * share) / (bottom - top)) {
@@ -7829,6 +7851,7 @@ function drawPointer(target, sign, avoid) {
   [x, y] = clearOfLowerBars(x, y, 20);
   const heading = Math.atan2(target.y - y, target.x - x);
   ctx.save();
+  ctx.globalAlpha = sign.strength;
   ctx.translate(x, y);
   ctx.scale(unit * POINTER_SIZE, unit * POINTER_SIZE);
   ctx.rotate(heading);
@@ -8079,7 +8102,11 @@ function frame(now) {
     }
     needsDraw = true;
   }
-  if (now - lastMapDraw >= 250) { drawMinimap(); lastMapDraw = now; }
+  if (now - lastMapDraw >= 250) {
+    drawMinimap();
+    lastMapDraw = now;
+    if (events.active || openingWaypoint) needsDraw = true; // a pointer may have to come or go while all stands still
+  }
   if (bases.some(base => isVisible(base.fire))) needsDraw = true;
   const riverVisible = [0, .25, .5, .75, 1].some(part =>
     Math.abs(riverX(camera.y + camera.height * part) - camera.x - camera.width / 2) < camera.width / 2 + 220);
@@ -8088,7 +8115,7 @@ function frame(now) {
   if (needsDraw || ((riverVisible || streamVisible) && now - lastDraw >= 30)) {
     draw(now);
     lastDraw = now;
-    needsDraw = false;
+    needsDraw = Boolean(GOAL_SIGN.fading || EVENT_SIGN.fading);
   }
   prepareGround();
   requestAnimationFrame(frame);
