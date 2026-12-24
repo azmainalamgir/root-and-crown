@@ -33,7 +33,7 @@
   --top: calc(var(--edge) + env(safe-area-inset-top));
   --bottom: calc(var(--edge) + env(safe-area-inset-bottom));
   --above-nav: calc(var(--bottom) + var(--nav-height) + 27px);
-  --slim-menu: 179px; /* the height the Train menu and the upgrade tray share */
+  --menu: 220px; /* the height every main menu shares */
 }
 
 /* Menus and pop-ups are a darker parchment than the small boxes over the woods, as they fill the screen. */
@@ -380,7 +380,6 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 #village-homes { color: var(--muted); }
 
 .building-options { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
-#build-menu { width: 780px; }
 .build-card-wrap { position: relative; min-width: 0; }
 .build-card { display: flex; flex-direction: column; align-items: center; width: 100%; height: 100%; padding: 8px 2px 10px; border: 2px solid var(--line); border-radius: 12px; background: var(--card); }
 @media (hover: hover) { .build-card:hover { background: #ffeec2; } }
@@ -450,8 +449,10 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 .village-notice { position: sticky; z-index: 2; top: 52px; height: 0; pointer-events: none; }
 .village-notice span { position: absolute; top: -52px; left: 0; right: 52px; display: grid; align-content: center; min-height: 44px; padding: 4px 12px; border-radius: 12px; background: var(--wood); color: var(--cream); font-size: 15px; line-height: 1.2; text-align: center; }
 
-#barracks-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 0 12px 6px; text-align: center; }
+#barracks-empty { display: flex; align-items: center; justify-content: center; gap: 16px; min-height: 128px; }
 #barracks-empty canvas { width: 150px; height: 108px; }
+#barracks-empty > div { max-width: 190px; }
+#barracks-empty p { margin-bottom: 9px; line-height: 1.25; }
 .warrior-tabs { display: grid; grid-template-columns: repeat(4, auto); gap: 6px; margin-top: 9px; }
 .warrior-tabs button { display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 48px; padding: 0 6px; border: 2px solid var(--line); border-radius: 12px; background: none; color: var(--muted); font: 700 15px var(--title); white-space: nowrap; }
 @media (hover: hover) { .warrior-tabs button:hover { background: var(--card); } }
@@ -512,20 +513,11 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 .train-price { display: flex; align-items: center; gap: 4px; flex: none; color: var(--muted); font-size: 14px; font-weight: 700; }
 .train-price .icon { width: 19px; height: 19px; }
 /* Every next upgrade in a low tray, under the warrior it is for, with the game running above it. */
-#upgrade-tray { position: absolute; z-index: 4; left: var(--left); bottom: var(--above-nav); width: 430px; height: var(--slim-menu); padding: 6px 12px 9px; border: var(--outline); border-radius: 18px; background: var(--parchment); }
+#upgrade-tray { position: absolute; z-index: 4; left: var(--left); bottom: var(--above-nav); width: 430px; height: var(--menu); padding: 6px 12px 9px; border: var(--outline); border-radius: 18px; background: var(--parchment); }
 #upgrade-tray[hidden] { display: none; }
 /* The close button is a tab on top of the tray, so it takes no room inside. */
 #tray-close { position: absolute; top: -36px; right: 14px; width: 46px; height: 34px; border: var(--outline); border-bottom: 0; border-radius: 11px 11px 0 0; background: var(--parchment); }
 #tray-close::after { content: ""; position: absolute; inset: -5px; }
-/* The Train menu does the same, with its title, what the army waits for and the price on one low line. */
-@media (min-height: 471px) {
-  #village-dialog:has(#army-line:not([hidden])) { min-height: var(--slim-menu); padding: 5px 12px 9px; overflow: visible; }
-  .sheet-header:has(#army-line:not([hidden])) { min-height: 24px; margin-bottom: 3px; }
-  .sheet-header:has(#army-line:not([hidden])) h2 { font-size: 18px; line-height: 1.2; }
-  .sheet-header:has(#army-line:not([hidden])) .close-button { position: absolute; top: -36px; right: 14px; width: 46px; height: 34px; border: var(--outline); border-bottom: 0; border-radius: 11px 11px 0 0; background: var(--parchment); }
-  .sheet-header:has(#army-line:not([hidden])) .close-button::after { content: ""; position: absolute; inset: -5px; }
-  .sheet-header:has(#army-line:not([hidden])) + .village-notice span { top: -82px; right: 64px; min-height: 26px; }
-}
 .tray-groups { display: grid; grid-template: auto repeat(2, minmax(0, 1fr)) / repeat(4, minmax(0, 1fr)); gap: 6px; height: 100%; }
 .tray-groups h3 { grid-row: 1; display: flex; align-items: center; justify-content: center; gap: 1px; margin-bottom: -2px; font-size: 13px; line-height: 1.15; }
 .tray-groups h3 canvas { flex: none; width: 20px; height: 20px; }
@@ -585,12 +577,55 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 .pips i { width: 10px; height: 10px; border: 2px solid var(--ink); border-radius: 50%; }
 .pips i.on { background: var(--gold); }
 .ahead .pips { opacity: .4; }
-#renown { display: flex; align-items: center; gap: 8px; grid-column: 1 / -1; min-height: 34px; margin-top: 8px; font-size: 15px; }
+#renown { display: flex; flex: 1; align-items: center; justify-content: flex-end; gap: 7px; font-size: 14px; }
 #renown[hidden] { display: none; }
 #renown strong { font-family: var(--title); }
 #renown .pips { display: flex; gap: 3px; }
-#renown small { flex: 1; min-width: 0; color: var(--muted); font-size: 14px; line-height: 1.2; }
+#renown small { display: none; }
 #renown output { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* The full gear in the same low menu: whose gear in one row, then the two ladders side by side. */
+.slim .warrior-tabs { grid-column: 1 / -1; gap: 5px; margin: 0; }
+.slim .warrior-tabs button { min-height: 30px; padding: 0 4px; border-radius: 10px; font-size: 14px; }
+.slim .warrior-tabs canvas { display: none; }
+.slim .warrior-tabs .lock { top: -5px; right: -3px; width: 16px; height: 16px; }
+.slim #upgrade-view:not([hidden]) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 6px; }
+.slim .gear-card { min-width: 0; min-height: 93px; margin: 0; padding: 1px 7px 5px; border-radius: 11px; }
+.slim .gear-name strong { font-size: 14.5px; line-height: 1.15; }
+.slim .tool-path { margin: 1px 0 2px; padding: 0 0 10px; background-position: 0 calc(50% - 5px); background-size: 100% 3px; }
+.slim .tool-path li { width: 28px; height: 25px; border-width: 2px; border-radius: 8px; }
+.slim .tool-path canvas { width: 22px; height: 22px; }
+.slim .tool-path .lock { right: -5px; bottom: -4px; width: 13px; height: 13px; }
+.slim .tool-path .pips { top: calc(100% + 3px); gap: 2px; }
+.slim .tool-path .pips i { width: 7px; height: 7px; border-width: 1.5px; }
+.slim .tool-path small { top: calc(100% + 1px); font-size: 11.5px; line-height: 1; }
+.slim .gear-card .button { min-height: 33px; padding: 0 7px; gap: 4px; border-radius: 10px; font-size: 13.5px; line-height: 1.1; }
+.slim .gear-card .button small { font-size: 12px; }
+.slim .gear-card .cost { flex-direction: column; align-items: flex-start; gap: 0; font-size: 13px; line-height: 1.1; }
+.slim .gear-card .cost .icon { width: 14px; height: 14px; }
+.slim .iron-note { display: none; }
+.slim [data-ladder="emblem"] .tool-path { margin-inline: 8px; }
+.slim #spear-plan { grid-column: 1 / -1; grid-template-columns: 64px 1fr auto; gap: 10px; }
+.slim #spear-plan canvas { width: 64px; height: 64px; }
+.slim #spear-plan .button { grid-column: auto; width: auto; min-height: 44px; padding: 0 12px; gap: 10px; }
+.slim #king-stats { grid-template-columns: 44px 1fr; gap: 0 6px; margin: 0; padding: 3px 7px; }
+.slim #king-stats canvas { width: 44px; height: 44px; grid-row: 1; }
+.slim #king-effect { font-size: 13px; line-height: 1.15; }
+.slim #king-stats .stats { grid-column: 1 / -1; justify-content: space-between; gap: 0 6px; }
+.slim #king-stats dd { font-size: 14.5px; }
+.slim #king-stats dt { font-size: 12.5px; }
+#perk-list { grid-column: 1 / -1; }
+@media (max-width: 379px) {
+  .slim .warrior-tabs button { font-size: 13px; }
+  .slim .gear-card { padding-inline: 5px; }
+  .slim .tool-path li { width: 24px; height: 25px; }
+  .slim .tool-path canvas { width: 19px; height: 19px; }
+  .slim .tool-path .pips { gap: 1px; }
+  .slim .tool-path .pips i { width: 6px; height: 6px; }
+  .slim .tool-path .lock { right: -3px; width: 11px; height: 11px; }
+  .slim .gear-card .button { padding: 0 5px; font-size: 12px; }
+  .slim .gear-card .button small { font-size: 11.5px; }
+  .slim #king-effect { font-size: 12.5px; }
+}
 /* One row of fixed height for the line of trainees, so the buttons below never move. */
 .training-row { display: flex; align-items: center; gap: 8px; height: 50px; margin-top: 8px; }
 #recruit-empty, .queue { flex: 1; min-width: 0; margin: 0; }
@@ -699,6 +734,78 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   #resource-order, #fight-boar:not(.dodge) { display: none; }
 }
 
+/* On anything but a sideways phone, all main menus share one height, with the close button as a tab above
+   and their title and what matters most on one low line. */
+@media (min-height: 471px) {
+  #build-menu, #village-dialog { min-height: var(--menu); padding: 5px 12px 9px; overflow: visible; }
+  :is(#build-menu, #village-dialog) > .sheet-header { min-height: 24px; margin-bottom: 4px; }
+  :is(#build-menu, #village-dialog) > .sheet-header h2 { font-size: 18px; line-height: 1.2; }
+  :is(#build-menu, #village-dialog) > .sheet-header .close-button { position: absolute; top: -36px; right: 14px; width: 46px; height: 34px; border: var(--outline); border-bottom: 0; border-radius: 11px 11px 0 0; background: var(--parchment); }
+  :is(#build-menu, #village-dialog) > .sheet-header .close-button::after { content: ""; position: absolute; inset: -5px; }
+  #village-dialog > .sheet-header + .village-notice span { top: -82px; right: 64px; min-height: 26px; }
+  #village-homes { flex: 1; font-size: 14px; font-weight: 700; line-height: 1.15; text-align: right; }
+  /* Build: two rows of three. What a building does is behind its "i". */
+  .building-options { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 84px; gap: 6px; }
+  .build-card { padding: 1px 2px 4px; border-radius: 11px; }
+  .build-card canvas { width: 60px; height: 43px; }
+  .build-card-info strong { font-size: 14.5px; line-height: 1.15; }
+  .build-description { display: none; }
+  .build-card .cost { padding-top: 0; font-size: 13.5px; }
+  .build-card .cost .icon { width: 16px; height: 16px; }
+  .build-info-button { top: -7px; right: -7px; }
+  .build-info-glyph { width: 20px; height: 20px; font-size: 12px; }
+  /* Villagers: recruiting in one row, then the three jobs side by side. */
+  .recruit-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 7px; }
+  .recruit-row .button { min-height: 42px; padding: 0 8px; font-size: 16px; line-height: 1.1; white-space: normal; }
+  .training-row { height: 42px; margin: 0; }
+  .idle-strip, #recruit-panel details { display: none; }
+  .staffing-controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+  .staffing-controls > div { display: grid; grid-template: 34px 1fr auto / 40px minmax(0, 1fr) 40px; gap: 0; align-items: center; justify-items: center; height: 124px; min-height: 0; margin: 0; padding: 3px 6px 6px; border-radius: 11px; }
+  .staffing-controls .icon { width: 26px; height: 26px; }
+  .staff-label { grid-column: 2 / -1; justify-self: start; margin-left: -3px; font-size: 16px; line-height: 1.05; }
+  .staff-label small { font-size: 12.5px; letter-spacing: -.1px; }
+  .staffing-controls .faces { grid-column: 1 / -1; justify-content: center; max-width: 100%; }
+  .staffing-controls .faces canvas { width: 28px; height: 28px; }
+  .staffing-controls button { width: 40px; height: 40px; }
+  /* Train and the full gear use the room for bigger pictures. */
+  .train-card { grid-template-columns: 32px 1fr auto; row-gap: 5px; padding: 5px 8px 9px; }
+  .train-card canvas { width: 32px; height: 32px; }
+  .train-card h3 { font-size: 16px; }
+  .army-want button { height: 42px; }
+  .train-card.spear-part { grid-template-columns: 32px 1fr auto auto; min-height: 66px; padding-top: 9px; }
+  .train-card.learn [data-learn] { height: 42px; }
+  .slim #spear-plan canvas { width: 84px; height: 84px; }
+  .slim #spear-plan { grid-template-columns: 84px 1fr auto; }
+  .slim .warrior-tabs button { min-height: 34px; }
+  .slim .gear-card { min-height: 133px; padding: 4px 8px 8px; }
+  .slim .gear-name strong { font-size: 15.5px; }
+  .slim .tool-path { margin: 4px 0 5px; padding-bottom: 13px; }
+  .slim .tool-path li { width: 30px; height: 32px; }
+  .slim .tool-path canvas { width: 25px; height: 25px; }
+  .slim .gear-card .button { min-height: 42px; font-size: 14px; }
+  .slim .gear-card .button small { font-size: 12.5px; }
+  .slim #king-effect { font-size: 14px; }
+  .slim #king-stats { grid-template-columns: 58px 1fr; align-content: space-evenly; }
+  .slim #king-stats canvas { width: 58px; height: 58px; }
+  #barracks-empty { min-height: 168px; }
+  .tray-groups h3 { flex-direction: column; margin-bottom: -1px; font-size: 14px; }
+  .tray-groups h3 canvas { width: 30px; height: 30px; }
+  .tray-groups button canvas { width: 34px; height: 34px; }
+  .tray-groups button { grid-template-columns: 34px auto; gap: 2px 4px; }
+}
+@media (max-width: 379px) and (min-height: 471px) {
+  .slim .tool-path li { width: 24px; height: 27px; }
+  .slim .tool-path canvas { width: 20px; height: 20px; }
+  .slim .gear-card .button { padding: 0 4px; font-size: 12px; }
+  .slim .gear-card .button small { font-size: 11.5px; }
+  .slim #king-stats { grid-template-columns: 44px 1fr; }
+  .slim #king-stats canvas { width: 44px; height: 44px; }
+  .slim #king-effect { font-size: 13px; }
+  .staffing-controls > div { grid-template-columns: 34px minmax(0, 1fr) 34px; padding-inline: 4px; }
+  .staffing-controls button { width: 34px; }
+  .staff-label { margin-left: -5px; font-size: 15px; }
+  .staff-label small { font-size: 11px; }
+}
 /* One card at a time on phones. Expanded events temporarily take the goal's place. */
 @media (max-width: 640px), (max-height: 470px) and (pointer: coarse) {
   .hud:has(#quick-assign:not([hidden])) #game-notice:not(.in-fight),
@@ -793,7 +900,6 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   .sheet { bottom: calc(var(--above-nav) - 1px); max-height: calc(100% - var(--above-nav) - var(--top) - 30px); padding: 12px 14px; }
   #placement-panel { bottom: 0; padding-bottom: calc(var(--bottom) + 4px); }
   #help { inset: auto 0 calc(var(--above-nav) - 1px); }
-  .building-options { grid-template-columns: repeat(3, 1fr); }
 }
 @media (max-width: 379px) {
   .minimap-frame { top: calc(var(--top) + 64px); }
@@ -803,9 +909,8 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   .status-panel { width: calc(100vw - var(--edge) * 2); }
   .main-nav button { font-size: min(13px, 3.7vw); }
   .staffing-controls .faces { visibility: hidden; }
-  .build-card-info strong { font-size: 13.5px; }
+  .build-card-info strong { font-size: 13px; }
   .build-description { font-size: min(11.5px, 3.3vw); white-space: nowrap; }
-  .build-card canvas { width: 76px; height: 55px; }
   .build-card .cost { gap: 3px; font-size: 12.5px; }
   .build-card .cost .icon { width: 15px; height: 15px; }
   .warrior-tabs { gap: 4px; }
@@ -850,7 +955,7 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   .main-nav .icon { width: 24px; height: 24px; }
   .sheet { top: var(--top); bottom: auto; width: 620px; padding: 6px 14px 12px; }
   .sheet-header { margin-bottom: 4px; }
-  #build-menu { width: 620px; }
+  #build-menu, #village-dialog:not(.slim) { width: 620px; height: 246px; }
   #placement-panel { top: auto; bottom: var(--bottom); }
   /* Little height to spare, so the resource bar moves into the open menu's header. */
   .game:has(#build-menu:not([hidden]), #village-dialog[open]) .hud { z-index: 6; top: calc(var(--top) + 8px); left: calc(var(--left) + 158px); }
@@ -869,19 +974,21 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   #perk-list { grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; }
   .king-options { margin-top: 8px; }
   #plus-switch { min-height: 44px; margin-top: 8px; padding: 5px 12px; }
-  .staffing-controls > div { min-height: 54px; margin-top: 6px; }
+  .staffing-controls > div { min-height: 50px; margin-top: 5px; padding-block: 1px; }
   .staffing-controls > div:first-child { margin-top: 0; }
-  .idle-strip { align-items: flex-start; flex-wrap: wrap; }
+  .idle-strip { min-height: 26px; }
+  summary { min-height: 34px; padding-top: 4px; }
+  details { margin: 0; }
+  .recruit-row { margin-bottom: 4px; }
   .village-notice { top: 0; } /* the resource bar covers the title here */
   .village-notice span { top: 0; right: 0; min-height: 40px; }
   #barracks-empty { flex-direction: row; text-align: left; }
   #barracks-ready { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 0 10px; }
   #train-view, #upgrade-view { display: contents; }
-  #renown { order: 1; }
   #train-view > * { grid-column: 1 / -1; }
   #home-guard { order: 1; }
-  .sheet-header:has(#army-line:not([hidden])) { flex-wrap: wrap; row-gap: 2px; }
-  #army-line { order: 1; flex-basis: 100%; min-height: 20px; justify-content: flex-start; }
+  .slim > .sheet-header { flex-wrap: wrap; row-gap: 2px; }
+  #army-line, #renown { order: 1; flex-basis: 100%; min-height: 20px; justify-content: flex-start; }
   .train-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .train-card.spear-part { grid-column: auto; grid-template-columns: 24px 1fr auto; padding-top: 3px; }
   .train-card.spear-part :is(.army-want, .learn-note), .train-card.learn [data-learn] { grid-column: 1 / -1; }
@@ -894,7 +1001,8 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   .warrior-tabs button { min-height: 44px; font-size: 14px; }
   .warrior-tabs canvas { display: none; }
   .gear-card { margin-top: 6px; padding: 5px 10px 8px; }
-  :root { --slim-menu: 167px; }
+  :root { --menu: 167px; }
+  .slim #upgrade-view:not([hidden]) { grid-column: 1 / -1; }
   #upgrade-tray { width: 620px; }
   .tool-path { margin: 4px 0; }
   .tool-path li { width: 40px; height: 40px; }

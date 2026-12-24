@@ -3103,7 +3103,8 @@ function showVillageTab(tab) {
   barracksPanel.hidden = !barracks;
   document.querySelector("#village-title").textContent = { villagers: "Villagers", train: "Train", upgrades: "Upgrades" }[tab];
   document.querySelector("#village-homes").hidden = barracks;
-  document.querySelector("#army-line").hidden = tab !== "train";
+  villageDialog.classList.toggle("slim", barracks);
+  document.querySelector("#army-line").hidden = document.querySelector("#renown").hidden = true;
   document.querySelector("#recruit-panel").hidden = false;
   document.querySelector("#village-details").hidden = true;
   document.querySelector("#fox-jobs").hidden = true;
@@ -3149,6 +3150,7 @@ function refreshBarracks() {
   refreshPerks();
   document.querySelector("#train-view").hidden = barracksTab !== "train";
   document.querySelector("#upgrade-view").hidden = barracksTab !== "upgrades";
+  document.querySelector("#army-line").hidden = barracksTab !== "train" || !selectedBarracks;
   document.querySelector("#army-status").textContent = armyStatus();
   for (const card of barracksPanel.querySelectorAll("[data-train]")) {
     const job = card.dataset.train, count = countOf(job), wanted = armyPlan[job];
@@ -3235,9 +3237,10 @@ function missingSupplies(cost) {
     .map(([name, amount]) => `${amount - resources[name]} more ${name}`);
 }
 // Stars for the ranks reached, what they add, and how far the next one is.
+const shownTab = () => barracksPanel.hidden ? "villagers" : barracksTab;
 function refreshRenown() {
   const row = document.querySelector("#renown"), rank = renownRank(), next = RENOWN_RANKS[rank];
-  row.hidden = !renown.points;
+  row.hidden = !renown.points || shownTab() !== "upgrades" || !selectedBarracks;
   row.querySelector(".pips").replaceChildren(...RENOWN_RANKS.map((_, index) => {
     const pip = document.createElement("i");
     pip.classList.toggle("on", index < rank);
@@ -3271,7 +3274,7 @@ function refreshUpgrades() {
     const after = part === "emblem" ? boostText(Math.min(ladder.tool + 1, ladder.names.length - 1))
       : Math.round((part === "weapon" ? attackOf : defenseOf)(job, upgradeGain(ladder)));
     const effect = next ? `${upgradeEffect(job, part).replace(" steps", "")}\u00a0→\u00a0${after}` : upgradeEffect(job, part);
-    setText(card.querySelector("strong"), gearName(job, part, ladder.tool));
+    setText(card.querySelector("strong"), gearName(job, part, ladder.tool).split(" and ")[0]);
     const shared = card.querySelector(".shared");
     if (shared) shared.hidden = job !== "spearman";
     card.querySelectorAll(".pips").forEach((pips, tool) => {
@@ -3280,8 +3283,9 @@ function refreshUpgrades() {
     });
     button.classList.toggle("new-tool", newTool && !next.locked);
     button.classList.toggle("complete", !next);
-    setText(button.querySelector("b"), newTool ? next.label.split(" and ")[0] : next ? effect : "Complete");
-    setText(button.querySelector("small"), next?.locked ? plans.steel.from : newTool || !next ? effect : "");
+    const shownEffect = part === "emblem" ? effect.replace(ruler.boost, "").trim() : effect;
+    setText(button.querySelector("b"), next?.locked ? "" : newTool ? next.label.split(" and ")[0] : next ? shownEffect : "Complete");
+    setText(button.querySelector("small"), next?.locked ? plans.steel.from : newTool || !next ? shownEffect : "");
     showCost(button.querySelector(".cost"), next ? next.cost : {});
     button.disabled = !selectedBarracks || !next || next.locked || missing.length > 0;
     const ironNote = card.querySelector(".iron-note");
@@ -6774,7 +6778,7 @@ function refreshRecruitment() {
   const full = resources.population + recruitment.length >= resources.capacity;
   const missing = missingSupplies({ food: RECRUIT_COST });
   // As with Train, the button itself says what is missing, so nothing else in the menu has to move.
-  const label = full ? "No room. Build a cottage" : missing.length ? `Need ${missing[0]}` : "Recruit a villager";
+  const label = full ? "No room. Build a cottage" : missing.length ? `Need ${missing[0]}` : "Recruit";
   const text = recruitButton.querySelector(".recruit-label");
   if (text.textContent !== label) {
     text.textContent = label;
