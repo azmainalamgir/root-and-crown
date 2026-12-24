@@ -543,6 +543,11 @@ const ENEMY_KINDS = {
   raccoon: { health: 156, attack: 25, defense: 0, radius: 11, facing: 1, windup: .26, interval: .83, roamSpeed: 48, chaseSpeed: 95, respawn: Infinity, food: 0, restPerSecond: 8 },
   badger: { health: 200, attack: 24, defense: 0, radius: 12, facing: 1, windup: .3, interval: .9, roamSpeed: 44, chaseSpeed: 88, respawn: Infinity, food: 0, restPerSecond: 8 },
 };
+// New game plus: more health for all three, and extra attack that grows toward the stronghold.
+if (PLUS) for (const [kind, attack] of [["rat", 2], ["raccoon", 4], ["badger", 6]]) {
+  ENEMY_KINDS[kind].health = Math.round(ENEMY_KINDS[kind].health * 1.2);
+  ENEMY_KINDS[kind].attack += attack;
+}
 // What a settler's role changes: health is a share of the usual, attack and defense are added.
 const SETTLER_ROLES = {
   archer: { health: .55, attack: -4, defense: 0 },
@@ -721,7 +726,9 @@ const defenseOf = (job, extra = 0) => FIGHTERS[job].defense + upgradePoints(job,
 // camp by about half. The camps before the stronghold are only enough for two ranks, so that the badgers stay hard. Each band
 // around lost villagers is worth one more. New game plus has fewer camps.
 const CAMP_RENOWN = 2, BAND_RENOWN = 1; // for a camp, and for the rats or raccoons around lost villagers
-const RENOWN_RANKS = (PLUS ? [3, 6, 9, 10] : [4, 9, 13, 14]).map((at, index) => ({ at, stat: index % 2 ? "defense" : "attack" }));
+// A New game plus village from before it had the small camps has less to earn.
+const FEWER_CAMPS = PLUS && !freshStart && savedVillage && !savedVillage.stops?.["raccoon camp"];
+const RENOWN_RANKS = (FEWER_CAMPS ? [3, 6, 9, 10] : [4, 9, 13, 14]).map((at, index) => ({ at, stat: index % 2 ? "defense" : "attack" }));
 const renown = { points: 0, announced: 0, explained: false };
 const renownRank = () => RENOWN_RANKS.filter(({ at }) => renown.points >= at).length;
 const renownBonus = stat => RENOWN_RANKS.filter(rank => rank.stat === stat && renown.points >= rank.at).length;
@@ -1146,9 +1153,9 @@ const raccoonVillage = (spot, outside, trappers, inside, archersInside, iron, ca
 // New game plus has about a tenth more defenders in every camp but the stronghold, and a camp on each side of home.
 const plusOnly = count => PLUS ? count : 0;
 const settlements = [
-  { name: "rat camp", kind: "rat", x: 1120, y: 1345, radius: 150, defenders: [[-62, 12], [58, 22], [0, 62, "slinger"], ...(PLUS ? [[4, -28]] : [])],
+  { name: "rat camp", kind: "rat", x: 1120, y: 1345, radius: 150, earlySign: true, defenders: [[-62, 12], [58, 22], [0, 62, "slinger"], ...(PLUS ? [[4, -28]] : [])],
     tents: RAT_TENTS, loot: { food: 60, wood: 60, stone: 30, iron: 25 } },
-  { name: "rat camp", kind: "rat", spot: [.28, .3], level: 2, radius: 160, base: "outpost", defenders: [...patrol(3, { radius: 160 }), ...inTents(RAT_TENTS, 8 + plusOnly(2), 3, "slinger")],
+  { name: "rat camp", kind: "rat", spot: [.28, .3], level: 2, radius: 160, base: "outpost", earlySign: true, defenders: [...patrol(3, { radius: 160 }), ...inTents(RAT_TENTS, 8 + plusOnly(2), 3, "slinger")],
     tents: RAT_TENTS, loot: { food: 80, wood: 120, stone: 60, iron: 25 }, captives: 2 },
   raccoonVillage([.58, .13], 4, 1, 6 + plusOnly(2), 1, 50, 3),
   raccoonVillage([.42, .84], 6, 2, 15 + plusOnly(3), 5, 100, 4),
@@ -1159,13 +1166,11 @@ const settlements = [
     hall: { kind: "keep", y: -60, size: 1, footprint: [[-160, -56], [160, -56], [160, 14], [-160, 14]] },
     wall: BADGER_WALL, tents: BADGER_TENTS, chieftainLevel: 5, loot: { food: 120, wood: 350, stone: 180, iron: 60 } },
   // Two small camps lie on the way to the harder ones: raccoons before the smaller village, and badgers before the stronghold. `stop`
-  // says which camp they come before, and how near and far from it they may lie.
-  ...(PLUS ? [] : [
-    { name: "raccoon camp", kind: "raccoon", stop: { before: 2, near: 1250, far: 2300 }, level: 3, radius: 150, defenders: [...patrol(3, { radius: 150 }, "trapper", 1), ...inTents(RAT_TENTS, 4, 1)],
-      tents: RAT_TENTS, loot: { food: 60, wood: 80, stone: 40, iron: 10 } },
-    { name: "badger lookout", kind: "badger", stop: { before: 4, near: 1500, far: 2900 }, level: 4, radius: 170, restful: true, defenders: [...patrol(4, { radius: 170 }, "shieldbearer", 2), ...inTents(RAT_TENTS, 6, 3)],
-      tents: RAT_TENTS, loot: { food: 80, wood: 300, stone: 60, iron: 30 } },
-  ]),
+  // says which camp they come before, and how near and far from it they may lie. New game plus has less iron elsewhere, so they hold 40 there.
+  { name: "raccoon camp", kind: "raccoon", stop: { before: 2, near: 1250, far: 2300 }, level: 3, radius: 150, defenders: [...patrol(3, { radius: 150 }, "trapper", 1), ...inTents(RAT_TENTS, 4, 1)],
+    tents: RAT_TENTS, loot: { food: 60, wood: 80, stone: 40, iron: PLUS ? 20 : 10 } },
+  { name: "badger lookout", kind: "badger", stop: { before: 4, near: 1500, far: 2900 }, level: 4, radius: 170, restful: true, defenders: [...patrol(4, { radius: 170 }, "shieldbearer", 2), ...inTents(RAT_TENTS, 6, 3)],
+    tents: RAT_TENTS, loot: { food: 80, wood: 300, stone: 60, iron: PLUS ? 20 : 30 } },
 ].map(camp => ({ ...camp, cleared: false, foughtAt: -Infinity }));
 const mainCamps = settlements.filter(camp => !camp.stop);
 const CAMP_SPACING = 1100;
@@ -1245,11 +1250,12 @@ function wayOverBridges(from, to) {
   }
   return way;
 }
-// The ways the player walks in a normal game: from home to each far camp, and from the villages on to the stronghold.
+// The ways the player walks: from home to each far camp, and from the villages on to the stronghold. New game plus has a camp in each
+// corner, so there the player goes from one to the next.
 let campWays = [];
 function findCampWays() {
   const [, , smaller, larger, fort] = mainCamps;
-  const walks = [...mainCamps.slice(1).map(camp => [clearing, camp]), [smaller, fort], [larger, fort]];
+  const walks = [...mainCamps.slice(1).map(camp => [clearing, camp]), ...(PLUS ? [[mainCamps[1], smaller], [smaller, larger]] : [[smaller, fort]]), [larger, fort]];
   campWays = walks.map(([from, to]) => ({ to, way: wayOverBridges(from, to) }));
 }
 // A small camp goes on a way to the camp it comes before, or beside one, in the middle of the distance it may have. With no room it
@@ -1276,7 +1282,6 @@ function placeStop(camp) {
 }
 // A village saved with these camps keeps them as they were. An older one gets those that still lie ahead, where there is room.
 function placeStops() {
-  if (PLUS) return;
   findCampWays();
   for (const camp of settlements.filter(camp => camp.stop)) {
     const before = mainCamps[camp.stop.before], saved = loadedVillage?.stops?.[camp.name];
@@ -3448,7 +3453,7 @@ const WILD_PACKS = [
   { kind: "porcupine", land: LANDS.meadow, sizes: PLUS ? { 2: [1, 1], 3: [2, 3] } : { 2: [1, 1], 3: [2, 3], 4: [3, 4] } },
   { kind: "hawk", land: LANDS.hills, sizes: { 2: [1, 2], 3: [3, 4], 4: [4, 5] } },
 ];
-const PACK_SPACING = PLUS ? 1200 : 1000, TRAIL_WIDTH = 450, PACK_SEARCH_STEP = 300;
+const PACK_SPACING = PLUS ? 1100 : 1000, TRAIL_WIDTH = 450, PACK_SEARCH_STEP = 300;
 const awayFromBounds = (x, y, { left, right, top, bottom }) => Math.hypot(x - clamp(x, left, right), y - clamp(y, top, bottom));
 // Whether a pack fits here: on open ground, clear of the map's edge, of bridges, and of the land a camp chases over.
 const packFits = (x, y, occupied = settledSpots) => canStand(x, y, 60) &&
@@ -3457,14 +3462,9 @@ const packFits = (x, y, occupied = settledSpots) => canStand(x, y, 60) &&
   !occupied.some(spot => Math.hypot(spot.x - x, spot.y - y) < 450) &&
   !oreVeins.some(vein => Math.hypot(vein.x - x, vein.y - y) < VEIN_FROM_PACKS) &&
   !allBridges.some(bridge => awayFromBounds(x, y, bridge) < 260);
-// Whether the player is likely to pass near a spot: beside the ways over the bridges, or in New game plus beside the straight way from
-// the town hall to a camp.
-const nearTrail = (x, y) => !PLUS ? campWays.some(({ way }) => way.some(point => Math.hypot(point.x - x, point.y - y) < TRAIL_WIDTH)) : settlements.some(camp => {
-  const dx = camp.x - townHall.x, dy = camp.y - townHall.y;
-  const along = clamp(((x - townHall.x) * dx + (y - townHall.y) * dy) / (dx * dx + dy * dy), 0, 1);
-  return Math.hypot(x - townHall.x - along * dx, y - townHall.y - along * dy) < TRAIL_WIDTH;
-});
-// In the normal game packs first settle beside the ways the player walks, near enough to be seen in passing: the way to the
+// Whether the player is likely to pass near a spot.
+const nearTrail = (x, y) => campWays.some(({ way }) => way.some(point => Math.hypot(point.x - x, point.y - y) < TRAIL_WIDTH));
+// Packs first settle beside the ways the player walks, near enough to be seen in passing: the way to the
 // stronghold gets its packs first.
 function packsBesideWays() {
   const packs = [];
@@ -3496,7 +3496,7 @@ function placeWildPacks() {
     }
   }
   spots.sort((a, b) => a.turn - b.turn);
-  const packs = PLUS ? [] : packsBesideWays();
+  const packs = packsBesideWays();
   spots = spots.filter(spot => packs.every(pack => Math.hypot(spot.x - pack.x, spot.y - pack.y) >= PACK_SPACING));
   const packsOf = kind => packs.filter(pack => pack.kind === kind).length;
   while (spots.length) {
@@ -3564,6 +3564,8 @@ const finds = placeFinds();
 // was inside is for him to sweep up. Amounts are guesses, to tune in play: a little food and wood, and iron in some of the heaps.
 const CRATE_HEAPS = [3, 2, 4, 3, 2, 3, 4, 2, 3, 3, 2, 4, 3, 2], IRON_HEAPS = 10, CRATE_LOOT = [{ food: 8 }, { wood: 10 }, { iron: 4 }];
 const CRATE_FROM_HOME = 750, HEAP_SPACING = 420;
+// The camps of New game plus lie all around home, so the player often sets out from there. More heaps line those ways, all with iron.
+const HOME_HEAPS = PLUS ? [3, 2, 3, 3, 2, 3, 2, 3] : [];
 function heapFits(x, y, heaps) {
   const near = (spot, distance) => Math.hypot(spot.x - x, spot.y - y) < distance;
   return !near(townHall, CRATE_FROM_HOME) && !heaps.some(heap => near(heap, HEAP_SPACING)) && !finds.some(find => near(find, 220)) && !oreVeins.some(vein => near(vein, 300)) &&
@@ -3572,21 +3574,24 @@ function heapFits(x, y, heaps) {
 }
 function placeCrates() {
   if (loadedVillage?.crates) return loadedVillage.crates.map(crate => ({ ...crate }));
-  const heaps = [], way = wayFromCampToCamp();
-  CRATE_HEAPS.forEach((count, number) => {
+  const heaps = [];
+  const lay = (way, count, number, index, total) => {
     // Spread evenly over the way, and looked for farther along it where there is no room.
     for (let attempt = 0; attempt < 600; attempt++) {
-      const share = (number + chance(attempt, number, 120) * (1 + attempt / 60)) / CRATE_HEAPS.length % 1;
+      const share = (index + chance(attempt, number, 120) * (1 + attempt / 60)) / total % 1;
       const point = way[Math.floor(share * way.length)], angle = chance(attempt, number, 121) * Math.PI * 2, away = 60 + chance(attempt, number, 122) * 80;
       const x = Math.round(point.x + Math.cos(angle) * away), y = Math.round(point.y + Math.sin(angle) * away);
       if (!heapFits(x, y, heaps)) continue;
       heaps.push({ x, y, count, number });
       break;
     }
-  });
+  };
+  const chain = wayFromCampToCamp(), fromHome = campWays.slice(0, mainCamps.length - 1).flatMap(({ way }) => way);
+  CRATE_HEAPS.forEach((count, number) => lay(chain, count, number, number, CRATE_HEAPS.length));
+  HOME_HEAPS.forEach((count, index) => lay(fromHome, count, CRATE_HEAPS.length + index, index, HOME_HEAPS.length));
   const places = [[-30, 6], [24, 14], [2, -20], [52, -14]];
   return heaps.flatMap(({ x, y, count, number }) => places.slice(0, count).map(([dx, dy], i) =>
-    ({ kind: (i + number) % 3 === 1 ? "barrel" : "crate", x: x + dx, y: y + dy, loot: i === 0 && number < IRON_HEAPS ? 2 : (i + number) % 2 })));
+    ({ kind: (i + number) % 3 === 1 ? "barrel" : "crate", x: x + dx, y: y + dy, loot: i === 0 && (number < IRON_HEAPS || number >= CRATE_HEAPS.length) ? 2 : (i + number) % 2 })));
 }
 const crates = placeCrates();
 // Nothing walks around them, so they never block a way.
@@ -3866,6 +3871,8 @@ function kingToCamp(camp) {
 // A sign waits until the King is this close to the nearest enemy in view, or to the edge of the camp, however much a wide
 // window shows. Walled camps are larger and shoot from their towers, so theirs starts farther out.
 const SIGN_RANGE = 360, WALLED_SIGN_RANGE = 480, SIGN_KEPT = 60, NEAR_SIGN_RANGE = 290;
+// The rat camps are small and don't show from afar on a phone, so theirs may come up before any rat is on the screen (`earlySign`).
+const EARLY_SIGN_RANGE = 420;
 // Once the King walks away, a sign goes when the last enemy in view is this close to the edge, and comes back only for one well inside it.
 const LEAVING_GONE = 130, LEAVING_BACK = 190;
 // An enemy this close that has noticed the squad keeps its sign even as the King walks away.
@@ -3898,7 +3905,8 @@ function signPlace(enemy, room, tent = danger.tents.get(enemy)) {
   // behind an open goal. If it stands too near the edge or behind a button, the sign
   // moves from it toward the King, to the first open spot, or else to whichever side of him is open and closest to it.
   const pulledIn = () => {
-    const near = depthInView(enemy) > 12 && Math.hypot(enemy.x - king.x, enemy.y - king.y) < NEAR_SIGN_RANGE;
+    const away = Math.hypot(enemy.x - king.x, enemy.y - king.y);
+    const near = enemy.site.settlement?.earlySign ? away < EARLY_SIGN_RANGE : depthInView(enemy) > 12 && away < NEAR_SIGN_RANGE;
     if (tent || !enemy.target && !near) return null;
     const kingX = (king.x - camera.x) / unit, kingY = (king.y - camera.y) / unit, headY = y - (head + 12) / unit, spots = [];
     for (let share = 0; share < .85; share += .05) spots.push([x + (kingX - x) * share, headY + (kingY - 90 / unit - headY) * share]);
@@ -5163,17 +5171,18 @@ function updateCombat(dt) {
   }
 }
 
-// New game plus: attacks on the village. The nearest camp still standing sends raiders every few minutes, tougher ones once
-// the weaker camps have fallen. They go for buildings. One that is beaten down stops working until a villager repairs it,
+// New game plus: attacks on the village. The nearest camp still standing sends raiders while the King is far away, once for each time
+// he sets out, tougher ones once the weaker camps have fallen. They go for buildings, so what he leaves behind has to hold. One that is beaten down stops working until a villager repairs it,
 // and nothing is lost for good. All numbers are guesses, to tune in play.
-const RAID_FIRST = 480, RAID_EVERY = 240, RAID_LULL = 180; // seconds before the first attack, between two, and of quiet after a camp falls
-const RAID_WARNING = 15, RAID_HINT = 120, RAID_LASTS = 60, RAID_GIVES_UP = 150, RAID_BREAKS = 3, RAID_MOST = 6;
+const RAID_FIRST = 480, RAID_EVERY = 240, RAID_LULL = 180; // least seconds before the first attack, between two, and of quiet after a camp falls
+const RAID_KING_AWAY = 1800, RAID_KING_HOME = 700; // how far the King is from the campfire when a camp dares to attack, and when he counts as back
+const RAID_WARNING = 15, RAID_WALK = 6, RAID_HINT = 120, RAID_LASTS = 60, RAID_GIVES_UP = 150, RAID_BREAKS = 3, RAID_MOST = 6;
 const RAID_SIZES = { rat: 2, raccoon: 3, badger: 4 }; // and one more for each camp cleared
 const BUILDING_HEALTH = 300, RAID_BLOW = 5, REPAIR_SECONDS = 20, VILLAGE_REACH = 600;
 const TOWER_MOST = 4, TOWER_SECONDS = .75, TOWER_TOP = 92;
 // `coming` is an attack that has been announced: the camp, where its raiders appear, and when. `party` is one under way.
-// `way` is the road from the village to the camp that attacks next.
-const raid = { nextAt: RAID_FIRST, hinted: false, coming: null, party: null, way: null };
+// `way` is the road from the village to the camp that attacks next, and `spent` says that this time away has had its attack.
+const raid = { nextAt: RAID_FIRST, hinted: false, spent: false, coming: null, party: null, way: null };
 const raiders = () => combat.enemies.filter(enemy => enemy.site.raid && enemy.hp > 0);
 const raidersNear = (reach = VILLAGE_REACH) => raid.party !== null && raiders().some(enemy => Math.hypot(enemy.x - clearing.x, enemy.y - clearing.y) < reach);
 // The home guard meets raiders at any building, but doesn't follow them back toward their camp.
@@ -5181,7 +5190,7 @@ const atBuildings = enemy => constructionSites.some(site => site.kind !== "dock"
   !settlements.some(camp => !camp.cleared && Math.hypot(enemy.x - camp.x, enemy.y - camp.y) < camp.radius + 200);
 const repairCost = site => Math.round(buildings.find(({ kind }) => kind === site.kind).cost.wood / (perks.has("walls") ? 4 : 2));
 
-// Perks: after each camp but the stronghold, the player picks one that lasts for this village. Rat camps give one for the
+// Perks: after each main camp but the stronghold, the player picks one that lasts for this village. Rat camps give one for the
 // village, and raccoon villages one for all warriors of a kind, never for a single warrior.
 const PERKS = {
   militia: { camp: "rat", name: "Militia", text: "Up to 6 villagers fight raiders. None die." },
@@ -5197,7 +5206,7 @@ const THORNS = 4, PIERCE_REACH = 90, PIERCE_WIDTH = 28, CALM_SECONDS = 20;
 const raidWarning = () => RAID_WARNING + (perks.has("towers") ? 15 : 0);
 const towerRange = () => TOWER_RANGE * (perks.has("towers") ? 1.3 : 1);
 // The kind of camp a perk is still owed for, if any.
-const owedPerk = () => PLUS ? ["rat", "raccoon"].find(kind => settlements.filter(camp => camp.kind === kind && camp.cleared).length >
+const owedPerk = () => PLUS ? ["rat", "raccoon"].find(kind => mainCamps.filter(camp => camp.kind === kind && camp.cleared).length >
   [...perks].filter(perk => PERKS[perk].camp === kind).length) : undefined;
 // Whether this hit is a warrior's first after a calm spell. Hitting or being hit starts the wait again.
 function strikesFirst(fox) {
@@ -5257,7 +5266,7 @@ function standDown(fox) {
   needsDraw = true;
 }
 // The camps attack in order of strength, and the nearer of two alike goes first.
-const raidingCamp = () => settlements.filter(camp => !camp.cleared)
+const raidingCamp = () => mainCamps.filter(camp => !camp.cleared)
   .sort((a, b) => (a.level ?? 1) - (b.level ?? 1) || Math.hypot(a.x - townHall.x, a.y - townHall.y) - Math.hypot(b.x - townHall.x, b.y - townHall.y))[0];
 
 // Finding the way to a far camp takes a moment, so it is done once, as soon as it is known which camp comes next.
@@ -5268,11 +5277,12 @@ function wayToCamp(camp) {
   }
   return raid.way.path;
 }
-// Raiders appear out of sight on the way from their camp, close enough to arrive when the warning runs out.
+// Raiders appear on the way from their camp, RAID_WALK seconds from the village. The King is farther out, so he neither sees them
+// appear nor runs into them.
 function raidStart(camp) {
   const path = wayToCamp(camp);
   if (!path) return null;
-  const speed = ENEMY_KINDS[camp.kind].chaseSpeed, wanted = VILLAGE_REACH * .6 + speed * RAID_WARNING;
+  const speed = ENEMY_KINDS[camp.kind].chaseSpeed, wanted = VILLAGE_REACH * .6 + speed * RAID_WALK;
   let from = [clearing.x, clearing.y + 30], walked = 0, start = null;
   for (const to of path) {
     const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
@@ -5300,7 +5310,7 @@ function announceRaid() {
   villageStatus.textContent = `${name} are coming from the ${from}.`;
 }
 function startRaid() {
-  const { camp, start } = raid.coming, cleared = settlements.filter(({ cleared }) => cleared).length;
+  const { camp, start } = raid.coming, cleared = mainCamps.filter(({ cleared }) => cleared).length;
   const party = { x: start.x, y: start.y, startedAt: villageTime, arrivedAt: null, leaving: false, broken: 0, building: null, avoid: new Set() };
   party.count = Math.min(RAID_MOST, RAID_SIZES[camp.kind] + cleared);
   for (let number = 0; number < party.count; number++) {
@@ -5323,9 +5333,14 @@ function updateRaids() {
   if (next) wayToCamp(next);
   if (!raid.hinted && villageTime >= raid.nextAt - RAID_HINT) {
     raid.hinted = true;
-    if (next) showNotice("Raiders will come. Build a Tower.");
+    if (next) showNotice("Raiders come while you're away. Build a Tower.");
   }
-  if (villageTime >= raid.nextAt && !raid.party && !raid.coming) announceRaid();
+  const away = Math.hypot(king.x - clearing.x, king.y - clearing.y);
+  if (away < RAID_KING_HOME) raid.spent = false;
+  if (villageTime >= raid.nextAt && away > RAID_KING_AWAY && !raid.spent && !raid.party && !raid.coming && !inFight()) {
+    raid.spent = true;
+    announceRaid();
+  }
   if (raid.coming) { if (villageTime >= raid.coming.at) startRaid(); return; }
   const { party } = raid;
   if (!party) return;
@@ -5340,7 +5355,12 @@ function updateRaids() {
   showNotice("The raiders are leaving.");
 }
 function endRaid() {
+  const { broken } = raid.party;
   raid.party = null;
+  if (Math.hypot(king.x - clearing.x, king.y - clearing.y) > VILLAGE_REACH) {
+    if (broken) showBanner("The raiders are gone", `${broken} ${broken === 1 ? "building needs" : "buildings need"} repairs`);
+    else showBanner("Your village held!", "Nothing was broken");
+  }
   // Scratches mend by themselves. Only a building that was beaten down needs repairs.
   for (const site of constructionSites) if (!site.broken) site.hurt = 0;
   needsDraw = true;
@@ -10290,7 +10310,7 @@ function describeVillage() {
     guardedRest: settlements.findIndex(camp => camp.rest?.fire === guardedFire),
     victorySeen: victory.seen,
     // An attack under way starts over with a new warning.
-    raid: PLUS ? { nextAt: raid.coming || raid.party ? villageTime + 10 : raid.nextAt, hinted: raid.hinted } : undefined,
+    raid: PLUS ? { nextAt: raid.coming || raid.party ? villageTime + 10 : raid.nextAt, hinted: raid.hinted, spent: raid.spent } : undefined,
     perks: PLUS ? [...perks] : undefined,
     packs: wildPacks,
     settlements: Object.fromEntries(settlements.map(camp => [siteName(camp), { cleared: camp.cleared, spotted: camp.spotted, searched: camp.searched, foughtAt: camp.foughtAt, everHalved: camp.everHalved, torn: camp.torn }])),
