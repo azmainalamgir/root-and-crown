@@ -541,9 +541,9 @@ const ENEMY_KINDS = {
   porcupine: { health: 750, attack: 18, defense: 2, radius: 20, facing: 1, windup: .38, interval: 1.13, roamSpeed: 30, chaseSpeed: 52, respawn: [240, 360], food: 40, restPerSecond: 10,
     slam: { radius: 100, push: 45, slam: 26, warning: 1.6, first: .8, every: 4.13, notice: "Flying quills! Tap Dodge." } },
   hawk: { health: 190, attack: 36, defense: 0, radius: 16, facing: 1, windup: .56, interval: 1.35, roamSpeed: 90, chaseSpeed: 170, respawn: [240, 360], food: 25, restPerSecond: 8 },
-  rat: { health: 106, attack: 20, defense: 0, radius: 11, facing: 1, windup: .26, interval: .83, roamSpeed: 48, chaseSpeed: 95, respawn: Infinity, food: 0, restPerSecond: 8 },
-  raccoon: { health: 156, attack: 25, defense: 0, radius: 11, facing: 1, windup: .26, interval: .83, roamSpeed: 48, chaseSpeed: 95, respawn: Infinity, food: 0, restPerSecond: 8 },
-  badger: { health: 200, attack: 24, defense: 0, radius: 12, facing: 1, windup: .3, interval: .9, roamSpeed: 44, chaseSpeed: 88, respawn: Infinity, food: 0, restPerSecond: 8 },
+  rat: { health: 106, attack: 21, defense: 0, radius: 11, facing: 1, windup: .26, interval: .83, roamSpeed: 48, chaseSpeed: 95, respawn: Infinity, food: 0, restPerSecond: 8 },
+  raccoon: { health: 156, attack: 28, defense: 0, radius: 11, facing: 1, windup: .26, interval: .83, roamSpeed: 48, chaseSpeed: 95, respawn: Infinity, food: 0, restPerSecond: 8 },
+  badger: { health: 215, attack: 28, defense: 0, radius: 12, facing: 1, windup: .3, interval: .9, roamSpeed: 44, chaseSpeed: 88, respawn: Infinity, food: 0, restPerSecond: 8 },
 };
 // What a settler's role changes: health is a share of the usual, attack and defense are added.
 const SETTLER_ROLES = {
@@ -562,8 +562,6 @@ const stopsArrows = (enemy, archer) => enemy.role === "shieldbearer" && (archer.
 // lay them outside all gates but one, and trappers throw more in a fight. The King steps over them.
 const SNARE_REACH = 32, SNARE_SECONDS = 1.9, SNARE_ATTACK = 8, SNARE_FLIGHT = .55, SNARE_ARMING = .3, SNARE_EVERY = 5.25;
 const isHeld = unit => unit.heldUntil > villageTime;
-// Settlers and warriors who haven't met yet notice each other only from close by, so a camp can be looked over first.
-const SETTLER_NOTICE_RANGE = 135;
 // Chieftains, with health, attack and defense changed as for a role. Their ground slam hits everyone close by and throws
 // them back, after a warning long enough to tap Dodge. The raccoon's is a small one, to learn from. `first` and `every`
 // are seconds, counted from when warriors get close. The first slam uses `opening` and never kills, so it teaches the
@@ -616,10 +614,16 @@ function threatAt(x, y) {
 king.hp = king.maxHp = rulers.stag.health;
 const TRAIN_SECONDS = 10, TRAIN_COST = { food: 15 };
 const WILDCAT_POUNCE_SECONDS = .36, WILDCAT_SWIPE_SECONDS = .32;
-const FIGHT_COMMAND_RANGE = 320, FIGHT_DISENGAGE_RANGE = 375, TOWN_HEAL_PER_SECOND = 10;
-const AUTO_FIGHT_KING_RANGE = 300, AUTO_FIGHT_WARRIOR_RANGE = 250;
+const FIGHT_COMMAND_RANGE = 420, FIGHT_DISENGAGE_RANGE = 480, TOWN_HEAL_PER_SECOND = 10;
+// Warriors go for an enemy in view once the King is this close to it. They hold back from one that would probably win until
+// it is as near as WARY_KING_RANGE to him and WARY_WARRIOR_RANGE to one of them, so the player can still turn away.
+const AUTO_FIGHT_KING_RANGE = 380, AUTO_FIGHT_WARRIOR_RANGE = 480, WARY_KING_RANGE = 300, WARY_WARRIOR_RANGE = 250, WARY_SETTLER_RANGE = 120, WARY_DISENGAGE_RANGE = 375;
 const KING_GUARD_RANGE = 480; // enemies ignore the King while a warrior is this close to them
-const ENEMY_NOTICE_RANGE = 188, ENEMY_HOME_RANGE = 325;
+const ENEMY_HOME_RANGE = 325;
+// How far away enemies notice the squad. Those that would probably win notice it later, so that there is time to see their
+// Danger sign and turn back, and a King on his own can look a camp over.
+const NOTICE_RANGE = { animal: 235, settler: 200 }, DANGEROUS_NOTICE_RANGE = { animal: 188, settler: 120 };
+const noticeRange = enemy => (isDangerous(enemy) ? DANGEROUS_NOTICE_RANGE : NOTICE_RANGE)[isSettler(enemy) ? "settler" : "animal"];
 const WARRIOR_SPEED = WALK_SPEED * 1.15, FIGHT_SPEED = WALK_SPEED * .75; // keeping up with the King, and in a fight
 // How quickly warriors reach their speed: following (share per second), nearing their place, and in a fight (px/s each second).
 const FOLLOW_EASE = 24, FOLLOW_SETTLE = 12, FIGHT_RAMP = 1200, CATCH_UP = .3;
@@ -3708,7 +3712,7 @@ const groupLabel = enemy => { const group = groupOf(enemy); return group.find(ot
 // Whether the King's squad would probably lose to an enemy and everyone who fights beside it. It weighs how fast each side
 // wears the other down against how much each can take, so it is a rough guess: the ground and the dodging decide the rest.
 // The estimate runs low against a camp, so its sign waits for a lower one. These come from scripted fights.
-const DANGER_BELOW = { wild: .8, small: .65, rat: .65, raccoon: .65, badger: .45 }, DANGER_LINGERS = .05, SQUAD_RANGE = 600;
+const DANGER_BELOW = { wild: .8, small: .57, rat: .6, raccoon: .55, badger: .38 }, DANGER_LINGERS = .05, SQUAD_RANGE = 600;
 const dangerBelow = enemy => enemy.site.settlement?.stop ? DANGER_BELOW.small : enemy.site.settlement ? DANGER_BELOW[enemy.kind] ?? DANGER_BELOW.wild : DANGER_BELOW.wild;
 // Fighters fall one by one, and each who falls stops hitting. So many small fighters get less out of the same strength
 // than one big animal, which hits as hard as ever until it drops. One fighter gives 1, and a large group nears a half.
@@ -3736,6 +3740,15 @@ function fightOdds(enemy) {
     }));
   return squadPower * squadHealth * lastingPower(squad) / (foePower * foeHealth * lastingPower(foes));
 }
+// Whether a group gets a sign once the King is near it, worked out a few times a second.
+const dangerous = new WeakMap();
+function isDangerous(enemy) {
+  const group = bandOf(enemy) ?? enemy, last = dangerous.get(group);
+  if (last && villageTime >= last.at && villageTime < last.at + DANGER_CHECK_SECONDS) return last.is;
+  const is = fightOdds(enemy) < dangerBelow(enemy) + (last?.is ? DANGER_LINGERS : 0);
+  dangerous.set(group, { is, at: villageTime });
+  return is;
+}
 // A red sign warns about enemies in view that would probably win. One enemy carries it for its whole group. It stays
 // during the fight for as long as the squad is losing, and it never stops anyone from fighting.
 const DANGER_CHECK_SECONDS = .2;
@@ -3762,7 +3775,7 @@ function kingToCamp(camp) {
 }
 // A sign waits until the King is this close to the nearest enemy in view, or to the edge of the camp, however much a wide
 // window shows. Walled camps are larger and shoot from their towers, so theirs starts farther out.
-const SIGN_RANGE = 360, WALLED_SIGN_RANGE = 480, SIGN_KEPT = 60;
+const SIGN_RANGE = 360, WALLED_SIGN_RANGE = 480, SIGN_KEPT = 60, NEAR_SIGN_RANGE = 290;
 // Once the King walks away, a sign goes when the last enemy in view is this close to the edge, and comes back only for one well inside it.
 const LEAVING_GONE = 130, LEAVING_BACK = 190;
 // An enemy this close that has noticed the squad keeps its sign even as the King walks away.
@@ -3791,10 +3804,12 @@ function signPlace(enemy, room, tent = danger.tents.get(enemy)) {
   const clear = room === SIGN_ROOM ? Math.min(40, canvas.clientHeight * .055) : room;
   const open = (left, top, right, bottom, edge, gap) => left >= edge && top >= edge && right <= canvas.clientWidth - edge && bottom <= canvas.clientHeight - gap &&
     !danger.boxes.some(box => left < box.right + gap && right > box.left - gap && top < box.bottom + gap && bottom > box.top - gap);
-  // An enemy that has noticed the squad gets its sign at once. If it stands too near the edge or behind a button, the sign
+  // An enemy that has noticed the squad gets its sign at once, and so does one this near that shows on the screen, even
+  // behind an open goal. If it stands too near the edge or behind a button, the sign
   // moves from it toward the King, to the first open spot, or else to whichever side of him is open and closest to it.
   const pulledIn = () => {
-    if (tent || !enemy.target) return null;
+    const near = depthInView(enemy) > 12 && Math.hypot(enemy.x - king.x, enemy.y - king.y) < NEAR_SIGN_RANGE;
+    if (tent || !enemy.target && !near) return null;
     const kingX = (king.x - camera.x) / unit, kingY = (king.y - camera.y) / unit, headY = y - (head + 12) / unit, spots = [];
     for (let share = 0; share < .85; share += .05) spots.push([x + (kingX - x) * share, headY + (kingY - 90 / unit - headY) * share]);
     const far = ([signX, signY]) => Math.hypot(signX - x, signY - y);
@@ -3830,7 +3845,7 @@ function updateDanger() {
   noticeHeading(new Map([...members].map(([group, [enemy]]) => [group, enemy])));
   for (const [group, all] of members) {
     const last = warned.get(group), room = last ? SIGN_ROOM_KEPT : SIGN_ROOM;
-    if (!signDue(group, all, Boolean(last)) || fightOdds(all[0]) >= dangerBelow(all[0]) + (last ? DANGER_LINGERS : 0)) continue;
+    if (!signDue(group, all, Boolean(last)) || !isDangerous(all[0])) continue;
     // Whoever carries the sign keeps it while clearly in view, so that it doesn't jump about.
     const rank = other => (other === last ? 2 : 0) + (other.role === "chieftain" ? 1 : 0);
     const carrier = all.filter(enemy => signPlace(enemy, room, null)).sort((a, b) => rank(b) - rank(a) || away(a) - away(b))[0];
@@ -4146,7 +4161,7 @@ function hitEnemy(boar, attack, from, share = 1) { // `share` is how much of the
   knockBack(boar, from || king, 1.5);
   floatEvent(boar.x, boar.y - liftOf(boar) - 55, shielded ? "Blocked" : "−" + Math.round(damage), shielded ? "#d5dde0" : "#fff2ce");
   const rank = unit => unit?.assignment === "swordsman" ? 2 : unit?.assignment === "archer" ? 1 : 0;
-  if (from && !tower && boar.kind !== "weasel" && rank(from) > rank(boar.target)) boar.target = from;
+  if (from && !tower && boar.kind !== "weasel" && !shootsFrom(boar) && !(isFlanker(boar) && boar.target) && rank(from) > rank(boar.target)) boar.target = from;
   if (boar.site.settlement) boar.site.settlement.foughtAt = boar.site.settlement.alarmedAt = villageTime;
   if (!tower) for (const ally of groupOf(boar)) ally.target ||= from || king;
   needsDraw = true;
@@ -4468,16 +4483,25 @@ function guardSpot(fox, fighters, fire) {
 }
 
 // Following the King, the whole squad fights as soon as one of its warriors does, and stops once he is FIGHT_DISENGAGE_RANGE
-// away. `combat.skirmish` is one of the enemies in that fight, and the rest of its band belongs to it.
-const isHunted = (enemy, leader) => enemy.hp > 0 && Math.hypot(enemy.x - leader.x, enemy.y - leader.y) < FIGHT_DISENGAGE_RANGE &&
+// away, or WARY_DISENGAGE_RANGE when the enemy would probably win. `combat.skirmish` is one of the enemies in that fight, and the rest of its band belongs to it.
+const isHunted = (enemy, leader) => enemy.hp > 0 &&
+  Math.hypot(enemy.x - leader.x, enemy.y - leader.y) < (isDangerous(enemy) ? WARY_DISENGAGE_RANGE : FIGHT_DISENGAGE_RANGE) &&
   Math.hypot(enemy.x - guardedSpot(enemy).x, enemy.y - guardedSpot(enemy).y) < chaseRange(enemy);
+// Walls hide a camp's fighters until the King has a clear line to them, as through a gate.
+const inSight = (enemy, leader) => depthInView(enemy) > 0 && (!enemy.site.settlement?.wall || clearSegment([leader.x, leader.y], [enemy.x, enemy.y], 4));
 function drawsIn(fox, enemy, leader) {
-  const toLeader = Math.hypot(enemy.x - leader.x, enemy.y - leader.y);
-  return Math.hypot(enemy.x - fox.x, enemy.y - fox.y) < (isSettler(enemy) && !enemy.target ? SETTLER_NOTICE_RANGE : AUTO_FIGHT_WARRIOR_RANGE) &&
-    (toLeader < AUTO_FIGHT_KING_RANGE || enemy.target === fox) && isHunted(enemy, leader);
+  const toLeader = Math.hypot(enemy.x - leader.x, enemy.y - leader.y), toFox = Math.hypot(enemy.x - fox.x, enemy.y - fox.y);
+  if (toFox >= AUTO_FIGHT_WARRIOR_RANGE || !isHunted(enemy, leader) || toFox > CAUGHT_RANGE && turnsBack(enemy)) return false;
+  if (toFox < (isSettler(enemy) && !enemy.target ? WARY_SETTLER_RANGE : WARY_WARRIOR_RANGE) && (toLeader < WARY_KING_RANGE || enemy.target === fox)) return true;
+  return toLeader < AUTO_FIGHT_KING_RANGE && inSight(enemy, leader) && !isDangerous(enemy);
 }
+// When the King turns away from enemies with a Danger sign, his squad leaves with him, even if the first blows have fallen.
+const CAUGHT_RANGE = 60, TURN_BACK_SECONDS = 3;
+const turnsBack = enemy => danger.leaving.has(bandOf(enemy) ?? enemy) && isDangerous(enemy);
 function updateSkirmish(squad, enemies, leader) {
   if (combat.order !== "follow" || inClearing(leader)) { combat.skirmish = null; return; }
+  if (!combat.skirmish) combat.skirmishAt = villageTime;
+  else if (villageTime - combat.skirmishAt < TURN_BACK_SECONDS && turnsBack(combat.skirmish)) combat.skirmish = null;
   if (combat.skirmish) combat.skirmish = groupOf(combat.skirmish).find(enemy => enemies.includes(enemy) && isHunted(enemy, leader)) ?? null;
   combat.skirmish ??= enemies.find(enemy => squad.some(fox => !outOfReach(enemy, fox) && drawsIn(fox, enemy, leader))) ?? null;
 }
@@ -4607,6 +4631,19 @@ function takeTurns(enemy, name, gap) {
   if (!enemy.site.pack) return;
   for (const other of groupOf(enemy)) if (other !== enemy) other[name] = Math.max(other[name] ?? 0, villageTime + gap);
 }
+// Whoever shoots at the squad picks a target for each shot: a little less often the nearest archer than the
+// nearest swordsman. Swordsmen still draw most fighters with a blade, so they fall more often, but not almost alone.
+const SHOTS_AT_ARCHERS = .45;
+function shooterPrey(enemy, targets) {
+  const away = unit => Math.hypot(unit.x - enemy.x, unit.y - enemy.y), reach = shootsFrom(enemy);
+  const inRange = targets.filter(unit => unit !== king && away(unit) < reach).sort((a, b) => away(a) - away(b));
+  const job = Math.random() < SHOTS_AT_ARCHERS ? "archer" : "swordsman";
+  return inRange.find(unit => unit.assignment === job && clearShot(enemy, unit)) ?? inRange.find(unit => clearShot(enemy, unit)) ?? null;
+}
+// In a camp's fight, some of those with blades dash past the swordsmen to get at the archers.
+const FLANKERS = .35, FLANKER_SPEED = 200;
+const isFlanker = enemy => isSettler(enemy) && !enemy.role && (enemy.flanks ??= Math.random() < FLANKERS);
+const isDashing = enemy => enemy.target?.assignment === "archer" && isFlanker(enemy);
 // Weasels split up over the archers, then the swordsmen. The King comes last, as for every enemy.
 function weaselPrey(weasel, targets) {
   const order = unit => unit === king ? 2 : unit.assignment === "archer" ? 0 : 1;
@@ -4828,13 +4865,18 @@ function updateCombat(dt) {
   if (boar.target && (!targets.includes(boar.target) || !inReach(boar.target))) boar.target = null;
   if (!boar.target && !boar.site.raid?.leaving) {
     // The King doesn't fight, so enemies go for him only when no warrior is close.
-    boar.target = targets.filter(t => dist(t,boar)<(alarmed(boar.site.settlement) ? Infinity : isSettler(boar) ? SETTLER_NOTICE_RANGE : ENEMY_NOTICE_RANGE) && inReach(t)).sort((a,b)=>(a===king)-(b===king)||dist(a,boar)-dist(b,boar))[0] || null;
+    const notices = alarmed(boar.site.settlement) ? Infinity : dist(boar, king) < 1500 ? noticeRange(boar) : 0;
+    boar.target = targets.filter(t => dist(t,boar)<notices && inReach(t)).sort((a,b)=>(a===king)-(b===king)||dist(a,boar)-dist(b,boar))[0] || null;
     if (boar.target === king && defender) boar.target = defender;
     if (boar.target) {
       danger.checkAt = 0; // so that a warning comes the moment it notices
       for (const ally of groupOf(boar)) ally.target ||= boar.target;
     }
   }
+  if (boar.target && !boar.flanked && isFlanker(boar)) {
+    boar.flanked = true;
+    boar.target = targets.filter(unit => unit.assignment === "archer" && inReach(unit)).sort((a, b) => dist(a, boar) - dist(b, boar))[0] ?? boar.target;
+  } else if (!boar.target) boar.flanked = false;
   if (boar.kind === "weasel") {
     if (!boar.target) boar.prey = null;
     else if (!targets.includes(boar.prey) || !inReach(boar.prey)) boar.prey = weaselPrey(boar, targets.filter(inReach));
@@ -4858,18 +4900,24 @@ function updateCombat(dt) {
     return boar.shotBlocked;
   };
   // A settler takes on a warrior close by instead of running past to reach another.
-  if (isSettler(boar) && !archer && boar.target && !boar.windup && dist(boar, boar.target) > strikeRange(boar.target) + 20) {
+  if (isSettler(boar) && !archer && !isDashing(boar) && boar.target && !boar.windup && dist(boar, boar.target) > strikeRange(boar.target) + 20) {
     const near = fighters.filter(unit => dist(unit, boar) < strikeRange(unit) + 45 && inReach(unit)).sort((a, b) => dist(a, boar) - dist(b, boar))[0];
     if (near) boar.target = near;
   }
   if (boar.perched && !boar.windup) {
-    // Nobody up here moves: they shoot at whoever is nearest.
-    const near = alarmed(guarded) ? targets.filter(unit => dist(unit, boar) < TOWER_RANGE && !(unit === king && defender)).sort((a, b) => (a === king) - (b === king) || dist(a, boar) - dist(b, boar))[0] : null;
-    boar.target = near ?? null;
+    // Nobody up here moves: they shoot at whoever is in range.
+    const canHit = unit => targets.includes(unit) && dist(unit, boar) < TOWER_RANGE && !(unit === king && defender);
+    if (!alarmed(guarded)) boar.target = null;
+    else if (villageTime >= boar.attackAt || !canHit(boar.target)) boar.target = shooterPrey(boar, targets) ?? (canHit(king) ? king : null);
+    const near = boar.target;
     if (near) boar.facing = near.x >= boar.x ? 1 : -1;
     if (near && villageTime >= boar.attackAt) beginEnemyWindup(boar, near, "strike", stats.windup);
     if (boar.hurtUntil > villageTime) needsDraw = true;
     continue;
+  }
+  if (archer && boar.target && !boar.windup && villageTime >= boar.attackAt && boar.choseFor !== boar.attackAt) {
+    boar.choseFor = boar.attackAt;
+    boar.target = shooterPrey(boar, targets.filter(inReach)) ?? boar.target;
   }
   let target = boar.target;
   if (cat) boar.moveSpeed = 0;
@@ -4979,7 +5027,7 @@ function updateCombat(dt) {
         villageTime >= (boar.nextPounceAt || 0)) {
       beginEnemyWindup(boar, target, "pounce", stats.windup);
     } else {
-      const speed = boar.pounceUntil > villageTime ? 195 : stats.chaseSpeed;
+      const speed = boar.pounceUntil > villageTime ? 195 : isDashing(boar) ? FLANKER_SPEED : stats.chaseSpeed;
       // Settlers spread out around their target instead of piling onto one spot.
       if (archer) combatMove(boar, target, dt, speed, blocked(target) ? 40 : shootsFrom(boar) - 15);
       else if (isSettler(boar)) combatMove(boar, meleePosition(boar, target, enemies, strikeRange(target) - SETTLER_SLACK), dt, speed, 3);
@@ -5826,6 +5874,7 @@ function refreshBoatActions() {
   const resting = Boolean(boat.dock) && Math.hypot(boat.x - mooring().x, boat.y - mooring().y) < 5 &&
     Math.hypot(king.x - townHall.x, king.y - townHall.y) < SAFE_DISTANCE;
   boatButton.hidden = Boolean(busy) || (!boat.aboard && !boat.walk && resting && !nearBoat());
+  if (inFight() && !boat.aboard && !boat.walk && !nearBoat()) boatButton.hidden = true; // a stray tap would walk the King out of the fight
   setLabel(boatButton, boat.aboard ? "Step off" : boat.walk ? boat.walk.arrivedAt === null ? "Stop walking" : "Stop waiting" : nearBoat() ? "Board boat" : "Back to boat", "C");
   sailHomeButton.hidden = Boolean(busy) || !boat.aboard;
   setLabel(sailHomeButton, boat.sailingHome ? "Stop sailing" : "Dock at village", "X");
@@ -9239,7 +9288,7 @@ function clearOfPanels(x, y, half, up, down) {
   return [camera.x + left * unit, camera.y + top * unit];
 }
 // Lifts a pointer off the menu, the warrior counts and the action buttons. Where an open goal leaves no room above them, it goes beside them.
-const lowerBars = [".main-nav", "#squad-count", ".context-actions"].map(name => document.querySelector(name)); // from the bottom up
+const lowerBars = [".main-nav", "#squad-count", ".fight-slot", ".context-actions"].map(name => document.querySelector(name)); // from the bottom up
 function clearOfLowerBars(x, y, half) {
   const unit = camera.width / canvas.clientWidth, view = canvas.getBoundingClientRect(), gap = 4;
   let left = (x - camera.x) / unit, top = (y - camera.y) / unit;
