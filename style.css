@@ -408,12 +408,12 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 
 #barracks-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 0 12px 6px; text-align: center; }
 #barracks-empty canvas { width: 150px; height: 108px; }
-.warrior-tabs { display: grid; grid-template-columns: auto auto auto; gap: 6px; margin-top: 9px; }
+.warrior-tabs { display: grid; grid-template-columns: repeat(4, auto); gap: 6px; margin-top: 9px; }
 .warrior-tabs button { display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 48px; padding: 0 6px; border: 2px solid var(--line); border-radius: 12px; background: none; color: var(--muted); font: 700 15px var(--title); white-space: nowrap; }
 @media (hover: hover) { .warrior-tabs button:hover { background: var(--card); } }
 .warrior-tabs [aria-pressed="true"] { border: var(--outline); background: var(--green); color: #fffbea; }
 @media (hover: hover) { .warrior-tabs [aria-pressed="true"]:hover { background: var(--green); } }
-.warrior-tabs canvas { width: 32px; height: 32px; margin: -4px -2px 0 -4px; }
+.warrior-tabs canvas { width: 32px; height: 32px; margin-top: -2px; }
 .squad-split { margin-top: 9px; }
 .squad-split p { display: grid; grid-template-columns: 1fr auto 1fr; align-items: baseline; gap: 6px; white-space: nowrap; margin: 0 0 4px; font-size: 14px; font-weight: 700; line-height: 1.2; color: var(--ink); }
 .squad-split [data-split-count="swordsman"] { color: var(--red); }
@@ -426,7 +426,33 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 .squad-switch div span { flex: 1 1 0; min-width: 0; background: var(--green); transition: flex-grow .25s; }
 .squad-switch div [data-split="swordsman"] { background: var(--red); }
 .squad-switch div [hidden] { display: none; }
-.squad-split [data-split="swordsman"]:not([hidden]) + [data-split="archer"] { box-shadow: inset 2px 0 var(--ink); }
+/* With spearmen, the bar gets a third part and each kind has its + in a row below. */
+.squad-switch div [data-split="spearman"] { background: #4d86a8; }
+.squad-split [data-split]:not([hidden]) ~ [data-split]:not([hidden]) { box-shadow: inset 2px 0 var(--ink); }
+.squad-split [data-split-count="spearman"] { color: #2f6484; text-align: center; }
+.three .squad-split p { grid-template-columns: repeat(3, 1fr); }
+.three #squad-total { grid-column: 1 / -1; grid-row: 1; }
+.three .squad-split .squad-switch { grid-template-columns: repeat(3, 1fr); }
+.three .squad-switch div { grid-column: 1 / -1; grid-row: 1; }
+.three #home-guard { grid-template-columns: repeat(3, minmax(0, 104px)); justify-content: space-between; }
+.three #home-guard > span:not(.pill) { grid-column: 1 / -1; grid-row: 3; }
+.three #home-guard > output { grid-row: 2; }
+.three #home-guard > output + span:not(.pill) { grid-row: 1; }
+.three #home-guard > .pill { grid-row: 4; }
+#home-guard [data-marching="spearman"] { color: #2f6484; }
+.warrior-tabs button { position: relative; flex-direction: column; gap: 0; padding: 4px 6px 5px; line-height: 1.2; }
+.warrior-tabs .lock { display: none; position: absolute; top: -8px; right: -5px; width: 20px; height: 20px; }
+.warrior-tabs .unknown .lock { display: block; }
+/* What hasn't been learned yet is a dark outline. */
+.warrior-tabs .unknown canvas, #spear-plan.unknown canvas { filter: brightness(0); opacity: .55; }
+.tool-path .unknown canvas { filter: brightness(0); opacity: .5; }
+#spear-plan { display: grid; grid-template-columns: 104px 1fr; align-items: center; gap: 4px 12px; }
+#spear-plan[hidden], .unlearned [data-ladder] { display: none; }
+#spear-plan canvas { width: 104px; height: 104px; }
+#spear-plan h3 { font-size: 18px; line-height: 1.2; }
+#spear-plan p { line-height: 1.25; }
+#spear-plan .button { grid-column: 1 / -1; }
+.gear-name .shared { color: var(--muted); font-size: 13px; }
 .train-card { display: grid; grid-template-columns: 78px 1fr; align-items: center; gap: 2px 10px; margin-top: 8px; padding: 9px 11px 11px; border: 2px solid var(--line); border-radius: 12px; background: var(--card); }
 .train-card canvas { grid-row: 1 / 3; width: 78px; height: 78px; }
 .train-card h3 { font-size: 18px; line-height: 1.2; }
@@ -671,6 +697,8 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   .squad-count { right: auto; left: calc(var(--left) + var(--right) + 182px - 100vw); bottom: 0; height: 38px; padding: 0 9px 0 4px; }
   .squad-count canvas { width: 32px; height: 32px; }
   .squad-count b { font-size: 16px; }
+  .squad-count:not(:has([hidden])) { gap: 5px; }
+  .squad-count:not(:has([hidden])) canvas { width: 27px; height: 27px; }
   .sheet, #build-menu, #placement-panel, #help { left: 0; right: 0; width: auto; max-width: none; border-width: 3px 0 0; border-radius: 18px 18px 0 0; }
   .sheet { bottom: calc(var(--above-nav) - 1px); max-height: calc(100% - var(--above-nav) - var(--top) - 42px); padding: 12px 14px; }
   #placement-panel { bottom: 0; padding-bottom: calc(var(--bottom) + 4px); }
@@ -688,7 +716,8 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   .build-card canvas { width: 76px; height: 55px; }
   .build-card .cost { gap: 3px; font-size: 12.5px; }
   .build-card .cost .icon { width: 15px; height: 15px; }
-  .warrior-tabs button { padding: 0 4px; font-size: 14px; }
+  .warrior-tabs { gap: 4px; }
+  .warrior-tabs button { padding: 0 3px; font-size: 13px; }
   .train-card { grid-template-columns: 62px 1fr; gap: 2px 6px; }
   .train-card canvas { width: 62px; height: 62px; }
   .stats { gap: 0 9px; }
@@ -754,6 +783,7 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   .squad-split p { margin-bottom: 2px; font-size: 13px; line-height: 1; }
   .squad-switch div { height: 26px; }
   .warrior-tabs { margin-top: 0; }
+  .warrior-tabs .lock { top: 2px; right: 2px; }
   .warrior-tabs button { min-height: 44px; font-size: 14px; }
   .warrior-tabs canvas { display: none; }
   .train-card { margin-top: 6px; padding: 6px 10px 8px; }
@@ -776,6 +806,10 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   .squad-count { gap: 4px; padding: 0 5px 0 1px; }
   .squad-count canvas { width: 26px; height: 26px; }
   .squad-count b { font-size: 14px; }
+  .squad-count:not(:has([hidden])) { gap: 2px; }
+  .squad-count:not(:has([hidden])) span { gap: 0; }
+  .squad-count:not(:has([hidden])) canvas { width: 20px; height: 20px; }
+  .squad-count:not(:has([hidden])) b { font-size: 13px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#6b4a35">
   <link rel="icon" href="data:,">
   <title>Root and Crown</title>
-  <link rel="stylesheet" href="style.css?v=3de469ba">
-  <script src="game.js?v=62980ac9" defer></script>
+  <link rel="stylesheet" href="style.css?v=6651cdee">
+  <script src="game.js?v=7e821489" defer></script>
 </head>
 <body>
   <main class="game" aria-label="Root and Crown">
@@ -154,6 +154,7 @@
       </div>
       <div id="squad-count" class="squad-count" role="img" hidden>
         <span><canvas data-face="swordsman"></canvas><b data-count="swordsman"></b></span>
+        <span hidden><canvas data-face="spearman"></canvas><b data-count="spearman"></b></span>
         <span><canvas data-face="archer"></canvas><b data-count="archer"></b></span>
       </div>
     </div>
@@ -199,22 +200,23 @@
       <section id="barracks-panel" hidden>
         <div id="barracks-empty">
           <canvas id="barracks-picture" width="208" height="150" aria-hidden="true"></canvas>
-          <p>Build a barracks to train villagers as swordsmen and archers.</p>
+          <p>Build a barracks to train villagers as warriors.</p>
           <button id="barracks-build" class="button go" type="button">Open Build</button>
         </div>
         <div id="barracks-ready">
           <div id="train-view">
             <div id="squad-split" class="squad-split">
-              <p><span data-split-count="swordsman"></span><span id="squad-total"></span><span data-split-count="archer"></span></p>
+              <p><span data-split-count="swordsman"></span><span id="squad-total"></span><span class="spear-part" data-split-count="spearman" hidden></span><span data-split-count="archer"></span></p>
               <div class="squad-switch">
                 <button class="button" type="button" data-switch="swordsman">+</button>
-                <div aria-hidden="true"><span data-split="swordsman"></span><span data-split="archer"></span></div>
+                <div aria-hidden="true"><span data-split="swordsman"></span><span data-split="spearman"></span><span data-split="archer"></span></div>
+                <button class="button spear-part" type="button" data-switch="spearman" hidden>+</button>
                 <button class="button" type="button" data-switch="archer">+</button>
               </div>
             </div>
             <div id="home-guard" role="group" aria-label="Who follows the King and who guards the village" hidden>
-              <output data-marching="swordsman" aria-label="Swordsmen in the King's squad"></output><span><span class="icon crown" aria-hidden="true"></span>King's squad</span><output data-marching="archer" aria-label="Archers in the King's squad"></output>
-              <span class="pill" data-guard="swordsman"><button type="button" data-change="-1" aria-label="One fewer swordsman at home">−</button><output></output><button type="button" data-change="1" aria-label="One more swordsman at home">+</button></span><span><span class="icon army" aria-hidden="true"></span>Home guard</span><span class="pill" data-guard="archer"><button type="button" data-change="-1" aria-label="One fewer archer at home">−</button><output></output><button type="button" data-change="1" aria-label="One more archer at home">+</button></span>
+              <output data-marching="swordsman" aria-label="Swordsmen in the King's squad"></output><span><span class="icon crown" aria-hidden="true"></span>King's squad</span><output class="spear-part" data-marching="spearman" aria-label="Spearmen in the King's squad" hidden></output><output data-marching="archer" aria-label="Archers in the King's squad"></output>
+              <span class="pill" data-guard="swordsman"><button type="button" data-change="-1" aria-label="One fewer swordsman at home">−</button><output></output><button type="button" data-change="1" aria-label="One more swordsman at home">+</button></span><span><span class="icon army" aria-hidden="true"></span>Home guard</span><span class="pill spear-part" data-guard="spearman" hidden><button type="button" data-change="-1" aria-label="One fewer spearman at home">−</button><output></output><button type="button" data-change="1" aria-label="One more spearman at home">+</button></span><span class="pill" data-guard="archer"><button type="button" data-change="-1" aria-label="One fewer archer at home">−</button><output></output><button type="button" data-change="1" aria-label="One more archer at home">+</button></span>
             </div>
             <div class="training-row">
               <p id="training-empty"></p>
@@ -224,6 +226,16 @@
             <div class="train-card" data-train="swordsman">
               <canvas data-warrior-face="swordsman" aria-hidden="true"></canvas>
               <h3>Swordsmen</h3>
+              <dl class="stats">
+                <div><dt>Health</dt><dd data-stat="health"></dd></div>
+                <div><dt>Attack</dt><dd data-stat="attack"></dd></div>
+                <div><dt>Defense</dt><dd data-stat="defense"></dd></div>
+              </dl>
+              <button class="button go" type="button"><span class="train-label">Train</span> <span class="cost"></span></button>
+            </div>
+            <div class="train-card spear-part" data-train="spearman" hidden>
+              <canvas data-warrior-face="spearman" aria-hidden="true"></canvas>
+              <h3>Spearmen</h3>
               <dl class="stats">
                 <div><dt>Health</dt><dd data-stat="health"></dd></div>
                 <div><dt>Attack</dt><dd data-stat="attack"></dd></div>
@@ -246,8 +258,14 @@
           <div id="renown" hidden><strong>Renown</strong><span class="pips" aria-hidden="true"></span><small></small><output aria-label="Renown toward the next rank"></output></div>
           <div class="warrior-tabs" role="group" aria-label="Whose gear">
             <button type="button" data-warrior-tab="swordsman" aria-pressed="true"><canvas data-warrior-face="swordsman" aria-hidden="true"></canvas>Swordsmen</button>
+            <button type="button" data-warrior-tab="spearman" aria-pressed="false"><canvas data-warrior-face="spearman" aria-hidden="true"></canvas>Spearmen<span class="icon lock" aria-hidden="true"></span></button>
             <button type="button" data-warrior-tab="archer" aria-pressed="false"><canvas data-warrior-face="archer" aria-hidden="true"></canvas>Archers</button>
             <button type="button" data-warrior-tab="king" aria-pressed="false"><canvas data-warrior-face="king" aria-hidden="true"></canvas>King</button>
+          </div>
+          <div id="spear-plan" class="gear-card" hidden>
+            <canvas data-warrior-face="spearman" aria-hidden="true"></canvas>
+            <div><h3></h3><p></p></div>
+            <button id="learn-spearman" class="button go new-tool" type="button"><span><b></b></span><span class="cost"></span></button>
           </div>
           <div id="king-stats" class="train-card" hidden>
             <canvas data-warrior-face="king" aria-hidden="true"></canvas>
@@ -264,7 +282,7 @@
             <p class="iron-note" hidden>Win iron from camps and ore veins.</p>
           </div>
           <div class="gear-card" data-ladder="armor">
-            <div class="gear-name"><strong></strong></div>
+            <div class="gear-name"><strong></strong><small class="shared" hidden>Shared with swordsmen</small></div>
             <ol class="tool-path" aria-hidden="true"></ol>
             <button class="button go" type="button" data-upgrade="armor"><span><b></b><small></small></span><span class="cost"></span></button>
             <p class="iron-note" hidden>Win iron from camps and ore veins.</p>

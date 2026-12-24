@@ -137,7 +137,7 @@ Keep them few. A popup has about five words, a goal's line about eight, and a ro
 
 Build a barracks and approach it, then tap **Train warriors** (or press G anywhere). Pick Swordsmen or Archers and tap **Train** to queue a villager without a job or one who picked their own, even in the middle of work. Training takes 10 seconds after the villager reaches the barracks; queued villagers train one at a time per barracks. When everyone has a job the player gave them, the order claims the next villager on the way, or the button becomes **Recruit and train** and recruits one for it, for 25 food in all (`trainingOffer`). A waiting order goes to whoever is free first (`enlistTrainees`). The line shows who is training now, then how many swordsmen and archers wait. Tapping one of these cancels a warrior and returns the 15 food. The buttons themselves say what is missing, and the line has a fixed height, so the menu never moves under a finger. The timer and queue count appear over the barracks. Training costs 15 food and becoming a warrior is permanent.
 
-A warrior can switch between swordsman and archer with the **+** at either end of the squad bar in the Warriors menu. It is free and instant. It works anywhere except during a fight. Upgrades belong to the job, so a switched warrior uses the new job's gear at once. They keep the same share of health, so switching never heals (`switchWarrior`). The town hall shows the number of workers, idle villagers, warriors, and trainees.
+A warrior can switch to another kind with the **+** under that kind in the squad bar of the Warriors menu; the largest other kind gives one up (`otherJob`). It is free and instant. It works anywhere except during a fight. Upgrades belong to the job, so a switched warrior uses the new job's gear at once. They keep the same share of health, so switching never heals (`switchWarrior`). The town hall shows the number of workers, idle villagers, warriors, and trainees.
 
 Follow makes warriors escort the King and fight nearby enemies; Retreat immediately stops squad attacks and keeps them following without re-engaging. Select Follow to fight again. Near a town hall or outpost, Defend posts the warriors around its campfire clearing: they stay when the King leaves, heal there, and fight only enemies that come within `GUARD_RANGE` of it. Follow, Retreat or an order to fight calls them away. A boar roams a territory southeast of town. Defeating it adds 15 food at once; after it or the wildcat falls, a boar, a wildcat or two or three weasels appear somewhere else near home after 3–5 minutes of active play, out of view (`returningNearHome`). The first boar and wildcat always wait where the goals lead. Villager warriors die permanently; the King returns to town with surviving warriors and no resource penalty for this test. Refreshing resets the settlement.
 
@@ -162,6 +162,8 @@ A hit takes the attacker's attack minus the target's defense, and never less tha
 | Bear | 550 | 45 | 10 |
 
 Archers stand still to shoot, step back after being hit, and shoot more slowly when an enemy is close, so they need swordsmen in front.
+
+Spearmen (`FIGHTERS.spearman`: 120 health, 13 attack, 3 defense) stand between the two and strike from behind the swordsmen (`SPEAR_REACH`). They do 10 more attack (`BIG_BONUS`) against big targets: boars, bears, porcupines and chieftains (`isBig`), and go for those first. They have a spear ladder of their own and share the swordsmen's armor ladder.
 
 Notices appear under the resource bar, so they don't cover the action. An open goal folds to its title while one shows, and hides during a fight. Hover labels and the tree and rock buttons wait until the King stops (`QUIET_SECONDS`), though their keys work on the move. Small news, such as a delivery or a new villager, floats up where it happens, and so does the reason an order didn't work, over the King. A band across the screen marks a beaten camp and a new outpost or town hall (`showBanner`).
 
@@ -276,9 +278,19 @@ Rewards and strengths are guesses to tune in play: `EVENT_EVERY`, `EVENT_SECONDS
 
 Every group of enemies beaten earns Renown: 1 for wild animals, 2 for a camp, an ore vein, lost villagers or a fight event. Raiders in New game plus earn none. At 4, 9, 15 and 22 (`RENOWN_RANKS`) all warriors gain 1 attack or 1 defense, new ones included, so it outlasts a lost squad. Enemies don't grow to match. In scripted fights all four ranks together cut the losses at a camp by about half, and twice as much was too easy. The Upgrades tab shows it, and a banner announces a rank once the fight is over. A village saved before there was Renown gets it for what it had beaten.
 
+### Things to smash, and drops
+
+About 40 crates and barrels lie in 14 heaps (`CRATE_HEAPS`) beside the ways between camps (`placeCrates`). When the King comes near, one warrior for each runs over and breaks it (`chooseSmashes`, `smashOn`), but never during a fight. Abandoned carts and the tents of beaten camps break the same way, and a King without warriors opens crates and carts himself. Each crate holds a little food, wood or iron (`CRATE_LOOT`), 40 iron in all. A camp's loot is shared out among its tents, so its total is unchanged. Smashing gives no Renown.
+
+What comes out lies on the ground and flies to the King when he is near (`updatePickups`). Whatever he leaves comes home by itself, in full, after 20 seconds, and the loot of tents still standing after 30, so nothing is ever lost. A saved village counts loose loot as delivered (`withLooseLoot`), and remembers broken crates and torn tents. A village saved before there were crates gets them all.
+
+### Plans
+
+Two plans are won at camps (`plans`). The larger rat camp has the one for spearmen, who are then learned in the Upgrades menu for 100 wood and 10 iron. The larger raccoon village has the one for steel, the fifth tool of every warrior ladder. Until then the menu shows them as dark outlines and says who has the plan. A plan counts as found once its camp is beaten, in older saves too, and a village that already owns steel knows it.
+
 ### Upgrades and the bear
 
-The Warriors menu trains swordsmen and archers and shows their stats. The Upgrades menu, with its own main button (or press U), shows the gear of swordsmen, archers or the King, starting with swordsmen each time. Swordsmen and archers each have a weapon ladder and an armor ladder, and an upgrade applies to every warrior of that kind. A ladder has five tools with three small levels each: buy all three levels, then the next tool. Each level adds 1 point and each new tool starts 5 points above the last one's start. Weapons add attack; armor adds defense. Each King instead has three levels of his own gear: antlers for the Stag, a war banner for the Wolf, flight feathers for the Owl. The second costs 200 wood and 40 stone, the third 400 wood and 80 stone, and each raises his boost.
+The Warriors menu trains swordsmen, archers and, once learned, spearmen, and shows their stats. The Upgrades menu, with its own main button (or press U), shows the gear of swordsmen, spearmen, archers or the King, starting with swordsmen each time. Swordsmen and archers each have a weapon ladder and an armor ladder, and an upgrade applies to every warrior of that kind. A ladder has five tools with three small levels each: buy all three levels, then the next tool. Each level adds 1 point and each new tool starts 5 points above the last one's start. Weapons add attack; armor adds defense. Each King instead has three levels of his own gear: antlers for the Stag, a war banner for the Wolf, flight feathers for the Owl. The second costs 200 wood and 40 stone, the third 400 wood and 80 stone, and each raises his boost.
 
 | Tool | Buying the tool | Its three levels |
 | --- | --- | --- |
@@ -288,7 +300,7 @@ The Warriors menu trains swordsmen and archers and shows their stats. The Upgrad
 | Fourth | 20 iron | 100, 110, 120 wood |
 | Fifth | 40 iron | 100, 120, 140 wood |
 
-The third, fourth and fifth tools cost only iron, so a won raid pays for the next tool on its own. Iron comes only from raiding enemy settlements, so each one pays for the gear the next calls for: the rat camps for bronze, the smaller raccoon village for iron weapons and the larger one for steel weapons, with 70 iron to spare, counting the two small camps. The resource bar shows iron from the first piece on.
+The third, fourth and fifth tools cost only iron, so a won raid pays for the next tool on its own. Iron comes from raiding enemy settlements, with a little more from ore veins and crates, so each one pays for the gear the next calls for: the rat camps for bronze, the smaller raccoon village for iron weapons and the larger one for steel weapons, with 70 iron to spare, counting the two small camps. The resource bar shows iron from the first piece on.
 
 A bear lives in a den in the northeast. It has 550 health, 45 attack and 10 defense, so better weapons matter more than numbers. It rests back to full health when left alone, awards 60 food, and stays defeated for the rest of that village. After the bear, the guided goals are to clear the other settlements from nearest to farthest. The hint for each of the farther ones gives its direction from the town hall.
 
