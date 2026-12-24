@@ -597,10 +597,10 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 #perk-list[hidden] { display: none; }
 #perk-list .perk { padding: 7px 10px; border: 2px solid var(--line); }
 #perk-list .icon { width: 30px; height: 30px; }
-#plus-switch { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; margin-top: 10px; padding: 8px 12px; border: 2px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink); text-align: left; line-height: 1.25; }
-#plus-switch[hidden] { display: none; }
-#plus-switch strong { display: block; font-family: var(--title); font-size: 17px; }
-#plus-switch small { font-size: 14px; font-weight: 600; }
+.option-switch { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; margin-top: 10px; padding: 8px 12px; border: 2px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink); text-align: left; line-height: 1.25; }
+.option-switch[hidden] { display: none; }
+.option-switch strong { display: block; font-family: var(--title); font-size: 17px; }
+.option-switch small { font-size: 14px; font-weight: 600; }
 #replace-note { margin-top: 14px; }
 #replace-note .button { margin-top: 10px; padding: 0 16px; }
 .king-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; margin-top: 16px; }
@@ -805,7 +805,9 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   #perk-choices .perk { flex-direction: column; align-items: flex-start; gap: 6px; }
   #perk-list { grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; }
   .king-options { margin-top: 8px; }
-  #plus-switch { min-height: 44px; margin-top: 8px; padding: 5px 12px; }
+  .option-switch { min-height: 44px; margin-top: 8px; padding: 5px 12px; }
+  .switch-row { display: flex; gap: 8px; }
+  .switch-row .option-switch { flex: 1; }
   .staffing-controls > div { min-height: 54px; margin-top: 6px; }
   .staffing-controls > div:first-child { margin-top: 0; }
   .idle-strip { align-items: flex-start; flex-wrap: wrap; }

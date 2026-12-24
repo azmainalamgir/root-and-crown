@@ -155,6 +155,24 @@ const openingProgress = {
   sawJobs: false,
 };
 let openingDismissed = false;
+// The tutorial is the goals and hints that teach the basics. It starts on, and off for a player who has won before. The choice
+// belongs to the player, not to one village. New game plus never has it.
+const TUTORIAL_KEY = "root-and-crown-tutorial";
+let tutorial = false;
+function setTutorial(on) {
+  tutorial = on && !PLUS;
+  for (const button of document.querySelectorAll(".tutorial-switch")) {
+    button.hidden = PLUS;
+    button.setAttribute("aria-checked", String(tutorial));
+  }
+}
+function toggleTutorial() {
+  setTutorial(!tutorial);
+  try { localStorage.setItem(TUTORIAL_KEY, tutorial ? "on" : "off"); } catch { /* it holds until the page closes */ }
+  openingStep = ""; goalRest = null;
+  refreshOpeningGuide();
+  needsDraw = true;
+}
 let openingShown = "";
 
 let openingStep = "";
@@ -259,6 +277,7 @@ function squadHurt() {
 }
 // Fights ask for a big enough squad in good health.
 function squadBlocker(size) {
+  if (!tutorial) return null;
   const squad = workers.filter(isWarrior);
   return squad.length < size ? { text: size === 1 ? "You have no warriors." : `You have ${squad.length} of ${size} warriors.`, ...openTrainingMenu } : null;
 }
@@ -388,7 +407,7 @@ document.querySelector("#opening-action").addEventListener("click", () => {
   refreshOpeningGuide();
 });
 // The camps after the second one are a long walk. Whoever has beaten one of them anyway doesn't need the advice.
-const spearGoal = () => ({ title: learned.spearman ? "Train a spearman" : "Learn to train spearmen", blocker: spearmanBlocker, hint: "Strong against boars, bears and chieftains." });
+const spearGoal = () => ({ basic: true, title: learned.spearman ? "Train a spearman" : "Learn to train spearmen", blocker: spearmanBlocker, hint: "Strong against boars, bears and chieftains." });
 const dockGoal = () => ({ title: "Build a Dock", waypoint: () => ({ x: riverX(DOCK_GOAL_Y), y: DOCK_GOAL_Y }), blocker: () => buildingBlocker("Dock", "dock"),
   hint: "Boats are fast. Build it on the riverbank." });
 // Before the badgers there is time to roam. Nobody has to.
@@ -420,32 +439,33 @@ function refreshOpeningGuide() {
   if (workers.some(fox => fox.assignment === "spearman")) done.spearman = true;
   if (done.ratCamp && !done.quarry && resources.stone < SHORT_OF_STONE) done.needsQuarry = true;
   const fighters = workers.filter(isWarrior).length;
-  // `passes` marks goals that show the player has moved on: reaching one drops every goal before it.
+  // `passes` marks goals that show the player has moved on: reaching one drops every goal before it. `basic` ones are the
+  // tutorial, and are left out without it.
   const steps = [
-    { done: done.recruited, title: "Recruit a villager", blocker: recruitBlocker,
+    { basic: true, done: done.recruited, title: "Recruit a villager", blocker: recruitBlocker,
       hint: "More hands, more supplies." },
-    { done: done.gaveJob, title: "Give a villager a job", blocker: jobBlocker,
+    { basic: true, done: done.gaveJob, title: "Give a villager a job", blocker: jobBlocker,
       hint: "They find work, but your word comes first." },
-    { done: done.secondFarmer, title: done.farm ? "Staff the second farm" : "Build a second farm", blocker: farmBlocker,
+    { basic: true, done: done.secondFarmer, title: done.farm ? "Staff the second farm" : "Build a second farm", blocker: farmBlocker,
       hint: "Each farm needs one villager." },
-    { done: done.cottage, title: "Make room with a cottage", blocker: () => buildingBlocker("Cottage", "cottage"),
+    { basic: true, done: done.cottage, title: "Make room with a cottage", blocker: () => buildingBlocker("Cottage", "cottage"),
       hint: "Room for four more villagers." },
-    { done: done.mill, title: "Build a lumber camp", blocker: () => buildingBlocker("Lumber Camp", "mill"),
+    { basic: true, done: done.mill, title: "Build a lumber camp", blocker: () => buildingBlocker("Lumber Camp", "mill"),
       hint: "Build it by trees, far from home." },
-    { done: done.barracks, passes: true, title: "Build a barracks", blocker: () => buildingBlocker("Barracks", "barracks"),
+    { basic: true, done: done.barracks, passes: true, title: "Build a barracks", blocker: () => buildingBlocker("Barracks", "barracks"),
       hint: "It turns villagers into warriors." },
-    { done: done.twoWarriors, passes: true, title: `Train 2 warriors (${fighters} / 2)`, blocker: trainingBlocker,
+    { basic: true, done: done.twoWarriors, passes: true, title: `Train 2 warriors (${fighters} / 2)`, blocker: trainingBlocker,
       hint: "They stay warriors for good." },
-    { done: done.boar, fights: true, waypoint: () => huntWaypoint("boar"), passes: true, title: "Defeat the boar", blocker: () => squadBlocker(2),
+    { basic: true, done: done.boar, fights: true, waypoint: () => huntWaypoint("boar"), passes: true, title: "Defeat the boar", blocker: () => squadBlocker(2),
       hint: TOUCH ? "Walk up to it. Your warriors attack by themselves." : "Walk up to it, then press Fight." },
-    { ...HEAL_GOAL, done: done.healed, blocker: () => squadBlocker(1) },
-    { done: done.wildcat, fights: true, waypoint: () => huntWaypoint("wildcat"), passes: true, title: "Defeat the wildcat", blocker: () => squadBlocker(2),
+    { ...HEAL_GOAL, basic: true, done: done.healed, blocker: () => squadBlocker(1) },
+    { basic: true, done: done.wildcat, fights: true, waypoint: () => huntWaypoint("wildcat"), passes: true, title: "Defeat the wildcat", blocker: () => squadBlocker(2),
       hint: "If it goes badly, tap Retreat." },
-    { done: done.newWeapon, title: "Make a better weapon", blocker: weaponBlocker,
+    { basic: true, done: done.newWeapon, title: "Make a better weapon", blocker: weaponBlocker,
       hint: "Buy three levels, then the next weapon." },
     { done: done.ratCamp, fights: true, camp: settlements[0], waypoint: () => settlements[0], passes: true, title: "Clear the rat camp", blocker: () => squadBlocker(4),
       hint: "Bring 4 healthy warriors. Win iron." },
-    { done: done.quarry || !done.needsQuarry, title: "Build a quarry", blocker: () => buildingBlocker("Quarry", "quarry"),
+    { basic: true, done: done.quarry || !done.needsQuarry, title: "Build a quarry", blocker: () => buildingBlocker("Quarry", "quarry"),
       hint: "Its stone never runs out." },
     // From here on the player looks for the camps: a goal knows only roughly where its camp lies until the King has seen it.
     ...(PLUS ? campsInOrder() : [
@@ -455,14 +475,15 @@ function refreshOpeningGuide() {
       { ...placesGoal(), done: places().length < PLACES_WANTED || done.skippedPlaces || wonPlaces() >= PLACES_WANTED || Boolean(chosenCamp) || campChoices().some(({ camp }) => camp.kind !== "badger") || !campChoices().length },
       campChoiceGoal(mainCamps[4].cleared),
     ]),
-  ];
+  ].filter(step => tutorial || !step.basic);
   const passed = steps.findLastIndex(step => step.done && step.passes);
-  // The game opens on the woods alone. Goals start once the first wood is home, or with the first step beyond it.
-  const started = done.deliveredWood || done.recruited || done.cottage || done.mill || passed >= 0;
+  // The game opens on the woods alone. In the tutorial, goals start once the first wood is home, or with the first step
+  // beyond it.
+  const started = !tutorial || done.deliveredWood || done.recruited || done.cottage || done.mill || passed >= 0;
   const next = started ? steps.find((step, index) => index > passed && !step.done) : undefined;
   document.querySelector("#show-goals").hidden = !openingDismissed || started && !next;
   openingGuide.hidden = !ruler || openingDismissed || !next;
-  refreshHealingGoal(next?.fights);
+  refreshHealingGoal(tutorial && next?.fights);
   const step = next ? String(steps.indexOf(next) + 1) : "";
   if (openingDismissed) { openingStep = step; goalRest = null; }
   if (openingStep && openingStep !== step && !goalRest) {
@@ -2306,6 +2327,7 @@ const TIP_WORD = TOUCH ? "Tap" : "Click";
 const tipsFit = () => ruler && !flight.airborne && !boat.aboard && !placement && !villageDialog.open && help.hidden && buildMenu.hidden && !inFight();
 function tipKind() {
   if (!tipsFit()) return null;
+  if (!tutorial) return null;
   if (!openingProgress.tappedTree) return "tree";
   return !openingProgress.tappedRock && openingProgress.deliveredWood ? "rock" : null;
 }
@@ -2780,7 +2802,7 @@ function updateJobs() {
     const job = pickJob(fox);
     if (!job) continue;
     takeJob(fox, job);
-    if (!openingProgress.sawJobs && !openingProgress.twoWarriors && isVisible(fox)) floatEvent(fox.x, fox.y - 70, { food: "Off to farm", wood: "Off to chop", stone: "Off to mine" }[job], "#fff5d7", NEWS_SECONDS);
+    if (tutorial && !openingProgress.sawJobs && !openingProgress.twoWarriors && isVisible(fox)) floatEvent(fox.x, fox.y - 70, { food: "Off to farm", wood: "Off to chop", stone: "Off to mine" }[job], "#fff5d7", NEWS_SECONDS);
   }
   // At most one villager a second changes from a job they picked.
   const picked = workers.filter(fox => fox.auto && settled(fox));
@@ -10718,6 +10740,10 @@ function refreshPerks() {
   if (list.childElementCount !== perks.size) list.replaceChildren(...[...perks].map(perk => perkCard(perk, "li")));
 }
 
+let tutorialChoice = null;
+try { tutorialChoice = localStorage.getItem(TUTORIAL_KEY); } catch { /* storage is blocked: as for a new player */ }
+setTutorial(tutorialChoice ? tutorialChoice === "on" : !Object.keys(readWins()).length);
+for (const button of document.querySelectorAll(".tutorial-switch")) button.addEventListener("click", toggleTutorial);
 const plusSwitch = document.querySelector("#plus-switch");
 plusSwitch.addEventListener("click", () => reloadFor(PLUS ? "new" : "new plus"));
 // Once any King has won, the cards that offer the Kings show each one's record, and New game plus can be chosen.
