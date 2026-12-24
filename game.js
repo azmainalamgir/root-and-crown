@@ -70,8 +70,8 @@ const BUILDING_SCALE = 1.2;
 // Gathering speed, warrior attack or flight range is multiplied by it. The King himself doesn't fight, so health is his only stat.
 // These are balance guesses, to tune in play.
 const rulers = {
-  stag: { name: "Stag King", boost: "Gathering speed", gear: ["Mossy antlers", "Leafy antlers", "Golden antlers"], effect: "Villagers chop, mine, farm and walk faster.", gathering: [1.05, 1.08, 1.1], health: 200 },
-  wolf: { name: "Wolf King", boost: "Warrior attack", gear: ["Tattered banner", "Pack banner", "Royal banner"], effect: "Swordsmen and archers hit harder.", might: [1.05, 1.08, 1.1], health: 220 },
+  stag: { name: "Stag King", boost: "Gathering speed", shortBoost: "speed", gear: ["Mossy antlers", "Leafy antlers", "Golden antlers"], effect: "Villagers chop, mine, farm and walk faster.", gathering: [1.05, 1.08, 1.1], health: 200 },
+  wolf: { name: "Wolf King", boost: "Warrior attack", shortBoost: "attack", gear: ["Tattered banner", "Pack banner", "Royal banner"], effect: "Swordsmen and archers hit harder.", might: [1.05, 1.08, 1.1], health: 220 },
   owl: { name: "Owl King", boost: "Flight range", gear: ["Downy feathers", "Swift feathers", "Golden feathers"], effect: "Range is how far he can fly from takeoff. Better feathers shorten or remove the wait after landing.", range: [850, 1100, null], cooldown: [10, 5, 0], health: 160 },
 };
 const deliveryPoint = [townHall.x, townHall.y + 35];
@@ -3233,7 +3233,7 @@ function trayOffer(job, part, name) {
   const ladder = upgrades[job][part], next = nextUpgrade(job, part), fresh = ladder.level === (ladder.levels ?? UPGRADE_LEVELS);
   if (!next) return { tool: ladder.tool, title: gearName(job, part, ladder.tool), gain: "Complete", cost: {} };
   if (next.locked) return { tool: ladder.tool + 1, title: "Steel", gain: "Not found", cost: {}, unknown: true };
-  const gain = part === "emblem" ? `${ruler.boost} ${boostText(ladder.tool + 1)}` : `+${upgradeGain(ladder)} ${part === "weapon" ? "attack" : "defense"}`;
+  const gain = part === "emblem" ? `${boostText(ladder.tool + 1)} ${ruler.shortBoost ?? ""}`.trim() : `+${upgradeGain(ladder)} ${part === "weapon" ? "attack" : "defense"}`;
   return { tool: ladder.tool + fresh, title: fresh ? gearName(job, part, ladder.tool + 1).split(" and ")[0] : name, gain, cost: next.cost, fresh, open: !missingSupplies(next.cost).length };
 }
 function refreshUpgradeTray() {

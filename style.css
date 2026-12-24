@@ -458,27 +458,28 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 /* Swordsmen and archers side by side, spearmen under them. The rows keep their height, so nothing moves as numbers change. */
 #army-line { display: flex; flex: 1; align-items: center; justify-content: space-between; gap: 10px; color: var(--muted); font-size: 14px; font-weight: 700; line-height: 1.15; }
 #army-line[hidden] { display: none; }
-.sheet-header:has(#army-line:not([hidden])) { min-height: 40px; margin-bottom: 6px; }
 .train-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
-.train-card { position: relative; display: grid; grid-template-columns: 32px 1fr auto; align-items: center; gap: 3px 6px; padding: 5px 8px 9px; overflow: hidden; border: 2px solid var(--line); border-radius: 12px; background: var(--card); }
+.train-card { position: relative; display: grid; grid-template-columns: 24px 1fr auto; align-items: center; gap: 1px 5px; padding: 3px 7px 7px; overflow: hidden; border: 2px solid var(--line); border-radius: 11px; background: var(--card); }
 .train-card[hidden] { display: none; }
-.train-card canvas { width: 32px; height: 32px; }
-.train-card h3 { font-size: 16px; line-height: 1.2; }
+.train-card canvas { width: 24px; height: 24px; }
+.train-card h3 { font-size: 15.5px; line-height: 1.2; }
 .army-time { min-width: 27px; font-size: 15px; font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; }
-.army-bar { position: absolute; left: 0; bottom: 0; height: 5px; background: #d99a1c; }
+.army-bar { position: absolute; left: 0; bottom: 0; height: 4px; background: #d99a1c; }
 .army-want { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; }
-.army-want button { display: grid; place-items: center; width: 48px; height: 44px; padding: 0 0 2px; border: var(--outline); border-radius: 12px; background: var(--green); color: #fffbea; font-size: 26px; font-weight: 800; line-height: 1; }
+/* Taps just above and below the buttons count too. */
+.army-want button::after { content: ""; position: absolute; inset: -6px -4px; }
+.army-want button { position: relative; display: grid; place-items: center; width: 50px; height: 36px; padding: 0 0 2px; border: var(--outline); border-radius: 11px; background: var(--green); color: #fffbea; font-size: 25px; font-weight: 800; line-height: 1; }
 @media (hover: hover) { .army-want button:hover:enabled { background: #48702f; } }
 .army-want button:disabled { background: none; color: var(--ink); opacity: .35; }
 .army-want output { min-width: 58px; font-size: 19px; font-weight: 800; text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.train-card.spear-part { grid-column: 1 / -1; grid-template-columns: 32px 1fr auto auto; }
+.train-card.spear-part { grid-column: 1 / -1; grid-template-columns: 24px 1fr auto auto; padding-top: 5px; }
 .train-card.spear-part .army-want { grid-column: 4; gap: 6px; }
 .learn-note, .train-card [data-learn] { display: none; }
 .train-card.learn { grid-template-columns: 40px 1fr; border: var(--outline); background: #fff1bd; }
 .train-card.learn :is(.army-time, .army-bar, .army-want) { display: none; }
 .train-card.learn canvas { grid-row: 1 / 3; width: 40px; height: 40px; }
 .train-card.learn .learn-note { display: block; grid-column: 2 / -1; align-self: start; font-size: 14px; line-height: 1.2; }
-.train-card.learn [data-learn] { display: flex; grid-column: 1 / -1; justify-content: space-between; min-height: 44px; }
+.train-card.learn [data-learn] { display: flex; grid-column: 1 / -1; justify-content: space-between; min-height: 42px; margin-top: 3px; }
 .train-card .new-tool { background: var(--gold); color: var(--ink); }
 #king-stats { grid-template-columns: 78px 1fr; gap: 0 8px; margin-top: 8px; }
 #king-stats canvas { grid-row: 1 / 3; width: 78px; height: 78px; }
@@ -487,17 +488,25 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 .train-price { display: flex; align-items: center; gap: 4px; flex: none; color: var(--muted); font-size: 14px; font-weight: 700; }
 .train-price .icon { width: 19px; height: 19px; }
 /* Every next upgrade in a low tray, under the warrior it is for, with the game running above it. */
-#upgrade-tray { position: absolute; z-index: 4; left: var(--left); bottom: var(--above-nav); width: 430px; padding: 8px 12px 10px; border: var(--outline); border-radius: 18px; background: var(--parchment); }
+#upgrade-tray { position: absolute; z-index: 4; left: var(--left); bottom: var(--above-nav); width: 430px; padding: 6px 12px 9px; border: var(--outline); border-radius: 18px; background: var(--parchment); }
 #upgrade-tray[hidden] { display: none; }
-/* The close button sits on the tray's edge, so it takes no room inside. */
-#tray-close { position: absolute; top: -24px; right: 10px; width: 44px; height: 40px; border: var(--outline); background: var(--parchment); }
-.sheet-header:has(#army-line:not([hidden])) .close-button { position: relative; width: 40px; height: 36px; }
-#tray-close::after, .sheet-header:has(#army-line:not([hidden])) .close-button::after { content: ""; position: absolute; inset: -5px; }
+/* The close button is a tab on top of the tray, so it takes no room inside. */
+#tray-close { position: absolute; top: -36px; right: 14px; width: 46px; height: 34px; border: var(--outline); border-bottom: 0; border-radius: 11px 11px 0 0; background: var(--parchment); }
+#tray-close::after { content: ""; position: absolute; inset: -5px; }
+/* The Train menu does the same, with its title, what the army waits for and the price on one low line. */
+@media (min-height: 471px) {
+  #village-dialog:has(#army-line:not([hidden])) { padding: 6px 12px 9px; overflow: visible; }
+  .sheet-header:has(#army-line:not([hidden])) { min-height: 26px; margin-bottom: 4px; }
+  .sheet-header:has(#army-line:not([hidden])) h2 { font-size: 18px; line-height: 1.2; }
+  .sheet-header:has(#army-line:not([hidden])) .close-button { position: absolute; top: -36px; right: 14px; width: 46px; height: 34px; border: var(--outline); border-bottom: 0; border-radius: 11px 11px 0 0; background: var(--parchment); }
+  .sheet-header:has(#army-line:not([hidden])) .close-button::after { content: ""; position: absolute; inset: -5px; }
+  .sheet-header:has(#army-line:not([hidden])) + .village-notice span { top: -82px; right: 64px; min-height: 26px; }
+}
 .tray-groups { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
-.tray-groups h3 { grid-row: 1; display: flex; flex-direction: column; align-items: center; font-size: 14px; line-height: 1.15; }
-.tray-groups h3 canvas { width: 34px; height: 34px; margin-bottom: 1px; }
-.tray-groups button { display: grid; grid-template-columns: 28px auto; align-content: center; align-items: center; justify-content: center; gap: 1px 5px; min-height: 56px; padding: 3px; border: var(--outline); border-radius: 11px; background: var(--card); color: var(--ink); }
-.tray-groups button canvas { width: 28px; height: 28px; }
+.tray-groups h3 { grid-row: 1; display: flex; align-items: center; justify-content: center; gap: 1px; margin-bottom: -2px; font-size: 13px; line-height: 1.15; }
+.tray-groups h3 canvas { flex: none; width: 20px; height: 20px; }
+.tray-groups button { display: grid; grid-template-columns: 26px auto; align-content: center; align-items: center; justify-content: center; gap: 0 5px; min-height: 48px; padding: 1px 3px 2px; border: var(--outline); border-radius: 11px; background: var(--card); color: var(--ink); }
+.tray-groups button canvas { width: 26px; height: 26px; }
 .tray-groups small { grid-column: 1 / -1; font-size: 13.5px; font-weight: 700; line-height: 1.15; }
 .tray-groups .cost { flex-direction: column; align-items: flex-start; gap: 0; font-size: 14px; line-height: 1.1; }
 .tray-groups .cost .icon { width: 16px; height: 16px; }
@@ -757,7 +766,6 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   .squad-actions .button { position: relative; min-height: 38px; padding: 0 3px; }
   .squad-actions .button, .squad-actions:has([data-squad="defend"]:not([hidden])) .button { font-size: 13px; }
   .sheet, #build-menu, #placement-panel, #help { left: 0; right: 0; width: auto; max-width: none; border-width: 3px 0 0; border-radius: 18px 18px 0 0; }
-  .sheet:has(#army-line:not([hidden])) { padding: 7px 12px 10px; }
   .sheet { bottom: calc(var(--above-nav) - 1px); max-height: calc(100% - var(--above-nav) - var(--top) - 30px); padding: 12px 14px; }
   #placement-panel { bottom: 0; padding-bottom: calc(var(--bottom) + 4px); }
   #help { inset: auto 0 calc(var(--above-nav) - 1px); }
@@ -778,7 +786,7 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   .build-card .cost .icon { width: 15px; height: 15px; }
   .warrior-tabs { gap: 4px; }
   .warrior-tabs button { padding: 0 3px; font-size: 13px; }
-  .train-card { padding: 5px 5px 9px; }
+  .train-card { padding: 3px 5px 7px; }
   .train-card h3 { font-size: 15px; }
   .train-cards > .train-card:not(.spear-part) { grid-template-columns: 1fr auto; }
   .train-cards > .train-card:not(.spear-part) > canvas { display: none; }
@@ -786,6 +794,7 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   .army-want output { min-width: 0; font-size: 16px; }
   #army-line { font-size: 13px; }
   .tray-groups h3 { font-size: 12.5px; }
+  .tray-groups h3 canvas { display: none; }
   .tray-groups small { font-size: 12px; }
   .tray-groups .cost { font-size: 12.5px; }
   .tray-groups .cost .icon { width: 14px; height: 14px; }
@@ -850,7 +859,7 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   .sheet-header:has(#army-line:not([hidden])) { flex-wrap: wrap; row-gap: 2px; }
   #army-line { order: 1; flex-basis: 100%; min-height: 20px; justify-content: flex-start; }
   .three .train-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .three .train-card.spear-part { grid-column: auto; grid-template-columns: 32px 1fr auto; }
+  .three .train-card.spear-part { grid-column: auto; grid-template-columns: 24px 1fr auto; padding-top: 3px; }
   .three .train-card.spear-part .army-want { grid-column: 1 / -1; }
   .queue li:first-child canvas { display: none; }
   .queue li:first-child button { padding: 6px 2px 0 6px; }
