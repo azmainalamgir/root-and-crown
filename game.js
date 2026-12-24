@@ -1639,8 +1639,8 @@ function artworkPoints(item) {
   const art = getScenerySprite(item);
   if (!art.points) {
     art.points = [];
-    for (let y = 0; y < art.sprite.height; y += 4) for (let x = 0; x < art.sprite.width; x += 4) {
-      if (art.opacity[y * art.sprite.width + x] > 160) art.points.push([x - art.originX, y - art.originY]);
+    for (let y = 0; y < art.artHeight; y += 4) for (let x = 0; x < art.artWidth; x += 4) {
+      if (art.opacity[y * art.artWidth + x] > 160) art.points.push([x - art.originX, y - art.originY]);
     }
   }
   const size = item.size || 1;
@@ -2174,7 +2174,7 @@ function drawLeaving(paint, item) {
   } else if (item.enemy) {
     paint.translate(item.away.x * slowing, item.away.y * slowing - liftOf(item.enemy));
     drawEnemy(paint, item.enemy);
-  } else if (item.sprite) paint.drawImage(item.sprite, -item.originX * item.size, -item.originY * item.size, item.sprite.width * item.size, item.sprite.height * item.size);
+  } else if (item.sprite) paint.drawImage(item.sprite, -item.originX * item.size, -item.originY * item.size, item.artWidth * item.size, item.artHeight * item.size);
   else drawRock(paint, item.size);
   paint.restore();
 }
@@ -8212,16 +8212,38 @@ function drawKeep(paint, taken = false) {
     outlined(paint, deep, [[side * 66 - 14, -21], [side * 66 + 14, -21], [side * 66 + 8, -9], [side * 66 - 8, -9]]);
   }
 }
+// Scenery is painted at this many pixels to a unit of the map, so that it stays sharp when a phone or a big screen enlarges it.
+const SCENERY_DENSITY = 2.5;
+function sceneryCanvas(width, height) {
+  const surface = document.createElement("canvas");
+  surface.width = width * SCENERY_DENSITY; surface.height = height * SCENERY_DENSITY;
+  const paint = surface.getContext("2d");
+  paint.scale(SCENERY_DENSITY, SCENERY_DENSITY);
+  return { surface, paint };
+}
+// The artwork, with its size on the map: `sprite` itself has more pixels than that.
 function getScenerySprite(item) {
   const key = artKey(item);
   if (scenerySprites.has(key)) return scenerySprites.get(key);
-  const sprite = document.createElement("canvas");
   const originX = item.kind.endsWith("keep") ? 200 : 104;
   const originY = item.kind.endsWith("keep") ? 318 : 152;
-  sprite.width = originX * 2;
-  sprite.height = originY + 32;
-  const paint = sprite.getContext("2d");
+  const artWidth = originX * 2, artHeight = originY + 32;
+  const { surface: sprite, paint } = sceneryCanvas(artWidth, artHeight);
   paint.translate(originX, originY);
+  paintScenery(paint, item);
+  // Sample the painted silhouette, including transparent gaps between fence posts. One sample per unit of the map is enough.
+  const small = document.createElement("canvas");
+  small.width = artWidth; small.height = artHeight;
+  const sampler = small.getContext("2d", { willReadFrequently: true });
+  sampler.translate(originX, originY);
+  paintScenery(sampler, item);
+  const pixels = sampler.getImageData(0, 0, artWidth, artHeight).data;
+  const opacity = Uint8Array.from({ length: artWidth * artHeight }, (_, index) => pixels[index * 4 + 3]);
+  const artwork = { sprite, artWidth, artHeight, originX, originY, opacity };
+  scenerySprites.set(key, artwork);
+  return artwork;
+}
+function paintScenery(paint, item) {
   if (item.side < 0) paint.scale(-1, 1);
   const country = COUNTRY_ART.has(item.kind) ? countryOf(item) : "", leaves = leavesIn(country);
   groundShade = country ? COUNTRIES[country].shade : GRASS_SHADE;
@@ -8252,12 +8274,6 @@ function getScenerySprite(item) {
     case "rampart across": case "rampart down": case "rampart post": case "rampart tower": drawRampart(paint, item.kind.slice(8)); break;
   }
   groundShade = GRASS_SHADE;
-  // Sample the painted silhouette, including transparent gaps between fence posts.
-  const pixels = paint.getImageData(0, 0, sprite.width, sprite.height).data;
-  const opacity = Uint8Array.from({ length: sprite.width * sprite.height }, (_, index) => pixels[index * 4 + 3]);
-  const artwork = { sprite, originX, originY, opacity };
-  scenerySprites.set(key, artwork);
-  return artwork;
 }
 // The village's own tower: a stone foot, a boarded platform and a green roof, with an archer looking out.
 function drawTower(paint) {
@@ -8289,6 +8305,7 @@ function getBrokenSprite(item) {
   paint.globalCompositeOperation = "source-atop";
   paint.fillStyle = "rgba(58,40,44,.5)";
   paint.fillRect(0, 0, broken.width, broken.height);
+  paint.scale(SCENERY_DENSITY, SCENERY_DENSITY);
   paint.translate(originX, originY);
   for (const crack of [[[-34, -66], [-22, -48], [-30, -34], [-14, -14], [-20, 4]], [[30, -74], [20, -56], [32, -42], [22, -22], [30, -4]], [[-4, -92], [6, -74], [-4, -60]]]) {
     line(paint, "#2a1c1c", 4, crack);
@@ -8335,9 +8352,7 @@ function drawOutpost(paint) {
 const resourceHighlights = new Map();
 function getResourceHighlight(kind) {
   if (resourceHighlights.has(kind)) return resourceHighlights.get(kind);
-  const sprite = document.createElement("canvas");
-  sprite.width = 208; sprite.height = 184;
-  const paint = sprite.getContext("2d");
+  const { surface: sprite, paint } = sceneryCanvas(208, 184);
   paint.translate(104, 152);
   if (kind === "tree") {
     // Trace the canopy and trunk, leaving out the painted ground shadow.
@@ -8348,12 +8363,10 @@ function getResourceHighlight(kind) {
   paint.globalCompositeOperation = "source-in";
   paint.fillStyle = "#fffdf5"; paint.fillRect(0, 0, sprite.width, sprite.height);
   // Bake the outline once per resource type to keep the live render inexpensive.
-  const outline = document.createElement("canvas");
-  outline.width = sprite.width; outline.height = sprite.height;
-  const output = outline.getContext("2d");
+  const { surface: outline, paint: output } = sceneryCanvas(208, 184);
   for (let i = 0; i < 8; i++) {
     const angle = i * Math.PI / 4;
-    output.drawImage(sprite, Math.cos(angle) * 2.5, Math.sin(angle) * 2.5);
+    output.drawImage(sprite, Math.cos(angle) * 2.5, Math.sin(angle) * 2.5, 208, 184);
   }
   resourceHighlights.set(kind, outline);
   return outline;
@@ -8361,16 +8374,15 @@ function getResourceHighlight(kind) {
 const buildingHighlights = new Map();
 function getBuildingHighlight(item) {
   if (buildingHighlights.has(artKey(item))) return buildingHighlights.get(artKey(item));
-  const { sprite, opacity } = getScenerySprite(item);
+  const { sprite, artWidth, artHeight } = getScenerySprite(item);
   // The outline follows the building itself, without the faint shadow at its foot.
-  const solid = document.createElement("canvas"), outline = document.createElement("canvas");
-  solid.width = sprite.width; solid.height = sprite.height;
-  const shape = new ImageData(sprite.width, sprite.height);
-  opacity.forEach((value, index) => { shape.data[index * 4 + 3] = value > 80 ? value : 0; });
-  solid.getContext("2d").putImageData(shape, 0, 0);
-  outline.width = sprite.width; outline.height = sprite.height;
-  const paint = outline.getContext("2d");
-  for (let i = 0; i < 8; i++) paint.drawImage(solid, Math.cos(i * Math.PI / 4) * 3, Math.sin(i * Math.PI / 4) * 3);
+  const { surface: solid, paint: shape } = sceneryCanvas(artWidth, artHeight);
+  shape.drawImage(sprite, 0, 0, artWidth, artHeight);
+  const pixels = shape.getImageData(0, 0, solid.width, solid.height);
+  for (let index = 3; index < pixels.data.length; index += 4) if (pixels.data[index] <= 80) pixels.data[index] = 0;
+  shape.putImageData(pixels, 0, 0);
+  const { surface: outline, paint } = sceneryCanvas(artWidth, artHeight);
+  for (let i = 0; i < 8; i++) paint.drawImage(solid, Math.cos(i * Math.PI / 4) * 3, Math.sin(i * Math.PI / 4) * 3, artWidth, artHeight);
   paint.globalCompositeOperation = "source-in";
   paint.fillStyle = "#fffdf5"; paint.fillRect(0, 0, outline.width, outline.height);
   buildingHighlights.set(artKey(item), outline);
@@ -8560,14 +8572,14 @@ function obscuresAnimal(item, animal) {
   const size = item.size || 1;
   const x = (animal.x - item.x) / size + item.originX;
   const y = (animal.y - item.y) / size + item.originY;
-  if (x < -16 || x > item.sprite.width + 16 || y < 0) return false;
+  if (x < -16 || x > item.artWidth + 16 || y < 0) return false;
   for (const height of [9, 23, 36, 48]) {
     const row = Math.floor(y - height / size);
-    if (row < 0 || row >= item.sprite.height) continue;
+    if (row < 0 || row >= item.artHeight) continue;
     for (const offset of [-9, 0, 10]) {
       const column = Math.floor(x + offset / size);
-      if (column < 0 || column >= item.sprite.width) continue;
-      if (item.opacity[row * item.sprite.width + column] > 160) return true;
+      if (column < 0 || column >= item.artWidth) continue;
+      if (item.opacity[row * item.artWidth + column] > 160) return true;
     }
   }
   return false;
@@ -8641,8 +8653,8 @@ function drawWoodsBeyond() {
     for (let column = Math.floor(camera.x / 46) - 1; column * 46 < camera.x + camera.width + 46; column++) {
       const x = (column + .4 + chance(column, row, 20) * .2) * 46, y = (row + .4 + chance(column, row, 21) * .2) * 46;
       if (y <= WORLD.bottom - 5) continue;
-      const { sprite, originX, originY } = getScenerySprite({ kind: "tree", x, y });
-      ctx.drawImage(sprite, x - originX, y - originY);
+      const { sprite, originX, originY, artWidth, artHeight } = getScenerySprite({ kind: "tree", x, y });
+      ctx.drawImage(sprite, x - originX, y - originY, artWidth, artHeight);
     }
   }
 }
@@ -8723,7 +8735,7 @@ function draw(now = 0) {
       const size = item.size || 1;
       if (!resource && source === (hovered?.target.source ?? hovered?.target)) {
         ctx.drawImage(getBuildingHighlight(item), item.x - item.originX * size, item.y - item.originY * size,
-          item.sprite.width * size, item.sprite.height * size);
+          item.artWidth * size, item.artHeight * size);
       }
       // Keep depth order and let the character show through foreground scenery.
       const underConstruction = item.progress < 1 && !item.broken;
@@ -8737,7 +8749,7 @@ function draw(now = 0) {
       if (highlighted) drawResourceHighlight(ctx, item.kind, item.x + jitter, item.y, size);
       ctx.globalAlpha = solidity;
       ctx.drawImage(item.broken ? getBrokenSprite(item) : source.skin ? getScenerySprite({ kind: source.skin, x: item.x, y: item.y }).sprite : item.sprite, item.x + jitter - item.originX * size, item.y - item.originY * size,
-        item.sprite.width * size, item.sprite.height * size);
+        item.artWidth * size, item.artHeight * size);
       ctx.globalAlpha = 1;
     } else {
       ctx.save();
@@ -8856,7 +8868,7 @@ function draw(now = 0) {
     const valid = !placeButton.disabled;
     const art = getScenerySprite(placement);
     ctx.globalAlpha = .72;
-    ctx.drawImage(getPreviewSprite(placement, valid), -art.originX, -art.originY);
+    ctx.drawImage(getPreviewSprite(placement, valid), -art.originX, -art.originY, art.artWidth, art.artHeight);
     ctx.restore();
   }
   // The raider closest to home, or where they are about to appear.
@@ -8892,6 +8904,11 @@ const buildingInfo = {
   dock: { description: "Boat travel", detail: "Gives you a boat, and rafts for your warriors. Build it on a riverbank." },
   barracks: { description: "Train Warriors", detail: "Turns villagers into warriors for good, for 15 food each. Set how many you want, and the village trains them." },
 };
+// A building's artwork in a menu, without the empty strips above and below it.
+function drawBuildingPicture(picture, building) {
+  const { sprite, artWidth } = getScenerySprite(building), density = SCENERY_DENSITY;
+  picture.getContext("2d").drawImage(sprite, 0, 20 * density, artWidth * density, 150 * density, 0, 0, picture.width, picture.height);
+}
 function showBuildings() {
   for (const building of buildings) {
     const button = document.createElement("button");
@@ -8900,9 +8917,8 @@ function showBuildings() {
     button.title = detail;
     button.setAttribute("aria-label", `${building.name}. ${detail} Cost: ${costLabel(building.cost)}`);
     const illustration = document.createElement("canvas");
-    illustration.width = 208; illustration.height = 150; illustration.setAttribute("aria-hidden", "true");
-    const art = getScenerySprite(building).sprite;
-    illustration.getContext("2d").drawImage(art, 0, 20, art.width, 150, 0, 0, 208, 150);
+    illustration.width = 312; illustration.height = 225; illustration.setAttribute("aria-hidden", "true");
+    drawBuildingPicture(illustration, building);
     const info = document.createElement("span"); info.className = "build-card-info";
     const name = document.createElement("strong"); name.textContent = building.name;
     const description = document.createElement("span"); description.className = "build-description"; description.textContent = buildingInfo[building.kind].description;
@@ -8929,8 +8945,7 @@ function showBuildings() {
 }
 document.querySelector("#build-close").addEventListener("click", () => closeBuild(true));
 showBuildings();
-document.querySelector("#barracks-picture").getContext("2d").drawImage(
-  getScenerySprite(buildings.find(item => item.kind === "barracks")).sprite, 0, 20, 208, 150, 0, 0, 208, 150);
+drawBuildingPicture(document.querySelector("#barracks-picture"), buildings.find(item => item.kind === "barracks"));
 buildToggle.addEventListener("click", toggleBuild);
 for (const id of ["#village-shortcut", "#workers-role"]) document.querySelector(id).addEventListener("click", () => {
   if (!ruler) return;
@@ -10285,8 +10300,8 @@ function paintVictoryScene() {
     if (cast.includes(item)) drawAnimal(paint, item);
     else if (item.kind === "rock") drawRock(paint, item.size);
     else if (item.sprite) {
-      const { sprite, originX, originY } = source.skin ? getScenerySprite({ kind: source.skin }) : item;
-      paint.drawImage(sprite, -originX * size, -originY * size, sprite.width * size, sprite.height * size);
+      const { sprite, originX, originY, artWidth, artHeight } = source.skin ? getScenerySprite({ kind: source.skin }) : item;
+      paint.drawImage(sprite, -originX * size, -originY * size, artWidth * size, artHeight * size);
     }
     paint.restore();
   }
