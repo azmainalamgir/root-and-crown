@@ -59,7 +59,7 @@ const DOORSTEP = 346; // this close to a drop-off villagers gather whatever is a
 const GATHER_REACH = 1200; // how far from a drop-off villagers look for trees and rocks by themselves
 const AREA_MOVE_SPEED = 460;
 const WILD_YIELD = 50;
-const HAUL_LIMIT = 10;
+const HAUL_LIMIT = 15;
 const RECRUIT_COST = 10;
 const RECRUIT_SECONDS = 15, HALL_ROOM = 5, COTTAGE_ROOM = 4;
 const FOX_SPEED = 81.07;
@@ -1564,15 +1564,12 @@ function artworkPoints(item) {
 }
 // The strip of grass kept free around the campfire clearing and the town hall.
 const CENTER_GAP = 20;
-// At the small fires of outposts and beaten camps only the foot of the building's artwork has to stay off the clearing. Its roof
-// may reach over the edge, but not over the fire.
-const SMALL_FIRE = { gap: 4, foot: 30, open: .55 };
+// The small fires of outposts and beaten camps need less room, but no roof may touch them either.
+const SMALL_FIRE_GAP = 8;
 function crowdsClearing(item, fire) {
-  const covers = (points, rx, ry) => points.some(([x, y]) => ((item.x + x - fire.x) / rx) ** 2 + ((item.y + y - fire.y) / ry) ** 2 <= 1);
-  const points = artworkPoints(item);
-  if (fire.rx >= clearing.rx) return covers(points, fire.rx + CENTER_GAP, fire.ry + CENTER_GAP);
-  return covers(points.filter(([, y]) => y > -SMALL_FIRE.foot), fire.rx + SMALL_FIRE.gap, fire.ry + SMALL_FIRE.gap) ||
-    covers(points, fire.rx * SMALL_FIRE.open, fire.ry * SMALL_FIRE.open);
+  const gap = fire.rx < clearing.rx ? SMALL_FIRE_GAP : CENTER_GAP;
+  return artworkPoints(item).some(([x, y]) =>
+    ((item.x + x - fire.x) / (fire.rx + gap)) ** 2 + ((item.y + y - fire.y) / (fire.ry + gap)) ** 2 <= 1);
 }
 // Squares of 4 pixels within the gap of the town hall's artwork, worked out once.
 let hallSurroundings = null;
@@ -2507,7 +2504,7 @@ function measureHaul(item, resource) {
 // Routes take time to work out, so only a few are measured at once and the other villagers wait a moment.
 const HAULS_AT_ONCE = 3;
 let haulsLeft = HAULS_AT_ONCE;
-const WILD_TRIPS = 2 * WILD_YIELD / HAUL_LIMIT; // there and back until a pile is home
+const WILD_TRIPS = 2 * Math.ceil(WILD_YIELD / HAUL_LIMIT); // there and back until a pile is home
 function bestWild(fox, resource) {
   const drops = dropOffSites(resource), best = [];
   const known = item => item.haul?.drops === drops.length && villageTime < item.haul.until;
@@ -4032,7 +4029,7 @@ function settlerDefeated(enemy) {
 // What the King can build at a cleared camp, named by the camp's `base`. His squad builds it, so no villager has to walk
 // there. Prices and time are guesses, to tune in play.
 const BASES = {
-  outpost: { name: "Outpost", label: "outpost", article: "an", cost: { wood: 100, stone: 30 }, size: 1.1, footprint: [[-30, -16], [30, -16], [30, 8], [-30, 8]], fire: { down: 84, rx: 120, ry: 58 }, sight: 1700 },
+  outpost: { name: "Outpost", label: "outpost", article: "an", cost: { wood: 100, stone: 30 }, size: 1.1, footprint: [[-30, -16], [30, -16], [30, 8], [-30, 8]], fire: { down: 84, rx: 104, ry: 50 }, sight: 1700 },
   hall: { name: "Town Hall", label: "town hall", article: "a", cost: { wood: 400, stone: 100 }, size: HALL_SCALE, footprint: cottageFootprint, fire: { down: clearing.y - townHall.y, rx: clearing.rx, ry: clearing.ry }, sight: 1300 },
 };
 const BASE_SECONDS = 8;
