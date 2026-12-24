@@ -284,7 +284,7 @@ Every group of enemies beaten earns Renown: 1 for wild animals, 2 for a camp, an
 
 ### Things to smash, and drops
 
-About 40 crates and barrels lie in 14 heaps (`CRATE_HEAPS`) beside the ways between camps (`placeCrates`). When the King comes near, one warrior for each runs over and breaks it (`chooseSmashes`, `smashOn`), but never during a fight. Abandoned carts and the tents of beaten camps break the same way, and a King without warriors opens crates and carts himself. Each crate holds a little food, wood or iron (`CRATE_LOOT`), 40 iron in all. A camp's loot is shared out among its tents, so its total is unchanged. Smashing gives no Renown.
+About 40 crates and barrels lie in 14 heaps (`CRATE_HEAPS`) beside the ways between camps (`placeCrates`). The King breaks any he walks into. Those beside his way draw one warrior each, who runs over and breaks it (`chooseSmashes`, `smashOn`), but never during a fight, and never one right ahead of a walking King (`kingWalksInto`). Abandoned carts and the tents of beaten camps break the same way, and a King without warriors opens carts himself. Each crate holds a little food, wood or iron (`CRATE_LOOT`), 40 iron in all. A camp's loot is shared out among its tents, so its total is unchanged. Smashing gives no Renown.
 
 What comes out lies on the ground and flies to the King when he is near (`updatePickups`). Whatever he leaves comes home by itself, in full, after 20 seconds, and the loot of tents still standing after 30, so nothing is ever lost. A saved village counts loose loot as delivered (`withLooseLoot`), and remembers broken crates and torn tents. A village saved before there were crates gets them all.
 

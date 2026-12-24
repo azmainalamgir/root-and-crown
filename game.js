@@ -6135,12 +6135,14 @@ function refreshRoles(counts) {
   if (!counts.idle) closeQuickAssign();
 }
 // The bar under the roles splits the squad by kind, each part with its count and the weapon it carries now. A tap opens Warriors.
-// A crown shows when some stay home, as these are only the ones who follow the King.
+// These are only the ones who follow the King. The home guard has its own part at the end, with a house.
 const squadCount = document.querySelector("#squad-count");
 function refreshSquadCount(counts) {
-  squadCount.hidden = !Object.values(counts).some(Boolean);
+  const home = homeGuard().length, homePart = squadCount.querySelector('[data-part="home"]');
+  squadCount.hidden = !home && !Object.values(counts).some(Boolean);
   if (squadCount.hidden) return;
-  squadCount.classList.toggle("kings", homeGuard().length > 0);
+  homePart.hidden = !home;
+  if (homePart.textContent !== String(home)) homePart.querySelector("b").textContent = home;
   for (const [job, count] of Object.entries(counts)) {
     const part = squadCount.querySelector(`[data-part="${job}"]`), number = part.querySelector("b"), icon = part.querySelector("canvas");
     const tool = String(upgrades[job].weapon.tool);
@@ -6149,7 +6151,7 @@ function refreshSquadCount(counts) {
     if (number.textContent !== String(count)) number.textContent = count;
     if (icon.dataset.tool !== tool) { icon.dataset.tool = tool; drawTool(icon, job, "weapon", Number(tool)); }
   }
-  const label = "Warriors: " + WARRIOR_JOBS.filter(job => counts[job]).map(job => warriorCount(job, counts[job])).join(", ");
+  const label = "Warriors: " + WARRIOR_JOBS.filter(job => counts[job]).map(job => warriorCount(job, counts[job])).concat(home ? home + " at home" : []).join(", ");
   if (squadCount.getAttribute("aria-label") !== label) squadCount.setAttribute("aria-label", label);
 }
 function closeQuickAssign() {
@@ -6264,20 +6266,26 @@ function claimCart(find) {
   needsDraw = true;
 }
 const squadBeside = spot => workers.some(fox => isWarrior(fox) && !fox.guard && Math.hypot(fox.x - spot.x, fox.y - spot.y) < SQUAD_NEAR);
-// Alone, the King opens carts and crates himself.
+// The King breaks any crate he walks into. Carts he only opens alone.
 function updateFinds() {
   if (flight.airborne || boat.aboard) return;
   for (const find of finds) if (find.kind === "cart" && !find.claimed && awayFrom(find) < CART_REACH && !squadBeside(find)) claimCart(find);
-  for (const crate of crates) if (!crate.broken && awayFrom(crate) < 40 && !squadBeside(crate)) breakCrate(crate);
+  for (const crate of crates) if (!crate.broken && awayFrom(crate) < 40) breakCrate(crate);
   for (const camp of settlements) if (camp.spoils && villageTime > camp.spoils.until) collectSpoils(camp);
 }
 
 // Smashing. Crates, carts and the tents of beaten camps near the King each draw one warrior, who runs over and breaks it.
-const SMASH_REACH = 215, SMASH_GIVE_UP = 300, SMASH_SECONDS = 2.5, SQUAD_NEAR = 330, SPLINTERS_LIE = 5;
+const SMASH_REACH = 215, SMASH_GIVE_UP = 300, SMASH_SECONDS = 2.5, SQUAD_NEAR = 330, SPLINTERS_LIE = 5, KING_PATH = 45;
 const splinters = []; // broken crates, until they are gone from the ground
+// A crate right ahead of a walking King is left for him.
+function kingWalksInto({ x, y }) {
+  if (villageTime - (king.steppedAt ?? -1) > .2) return false;
+  const right = x - king.x, down = y - king.y;
+  return right * kingHeading.x + down * kingHeading.y > 0 && Math.abs(right * kingHeading.y - down * kingHeading.x) < KING_PATH;
+}
 function smashables() {
   const near = spot => awayFrom(spot) < SMASH_REACH;
-  return [...crates.filter(crate => !crate.broken && near(crate)).map(crate => ({ thing: crate, x: crate.x, y: crate.y, room: 25, smash: () => breakCrate(crate) })),
+  return [...crates.filter(crate => !crate.broken && near(crate) && !kingWalksInto(crate)).map(crate => ({ thing: crate, x: crate.x, y: crate.y, room: 25, smash: () => breakCrate(crate) })),
     ...finds.filter(find => find.kind === "cart" && !find.claimed && near(find)).map(find => ({ thing: find, x: find.x, y: find.y, room: 52, smash: () => claimCart(find) })),
     ...settlements.filter(camp => camp.cleared && !baseAt(camp) && Math.hypot(camp.x - king.x, camp.y - king.y) < camp.radius + SMASH_REACH).flatMap(camp => camp.tents
       .map(([dx, dy], number) => ({ thing: camp.name + number, x: camp.x + dx, y: camp.y + dy, room: 48, smash: () => tearDown(camp, number, true) }))
@@ -6285,7 +6293,7 @@ function smashables() {
 }
 function chooseSmashes(squad) {
   const free = !inFight() && !flight.airborne && !boat.aboard && ["follow", "retreat"].includes(combat.order);
-  for (const fox of workers) if (fox.smash && (!free || !isWarrior(fox) || fox.guard || awayFrom(fox.smash) > SMASH_GIVE_UP)) fox.smash = null;
+  for (const fox of workers) if (fox.smash && (fox.smash.thing.broken || !free || !isWarrior(fox) || fox.guard || awayFrom(fox.smash) > SMASH_GIVE_UP)) fox.smash = null;
   if (!free || !squad.length) return;
   for (const target of smashables()) {
     if (squad.some(fox => fox.smash?.thing === target.thing)) continue;
