@@ -8310,7 +8310,7 @@ const RAID_SIGN = { strength: 0, drawnAt: 0, back: "#51708f", front: "#fff6dc", 
   smoothLine(target, this.front, 3.2, "M-7.5 -8.5 L7 6.5 M7.5 -8.5 L-7 6.5");
   smoothLine(target, this.front, 2.6, "M2.6 8.4 L8.6 2.6 M-2.6 8.4 L-8.6 2.6");
 } };
-const EVENT_SIGN = { strength: 0, drawnAt: 0, back: "#ee8a3c", front: "#fff6dc", paint(target) {
+const EVENT_SIGN = { strength: 0, drawnAt: 0, back: "#ee8a3c", front: "#493524", paint(target) {
   smoothLine(target, this.front, 4.6, "M0 -9 L0 1.5 M0 8.4 L0 8.5");
 } };
 // The drop behind the icon, its tip to the right.
