@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#6b4a35">
   <link rel="icon" href="data:,">
   <title>Root and Crown</title>
-  <link rel="stylesheet" href="style.css?v=8e3a60fa">
-  <script src="game.js?v=6fd94722" defer></script>
+  <link rel="stylesheet" href="style.css?v=d26d3c48">
+  <script src="game.js?v=459c3b18" defer></script>
 </head>
 <body>
   <main class="game" aria-label="Root and Crown">
@@ -100,6 +100,11 @@
         <section class="help-section"><h3>Special events</h3>
           <p>Now and then something happens near your village: a golden grove, a traveling trader, stranded villagers or a giant boar. A gold arrow points the way, and each one lasts about three minutes. Nothing is lost if you let one pass.</p>
           <p>Ore veins stay on the map until you find them. Beat the animals around one to win its iron.</p>
+        </section>
+        <section class="help-section" id="plus-help" hidden><h3>New game plus</h3>
+          <p>The nearest camp sends raiders to your village every few minutes, until you clear it. You get a warning, and a blue pointer with crossed swords shows where they are.</p>
+          <p>Build a <strong>Tower</strong> to shoot at them, and set a <strong>Home guard</strong> in the Warriors menu. Those warriors stay when you lead the others away.</p>
+          <p>A broken building stops working until a villager repairs it for half its wood. Nothing is lost for good. No one can heal at your campfire while raiders are close.</p>
         </section>
         <section class="help-section"><h3>Lead your warriors</h3>
           <p>Open <strong>Warriors</strong> to train idle villagers. Its <strong>Upgrades</strong> tab improves their weapons and armor.</p>
@@ -215,6 +220,9 @@
               <div><span data-split="swordsman"></span><span data-split="archer"></span></div>
             </div>
             <p id="barracks-summary"></p>
+            <div id="home-guard" class="staffing-controls" hidden>
+              <div><span class="icon army" aria-hidden="true"></span><span class="staff-label">Home guard<small>Protects the village</small></span><button type="button" data-change="-1" aria-label="One fewer warrior on home guard">−</button><output></output><button type="button" data-change="1" aria-label="One more warrior on home guard">+</button></div>
+            </div>
             <ul id="training-list" aria-label="Training now" hidden></ul>
             <div class="train-card" data-train="swordsman">
               <canvas data-warrior-face="swordsman" aria-hidden="true"></canvas>
@@ -336,6 +344,9 @@
           <canvas width="96" height="96" aria-hidden="true"></canvas><strong>Owl King</strong><small>Flies over the woods</small><span class="king-wins" hidden><b></b><span></span></span>
         </button>
       </div>
+      <button id="plus-switch" type="button" role="switch" aria-checked="false" hidden>
+        <span class="switch" aria-hidden="true"></span><span><strong>New game plus</strong><small>Your village stands amid the camps, and they attack it.</small></span>
+      </button>
       <div id="replace-note" hidden><p></p><button id="keep-village" class="button" type="button">Go back to my village</button></div>
     </section>
   </dialog>
