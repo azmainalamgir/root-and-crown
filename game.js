@@ -249,12 +249,16 @@ function refreshOpeningGuide() {
       hint: "Its den is in the northeast. Bring at least five warriors with stone swords and hunting bows, and heal at the campfire first." },
     ...[["rat", "Clear the second rat camp", "It lies", "More rats wait in its tents, so bring about seven warriors with stone swords and hunting bows at level 3."],
       ["raccoon", "Clear the raccoon villages", "They lie", "Most raccoons stay in their tents until you attack. Bring sixteen warriors or more with bronze gear at level 3. When a chieftain's red circle appears, tap Dodge."],
-      ["badger", "Clear the badger stronghold", "It lies", "Spend your iron on steel swords and bows, raise them to level 1 and bring about thirty warriors with level-3 bronze armor. Tap Dodge as soon as the red circle appears. More weapon levels can help if the fight is close."]].map(([kind, title, where, advice]) => {
+      ["badger", "Clear the badger stronghold", "It lies", "Spend your iron on steel swords and bows, raise them to level 1 and bring about thirty warriors with level-3 bronze armor. Tap Dodge as soon as the red circle appears. More weapon levels can help if the fight is close."]].flatMap(([kind, title, where, advice]) => {
       const camps = settlements.filter(camp => camp.kind === kind && camp !== settlements[0]), cleared = camps.filter(camp => camp.cleared).length;
       const left = [...new Set(camps.filter(camp => !camp.cleared).map(compassFromHall))].join(" and ");
-      return { done: cleared === camps.length, passes: kind === "rat",
+      const goal = { done: cleared === camps.length, passes: kind === "rat",
         waypoint: () => nearestOf(camps.filter(camp => !camp.cleared), king), title: camps.length > 1 ? `${title} (${cleared} / ${camps.length})` : title,
         hint: `${where} far to the ${left} of the town hall. ${advice}` };
+      // The camps after the second one are a long walk. Whoever has beaten one of them anyway doesn't need the advice.
+      return kind !== "rat" ? [goal] : [goal, { done: Boolean(boat.dock) || settlements.slice(2).some(camp => camp.cleared), title: "Build a Dock",
+        waypoint: () => ({ x: riverX(DOCK_GOAL_Y), y: DOCK_GOAL_Y }), blocker: () => buildingBlocker("Dock", "dock"),
+        hint: "Place it on the riverbank to get a boat. It is much faster than walking, your warriors ride along, and you can collect supplies floating on the rivers." }];
     }),
   ];
   const passed = steps.findLastIndex(step => step.done && step.passes);
@@ -600,6 +604,7 @@ const flyWait = () => Math.max(0, flight.readyAt - villageTime, (king.struckAt ?
 // The boat a Dock provides. The King steers it, and his warriors ride behind on rafts of four. It stays where he leaves it.
 // `walk` is his way back to it, and `perch` is where warriors who missed the boat wait. Speeds are guesses, to tune in play.
 const BOAT_SPEED = WALK_SPEED * 2.5, BOAT_MARGIN = 22, RAFT_ROOM = 4, RAFT_GAP = 62, LANDING_REACH = 190;
+const DOCK_GOAL_Y = 660; // where the goal points on the river, straight across from the town hall
 const LEAP_SECONDS = .38, BOARDING_WAIT = 3, BOARDING_REACH = 260;
 const boat = { kind: "boat", x: 0, y: 0, vx: 0, vy: 0, angle: Math.PI / 2, dock: null, aboard: false, sailingHome: false,
   walk: null, perch: null, rafts: [] };
@@ -5075,6 +5080,53 @@ function sailBoat(dt, x, y) {
   }
   carryPassengers();
   for (const fox of workers) if (fox.raft) fox.facing = king.facing;
+  collectFloats();
+}
+
+// Supplies floating on the rivers, for whoever sails past. There is one in every stretch of FLOAT_GAP, and once collected
+// another drifts in somewhere else along the same stretch. Those farther from home hold more. The numbers are guesses, to tune in play.
+const FLOAT_GAP = 1200, FLOAT_REACH = 80, FLOAT_RETURN = 300, FLOAT_NOTICE_RANGE = 260;
+const FLOAT_LOADS = [["wood", 40], ["wood", 40], ["wood", 40], ["stone", 25], ["food", 20]], FLOAT_EXTRA = 10; // more for each threat level
+const floatStretches = [];
+for (let from = WORLD.top + 100; from + FLOAT_GAP <= WORLD.bottom - 100; from += FLOAT_GAP) floatStretches.push({ from });
+for (const stream of streams) {
+  const length = Math.abs((stream.side > 0 ? WORLD.right : WORLD.left) - stream.start) - 100;
+  for (let from = 250; from + FLOAT_GAP <= length; from += FLOAT_GAP) floatStretches.push({ stream, from });
+}
+// `turn` counts how often the supplies in a stretch have been collected. It picks the next place and load.
+const floats = floatStretches.map((stretch, number) => placeFloat({ ...stretch, number, turn: 0, backAt: 0 }));
+let floatsNoticed = false;
+function placeFloat(item) {
+  const { stream, from, number, turn } = item;
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const along = from + chance(number, turn * 12 + attempt, 100) * FLOAT_GAP, across = (chance(number, turn, 101) - .5) * .9;
+    const x = stream ? stream.start + stream.side * along : riverX(along) + across * RIVER_HALF_WIDTH;
+    const y = stream ? stream.y(x) + across * STREAM_HALF_WIDTH : along;
+    Object.assign(item, { x: Math.round(x), y: Math.round(y) });
+    if (!allBridges.some(({ left, right, top, bottom }) => x > left - 60 && x < right + 60 && y > top - 60 && y < bottom + 60)) break;
+  }
+  const [resource, amount] = FLOAT_LOADS[Math.floor(chance(number, turn, 102) * FLOAT_LOADS.length)];
+  return Object.assign(item, { resource, amount: amount + FLOAT_EXTRA * (threatAt(item.x, item.y) - 1) });
+}
+const floatsShown = () => floats.filter(item => villageTime >= item.backAt);
+function collectFloats() {
+  for (const item of floatsShown()) {
+    if (Math.hypot(item.x - boat.x, item.y - boat.y) > FLOAT_REACH) continue;
+    resources[item.resource] += item.amount;
+    floatLoot(item.x, item.y - 40, item.resource, item.amount);
+    villageStatus.textContent = `Collected ${item.amount} ${item.resource}`;
+    item.turn++;
+    item.backAt = villageTime + FLOAT_RETURN;
+    placeFloat(item);
+    updateResourceHud();
+  }
+}
+// Said once, when a King without a boat first comes near some. Not before the first camp, as the opening has enough to say.
+function noticeFloats() {
+  if (floatsNoticed || boat.dock || !openingProgress.ratCamp || inFight() ||
+    !floatsShown().some(item => Math.hypot(item.x - king.x, item.y - king.y) < FLOAT_NOTICE_RANGE)) return;
+  floatsNoticed = true;
+  showNotice("Supplies are floating on the river. Build a Dock to get a boat and collect them.");
 }
 
 const nearBoat = () => Math.hypot(boat.x - king.x, boat.y - king.y) < LANDING_REACH + 60;
@@ -5194,6 +5246,7 @@ function update(dt) {
   if (villageTime >= guideCheckAt) {
     guideCheckAt = villageTime + .25;
     refreshOpeningGuide();
+    noticeFloats();
   }
   document.querySelector(".squad-actions").hidden = !counts.warriors;
   const squadOf = job => workers.filter(fox => fox.assignment === job && !fox.guard).length;
@@ -5999,6 +6052,31 @@ function drawDock(paint) {
 
 // Boats lie flat on the water, so they are drawn from above, turned to their heading and then squashed to the camera's tilt.
 const WATER_TILT = .74;
+// Logs tied together, or an open crate with stones or apples in it, low in the water.
+function drawFloat(paint, { x, y, resource, number }) {
+  paint.save();
+  paint.translate(x, y);
+  ellipse(paint, 0, 7, 32, 11, "#d8f2f066");
+  ellipse(paint, 0, 7, 26, 8, "#28596666");
+  paint.translate(0, Math.sin(villageTime * 1.8 + number * 1.7) * 1.8);
+  paint.rotate(Math.sin(villageTime * 1.1 + number) * .05);
+  if (resource === "wood") {
+    for (const [left, top] of [[-25, -3], [-19, -12]]) {
+      block(paint, left, top, 44, 11, 5.5, "#b07a47");
+      ellipse(paint, left + 38.5, top + 5.5, 3.4, 3.4, "#f0c68c");
+    }
+    for (const left of [-13, 5]) line(paint, "#ead9ae", 3, [[left, -11], [left - 2, 7]]);
+  } else {
+    if (resource === "stone") for (const [left, top] of [[-9, -8], [9, -8], [0, -13]]) { paint.save(); paint.translate(left, top); drawRock(paint, .42); paint.restore(); }
+    else for (const [left, top] of [[-10, -10], [10, -10], [0, -14]]) {
+      ellipse(paint, left, top, 8, 7.6, ink); ellipse(paint, left, top, 5.8, 5.4, "#d8483a"); ellipse(paint, left - 2, top - 2, 1.7, 1.4, "#f59a86");
+    }
+    block(paint, -22, -9, 44, 17, 3, "#c98f50");
+    line(paint, "#8f5a35", 2, [[-19, 0], [19, 0]]);
+    for (const left of [-19, 13]) block(paint, left, -9, 6, 17, 1.5, "#a86a3f", ink, 2);
+  }
+  paint.restore();
+}
 function drawVessel(paint, vessel) {
   const hull = "M31 0 C24 -13 6 -16 -20 -13 C-26 -12 -27 -7 -27 0 C-27 7 -26 12 -20 13 C6 16 24 13 31 0 Z";
   const lie = (lift, shapes) => {
@@ -7287,6 +7365,7 @@ function draw(now = 0) {
     ctx.restore();
   }
   for (const snare of snares) if (isVisible(snare)) drawSnare(ctx, snare);
+  for (const item of floatsShown()) if (isVisible(item)) drawFloat(ctx, item);
   const vessels = boat.dock ? [boat, ...boat.rafts].filter(isVisible) : [];
   const under = (vessel, bridge) => vessel.x > bridge.left - 50 && vessel.x < bridge.right + 50 &&
     vessel.y > bridge.top - 50 && vessel.y < bridge.bottom + 50;
@@ -8842,6 +8921,7 @@ function describeVillage() {
     settlements: Object.fromEntries(settlements.map(camp => [siteName(camp), { cleared: camp.cleared, foughtAt: camp.foughtAt }])),
     veins: oreVeins.map(vein => pick(vein, ["x", "y", "level", "claimed", "found"])),
     events: describeEvents(),
+    floats: floats.map(item => pick(item, ["turn", "backAt"])), floatsNoticed,
     boat: { ...pick(boat, BOAT_FIELDS), dock: boat.dock && spotName(boat.dock),
       rafts: boat.rafts.map(raft => pick(raft, ["x", "y", "angle"])) },
     flight: flight.airborne ? pick(flight, ["perch", "range", "height", "landing"]) : null,
@@ -8905,6 +8985,8 @@ function restoreVillage(save) {
   const cargo = ({ resource, amount, inArea }) => ({ resource, amount, area: inArea ? workAreas[resource] : null });
   known(boat, pick(save.boat, BOAT_FIELDS));
   boat.dock = constructionSites.find(site => site.kind === "dock" && spotName(site) === save.boat.dock) ?? null;
+  save.floats?.forEach((saved, number) => { if (floats[number]) placeFloat(Object.assign(floats[number], saved)); });
+  floatsNoticed = save.floatsNoticed ?? false;
   boat.rafts = save.boat.rafts.map(raft => ({ kind: "raft", ...raft }));
   workers.length = 0;
   animals.length = 1; // the King
