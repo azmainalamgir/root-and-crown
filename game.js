@@ -271,7 +271,7 @@ function updateSearch(dt) {
 const OPEN_FIRST = 3, OPEN_REST_AFTER = 2;
 const CAMP_CHOICES = [
   { camp: () => mainCamps[1], name: "larger rat camp", prize: "Spearmen and 25 iron", hint: "More rats wait in its tents." },
-  { camp: () => settlements.find(({ stop }) => stop?.before === 2), name: "raccoon camp", prize: "Hidden places, 10 iron", hint: "Watch out for snares." },
+  { camp: () => settlements.find(({ stop }) => stop?.before === 2), name: "raccoon camp", prize: "Hidden places, 10 iron", plain: "10 iron", hint: "Watch out for snares." },
   { camp: () => mainCamps[2], name: "smaller raccoon village", prize: "Town hall and 50 iron", hint: "Beat the chieftain's guards first." },
   { camp: () => mainCamps[3], name: "larger raccoon village", prize: "Steel gear, 100 iron", hint: "Beat the chieftain's guards first." },
   { camp: () => settlements.find(({ stop }) => stop?.before === 4), name: "badger lookout", prize: "Healing fire, 30 iron", hint: "Its campfire heals you afterward." },
@@ -303,11 +303,11 @@ function showCampChoices(choices, changes) {
   campList.hidden = !choices;
   if (listed === listedCamps) return;
   listedCamps = listed;
-  campList.replaceChildren(...(choices ?? []).map(({ name, prize, camp }) => {
+  campList.replaceChildren(...(choices ?? []).map(({ name, prize, plain, camp }) => {
     const button = document.createElement("button"), title = document.createElement("strong"), text = document.createElement("span");
     button.type = "button";
     title.textContent = capitalized(name);
-    text.textContent = prize;
+    text.textContent = plain && !places().length ? plain : prize; // villages saved before hidden places have none
     if (tooStrong(camp)) { const tag = document.createElement("em"); tag.className = "danger-tag"; tag.textContent = "Danger"; button.append(tag); }
     button.prepend(title, text);
     button.addEventListener("click", () => {
