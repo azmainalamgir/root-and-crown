@@ -1,6 +1,7 @@
 @font-face {
-  font-family: Bitter;
-  src: url("fonts/bitter.woff2") format("woff2");
+  font-family: "Patua One";
+  src: url("fonts/patua-one.woff2") format("woff2");
+  /* One weight serves for all, so that browsers don't thicken it themselves. */
   font-weight: 100 900;
   font-display: swap;
 }
@@ -24,7 +25,7 @@
   --green: #527a3a;
   --gold: #f7cf57;
   --red: #b0392b;
-  --title: Bitter, Georgia, serif;
+  --title: "Patua One", Georgia, serif;
   --outline: 2.5px solid var(--ink);
   --edge: 12px;
   --nav-height: 62px;
@@ -143,36 +144,32 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 .status-panel { overflow: hidden; border: var(--outline); border-radius: 14px; background: var(--wood); color: var(--cream); }
 .supplies { display: flex; align-items: center; justify-content: space-between; margin: 0; height: 44px; padding: 0 5px; }
 .roles { display: flex; border-top: var(--outline); background: var(--wood-light); }
-.roles button { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 42px; padding: 0 9px; border: 0; background-color: transparent; font-size: 14px; font-weight: 700; white-space: nowrap; }
+.roles button { flex: 0 0 auto; display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 42px; padding: 0 9px; border: 0; background-color: transparent; font-size: 14px; font-weight: 700; white-space: nowrap; }
 .roles button + button { border-left: 2px solid #43302a66; }
 .roles b { font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .roles small { color: var(--gold); font-weight: 800; }
-#squad-count { position: relative; display: flex; width: 100%; height: 30px; padding: 0; border: 0; border-top: var(--outline); border-radius: 0 0 11px 11px; background: none; color: #fffbea; overflow: hidden; }
-#squad-count[hidden], #squad-count [hidden] { display: none; }
-#squad-count span { display: flex; flex: 1 1 0; align-items: center; justify-content: center; gap: 4px; min-width: 46px; transition: flex-grow .25s; }
-#squad-count [data-part]:not([data-part="home"]) { min-width: fit-content; padding: 0 5px; }
-#squad-count b { white-space: nowrap; }
+/* The warriors, one colored badge for each kind, with the weapon it carries. */
+.roles #warriors-role { flex: 1 1 auto; justify-content: flex-start; }
+#squad-count, #squad-count span { display: flex; align-items: center; gap: 5px; }
+#no-squad[hidden], #squad-count[hidden], #squad-count [hidden] { display: none; }
+#squad-count span { gap: 3px; height: 30px; padding: 0 9px 0 5px; border: 2px solid var(--ink); border-radius: 99px; color: #fffbea; }
 #squad-count canvas { width: 21px; height: 21px; }
-#squad-count b { font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; }
+#squad-count .icon { width: 19px; height: 19px; }
 #squad-count [data-part="swordsman"] { background: var(--red); }
 #squad-count [data-part="spearman"] { background: #4d86a8; }
 #squad-count [data-part="archer"] { background: var(--green); }
-#squad-count [data-part="home"] { flex: 0 0 auto; border-left: var(--outline); background: #5d4336; }
-#squad-count .icon { width: 19px; height: 19px; }
-#squad-count:focus-visible { outline-offset: -4px; }
-.status-panel:has(#squad-count:not([hidden])) :is(.roles, .roles button) { border-radius: 0; }
+#squad-count [data-part="home"] { background: #5d4336; }
 .filling { background-image: linear-gradient(var(--gold) 0 0), linear-gradient(#43302a99 0 0); background-position: 0 100%; background-size: calc(var(--filled) * 100%) 5px, 100% 5px; background-repeat: no-repeat; }
 .roles .caret { width: 7px; height: 7px; margin: -4px 1px 0 3px; border-width: 0 2.5px 2.5px 0; }
 .roles [aria-expanded="true"] > .caret { margin-top: 4px; }
 .roles button:focus-visible { outline-offset: -4px; }
 @media (hover: hover) { .roles button:hover:enabled { background-color: #966c4e; } }
-/* Idle turns gold whenever a fox could be given a job. */
+/* Idle only shows, in gold, while a villager could be given a job. */
 .roles #idle-role:enabled { background: var(--gold); color: var(--ink); }
 .roles #idle-role:focus-visible { outline-color: var(--green); }
-.roles #idle-role:disabled { opacity: .6; }
-.roles #idle-role:disabled .caret { display: none; }
+/* Its place stays free, so that nothing in the row moves when a villager turns idle. */
+.roles #idle-role:disabled { visibility: hidden; }
 .supplies > div { display: flex; align-items: center; gap: 5px; padding: 0 9px; }
-.supplies > div + div { border-left: 2px solid #ffffff24; }
 .supplies dt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .supplies dd { margin: 0; font-size: 19px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #capacity { opacity: .75; }
@@ -816,7 +813,7 @@ button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shad
   .slim #spear-plan canvas { width: 84px; height: 84px; }
   .slim #spear-plan { grid-template-columns: 84px 1fr auto; }
   .slim .warrior-tabs button { min-height: 34px; }
-  .slim .gear-card { min-height: 121px; padding: 4px 8px 8px; }
+  .slim .gear-card { min-height: 118px; padding: 3px 8px 6px; }
   .slim .gear-name strong { font-size: 15.5px; }
   .slim .tool-path { margin: 4px 0 5px; padding-bottom: 13px; }
   .slim .tool-path li { width: 30px; height: 32px; }
@@ -873,39 +870,38 @@ button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shad
 
 /* Upright phones */
 @media (max-width: 640px) and (min-height: 471px) {
-  .minimap-frame { width: 76px; height: 52px; border-width: 2px; }
-  .round-button { top: calc(var(--top) + 57px); width: 32px; height: 32px; border-width: 2px; border-radius: 9px; font-size: 16px; }
+  /* The bar takes the whole width, and the map sits under it. */
+  .minimap-frame { top: calc(var(--top) + 72px); width: 76px; height: 52px; border-width: 2px; }
+  .round-button { top: calc(var(--top) + 130px); width: 32px; height: 32px; border-width: 2px; border-radius: 9px; font-size: 16px; }
   .warrior-tabs canvas { display: none; }
   .hud { gap: 6px; }
-  .status-panel { width: min(262px, calc(100vw - var(--edge) * 2 - 82px)); border-width: 2px; overflow: visible; }
-  .supplies { height: 27px; padding: 0 2px; }
-  .supplies > div { padding: 0 3px; gap: 4px; }
+  .status-panel { width: calc(100vw - var(--edge) * 2); border-width: 2px; overflow: visible; }
+  .supplies { height: 30px; padding: 0 5px; }
+  .supplies > div { padding: 0 4px; gap: 4px; }
   .supplies .icon { width: 18px; height: 18px; }
-  .supplies dd { font-size: 14.5px; }
-  /* A fifth supply needs a tighter bar. */
-  .supplies:not(:has([hidden])) > div { padding: 0 1px; gap: 4px; }
-  .supplies:not(:has([hidden])) .icon { width: 16px; height: 16px; }
-  .supplies:not(:has([hidden])) dd { font-size: 13px; }
-  .supplies:not(:has([hidden])) > div:has(small:not([hidden])) { gap: 1px; letter-spacing: -.3px; }
+  .supplies dd { font-size: 16px; }
   .supplies small { margin-left: 2px; }
   .supplies > .filling { align-self: stretch; }
   .supplies > .short { margin-left: -2px; padding-left: 5px !important; }
   .roles { border-radius: 0 0 11px 11px; }
-  .roles button { position: relative; min-height: 25px; padding: 0 5px; gap: 4px; font-size: 13px; }
+  .roles button { position: relative; min-height: 32px; padding: 0 8px; gap: 5px; font-size: 14px; }
   .roles button:first-child { border-radius: 0 0 0 11px; }
   .roles button:last-child { border-radius: 0 0 11px; }
-  .roles b { font-size: 13.5px; }
-  #squad-count { height: 22px; border-top-width: 2px; }
+  .roles b { font-size: 15px; }
+  .roles .caret { display: none; }
+  #squad-count { gap: 4px; }
+  #squad-count span { gap: 2px; height: 24px; padding: 0 6px 0 3px; }
   #squad-count canvas { width: 17px; height: 17px; }
-  #squad-count b { font-size: 13.5px; }
   #squad-count .icon { width: 16px; height: 16px; }
-  #squad-count [data-part="home"] { min-width: 42px; border-left-width: 2px; }
+  /* A home guard adds a fourth badge. The bar along the bottom still shows the training. */
+  .roles:has([data-part="home"]:not([hidden])) small { display: none; }
+  .roles:has([data-part="home"]:not([hidden])) button { padding: 0 5px; }
   /* These look slim, but a thumb can land a little outside them. */
   .roles button::after, .round-button::after { content: ""; position: absolute; inset: -8px 0; }
   .round-button::after { inset: -4px -8px -8px; }
   /* Goals and messages take one line each. */
   .note { border-width: 2px; border-radius: 10px; }
-  #opening-guide, #event-card { max-width: calc(100vw - var(--edge) * 2 - 44px); }
+  #opening-guide, #event-card { max-width: calc(100vw - var(--edge) * 2 - 84px); }
   :is(#opening-goal, #event-goal) { position: relative; gap: 7px; min-height: 31px; padding: 2px 11px 2px 4px; font-size: 14px; }
   :is(#opening-goal, #event-goal)::after { content: ""; position: absolute; inset: 0 0 -7px; }
   .icon.goal-step { width: 25px; height: 28px; }
@@ -913,12 +909,12 @@ button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shad
   #opening-blocker { gap: 8px; padding: 2px 6px 6px 11px; }
   #opening-action { position: relative; min-height: 34px; padding: 0 10px; border-width: 2px; font-size: 13.5px; }
   #opening-action::after { content: ""; position: absolute; inset: -5px -4px; }
-  #village-alert { display: flex; align-items: center; gap: 7px; width: fit-content; max-width: calc(100vw - var(--edge) * 2 - 44px); min-height: 32px; padding: 0 0 0 11px; font-size: 14px; }
+  #village-alert { display: flex; align-items: center; gap: 7px; width: fit-content; max-width: calc(100vw - var(--edge) * 2 - 84px); min-height: 32px; padding: 0 0 0 11px; font-size: 14px; }
   #village-alert strong { white-space: nowrap; }
   #village-alert p { margin: 0; font-size: 13.5px; }
   #village-alert .close-button { position: relative; top: 0; right: 0; width: 34px; height: 30px; font-size: 20px; }
   #village-alert .close-button::after { content: ""; position: absolute; inset: -6px -8px; }
-  .game-notice { max-width: calc(100vw - var(--edge) * 2 - 44px); padding: 2px 4px; font-size: 15px; }
+  .game-notice { max-width: calc(100vw - var(--edge) * 2 - 84px); padding: 2px 4px; font-size: 15px; }
   .banner, #unlock-card { top: 160px; }
   /* The buttons sit on a wooden shelf along the bottom edge. */
   :root { --nav-height: 44px; --above-nav: calc(var(--nav-height) + 16px + env(safe-area-inset-bottom)); }
@@ -941,11 +937,26 @@ button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shad
   #help { inset: auto 0 calc(var(--above-nav) - 1px); }
 }
 @media (max-width: 379px) {
-  .minimap-frame { top: calc(var(--top) + 64px); }
-  .round-button { top: calc(var(--top) + 122px); }
-  .game:has(#squad-count:not([hidden])) .minimap-frame { top: calc(var(--top) + 87px); }
-  .game:has(#squad-count:not([hidden])) .round-button { top: calc(var(--top) + 145px); }
-  .status-panel { width: calc(100vw - var(--edge) * 2); }
+  .supplies { padding: 0 1px; }
+  .supplies > div { padding: 0 2px; gap: 3px; }
+  .supplies .icon { width: 16px; height: 16px; }
+  .supplies dd { font-size: 13.5px; }
+  .roles button { padding: 0 5px; gap: 3px; font-size: 13px; }
+  .roles b { font-size: 13.5px; }
+  #squad-count { gap: 2px; }
+  #squad-count span { padding: 0 4px 0 2px; gap: 1px; }
+  #squad-count canvas { width: 15px; height: 15px; }
+  .roles button { letter-spacing: -.3px; }
+  .roles b { letter-spacing: -.3px; font-size: 13px; }
+  /* With a home guard there are four badges, so the colors alone tell them apart. */
+  #squad-count:has([data-part="home"]:not([hidden])) canvas { display: none; }
+  #squad-count:has([data-part="home"]:not([hidden])) span { padding: 0 5px; }
+  /* An open goal needs more room than there is beside the map. */
+  #quick-assign { padding: 8px 9px 10px; }
+  .quick-jobs { gap: 5px; }
+  .quick-jobs button { gap: 3px; padding: 0 8px 0 5px; font-size: 14px; }
+  .quick-jobs .icon { width: 21px; height: 21px; }
+  #opening-guide:has([aria-expanded="true"]) { max-width: calc(100vw - var(--edge) * 2 - 44px); }
   .main-nav button { font-size: min(13px, 3.7vw); }
   .build-card-info strong { font-size: 13px; }
   .build-description { font-size: min(11.5px, 3.3vw); white-space: nowrap; }
@@ -1010,7 +1021,7 @@ button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shad
   #placement-panel { top: auto; bottom: var(--bottom); }
   /* Little height to spare, so the resource bar moves into the open menu's header. */
   .game:has(#build-menu:not([hidden]), #village-dialog[open]) .hud { z-index: 6; top: calc(var(--top) + 8px); left: calc(var(--left) + 158px); }
-  .game:has(#build-menu:not([hidden]), #village-dialog[open]) :is(.roles, #squad-count) { display: none; }
+  .game:has(#build-menu:not([hidden]), #village-dialog[open]) .roles { display: none; }
   .game:has(#build-menu:not([hidden])) .game-notice { display: none; }
   #village-homes { display: none; }
   .action-stack { width: 200px; }

@@ -179,7 +179,10 @@ let openingStep = "";
 // A finished goal says so for a moment. Then the box stays away for a while, so that goals don't chase the player.
 const GOAL_DONE_SECONDS = 3, GOAL_REST_SECONDS = 8; // the rest includes the moment
 let goalRest = null;
+const GOAL_FOLD_DISTANCE = 90;
+let goalOpenedAt = null; // where the King stood when a choice of camps opened by itself
 function setOpeningDetails(open) {
+  goalOpenedAt = null;
   openingGoal.setAttribute("aria-expanded", String(open));
   document.querySelector("#opening-details").hidden = !open;
   refreshGoalPath();
@@ -502,6 +505,7 @@ function refreshOpeningGuide() {
   goalDanger.hidden = !waypoint || !shownGoal.camp || !tooStrong(shownGoal.camp);
   if (openingGuide.hidden || goalRest) goalPath = null;
   if (openingGuide.hidden) { refreshGoalPath(); return; }
+  if (goalOpenedAt && Math.hypot(king.x - goalOpenedAt.x, king.y - goalOpenedAt.y) > GOAL_FOLD_DISTANCE) setOpeningDetails(false);
   if (celebrating) {
     if (openingShown === goalRest.title) return;
     openingShown = document.querySelector("#opening-title").textContent = goalRest.title;
@@ -515,8 +519,11 @@ function refreshOpeningGuide() {
   const shown = [title, hint, listedCamps, blocker?.text, blocker?.label, blocker?.urgent].join("|");
   if (openingShown === shown) return;
   openingShown = shown;
-  // The first goal opens with its line, and so does a new choice of camps. Later ones arrive folded and open on tap.
-  if (openingStep !== step || next.choices && !choosing) setOpeningDetails(!openingStep || Boolean(next.choices));
+  // The first goal opens with its line, and so does a new choice of camps, until the King walks on. Later ones arrive folded and open on tap.
+  if (openingStep !== step || next.choices && !choosing) {
+    setOpeningDetails(!openingStep || Boolean(next.choices));
+    if (next.choices) goalOpenedAt = { x: king.x, y: king.y };
+  }
   choosing = Boolean(next.choices);
   openingStep = step;
   const titleText = document.querySelector("#opening-title");
@@ -6764,30 +6771,30 @@ function refreshRoles(counts) {
   const room = document.querySelector("#population").closest("div");
   room.classList.toggle("filling", counts.recruits > 0);
   if (counts.recruits) room.style.setProperty("--filled", recruitProgress());
-  describe("#warriors-role", `Warriors ${counts.warriors}` + (counts.training ? `, ${counts.training} in training` : ""),
+  const kinds = refreshSquadCount(Object.fromEntries(WARRIOR_JOBS.map(job => [job, squadOf(job)])));
+  describe("#warriors-role", `Warriors ${counts.warriors}` + (kinds && `: ${kinds}`) + (counts.training ? `, ${counts.training} in training` : ""),
     counts.training ? clamp(1 - (ends - villageTime) / TRAIN_SECONDS, 0, 1) : null);
   idleRole.disabled = !counts.idle;
   if (!counts.idle) closeQuickAssign();
 }
-// The bar under the roles splits the squad by kind, each part with its count and the weapon it carries now. A tap opens Train.
+// The warriors in that row are split by kind, each with its count and the weapon it carries now. Returns the same in words.
 // These are only the ones who follow the King. The home guard has its own part at the end, with a house.
 const squadCount = document.querySelector("#squad-count");
 function refreshSquadCount(counts) {
   const home = homeGuard().length, homePart = squadCount.querySelector('[data-part="home"]');
   squadCount.hidden = !home && !Object.values(counts).some(Boolean);
-  if (squadCount.hidden) return;
+  document.querySelector("#no-squad").hidden = !squadCount.hidden;
+  if (squadCount.hidden) return "";
   homePart.hidden = !home;
   if (homePart.textContent !== String(home)) homePart.querySelector("b").textContent = home;
   for (const [job, count] of Object.entries(counts)) {
     const part = squadCount.querySelector(`[data-part="${job}"]`), number = part.querySelector("b"), icon = part.querySelector("canvas");
     const tool = String(upgrades[job].weapon.tool), text = String(count);
     part.hidden = !count;
-    part.style.flexGrow = Math.max(count, 1);
     if (number.textContent !== text) number.textContent = text;
     if (icon.dataset.tool !== tool) { icon.dataset.tool = tool; drawTool(icon, job, "weapon", Number(tool)); }
   }
-  const label = "Warriors: " + WARRIOR_JOBS.filter(job => counts[job]).map(job => warriorCount(job, counts[job])).concat(home ? home + " at home" : []).join(", ");
-  if (squadCount.getAttribute("aria-label") !== label) squadCount.setAttribute("aria-label", label);
+  return WARRIOR_JOBS.filter(job => counts[job]).map(job => warriorCount(job, counts[job])).concat(home ? home + " at home" : []).join(", ");
 }
 function closeQuickAssign() {
   quickAssign.hidden = true;
@@ -6844,7 +6851,6 @@ function update(dt) {
     noticeFloats();
   }
   document.querySelector(".squad-actions").hidden = !counts.warriors;
-  refreshSquadCount(Object.fromEntries(WARRIOR_JOBS.map(job => [job, squadOf(job)])));
   // Defend can be given near the town hall, and stays in view while it is the current order.
   defendButton.hidden = combat.order !== "defend" && Math.hypot(king.x - nearestFire(king).x, king.y - nearestFire(king).y) > GUARD_RANGE;
 
@@ -9641,7 +9647,7 @@ for (const id of ["#village-shortcut", "#workers-role"]) document.querySelector(
   if (!ruler) return;
   if (villageDialog.open && !villagersPanel.hidden && !selectedFox) closeVillageDialog(); else openVillageDialog();
 });
-for (const [id, menu] of [["#warriors-shortcut", "train"], ["#warriors-role", "train"], ["#squad-count", "train"]])
+for (const [id, menu] of [["#warriors-shortcut", "train"], ["#warriors-role", "train"]])
   document.querySelector(id).addEventListener("click", () => {
     if (!ruler) return;
     if (shownMenu() === menu) closeVillageDialog(); else openBarracks(menu);
