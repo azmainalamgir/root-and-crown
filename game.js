@@ -367,7 +367,7 @@ function campChoiceGoal(done) {
   if (beaten > (beatenBefore ?? beaten)) goalRest = { title: "", startedAt: villageTime };
   beatenBefore = beaten;
   const choice = chosenCamp && CAMP_CHOICES.find(({ camp }) => camp === chosenCamp);
-  if (!choice) return { title: "Choose your next camp", hint: "", choices: campChoices(), done };
+  if (!choice) return { title: PLUS ? "Choose your next camp" : "Roam, or pick a camp", hint: PLUS ? "" : "Fight, explore and collect. The camps can wait.", choices: campChoices(), done };
   const gate = chosenCamp.everHalved ? `No towers guard its ${SIDE_NAMES[OPEN_GATE]} gate.` : "Look for the gate without towers.";
   return { ...campGoal(chosenCamp, `the ${choice.name}`, chosenCamp === mainCamps[4] ? gate : choice.hint), changes: true, done };
 }
@@ -5596,6 +5596,7 @@ function updateCombat(dt) {
   updateSettlements();
   updateEnemySpawns();
   updateWarbands(dt);
+  refillCrates();
   updateRaids();
   refreshSiegeCard();
   updateTowers();
@@ -5744,7 +5745,7 @@ function updateCombat(dt) {
     }
     const band = bandOf(boar);
     // Hidden places give prizes of their own instead of Renown.
-    if (isSettler(boar) && !boar.site.raid && !isPlace(band ?? {}) && !(band && enemySites.some(site => (site.settlement ?? site.pack) === band && site.enemy)))
+    if (isSettler(boar) && !boar.site.raid && !isPlace(band ?? {}) && (!band?.warband || band.kind === "badger") && !(band && enemySites.some(site => (site.settlement ?? site.pack) === band && site.enemy)))
       gainRenown(finds.includes(band) || band?.warband ? BAND_RENOWN : CAMP_RENOWN, boar);
     let message, loot;
     if (isSettler(boar) && !finds.includes(band)) message = settlerDefeated(boar);
@@ -5955,13 +5956,18 @@ function updateCombat(dt) {
   }
 }
 
-// Warbands. From the first raccoon village's fall until the stronghold's, bands of badgers march about the far half of the map, one stretch
-// after another, for the player to hunt. They show on the maps, keep well away from the village and from camps, and never attack it.
-// Beating one wins some food and iron and one Renown. The next is larger, up to a limit. Numbers are guesses, to tune in play.
-const WARBANDS_AT_ONCE = 2, WARBAND_FIRST = 45, WARBAND_EVERY = 75, WARBAND_SIZE = [12, 22], WARBAND_LOOT = { food: 60, iron: 5 };
-const WARBAND_SPEED = 58, WARBAND_FROM_HOME = 1900, WARBAND_STRETCH = [900, 2400], WARBAND_REST = 6;
-const WARBAND_ROLES = [undefined, "shieldbearer", undefined, "archer"];
-const warbands = { out: [], beaten: 0, dueAt: null, noticed: false };
+// Roaming bands, so that there is always someone to fight between camps. Rats set out once the first rat camp has fallen, raccoons after
+// the next camp, and large warbands of badgers from the first raccoon village's fall. They march about their part of the map, one stretch
+// after another, until the stronghold falls. They show on the maps, keep well away from the village and from camps, and never attack it.
+// The last to fall drops the band's supplies. Only badgers give Renown, and each of their bands is larger than the last, up to a limit.
+// Numbers are guesses, to tune in play.
+const BANDS = {
+  rat: { open: () => settlements[0].cleared && !villageBeaten(), size: [3, 5], threat: 2, level: () => 2, roles: [undefined, "slinger"], fromHome: 1400, loot: { food: 20, wood: 30 } },
+  raccoon: { open: () => settlements[0].cleared && beatenChoices() > 0, size: [5, 8], threat: 3, level: () => 3, roles: [undefined, undefined, "archer"], fromHome: 1700, loot: { food: 30, wood: 30, stone: 20 } },
+  badger: { open: () => villageBeaten(), size: [12, 22], threat: 3, level: () => warbands.beaten ? 4 : 3, roles: [undefined, "shieldbearer", undefined, "archer"], fromHome: 1900, loot: { food: 60, stone: 20, iron: 5 } },
+};
+const BANDS_AT_ONCE = 3, BAND_EVERY = 40, BAND_SPACING = 1300, WARBAND_SPEED = 58, WARBAND_STRETCH = [700, 2400], WARBAND_REST = 6;
+const warbands = { out: [], beaten: 0, dueAt: null };
 // Open ground between two distances from a spot, or null after a few tries.
 function someSpot(from, near, far, fits) {
   for (let attempt = 0; attempt < 16; attempt++) {
@@ -5972,10 +5978,10 @@ function someSpot(from, near, far, fits) {
   return null;
 }
 // Somewhere a band can walk to from a spot: far from home, clear of the player's halls and of camps. It looks for one way at a time, as that takes a while.
-function warbandWay(from) {
-  const clear = (px, py) => Math.hypot(px - townHall.x, py - townHall.y) > WARBAND_FROM_HOME && !finishedBases().some(base => Math.hypot(px - base.x, py - base.y) < 600) &&
+function warbandWay(from, { fromHome, threat }) {
+  const clear = (px, py) => Math.hypot(px - townHall.x, py - townHall.y) > fromHome && !finishedBases().some(base => Math.hypot(px - base.x, py - base.y) < 600) &&
     !settlements.some(camp => !camp.cleared && Math.hypot(px - camp.x, py - camp.y) < camp.radius + 330);
-  const goal = someSpot(from, ...WARBAND_STRETCH, (x, y) => threatAt(x, y) >= 3 && clear(x, y));
+  const goal = someSpot(from, ...WARBAND_STRETCH, (x, y) => threatAt(x, y) >= threat && threatAt(x, y) <= threat + 1 && clear(x, y));
   const way = goal && findFoxPath({ x: from.x, y: from.y, radius: 14 }, [goal.x, goal.y]);
   if (!way?.length) return null;
   // Every part of it counts, not only the end.
@@ -5986,25 +5992,26 @@ function warbandWay(from) {
   return way;
 }
 function raiseWarband() {
-  const camp = pickOne([...warCampsLeft(), stronghold]);
-  const spot = someSpot(camp, camp.radius + 350, camp.radius + 700, (x, y) => awayFromVillageAndView({ x, y }) && Math.hypot(x - king.x, y - king.y) >= 1000 &&
-    !warbands.out.some(band => Math.hypot(band.x - x, band.y - y) < 1500));
-  const way = spot && warbandWay(spot);
+  // The kind with the fewest bands out goes next, so that the player meets them all.
+  const outOf = kind => warbands.out.filter(band => band.kind === kind).length;
+  const kind = Object.keys(BANDS).filter(kind => BANDS[kind].open()).sort((a, b) => outOf(a) - outOf(b) || Math.random() - .5)[0], plan = BANDS[kind];
+  if (!plan) return;
+  const from = kind === "badger" ? pickOne([...warCampsLeft(), stronghold]) : pickOne(campWays.flatMap(({ way }) => way).filter(({ x, y }) => threatAt(x, y) === plan.threat));
+  const spot = from && someSpot(from, (from.radius ?? 0) + 350, (from.radius ?? 0) + 700, (x, y) => threatAt(x, y) >= plan.threat && awayFromVillageAndView({ x, y }) && Math.hypot(x - king.x, y - king.y) >= 1000 &&
+    Math.hypot(x - townHall.x, y - townHall.y) > plan.fromHome && !warbands.out.some(band => Math.hypot(band.x - x, band.y - y) < BAND_SPACING));
+  const way = spot && warbandWay(spot, plan);
   if (!way) return;
-  const { x, y } = spot;
-  const count = Math.min(WARBAND_SIZE[0] + warbands.beaten * 2, WARBAND_SIZE[1]), level = warbands.beaten ? 4 : 3;
-  const band = { warband: true, x, y, count, way, restUntil: 0 };
+  const { x, y } = spot, [least, most] = plan.size;
+  const count = kind === "badger" ? Math.min(least + warbands.beaten * 2, most) : least + Math.floor(Math.random() * (most - least + 1));
+  const band = { warband: true, kind, x, y, count, way, restUntil: 0 };
   warbands.out.push(band);
   for (let i = 0; i < count; i++) {
-    const role = WARBAND_ROLES[i % WARBAND_ROLES.length], site = { kind: "badger", role, level, pack: band, number: i, x, y, respawnAt: Infinity };
+    const site = { kind, role: plan.roles[i % plan.roles.length], level: plan.level(), pack: band, number: i, x, y, respawnAt: Infinity };
     site.home = marchSpot(band, i);
     enemySites.push(site);
     spawnEnemy(site);
     combat.discovered.add(site);
   }
-  if (warbands.noticed) return;
-  warbands.noticed = true;
-  showNotice("A badger warband is roaming. Hunt it from your map.");
 }
 // They walk in a loose oval around the band's middle, which always keeps to open ground.
 function marchSpot(band, number) {
@@ -6013,19 +6020,19 @@ function marchSpot(band, number) {
   return canStand(x, y, 13) ? { x, y } : { x: band.x, y: band.y };
 }
 function updateWarbands(dt) {
-  if (!WAR_LAND || stronghold.cleared || !villageBeaten()) return;
-  warbands.dueAt ??= villageTime + WARBAND_FIRST;
-  if (villageTime >= warbands.dueAt && warbands.out.length < WARBANDS_AT_ONCE) {
+  if (!WAR_LAND || stronghold.cleared || !settlements[0].cleared) return;
+  warbands.dueAt ??= villageTime + BAND_EVERY / 2;
+  if (villageTime >= warbands.dueAt && warbands.out.length < BANDS_AT_ONCE) {
     const before = warbands.out.length;
     raiseWarband();
-    warbands.dueAt = villageTime + (warbands.out.length > before ? WARBAND_EVERY : 1);
+    warbands.dueAt = villageTime + (warbands.out.length > before ? BAND_EVERY : 1);
   }
   for (const band of warbands.out) {
     const members = enemySites.filter(site => site.pack === band && site.enemy);
     if (members.some(({ enemy }) => enemy.target)) { band.restUntil = villageTime + WARBAND_REST; continue; }
     if (villageTime < band.restUntil) continue;
     if (!band.way.length) {
-      band.way = warbandWay(band) ?? [];
+      band.way = warbandWay(band, BANDS[band.kind]) ?? [];
       band.restUntil = villageTime + (band.way.length ? WARBAND_REST : 1);
       continue;
     }
@@ -6040,19 +6047,17 @@ function marchOn(enemy, dt) {
   const { home } = enemy, seen = Math.hypot(enemy.x - king.x, enemy.y - king.y) < 1500;
   if (!seen) { enemy.x = home.x; enemy.y = home.y; enemy.combatPath = null; return; }
   const away = Math.hypot(home.x - enemy.x, home.y - enemy.y);
-  combatMove(enemy, home, dt, away > 60 ? ENEMY_KINDS.badger.chaseSpeed : WARBAND_SPEED * 1.1, 5);
+  combatMove(enemy, home, dt, away > 60 ? ENEMY_KINDS[enemy.kind].chaseSpeed : WARBAND_SPEED * 1.1, 5);
 }
 function warbandDefeated(enemy) {
-  const band = enemy.site.pack;
-  if (enemySites.some(site => site.pack === band && site.enemy)) return "Badger defeated.";
+  const band = enemy.site.pack, name = band.kind[0].toUpperCase() + band.kind.slice(1);
+  if (enemySites.some(site => site.pack === band && site.enemy)) return `${name} defeated.`;
   for (let i = enemySites.length - 1; i >= 0; i--) if (enemySites[i].pack === band) enemySites.splice(i, 1);
   warbands.out.splice(warbands.out.indexOf(band), 1);
-  warbands.beaten++;
-  warbands.dueAt = Math.max(warbands.dueAt, villageTime + WARBAND_EVERY / 2);
-  for (const [resource, amount] of Object.entries(WARBAND_LOOT)) resources[resource] += amount;
-  floatLoot(enemy.x, enemy.y - 80, "food", WARBAND_LOOT.food);
-  updateResourceHud();
-  return `Warband beaten! You win ${lootLabel(WARBAND_LOOT)}.`;
+  if (band.kind === "badger") warbands.beaten++;
+  warbands.dueAt = Math.max(warbands.dueAt, villageTime + BAND_EVERY / 2);
+  spill(BANDS[band.kind].loot, enemy);
+  return `${name}s beaten!`;
 }
 
 // New game plus: two sieges of the village. Each is announced minutes ahead, once enough main camps have fallen, so that the King can
@@ -7236,6 +7241,31 @@ function breakCrate(crate) {
   crate.art.skin = "splinters";
   splinters.push({ art: crate.art, until: villageTime + SPLINTERS_LIE });
   spill(CRATE_LOOT[crate.loot], crate);
+}
+// Smashed heaps come back over time, beside the ways and out of view, with food and wood inside. The iron is only there once.
+const HEAP_EVERY = 75, HEAPS_MOST = 14;
+let nextHeapAt = null;
+function refillCrates() {
+  if (PLUS || stronghold.cleared) return;
+  nextHeapAt ??= villageTime + HEAP_EVERY;
+  if (villageTime < nextHeapAt) return;
+  nextHeapAt = villageTime + HEAP_EVERY;
+  const whole = crates.filter(crate => !crate.broken), ways = campWays.flatMap(({ way }) => way);
+  if (whole.length >= HEAPS_MOST * 3) return;
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const point = pickOne(ways), angle = Math.random() * Math.PI * 2, away = 60 + Math.random() * 160;
+    const x = Math.round(point.x + Math.cos(angle) * away), y = Math.round(point.y + Math.sin(angle) * away);
+    if (!heapFits(x, y, whole) || !awayFromVillageAndView({ x, y }) || Math.hypot(x - king.x, y - king.y) < 700) continue;
+    // Those long gone make room, so the list never grows.
+    for (let i = crates.length - 1; i >= 0; i--) if (crates[i].broken && !splinters.some(({ art }) => art === crates[i].art)) crates.splice(i, 1);
+    [[-30, 6], [24, 14], [2, -20]].forEach(([dx, dy], i) => {
+      const crate = { kind: i === 1 ? "barrel" : "crate", x: x + dx, y: y + dy, loot: i % 2 };
+      crate.art = { kind: crate.kind, x: crate.x, y: crate.y, size: 1 };
+      const drawn = { ...crate.art, ...getScenerySprite(crate.art), source: crate.art };
+      crates.push(crate); landmarks.push(crate.art); scenery.push(drawn); sceneryIndex.add(drawn);
+    });
+    return;
+  }
 }
 // Tears down one tent of a beaten camp. Its share of the camp's loot bursts out.
 function tearDown(camp, number, burst = false) {
@@ -11475,7 +11505,7 @@ function describeVillage() {
     raid: PLUS ? { fought: raid.fought - (raid.party ? 1 : 0), resumed: raid.party ? 60 : raid.coming ? Math.max(30, raid.coming.at - villageTime) : raid.resumed } : undefined,
     perks: PLUS ? [...perks] : undefined,
     packs: wildPacks,
-    warbands: WAR_LAND ? pick(warbands, ["beaten", "noticed"]) : undefined, // those that are out form up again on return
+    warbands: WAR_LAND ? pick(warbands, ["beaten"]) : undefined, // those that are out form up again on return
     settlements: Object.fromEntries(settlements.map(camp => [siteName(camp), { cleared: camp.cleared, spotted: camp.spotted, searched: camp.searched, foughtAt: camp.foughtAt, everHalved: camp.everHalved, torn: camp.torn }])),
     veins: oreVeins.map(vein => pick(vein, ["x", "y", "level", "claimed", "found", "marked"])),
     finds: finds.map(find => pick(find, ["kind", "x", "y", "level", "claimed", "found", "marked"])),
