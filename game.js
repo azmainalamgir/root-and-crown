@@ -3255,7 +3255,7 @@ function showVillageTab(tab) {
   document.querySelector("#village-homes").hidden = barracks;
   villageDialog.classList.toggle("slim", barracks);
   showFullTrain(false);
-  document.querySelector("#army-line").hidden = document.querySelector("#renown").hidden = document.querySelector("#perks-owned").hidden = true;
+  document.querySelector("#army-line").hidden = document.querySelector("#perks-owned").hidden = document.querySelector("#upgrades-less").hidden = true;
   document.querySelector("#recruit-panel").hidden = false;
   document.querySelector("#village-details").hidden = true;
   document.querySelector("#fox-jobs").hidden = true;
@@ -3302,6 +3302,7 @@ function refreshBarracks() {
   document.querySelector("#train-view").hidden = barracksTab !== "train";
   document.querySelector("#upgrade-view").hidden = barracksTab !== "upgrades";
   document.querySelector("#army-line").hidden = barracksTab !== "train" || !selectedBarracks;
+  document.querySelector("#upgrades-less").hidden = barracksTab !== "upgrades" || !hasBarracks();
   if (barracksTab === "train") refreshTraining();
   for (const tab of barracksPanel.querySelectorAll("[data-warrior-tab]"))
     tab.setAttribute("aria-pressed", String(tab.dataset.warriorTab === shownWarrior));
@@ -3447,7 +3448,7 @@ function missingSupplies(cost) {
 const shownTab = () => barracksPanel.hidden ? "villagers" : barracksTab;
 function refreshRenown() {
   const row = document.querySelector("#renown"), rank = renownRank(), next = RENOWN_RANKS[rank];
-  row.hidden = !renown.points || shownTab() !== "upgrades" || !selectedBarracks;
+  row.hidden = !renown.points;
   row.querySelector(".pips").replaceChildren(...RENOWN_RANKS.map((_, index) => {
     const pip = document.createElement("i");
     pip.classList.toggle("on", index < rank);
@@ -3699,6 +3700,7 @@ function closeUpgradeTray() {
 const toggleUpgradeTray = () => upgradeTray.hidden ? openUpgradeTray() : closeUpgradeTray();
 document.querySelector("#tray-close").addEventListener("click", closeUpgradeTray);
 document.querySelector("#tray-all").addEventListener("click", () => { closeUpgradeTray(); openBarracks("upgrades"); });
+document.querySelector("#upgrades-less").addEventListener("click", openUpgradeTray);
 
 // Gives the orders in line a villager each, as long as anyone is free. The rest wait for the next one.
 function enlistTrainees(site) {
@@ -9537,7 +9539,13 @@ function draw(now = 0) {
     ctx.lineWidth = effect.seconds > 1 ? 6 : 3;
     ctx.lineJoin = "round";
     ctx.strokeStyle = "#493524";
-    const y = effect.y - 20 * progress, x = effect.x + (effect.picture ? 14 : 0);
+    let x = effect.x + (effect.picture ? 14 : 0);
+    const y = effect.y - 20 * progress;
+    // News about a place at the edge of the screen moves inward, so that all of it can be read.
+    if (effect.seconds > 1 && isVisible(effect)) {
+      const half = ctx.measureText(effect.label).width / 2 + 10;
+      x = clamp(x, camera.x + half + (effect.picture ? 28 : 0), camera.x + camera.width - half);
+    }
     if (effect.picture) ctx.drawImage(effect.picture, x - ctx.measureText(effect.label).width / 2 - 30, y - 20, 26, 26);
     ctx.strokeText(effect.label, x, y);
     ctx.fillStyle = effect.color;
@@ -11138,11 +11146,14 @@ function openPerks(chosen = null) {
 perkDialog.addEventListener("cancel", event => event.preventDefault());
 perkDialog.addEventListener("close", () => { needsDraw = true; });
 function refreshPerks() {
-  // A small button in the title row opens the list, so that perks take no room from the upgrades.
+  // A small button in the title row opens Renown and the perks, so that they take no room from the upgrades.
   const owned = document.querySelector("#perks-owned"), list = document.querySelector("#perk-list");
-  owned.hidden = !perks.size || shownTab() !== "upgrades" || !selectedBarracks;
+  owned.hidden = !perks.size && !renown.points || shownTab() !== "upgrades" || !selectedBarracks;
+  const title = perks.size ? "Perks" : "Renown";
+  owned.querySelector("span").textContent = title;
+  document.querySelector("#perks-title").textContent = perks.size && renown.points ? "Renown and perks" : title;
   if (list.childElementCount === perks.size) return;
-  owned.querySelector("b").textContent = perks.size;
+  owned.querySelector("b").textContent = perks.size || "";
   list.replaceChildren(...[...perks].map(perk => perkCard(perk, "li")));
 }
 
