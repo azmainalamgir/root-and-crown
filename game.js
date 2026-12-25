@@ -3314,6 +3314,7 @@ function updateWorkers(dt) {
       ? "Build a lumber camp by more trees." : "Build a quarry. It never runs out.");
     needsDraw = true;
   }
+  if (villageDialog.open && !villagersPanel.hidden) refreshRecruitQueue(); // every frame, so that its bar fills smoothly
   if (villageDialog.open && villageTime >= nextStaffRefresh) {
     if (selectedFox) refreshFoxJobs();
     else {
