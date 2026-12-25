@@ -96,7 +96,7 @@ The high overhead view uses broad roof planes and short front walls. Every chara
 
 ## The land
 
-The map is 10,080 by 6,880 pixels and ends in woods too thick to pass. The town hall sits near one of the four corners, a different one from game to game (`AWAY` in `game.js` is the way to the opposite corner), and the badger stronghold waits near the opposite one, about 40 seconds' walk away. The area around the town hall (`HOME`) is the same in every game. Villages saved before the corner start keep the 12,600 by 8,600 map they grew on, with the town hall in the middle (`OLD_LAYOUT`). Everything beyond it is grown from `GAME_NUMBER`, which is random for each game: open meadow, woods rich in trees, and hills rich in rocks. Add `?map=123` to the address to grow the same land every time.
+The map is 10,080 by 6,880 pixels and ends in woods too thick to pass. The town hall sits near one of the four corners, a different one from game to game (`AWAY` in `game.js` is the way to the opposite corner), and the badger stronghold waits near the opposite one, about 40 seconds' walk away. The area around the town hall (`HOME`) keeps its town hall, campfire and home bridge. The river runs on either side (`MIRRORED`), and its bends, the trees and rocks, the first farm, the first rat camp, the boar and the bear's den differ from game to game (`starts`). The last three always lie about as far from the town hall as each other, in directions of their own. Villages saved before that keep the start that every game used to share (`VARIED_HOME`). Villages saved before the corner start keep the 12,600 by 8,600 map they grew on, with the town hall in the middle (`OLD_LAYOUT`). All of it is grown from `GAME_NUMBER`, which is random for each game: open meadow, woods rich in trees, and hills rich in rocks. Add `?map=123` to the address to grow the same land every time.
 
 `LANDS` sets each kind of land's color and how much grows there, and `WORLD` sets the size. Positions north or west of the home area are negative, so compare against `WORLD.left` and `WORLD.top`, not 0.
 
@@ -181,13 +181,13 @@ Enemies get stronger with distance from the town hall. Everything within 1,200 p
 
 ### Enemy settlements
 
-Seven settlements can be raided. They are listed in `settlements` in `game.js`. The first rat camp is always south of the town hall. The other four fan out toward the three far corners, each near its `spot`, which is a share of the way across and down to the far edges. The raccoon villages swap sides in some games, and the smaller one is always the shorter walk. Villages lie at least 2,910 pixels from the stronghold (`STRONGHOLD_SPACING`), and the other far camps at least 2,080 apart (`FAR_CAMP_SPACING`).
+Seven settlements can be raided. They are listed in `settlements` in `game.js`. The first rat camp is about 735 pixels from the town hall, in a direction that changes from game to game. The other four fan out toward the three far corners, each near its `spot`, which is a share of the way across and down to the far edges. The raccoon villages swap sides in some games, and the smaller one is always the shorter walk. Villages lie at least 2,910 pixels from the stronghold (`STRONGHOLD_SPACING`), and the other far camps at least 2,080 apart (`FAR_CAMP_SPACING`).
 
 The two small camps are stepping stones. In New game plus each holds 20 iron and gives no perk. Each has a `stop`: the camp it comes before, and how near and far from it it may lie. `placeStop` puts it on the way there (`wayOverBridges`). A saved village keeps its small camps. One saved before they existed gets those that still lie ahead, where there is room.
 
 | Settlement | Place | Level | Defenders | Loot: food, wood, stone, iron |
 | --- | --- | --- | --- | --- |
-| Rat camp | South of home | 1 | 3 rats, one a slinger | 60, 60, 30, 25 |
+| Rat camp | Near home | 1 | 3 rats, one a slinger | 60, 60, 30, 25 |
 | Rat camp | On the way out, about 15 seconds from home | 2 | 11 rats, 8 of them in tents, 3 of those slingers | 80, 120, 60, 25 |
 | Raccoon camp | On the way to a raccoon village, about 14 seconds | 3 | 7 raccoons, 4 of them in tents, with 1 trapper and 1 archer | 60, 80, 40, 10 |
 | Raccoon village | Toward one side corner, about 24 seconds | 3 | A chieftain and 14 raccoons, 6 of them in tents and one a trapper | 120, 200, 100, 50 |

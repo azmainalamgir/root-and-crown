@@ -1,9 +1,6 @@
 "use strict";
 
 // World positions use CSS pixels. The camera converts them to screen positions.
-// HOME is the hand-tuned area around the town hall and is the same in every game. The land around it is grown from the
-// game's number, so each game gets new woods. Positions outside HOME can be negative.
-const HOME = { left: 0, top: 0, right: 2240, bottom: 1520 };
 // Adding ?map=123 to the address grows the same land every time, for testing.
 const ADDRESS = new URLSearchParams(location.search), TEST_MAP = Number(ADDRESS.get("map"));
 // The village saved in this browser, read before anything else because its land has to be grown again. Test maps are
@@ -31,6 +28,14 @@ const freshStart = ["new", "new plus", "unreadable"].includes(reloadReason);
 // plays it with &plus=1 in the address.
 const PLUS = freshStart ? reloadReason === "new plus" : savedVillage ? savedVillage.layout === "middle" : Boolean(TEST_MAP && ADDRESS.get("plus"));
 const GAME_NUMBER = TEST_MAP || (!freshStart && savedVillage?.map) || 1 + Math.floor(Math.random() * 999999);
+// HOME is the area around the town hall. Its town hall, campfire and home bridge keep their places, and the rest differs from
+// game to game: the river runs on either side (`MIRRORED`), and the woods, the first farm, the first rat camp, the boar and the
+// bear's den all move. Villages saved before that have no `home`, and keep the start that every game used to share.
+// Positions outside HOME can be negative.
+const VARIED_HOME = Boolean(TEST_MAP) || freshStart || !savedVillage || savedVillage.home === "varied";
+const MIRRORED = VARIED_HOME && chance(2, 0, 80) < .5, MIRROR_X = 1211; // the town hall's middle
+const mirrorX = x => MIRRORED ? 2 * MIRROR_X - x : x;
+const HOME = { left: mirrorX(MIRRORED ? 2240 : 0), top: 0, right: mirrorX(MIRRORED ? 0 : 2240), bottom: 1520 };
 // HOME sits near one corner of the map, a different one from game to game, and the journey leads to the opposite corner.
 // `AWAY` is the way there: 1 for east or south, -1 for west or north. Villages saved before the corner start have no
 // `layout` and keep the larger map they grew on, with HOME in the middle.
@@ -1107,10 +1112,18 @@ const riverDrift = Float64Array.from({ length: Math.ceil(WORLD.height / DRIFT_ST
   const beyond = Math.max(HOME.top - y, y - HOME.bottom) - 100;
   return beyond > 0 ? smoothStep(Math.min(1, beyond / 1300)) * (chanceField(y / 1700, 0, 3) - .5) * 1700 : 0;
 });
+// Near HOME the river bends in a new way each game, but always runs almost straight under the home bridge.
+const riverBend = (() => {
+  if (VARIED_HOME) for (let i = 0; i < 60; i++) {
+    const shift = chance(i, 0, 111) * 1351, width = 70 + chance(i, 0, 112) * 45;
+    if (Math.abs(width / 215 * Math.cos((BRIDGE.y - 520 - shift) / 215) + 19 / 87 * Math.cos(BRIDGE.y / 87)) < .12) return { shift, width };
+  }
+  return { shift: 0, width: 102 };
+})();
 function riverX(y) {
   const at = clamp((y - WORLD.top) / DRIFT_STEP + 1, 0, riverDrift.length - 2), i = Math.floor(at);
   const drift = riverDrift[i] + (riverDrift[i + 1] - riverDrift[i]) * (at - i);
-  return 538 + Math.sin((y - 520) / 215) * 102 + Math.sin(y / 87) * 19 + drift;
+  return mirrorX(538 + Math.sin((y - 520 - riverBend.shift) / 215) * riverBend.width + Math.sin(y / 87) * 19 + drift);
 }
 
 const RIVER_HALF_WIDTH = 95;
@@ -1189,6 +1202,8 @@ const onStreamBridge = (x, y, margin = 0) => streamBridges.some(bridge => x >= b
 
 // The same outlines are used for painting and collision.
 const inRiver = (x, y) => Math.abs(x - riverX(y)) < RIVER_HALF_WIDTH;
+// Whether something this wide stands on the river's far side, seen from HOME.
+const beyondRiver = (x, y, radius) => (MIRRORED ? x - riverX(y) : riverX(y) - x) - radius > RIVER_HALF_WIDTH;
 const inWater = (x, y) => (inRiver(x, y) && !nearBridge(y)) || (inStream(x, y) && !onStreamBridge(x, y));
 
 // The rivers divide the map into five lands, joined only by bridges. Each bridge knows the two it joins.
@@ -1219,14 +1234,65 @@ const buildings = [
   ...(PLUS ? [{ name: "Tower", kind: "tower", cost: { wood: 120, stone: 40 }, footprint: [[-27, -20], [27, -20], [27, 8], [-27, 8]] }] : []),
 ].map(building => ({ ...building, size: BUILDING_SCALE }));
 
-const landmarks = [
+// Where the first farm, the first rat camp, the bear's den and the boar are. The last three each lie in a direction of their own
+// on the town hall's side of the river, always about as far from it, so that no start is harder than another.
+const starts = (() => {
+  const usual = { farm: { x: 1553, y: 735 }, camp: { x: 1120, y: 1345 }, den: { x: 1950, y: 330 }, boar: { x: 1780, y: 1120 } };
+  if (!VARIED_HOME) return usual;
+  const between = (low, high, number, channel) => low + (high - low) * chance(number, 0, channel);
+  const farm = { x: Math.round(mirrorX(between(1515, 1590, 0, 113))), y: Math.round(between(650, 800, 0, 114)) };
+  const dry = ({ x, y }, room) => {
+    for (let i = 0; i < 16; i++) for (const share of [0, .5, 1]) {
+      const px = x + Math.cos(i * Math.PI / 8) * room * share, py = y + Math.sin(i * Math.PI / 8) * room * share;
+      if (Math.abs(px - riverX(py)) < RIVER_HALF_WIDTH + RIVER_BANK_WIDTH || inStream(px, py, RIVER_BANK_WIDTH)) return false;
+    }
+    return !allBridges.some(({ left, right, top, bottom }) => Math.hypot(x - clamp(x, left, right), y - clamp(y, top, bottom)) < room + 60);
+  };
+  const APART = 52, PLACES = [["camp", 735, 195], ["den", 790, 130], ["boar", 765, 60]]; // degrees, distance and room
+  for (let attempt = 0; attempt < 1500; attempt++) {
+    // 0 degrees points straight away from the river, and 90 south.
+    const angles = PLACES.map((_, i) => between(-78, 98, attempt * 3 + i, 115));
+    if (angles.some((angle, i) => angles.some((other, j) => j > i && Math.abs(angle - other) < APART))) continue;
+    const found = Object.fromEntries(PLACES.map(([name, away], i) => {
+      const angle = angles[i] * Math.PI / 180;
+      return [name, { x: Math.round(mirrorX(townHall.x + Math.cos(angle) * away)), y: Math.round(townHall.y + Math.sin(angle) * away) }];
+    }));
+    if (PLACES.every(([name, , room]) => dry(found[name], room))) return { farm, ...found };
+  }
+  return { farm, ...Object.fromEntries(["camp", "den", "boar"].map(name => [name, { ...usual[name], x: mirrorX(usual[name].x) }])) };
+})();
+const farmClose = (x, y) => Math.abs(x - starts.farm.x) < 125 && Math.abs(y - starts.farm.y + 22) < 85;
+
+// The trees and rocks right around the town hall, in easy reach for the first orders. They stand in a few clumps, to leave
+// open ground for buildings between them.
+function firstWoods() {
+  const items = [], clumps = [];
+  for (let i = 0; i < 1500 && items.length < 11; i++) {
+    const x = Math.round(mirrorX(887 + chance(i, 0, 116) * 663)), y = Math.round(495 + chance(i, 0, 117) * 515), rock = items.length % 4 === 3 || items.length === 10;
+    if (Math.abs(x - townHall.x) < 165 && y < 700 || Math.hypot((x - clearing.x) / clearing.rx, (y - clearing.y) / clearing.ry) < 1.75) continue;
+    if (y > BRIDGE.y - 62 && y < BRIDGE.y + 95 && mirrorX(x) < townHall.x || Math.hypot(x - king.x, y - king.y) < 80 || farmClose(x, y)) continue;
+    if (items.some(item => Math.hypot(item.x - x, item.y - y) < 66)) continue;
+    const near = clumps.find(clump => Math.hypot(clump.x - x, clump.y - y) < 125);
+    if (near ? near.size > 3 : clumps.length > 2 || clumps.some(clump => Math.hypot(clump.x - x, clump.y - y) < 260)) continue;
+    if (near) near.size++;
+    else clumps.push({ x, y, size: 1 });
+    const size = .9 + chance(i, 0, 118) * .5;
+    items.push(rock ? { kind: "rock", x, y, radius: Math.round(19 * size), size } : { kind: "tree", x, y, radius: 19 });
+  }
+  return items;
+}
+const landmarks = VARIED_HOME ? [
+  { kind: "hall", ...townHall, footprint: cottageFootprint, size: HALL_SCALE },
+  { ...buildings[0], ...starts.farm },
+  ...firstWoods(),
+] : [
   { kind: "tree", x: 935, y: 572, radius: 19 },
   { kind: "tree", x: 1011, y: 624, radius: 19 },
   { kind: "tree", x: 1080, y: 519, radius: 19 },
   { kind: "hall", ...townHall, footprint: cottageFootprint, size: HALL_SCALE },
   { kind: "tree", x: 1325, y: 558, radius: 19 },
   { kind: "tree", x: 1403, y: 625, radius: 19 },
-  { ...buildings[0], x: 1553, y: 735 },
+  { ...buildings[0], ...starts.farm },
   { kind: "rock", x: 1170, y: 854, radius: 18, size: .95 },
   { kind: "rock", x: 1305, y: 923, radius: 28, size: 1.45 },
   { kind: "rock", x: 1355, y: 932, radius: 16, size: .9 },
@@ -1236,37 +1302,43 @@ const landmarks = [
 ];
 
 // A repeatable random sequence keeps decorations from shifting between visits.
-let seed = 219;
+let seed = VARIED_HOME ? 1 + Math.floor(chance(0, 0, 119) * 2147483645) : 219;
 function random() {
   seed = (seed * 16807) % 2147483647;
   return seed / 2147483647;
 }
 
+// How thick the woods are, and how much of them is rock.
+const homeGaps = VARIED_HOME ? .54 + chance(0, 0, 120) * .08 : .53, homeRocks = VARIED_HOME ? .08 + chance(0, 0, 121) * .07 : .11;
 for (let row = 55; row < HOME.bottom; row += 83) {
-  for (let column = 32; column < HOME.right; column += 85) {
+  for (let column = HOME.left + 32; column < HOME.right; column += 85) {
     const x = column + random() * 68;
     const y = row + random() * 65;
     // Keep the original scenery setback so river art changes don't reshuffle the map.
     const scenerySetback = 125 + Math.sin(y / 143) * 16;
     if (Math.abs(x - riverX(y)) < scenerySetback) continue;
-    if (x > 887 && x < 1550 && y > 495 && y < 1010) continue;
-    if (x < 930 && Math.abs(y - BRIDGE.y) < 52) continue;
-    if (x > 1440 && Math.abs(y - 720) < 60) continue;
+    const inland = mirrorX(x);
+    if (inland > 887 && inland < 1550 && y > 495 && y < 1010) continue;
+    if (inland < 930 && Math.abs(y - BRIDGE.y) < 52) continue;
+    if (VARIED_HOME ? farmClose(x, y) : x > 1440 && Math.abs(y - 720) < 60) continue;
     if (landmarks.some(item => Math.hypot(item.x - x, item.y - y) < 58)) continue;
-    if (random() < .53) continue;
+    if (random() < homeGaps) continue;
 
     const size = .75 + random() * .57;
-    const rock = random() < .11;
+    const rock = random() < homeRocks;
     random(); // Preserve the generated scenery positions across the tree art update.
     landmarks.push(rock ? { kind: "rock", x, y, size, radius: 18 * size } : { kind: "tree", x, y, radius: 19 });
   }
 }
 
 // The bear's den replaces the scenery right around it and in front of its mouth.
-const bearDen = { kind: "den", x: 1950, y: 330, size: 1.15, footprint: [[-62, -34], [62, -34], [62, 6], [-62, 6]] };
-for (let i = landmarks.length - 1; i >= 0; i--) {
-  if (Math.abs(landmarks[i].x - bearDen.x) < 115 && landmarks[i].y > bearDen.y - 70 && landmarks[i].y < bearDen.y + 150) landmarks.splice(i, 1);
+const bearDen = { kind: "den", ...starts.den, size: 1.15, footprint: [[-62, -34], [62, -34], [62, 6], [-62, 6]] };
+function clearDen() {
+  for (let i = landmarks.length - 1; i >= 0; i--) {
+    if (Math.abs(landmarks[i].x - bearDen.x) < 115 && landmarks[i].y > bearDen.y - 70 && landmarks[i].y < bearDen.y + 150) landmarks.splice(i, 1);
+  }
 }
+clearDen();
 landmarks.push(bearDen);
 
 // Clear wild resources from the dirt clearing and a perimeter around the hall.
@@ -1342,9 +1414,14 @@ function growLand() {
   });
 }
 growLand();
+if (VARIED_HOME) {
+  landmarks.splice(landmarks.indexOf(bearDen), 1);
+  clearDen(); // it can lie a little outside HOME
+  landmarks.push(bearDen);
+}
 
 // Enemy settlements. Each keeps a round clearing free of trees and rocks. Defenders fight with swords unless given a role.
-// The first camp is always south of home. The others have a `spot`: how far across and down they lie, as shares of the
+// The first camp is near home (see `starts`). The others have a `spot`: how far across and down they lie, as shares of the
 // way from the town hall to the far edges. They fan out toward the other three corners, and the raccoons swap places in
 // some games. Every defender has the settlement's `level`. Loot is a guess, to tune in play.
 const RAT_TENTS = [[-78, -38], [6, -72], [86, -30]], RACCOON_TENTS = [[-186, -100], [186, -100], [-186, 30], [186, 30]];
@@ -1393,7 +1470,7 @@ const raccoonVillage = (spot, outside, trappers, inside, archersInside, iron, ca
 // New game plus has about a tenth more defenders in every camp but the stronghold, and a camp on each side of home.
 const plusOnly = count => PLUS ? count : 0;
 const settlements = [
-  { name: "rat camp", kind: "rat", x: 1120, y: 1345, radius: 150, earlySign: true, defenders: [[-62, 12], [58, 22], [0, 62, "slinger"], ...(PLUS ? [[4, -28]] : [])],
+  { name: "rat camp", kind: "rat", ...starts.camp, radius: 150, earlySign: true, defenders: [[-62, 12], [58, 22], [0, 62, "slinger"], ...(PLUS ? [[4, -28]] : [])],
     tents: RAT_TENTS, loot: { food: 60, wood: 60, stone: 30, iron: 25 } },
   { name: "rat camp", kind: "rat", spot: [.28, .3], level: 2, radius: 160, base: "outpost", earlySign: true, defenders: [...patrol(3, { radius: 160 }), ...inTents(RAT_TENTS, 8 + plusOnly(2), 3, "slinger")],
     tents: RAT_TENTS, loot: { food: 80, wood: 120, stone: 60, iron: 25 }, captives: 2 },
@@ -3988,10 +4065,10 @@ const packSites = pack => Array.from({ length: pack.count }, (_, i) => {
 
 // One enemy lives at each site, and a settlement has a site for each defender. The first clear, reachable spot around the site becomes its home.
 const enemySites = [
-  { kind: "boar", x: 1780, y: 1120, reach: 450, step: 28, respawnAt: 0 },
-  // The wildcat's home is entirely west of the river.
-  { kind: "wildcat", x: 230, y: 850, reach: 330, step: 24, respawnAt: 0,
-    allows: (x, y) => x + 34 < riverX(y) - RIVER_HALF_WIDTH },
+  { kind: "boar", ...starts.boar, reach: 450, step: 28, respawnAt: 0 },
+  // The wildcat's home is entirely on the other side of the river.
+  { kind: "wildcat", x: mirrorX(230), y: 850, reach: 330, step: 24, respawnAt: 0,
+    allows: (x, y) => beyondRiver(x, y, 34) },
   { kind: "bear", x: bearDen.x, y: bearDen.y + 75, reach: 200, step: 20, respawnAt: 0 },
   ...settlements.flatMap(camp => camp.defenders.map(([x, y, role, inside, perch]) =>
     ({ kind: camp.kind, role, inside, perch, level: (role === "chieftain" && camp.chieftainLevel) || camp.level, x: camp.x + x, y: camp.y + y, reach: 120, step: 20, respawnAt: 0, settlement: camp }))),
@@ -5524,7 +5601,7 @@ function updateCombat(dt) {
       for (let attempt = 0; attempt < 8; attempt++) {
         const a = Math.random()*Math.PI*2, r = 40 + Math.random()*75;
         const goal = boar.site.inside ? home : settler ? patrolGoal(boar) : {x:home.x+Math.cos(a)*r,y:home.y+Math.sin(a)*r};
-        if (boar.kind === "wildcat" && !boar.site.settlement && boar.site.allows && goal.x + boar.radius >= riverX(goal.y)-RIVER_HALF_WIDTH) continue;
+        if (boar.kind === "wildcat" && !boar.site.settlement && boar.site.allows && !beyondRiver(goal.x, goal.y, boar.radius)) continue;
         if (canStand(goal.x, goal.y, boar.radius) && findFoxPath(boar, [goal.x, goal.y])) {
           boar.roamGoal = goal; boar.combatPath = null; boar.resting = false; break;
         }
@@ -7095,7 +7172,7 @@ function paintLand(paint, left, top, right, bottom, step) {
 }
 
 // The village path and the clearing, with room for the path's width.
-const DIRT = { left: 180, right: 1500, top: 580, bottom: 900 };
+const DIRT = { left: Math.min(180, mirrorX(1500)), right: Math.max(1500, mirrorX(180)), top: 580, bottom: 900 };
 
 // The ground is painted in square pieces as they come near the screen, and only recent pieces are kept. One picture of
 // the whole map would outgrow a phone's memory. Each piece has a rim that its neighbors repeat, to hide the joins.
@@ -7162,8 +7239,8 @@ function paintGroundPiece(column, row) {
     dirt.width = dirt.height = side;
     const soil = dirt.getContext("2d");
     soil.translate(-left, -top);
-    line(soil, "#e2bd7a", 42, [[230, 850], [bridges[0].left - 30, BRIDGE.y], [bridges[0].right + 30, BRIDGE.y],
-      [905, BRIDGE.y], [1035, BRIDGE.y], [1115, 765]]);
+    line(soil, "#e2bd7a", 42, [[mirrorX(230), 850], ...(MIRRORED ? [bridges[0].right + 30, bridges[0].left - 30] : [bridges[0].left - 30, bridges[0].right + 30]).map(x => [x, BRIDGE.y]),
+      ...[[905, BRIDGE.y], [1035, BRIDGE.y], [1115, 765]].map(([x, y]) => [mirrorX(x), y])]);
     for (const { x, y, rx, ry } of fires) ellipse(soil, x, y, rx, ry, "#e2bd7a");
     // Source-atop clips all soil marks to the path and the clearing, including their joined edge.
     soil.globalCompositeOperation = "source-atop";
@@ -10856,7 +10933,7 @@ function describeVillage() {
   const farms = completedFarms();
   const cargo = load => pick(load, ["resource", "amount"]);
   return {
-    version: SAVE_VERSION, map: GAME_NUMBER, layout: PLUS ? "middle" : OLD_LAYOUT ? undefined : "corner", villageTime, resources: withLooseLoot(), clearedLand, openingProgress, openingDismissed,
+    version: SAVE_VERSION, map: GAME_NUMBER, layout: PLUS ? "middle" : OLD_LAYOUT ? undefined : "corner", home: VARIED_HOME ? "varied" : undefined, villageTime, resources: withLooseLoot(), clearedLand, openingProgress, openingDismissed,
     king: pick(king, ["kind", "x", "y", "facing", "hp", "maxHp", "struckAt"]), kingHeading,
     workers: workers.map(fox => ({ ...pick(fox, WORKER_FIELDS), load: fox.load && cargo(fox.load),
       farm: farms.includes(fox.workplace) ? spotName(fox.workplace) : null, raft: fox.raft ? boat.rafts.indexOf(fox.raft) : null })),
