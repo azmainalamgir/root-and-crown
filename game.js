@@ -3326,18 +3326,20 @@ function refreshTraining() {
       setText(card.querySelector(`[data-stat="${name}"]`), String(value));
     const readyAt = Math.min(...trainingLine().filter(entry => entry.job === job && entry.readyAt).map(entry => entry.readyAt));
     const left = readyAt < Infinity ? Math.max(0, readyAt - villageTime) : null;
-    showLine(card.querySelector("[data-cancel]"), count, left, left === null ? 0 : 1 - left / TRAIN_SECONDS);
-    card.querySelector("[data-cancel]").setAttribute("aria-label", `${count} ${JOB_NAMES[job][count === 1 ? 0 : 1]} in line. Cancel one`);
+    showLine(card.querySelector("[data-cancel]"), count, left, left === null ? 0 : 1 - left / TRAIN_SECONDS, `${JOB_NAMES[job][count === 1 ? 0 : 1]} in line`);
   }
   refreshSquadSplit();
 }
-// Who is on the way, under the picture that called them: the time left for the first, then how many wait behind. A tap cancels one.
-function showLine(button, count, left, progress) {
-  button.hidden = !count;
+// Who is on the way, over the foot of the picture that called them: the time left for the first, then how many wait behind. Only
+// its × cancels one, as a tap anywhere else on the picture calls another.
+function showLine(cancel, count, left, progress, name) {
+  const line = cancel.parentElement;
+  line.hidden = !count;
   const text = left === null ? `${count} in line` : `${Math.ceil(left)}s` + (count > 1 ? ` · ${count - 1} more` : "");
-  const label = button.querySelector("span");
+  const label = line.querySelector("span");
   if (label.textContent !== text) label.textContent = text;
-  button.style.setProperty("--done", clamp(progress, 0, 1) * 100 + "%");
+  line.style.setProperty("--done", clamp(progress, 0, 1) * 100 + "%");
+  cancel.setAttribute("aria-label", `${count} ${name}. Cancel one`);
 }
 // The small menu holds what is used most. The full one adds the balance of the squad, everyone's strength and the home guard.
 function showFullTrain(full) {
@@ -7142,9 +7144,9 @@ function refreshRecruitment() {
 // How far along the next villager is, from 0 to 1. One who has nowhere to stand yet waits at 1.
 const recruitProgress = () => clamp(1 - (nextRecruitAt() - villageTime) / RECRUIT_SECONDS, 0, 1);
 function refreshRecruitQueue() {
-  const line = document.querySelector("#recruit-line"), count = recruitment.length;
-  showLine(line, count, count ? Math.max(0, nextRecruitAt() - villageTime) : null, count ? recruitProgress() : 0);
-  line.setAttribute("aria-label", `${count} ${count === 1 ? "villager" : "villagers"} on the way. Cancel one`);
+  const count = recruitment.length;
+  showLine(document.querySelector("#cancel-recruit"), count, count ? Math.max(0, nextRecruitAt() - villageTime) : null,
+    count ? recruitProgress() : 0, `${count === 1 ? "villager" : "villagers"} on the way`);
 }
 function cancelRecruit(recruit) {
   if (!recruitment.includes(recruit)) return;
@@ -9656,7 +9658,7 @@ orderButton.addEventListener("click", () => orderHarvest());
 recruitButton.addEventListener("click", recruitFox);
 drawPortrait(recruitButton.querySelector("canvas"), "fox", "idle");
 // The last one to join leaves first.
-document.querySelector("#recruit-line").addEventListener("click", () => cancelRecruit(recruitment.at(-1)));
+document.querySelector("#cancel-recruit").addEventListener("click", () => cancelRecruit(recruitment.at(-1)));
 barracksButton.addEventListener("click", () => openBarracks());
 
 for (const button of document.querySelectorAll("[data-upgrade]")) {

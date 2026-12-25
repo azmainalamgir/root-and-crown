@@ -494,16 +494,16 @@ button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shad
 #king-stats .stats { grid-column: 2; display: flex; justify-content: start; }
 #king-stats .stats > div { flex-direction: row-reverse; align-items: baseline; gap: 4px; }
 /* Villagers and Train: one big picture for each kind. The picture is the button, with a name above and what a tap does below, and
-   its line goes right under it. That line keeps its place while empty, so nothing moves. */
+   its line lies over the foot of the picture, so an empty line leaves no gap and nothing moves. */
 #recruit-panel:not([hidden]) { display: grid; grid-template-columns: 114px minmax(0, 1fr); gap: 11px; height: 160px; }
-.tile-cell { display: grid; grid-template-rows: minmax(0, 1fr) 26px; gap: 4px; min-width: 0; }
+.tile-cell { --tile: 160px; position: relative; display: grid; grid-template-rows: minmax(0, 1fr); min-width: 0; }
 .tile {
   position: relative; display: grid; grid-template-rows: 23px minmax(0, 1fr) auto; min-width: 0; margin: 0; padding: 0; overflow: hidden;
   border: var(--outline); border-radius: 13px; background: linear-gradient(#cfe3a6 23px, #a9cf74); color: var(--ink); text-align: center;
 }
 .tile > strong { z-index: 1; background: var(--card); box-shadow: inset 0 2px 0 #ffffff80; font: 700 14.5px/22px var(--title); }
-.tile canvas { position: absolute; left: 50%; top: 15px; width: 124px; height: 124px; translate: -50%; }
-.tile output { position: absolute; left: 5px; bottom: 34px; min-width: 26px; padding: 0 6px; border-radius: 9px; background: var(--ink); color: #fffbea; font-size: 16px; font-weight: 800; line-height: 22px; font-variant-numeric: tabular-nums; }
+.tile canvas { position: absolute; left: 50%; top: 11px; width: 126px; height: 126px; translate: -50%; }
+.tile output { position: absolute; left: 5px; top: 66px; min-width: 26px; padding: 0 6px; border-radius: 9px; background: var(--ink); color: #fffbea; font-size: 16px; font-weight: 800; line-height: 22px; font-variant-numeric: tabular-nums; }
 .tile-price { z-index: 1; grid-row: 3; display: flex; align-items: center; justify-content: center; gap: 4px; --lip: #2d4a1e; min-height: 29px; padding-bottom: 3px; border-top: var(--outline); background: var(--green); box-shadow: inset 0 -4px 0 var(--lip), inset 0 2px 0 #ffffff40; color: #fffbea; font: 700 14.5px/1.1 var(--title); }
 .tile-price .cost { gap: 3px; font-size: 15px; font-weight: 800; }
 .tile-price .cost:empty { display: none; }
@@ -526,14 +526,14 @@ button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shad
 .tile-cell.unknown canvas { filter: brightness(0); opacity: .4; }
 .tile-cell.unknown .tile-price { border-color: var(--line); background: var(--card); box-shadow: none; color: var(--muted); font-size: 13.5px; }
 .tile-line {
-  position: relative; display: flex; align-items: center; justify-content: space-between; gap: 4px; min-width: 0; padding: 0 3px 0 8px;
+  position: absolute; left: 5px; right: 5px; top: calc(var(--tile) - 63px); display: flex; align-items: center; justify-content: space-between; height: 27px; padding: 0 2px 0 8px;
   border: 2px solid var(--ink); border-radius: 99px; background: linear-gradient(var(--gold), var(--gold)) 0 / var(--done, 0%) no-repeat var(--card);
-  color: var(--ink); font-size: 13.5px; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums;
+  color: var(--ink); font-size: 13.5px; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: none;
 }
 .tile-line[hidden] { display: none; }
 /* The × is red and round, so that it never reads as "times". */
-.tile-line::after { content: "×"; display: grid; flex: none; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #b0392b; color: #fffbea; font: 800 14px/1 Nunito, system-ui, sans-serif; }
-.tile-line::before { content: ""; position: absolute; inset: -2px -2px -9px; } /* taps just below count too */
+.tile-line button { position: relative; display: grid; flex: none; place-items: center; width: 19px; height: 19px; padding: 0; border: 0; border-radius: 50%; background: #b0392b; color: #fffbea; font: 800 14px/1 Nunito, system-ui, sans-serif; pointer-events: auto; }
+.tile-line button::before { content: ""; position: absolute; inset: -12px -10px -6px -12px; } /* taps just around it count too */
 .staffing-controls { display: grid; grid-template-rows: repeat(3, minmax(0, 1fr)); padding: 1px 9px; border-radius: 13px; background: var(--card); }
 .staffing-controls > div { display: grid; grid-template-columns: 30px minmax(0, 1fr) 40px 30px 40px; align-items: center; gap: 4px; }
 .staffing-controls > div + div { border-top: 2px solid #dcc48d; }
@@ -554,7 +554,7 @@ button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shad
 #army-status[data-need="villager"] { background: var(--gold); color: var(--ink); }
 #village-homes.short { padding: 4px 8px; border-radius: 9px; background: var(--red); color: #fffbea; text-align: center; }
 .train-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
-.train-cards .tile-cell { grid-template-rows: 130px 26px; }
+.train-cards .tile-cell { grid-template-rows: var(--tile); gap: 4px; }
 .train-cards .stats { display: none; }
 .full .train-cards .stats { display: block; margin: 0 4px; }
 .train-cards .stats > div { display: flex; flex-direction: row; justify-content: space-between; line-height: 1.25; }
@@ -816,7 +816,7 @@ button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shad
   .slim #spear-plan canvas { width: 84px; height: 84px; }
   .slim #spear-plan { grid-template-columns: 84px 1fr auto; }
   .slim .warrior-tabs button { min-height: 34px; }
-  .slim .gear-card { min-height: 126px; padding: 4px 8px 8px; }
+  .slim .gear-card { min-height: 121px; padding: 4px 8px 8px; }
   .slim .gear-name strong { font-size: 15.5px; }
   .slim .tool-path { margin: 4px 0 5px; padding-bottom: 13px; }
   .slim .tool-path li { width: 30px; height: 32px; }
@@ -968,8 +968,8 @@ button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shad
   .tile-price .cost { gap: 2px; font-size: 14px; }
   .tile-price .cost .icon { width: 14px; height: 14px; }
   #recruit-fox .tile-price { gap: 2px; font-size: 12.5px; }
-  .tile-line { gap: 1px; padding: 0 2px 0 5px; font-size: 12px; letter-spacing: -.2px; }
-  .tile-line::after { width: 16px; height: 16px; font-size: 13px; }
+  .tile-line { left: 3px; right: 3px; padding: 0 1px 0 5px; font-size: 12px; letter-spacing: -.2px; }
+  .tile-line button { width: 17px; height: 17px; font-size: 13px; }
   #army-status { font-size: 12.5px; }
   #army-line .expand { padding: 0 7px; }
   .tray-groups #tray-all { font-size: 13px; }
