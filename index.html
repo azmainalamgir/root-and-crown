@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#6b4a35">
   <link rel="icon" href="data:,">
   <title>Root and Crown</title>
-  <link rel="stylesheet" href="style.css?v=5da7ab86">
-  <script src="game.js?v=ab69a230" defer></script>
+  <link rel="stylesheet" href="style.css?v=4939b232">
+  <script src="game.js?v=3feb17d9" defer></script>
 </head>
 <body>
   <main class="game" aria-label="Root and Crown">
@@ -63,6 +63,11 @@
           <button id="dismiss-opening-guide" type="button">Hide goals</button>
         </div>
       </aside>
+      <aside id="siege-card" class="note" aria-label="Siege" hidden>
+        <div><span class="icon siege" aria-hidden="true"></span><strong></strong><b></b></div>
+        <div id="siege-foes" role="img"></div>
+        <p></p>
+      </aside>
       <aside id="event-card" class="note" aria-label="Special event" hidden>
         <button id="event-goal" type="button" aria-expanded="true" aria-controls="event-details">
           <span class="icon event goal-step" aria-hidden="true"></span><strong id="event-title"></strong><span id="event-time"></span><span class="caret" aria-hidden="true"></span>
@@ -117,8 +122,8 @@
           <li><span class="icon crown" aria-hidden="true"></span><span>The Owl King can <strong>Fly</strong>. His warriors wait where he took off.</span></li>
         </ul></section>
         <section class="help-section" id="plus-help" hidden><h3>New game plus</h3><ul>
-          <li><span class="icon danger" aria-hidden="true"></span><span>Raiders come while the King is far away.</span></li>
-          <li><span class="icon build" aria-hidden="true"></span><span>Build <strong>Towers</strong>, and set a <strong>Home guard</strong> under Train.</span></li>
+          <li><span class="icon danger" aria-hidden="true"></span><span>Two <strong>sieges</strong> hit your village. You are warned 3 minutes ahead.</span></li>
+          <li><span class="icon build" aria-hidden="true"></span><span>Build <strong>Towers</strong>, come home and tap <strong>Defend</strong>. Beat them all for iron.</span></li>
           <li><span class="icon wood" aria-hidden="true"></span><span>Broken buildings need half their wood and a villager.</span></li>
           <li><span class="icon star" aria-hidden="true"></span><span>Each large camp you clear brings a <strong>perk</strong>.</span></li>
         </ul></section>
