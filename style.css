@@ -533,7 +533,7 @@ button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shad
 .tile-cell.unknown .tile-price { border-color: var(--line); background: var(--card); box-shadow: none; color: var(--muted); font-size: 14px; }
 .tile-line {
   position: absolute; left: 5px; right: 5px; top: calc(var(--tile) - 71px); display: flex; align-items: center; justify-content: space-between; height: 35px; padding: 0 5px 0 9px;
-  border: 1.4px solid var(--ink); border-radius: 11px; background: linear-gradient(var(--gold), var(--gold)) 0 / var(--done, 0%) no-repeat #fffdf7;
+  border: 1.4px solid var(--ink); border-radius: 11px; background: linear-gradient(var(--gold), var(--gold)) 0 / var(--done, 0%) no-repeat #f9f0d8;
   color: var(--ink); font-size: 14px; font-weight: 850; white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: none;
 }
 .tile-line b, .tile-line small { display: block; color: inherit; line-height: 1.05; }
