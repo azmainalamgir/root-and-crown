@@ -543,14 +543,23 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 .line-row { display: flex; align-items: center; gap: 6px; height: 42px; margin-top: 9px; }
 #training-empty { margin: 0; color: var(--muted); font-size: 14px; font-weight: 700; }
 #training-empty[hidden] { display: none; }
-.line { display: flex; flex: 1; gap: 5px; min-width: 0; height: 100%; }
-.line button { position: relative; display: flex; align-items: center; justify-content: center; gap: 2px; min-width: 0; padding: 0 5px 0 3px; overflow: hidden; border: 2px solid var(--line); border-radius: 10px; background: none; color: var(--ink); font-size: 14.5px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.line { display: flex; flex: 1; gap: 11px; min-width: 0; height: 100%; }
+.line button { position: relative; display: flex; align-items: center; justify-content: center; gap: 2px; min-width: 0; padding: 0 5px; border: 2px solid var(--line); border-radius: 10px; background: none; color: var(--ink); font-size: 14.5px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .line button[hidden] { display: none; }
-.line button::after { content: "×"; color: var(--muted); font-size: 15px; line-height: 1; }
-.line canvas { width: 23px; height: 23px; }
+.line button:not(#training-now) { width: 46px; }
+.line canvas { width: 28px; height: 28px; }
+/* Those in line are faces, with how many on a badge. The × is red and on the corner, so that it never reads as "times". */
+:is(.line, .queue) button::after {
+  content: "×"; position: absolute; top: -8px; right: -8px; display: grid; place-items: center; width: 18px; height: 18px;
+  border: 1.5px solid var(--ink); border-radius: 50%; background: #b0392b; color: #fffbea; font: 800 14px/1 Nunito, system-ui, sans-serif;
+}
+.line b, .queue b {
+  position: absolute; right: 1px; bottom: 1px; min-width: 18px; padding: 0 4px; border-radius: 9px; background: var(--ink); color: #fffbea;
+  font-size: 13px; font-weight: 800; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums;
+}
 #training-now { flex: none; width: 74px; border-color: var(--ink); background: var(--card); }
 #training-now small { flex: 1; font-size: 14.5px; text-align: center; }
-#training-now i { position: absolute; left: 0; bottom: 0; height: 4px; background: #d99a1c; }
+#training-now i { position: absolute; left: 0; bottom: 0; height: 4px; border-radius: 0 0 0 7px; background: #d99a1c; }
 /* These are too small for the goal's flag, so the blue ring marks them alone. */
 .train-cards .button.goal-next { box-shadow: 0 0 0 2px #fffbf0, 0 0 0 4px var(--goal); }
 .train-cards .button.goal-next::after { inset: -10px -8px -11px; width: auto; height: auto; margin: 0; background: none; transform: none; translate: none; filter: none; }
@@ -698,25 +707,18 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 .training-row { display: flex; align-items: center; gap: 8px; height: 50px; margin-top: 8px; }
 #recruit-empty, .queue { flex: 1; min-width: 0; margin: 0; }
 #recruit-empty { color: var(--muted); font-size: 14px; }
-.queue { display: flex; gap: 6px; height: 100%; padding: 0; list-style: none; }
+.queue { display: flex; gap: 11px; height: 100%; padding: 0; list-style: none; }
 .queue[hidden] { display: none; }
 .queue li { flex: none; }
 .queue button { position: relative; display: flex; align-items: center; gap: 3px; width: 62px; height: 100%; padding: 0 3px; border: 2px solid var(--line); border-radius: 11px; background: none; color: var(--ink); }
-.queue li:first-child:has(~ li:not([hidden])) button { padding-left: 6px; }
 .queue li:first-child { flex: 0 1 176px; min-width: 0; }
 .queue li:first-child button { width: 100%; border-color: var(--ink); background: var(--card); }
 .queue button:focus-visible { outline-offset: -4px; }
-/* The × has a place of its own, so that it never lies over the countdown or a number. */
-.queue button::after { content: "×"; flex: none; width: 13px; font-size: 16px; font-weight: 800; line-height: 1; text-align: center; color: var(--muted); }
-.queue canvas { width: 36px; height: 36px; }
+.queue canvas { flex: none; width: 30px; height: 30px; }
 .queue span { flex: 1; min-width: 0; text-align: left; }
-/* With more on the way, the faces make room for the words. */
-.queue li:not(:first-child) canvas, .queue li:first-child:has(~ li:not([hidden])) canvas { display: none; }
-.queue li:not(:first-child) button { width: 50px; gap: 1px; padding: 0 2px; }
-.queue li:not(:first-child) b::before { content: "+"; }
-.queue b { flex: 1; font-size: 15px; line-height: 1; text-align: center; font-variant-numeric: tabular-nums; }
-@media (max-width: 380px) { .queue li:first-child canvas { display: none; } .queue li:first-child button { padding: 2px 2px 0 7px; } .queue small { font-size: 14px; } .queue { gap: 4px; } }
-.queue small { display: block; font-size: 15px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.queue li:not(:first-child) button { justify-content: center; width: 46px; }
+@media (max-width: 380px) { .queue li:first-child canvas { display: none; } .queue li:first-child button { padding: 2px 2px 0 7px; } .queue small { font-size: 14px; } .queue { gap: 10px; } }
+.queue small { display: block; font-size: 14.5px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
 @media (max-width: 380px) { .queue li:first-child:has(~ li:not([hidden])) small { font-size: 13px; } }
 .queue span > i { display: block; height: 9px; margin: 3px 5px 0 0; overflow: hidden; border: 2px solid var(--ink); border-radius: 5px; background: var(--parchment); }
 .queue i > i { display: block; height: 100%; background: var(--gold); }
@@ -832,7 +834,7 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   .build-info-button { top: -7px; right: -7px; }
   .build-info-glyph { width: 20px; height: 20px; font-size: 12px; }
   /* Villagers: recruiting in one row, then the three jobs side by side. */
-  .recruit-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 7px; }
+  .recruit-row { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 12px; margin-bottom: 7px; }
   .recruit-row .button { min-height: 42px; padding: 0 8px; font-size: 16px; line-height: 1.1; white-space: normal; }
   .training-row { height: 42px; margin: 0; }
   .idle-strip, #recruit-panel details { display: none; }
@@ -1002,9 +1004,10 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   .train-cards .train-card { grid-template-columns: 22px 1fr auto; gap: 3px 2px; }
   .train-cards output { font-size: 16px; }
   .train-cards .button { padding: 0 5px; font-size: 12.5px; }
-  .line button::after { display: none; }
-  .line { gap: 3px; }
-  .line canvas { width: 19px; height: 19px; }
+  .recruit-row .button:disabled { padding: 0 2px; font-size: 14px; }
+  .line { gap: 10px; }
+  .line button:not(#training-now) { width: 38px; }
+  .line canvas { width: 23px; height: 23px; }
   #training-now { width: 54px; }
   .expand { padding: 0 6px; gap: 5px; font-size: 13px; }
   .tray-groups #tray-all { font-size: 13px; }
@@ -1112,117 +1115,3 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   *, *::before { animation: none !important; }
   .roles .needs-attention { box-shadow: 0 0 0 4px var(--gold); }
 }
-
-/* The calm look: the same menus without outlines, on flat wood and parchment, with round buttons. */
-:root{--title:Nunito, system-ui, sans-serif;--outline:0px solid transparent;--ink2:var(--ink)}
-.sheet,.popup,.victory-panel,#upgrade-tray,.game .note{--parchment:#dfc391;--card:#f5e5bd;--line:#b8925c;--muted:#594330;--ink:#43302a;--green:#466d31;--red:#982d20;color:#43302a}
-body,button,small,.cost,.staff-label small,h2,h3,.button,.main-nav button,.build-card-info strong,.warrior-tabs button,.gear-name strong,.train-cards h3{font-family:Nunito, system-ui, sans-serif!important}
-h2,h3,.button,.staff-label,.build-card-info strong{font-weight:600!important}
-strong,b,output,dd{font-weight:700!important}
-/* HUD */
-.status-panel{border:0!important;border-radius:14px!important;background:#6b4a35!important;color:#fff3d6!important;overflow:hidden!important;box-shadow:0 2px 10px #3b2c2433}
-.supplies{height:31px!important}
-.supplies>div+div{border:0!important}
-.roles{border:0!important;background:none!important}
-.roles button{color:#fff3d6;background:none;border:0!important;font-weight:600!important;min-height:26px!important}
-.roles button+button{border:0!important}
-.roles #idle-role:enabled{background:none;color:var(--gold)}
-.roles #idle-role .caret{border-color:var(--gold)}
-#squad-count{height:23px!important;border:0!important;border-radius:0!important}
-#squad-count [data-part]{background:none!important;box-shadow:inset 0 -3px var(--k)}
-#squad-count [data-part=swordsman]{--k:#d9604c}
-#squad-count [data-part=archer]{--k:#7db35a}
-#squad-count [data-part=spearman]{--k:#5b9cc4}
-.minimap-frame{border:2px solid #6b4a35!important;border-radius:14px!important;box-shadow:0 2px 10px #3b2c2433}
-.round-button{border:0!important;background:#6b4a35!important;color:#fff3d6!important;border-radius:10px!important}
-/* bottom */
-.main-nav{border:0!important;background:#6b4a35!important;box-shadow:0 2px 10px #3b2c2433}
-.main-nav button{border:0!important;background:none;color:#fff3d6;font-weight:600!important;border-radius:10px!important}
-.main-nav button[aria-expanded=true]{background:#f7cf57!important;color:#43302a!important}
-#upgrades-ready{border:0!important;color:#2b211c!important}
-.action-stack .button{border:0!important;background:#6b4a35;color:#fff3d6;box-shadow:0 2px 10px #3b2c2433}
-.squad-actions{gap:0;border-radius:10px;overflow:hidden;box-shadow:0 2px 10px #3b2c2433}
-.squad-actions .button{border-radius:0!important;margin:0!important;box-shadow:none}
-.squad-actions .button[aria-pressed=true]{background:#f7cf57;color:#43302a}
-.context-actions .button{background:#6b4a35!important;border-radius:10px}
-/* menus */
-.sheet,.popup,#upgrade-tray{border:0!important;background:#dfc391;box-shadow:0 2px 10px #3b2c2433}
-:is(.sheet,.popup,#upgrade-tray) :is(.build-card,.gear-card,.train-card,.option-switch,.perk,.king-card,.staffing-controls>div,.tray-groups button,.line button,.queue button,.kind .pill,#army-status,.expand,.warrior-tabs button){border:0!important;border-radius:10px!important}
-:is(.sheet,.popup,#upgrade-tray) .button{border:0!important;border-radius:99px!important}
-:is(.sheet,.popup) .button.go,.staffing-controls button{background:#466d31;color:#fff}
-.staffing-controls button{border:0!important;border-radius:99px!important;font-weight:500!important}
-.expand{background:#f5e5bd!important}
-.tray-groups .new-tool,.train-card.learn{background:#f7cf57!important;color:#43302a!important}
-.tray-groups .new-tool small{color:inherit!important}
-.train-card.learn{--ink:#43302a}
-.train-card .new-tool{background:var(--gold)!important;color:#2b211c!important}
-#army-status{background:none!important;color:#594330}
-.warrior-tabs button{background:none}
-.warrior-tabs [aria-pressed=true]{background:#f7cf57!important;color:#43302a!important}
-.split-bar{border:0!important;height:8px!important;border-radius:9px!important;margin:8px 0}
-.split-bar span{box-shadow:none!important}
-.kind{color:#43302a!important}
-.pill button{color:#43302a!important}
-.kind .pill{background:#f5e5bd!important}
-.build-info-glyph{background:none!important;color:#594330!important;box-shadow:inset 0 0 0 1.5px #594330}
-.cost-part.insufficient{color:#982d20}
-@media(min-height:471px){:is(#build-menu,#village-dialog)>.sheet-header .close-button,#tray-close{border:0!important;background:#dfc391!important;color:#43302a!important;font-weight:400}}
-.tool-path li{border:0!important;background:#dfc391!important}
-.tool-path .owned{background:#cbd6a8!important}
-.tool-path .current{background:var(--gold)!important}
-.pips i{border-color:#594330!important}
-.status-panel{padding-bottom:6px!important}
-#squad-count{color:#fff3d6!important}
-#squad-count [data-part]{box-shadow:none!important;background:linear-gradient(var(--k) 0 0) 50% 100%/calc(100% - 14px) 3px no-repeat!important}
-#squad-count [data-part=home]{--k:#a08d7c;border:0!important}
-.filling{background-repeat:no-repeat!important;background-position:0 100%!important;background-image:linear-gradient(var(--gold) 0 0)!important;background-size:calc(var(--filled)*100%) 3px!important}
-.split-bar [data-split=swordsman]{background:#d9604c!important}
-.split-bar [data-split=archer]{background:#7db35a!important}
-.split-bar [data-split=spearman]{background:#5b9cc4!important}
-.game .note{border:0!important;border-radius:10px!important;background:#dfc391!important;box-shadow:0 2px 10px #3b2c2433}
-.game .note .caret,.expand .caret{border-color:#43302a!important}
-#camp-choices button{border:0!important;border-radius:10px!important;background:#f5e5bd!important;color:#43302a}
-#goal-danger,.danger-tag{border:0!important}
-.train-card .new-tool{background:#fff3d6!important}
-.supplies small,.roles small{color:#f7cf57!important}
-.main-nav button[aria-expanded=true]{background:#527a3a!important;color:#fffbea!important}
-.context-actions .button{background:#fff3d6!important;color:#43302a!important}
-.train-card.learn{background:#fff1bd!important}
-.train-card .new-tool{background:#f7cf57!important}
-/* today's fonts, and a box around everyone waiting in line */
-body{font-weight:700}
-h2,h3,.button,.main-nav button,.staff-label,.build-card-info strong,.gear-name strong,.king-card strong,.train-cards h3,.note strong,.warrior-tabs button,.expand{font-family:Bitter,serif!important;font-weight:700!important}
-.cost,.cost *,.staff-label small,output,b,.roles button,#upgrades-ready{font-family:Nunito,sans-serif!important}
-.queue button{background:#f5e5bd!important}
-.recruit-row{grid-template-columns:minmax(0,1.55fr) minmax(0,1fr)!important}
-.sheet .queue li button.x,.sheet .queue li:not(.x) button{background:#f5e5bd!important;opacity:1}
-.sheet .line button{background:#f5e5bd!important;padding:0 7px!important}
-/* buttons that can't be used yet are flat */
-.sheet :is(.gear-card,.train-card) .button:disabled{background:#e4cf9f!important;color:#43302a!important}
-.tray-groups button:disabled{background:#e9d3a366!important}
-.train-card.learn [data-learn]:disabled{padding:0 4px;font-size:11px!important;line-height:1.05;white-space:normal;text-align:center}
-.recruit-row .button:disabled{background:#f5e5bd!important;color:#43302a!important;font-size:14px}
-/* what holds the player up keeps its strong color */
-#army-status:is([data-need=food],[data-need=room]){background:#982d20!important;color:#fffbea}
-#army-status[data-need=villager]{background:var(--gold)!important;color:#43302a}
-.gear-card .new-tool{background:var(--gold)!important;color:#2b211c!important}
-.close-button,#quick-assign button{border:0!important}
-#perk-dialog{border:0}
-.staffing-controls button{border-radius:21px!important}
-@media (max-width:760px) and (min-height:471px){.main-nav{box-shadow:0 -4px #6b4a35}}
-.slim #king-stats>p{grid-column:1/-1;font-size:13px;line-height:1.25}
-@media (max-width:379px){
-.recruit-row{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)!important}
-#village-dialog .gear-card .button{border-radius:12px!important}
-}
-/* Those on the way are faces with how many on them, and a red × on the corner to cancel, so × never reads as "times". */
-.queue,.line{gap:10px!important}
-:is(.queue,.line) button{position:relative;overflow:visible!important;padding:0 7px!important}
-:is(.queue,.line) button::after{content:"×";position:absolute;top:-5px;right:-6px;display:grid;place-items:center;width:17px;height:17px;border-radius:50%;background:#b0392b;color:#fffbea;font:800 14px/1 Nunito,sans-serif}
-.queue li canvas{display:block!important;width:30px!important;height:30px!important;flex:none}
-.queue li:not(:first-child) button,.line [data-cancel]{width:48px!important;justify-content:center}
-.queue li:not(:first-child) b,.line [data-cancel] b{position:absolute;right:3px;bottom:2px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:#43302a;color:#fffbea;font-size:13px!important;line-height:18px;text-align:center}
-.queue li:not(:first-child) b::before{content:none!important}
-.line canvas{width:30px;height:30px}
-#training-now i{border-radius:0 0 0 10px}
-@media (max-width:379px){.queue li:first-child canvas{display:none!important}.line-row .line{gap:8px!important}}
