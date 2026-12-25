@@ -33,6 +33,26 @@ const GAME_NUMBER = TEST_MAP || (!freshStart && savedVillage?.map) || 1 + Math.f
 // bear's den all move. Villages saved before that have no `home`, and keep the start that every game used to share.
 // Positions outside HOME can be negative.
 const VARIED_HOME = Boolean(TEST_MAP) || freshStart || !savedVillage || savedVillage.home === "varied";
+// What kind of land the map is. A new village never gets the kind that the last one had, and a player's first is a river valley.
+//   lakes     streams widen into lakes between their bridges
+//   lean      moves the balance of land toward meadow, `spread` below 1 makes nearly all of it woods
+//   woods     how much of the woods is filled with trees, `gaps` how open the woods around the town hall are
+//   streams   which of the three streams there are
+//   tint      added to the color of the grass
+const MAP_TYPES = {
+  valley: { name: "River valley" },
+  lakes: { name: "Lake country", lakes: true, tint: [-4, 2, 6] },
+  plains: { name: "Open plains", lean: .14, woods: .44, gaps: [.63, .69], rocks: .06, streams: [0, 2], tint: [10, 6, 4] },
+  forest: { name: "Deep forest", spread: .5, woods: .66, gaps: [.49, .55], tint: [-14, -10, -6] },
+};
+const MAP_TYPE = (() => {
+  const kinds = Object.keys(MAP_TYPES), pickFrom = list => list[Math.floor(chance(3, 0, 80) * list.length)];
+  if (TEST_MAP) return ADDRESS.get("land") in MAP_TYPES ? ADDRESS.get("land") : pickFrom(kinds);
+  if (!savedVillage) return freshStart ? pickFrom(kinds) : "valley";
+  const last = savedVillage.land in MAP_TYPES ? savedVillage.land : "valley";
+  return freshStart ? pickFrom(kinds.filter(kind => kind !== last)) : last;
+})();
+const mapType = MAP_TYPES[MAP_TYPE];
 const MIRRORED = VARIED_HOME && chance(2, 0, 80) < .5, MIRROR_X = 1211; // the town hall's middle
 const mirrorX = x => MIRRORED ? 2 * MIRROR_X - x : x;
 const HOME = { left: mirrorX(MIRRORED ? 2240 : 0), top: 0, right: mirrorX(MIRRORED ? 0 : 2240), bottom: 1520 };
@@ -1036,6 +1056,8 @@ const LANDS = {
   woods: { ground: PLUS ? [149, 178, 98] : [139, 195, 85], filled: .56, rocks: .06 },
   hills: { ground: PLUS ? [164, 174, 128] : [163, 181, 122], filled: .4, rocks: .55 },
 };
+if (mapType.woods) LANDS.woods.filled = mapType.woods;
+if (mapType.tint) for (const land of Object.values(LANDS)) land.ground = land.ground.map((part, i) => part + mapType.tint[i]);
 const GRASS = `rgb(${LANDS.woods.ground})`, GRASS_SHADE = PLUS ? "#6b8745" : "#649640";
 let groundShade = GRASS_SHADE; // the shadow color of the scenery being painted, which follows the country it stands in
 const LAND_SIZE = 1500, MEADOW_BELOW = .42, HILLS_ABOVE = .58;
@@ -1044,7 +1066,7 @@ function landValue(x, y) {
   const beyond = Math.hypot(Math.max(HOME.left - x, 0, x - HOME.right), Math.max(HOME.top - y, 0, y - HOME.bottom));
   if (!beyond) return .5;
   const value = chanceField(x / LAND_SIZE, y / LAND_SIZE, 1) * .75 + chanceField(x / 500, y / 500, 2) * .25;
-  return .5 + (value - .5) * Math.min(1, beyond / 350);
+  return .5 + (value - .5 - (mapType.lean ?? 0)) * (mapType.spread ?? 1) * Math.min(1, beyond / 350);
 }
 const landAt = (x, y) => {
   const value = landValue(x, y);
@@ -1150,7 +1172,7 @@ const bridges = [makeBridge(BRIDGE.y), ...(OLD_LAYOUT
 const nearBridge = (y, margin = 0) => bridges.some(bridge => Math.abs(y - bridge.y) <= BRIDGE.halfHeight + margin);
 
 // Three narrower rivers, called streams here, run from the river to the side edges. The course is worked out once: its middle, and how much taller than wide a slanted part is.
-const STREAM_HALF_WIDTH = 58;
+const STREAM_HALF_WIDTH = 58, LAKE_WIDTH = mapType.lakes ? 320 : 0; // how much a lake adds at most, to each side
 function makeStream(side, from, to, channel) {
   const start = riverX(from), length = side * ((side > 0 ? WORLD.right : WORLD.left) - start);
   const course = Float64Array.from({ length: Math.ceil(length / DRIFT_STEP) + 4 }, (_, i) => {
@@ -1165,16 +1187,22 @@ function makeStream(side, from, to, channel) {
     const slope = (course[Math.min(i + 1, course.length - 1)] - course[Math.max(i - 1, 0)]) / (DRIFT_STEP * 2);
     return Math.hypot(1, slope);
   });
-  return { side, start, y: x => read(course, x),
-    reach: (x, margin = 0) => (STREAM_HALF_WIDTH + margin) * read(stretch, x), // from the middle, straight up or down
+  const lakes = [];
+  // How much wider a lake makes the stream here, to each side.
+  const swell = x => {
+    for (const lake of lakes) if (Math.abs(x - lake.x) < lake.length) return lake.width * smoothStep(1 - Math.abs(x - lake.x) / lake.length);
+    return 0;
+  };
+  return { side, start, lakes, swell, y: x => read(course, x),
+    reach: (x, margin = 0) => (STREAM_HALF_WIDTH + margin) * read(stretch, x) + swell(x), // from the middle, straight up or down
     has: x => side * (x - start) >= 0,
-    top: Math.min(...course) - 200, bottom: Math.max(...course) + 200 };
+    top: Math.min(...course) - 200 - LAKE_WIDTH, bottom: Math.max(...course) + 200 + LAKE_WIDTH };
 }
 // Two cross the land between HOME and the far corner. The third runs to the near side. In New game plus one runs east in the
 // north, one east in the south, and one west in either.
-const streams = OLD_LAYOUT ? [makeStream(1, -900, -2100, 41), makeStream(1, 2050, 2500, 42), makeStream(-1, 1900, 500, 43)]
+const streams = (OLD_LAYOUT ? [makeStream(1, -900, -2100, 41), makeStream(1, 2050, 2500, 42), makeStream(-1, 1900, 500, 43)]
   : PLUS ? [makeStream(1, -1390, -1050, 41), makeStream(1, 2590, 2300, 42), makeStream(-1, ...(AWAY.y > 0 ? [2590, 2250] : [-1390, -1000]), 43)]
-  : [makeStream(AWAY.x, farY(.115), farY(.3), 41), makeStream(AWAY.x, farY(.58), farY(.68), 42), makeStream(-AWAY.x, farY(.27), farY(.3), 43)];
+  : [makeStream(AWAY.x, farY(.115), farY(.3), 41), makeStream(AWAY.x, farY(.58), farY(.68), 42), makeStream(-AWAY.x, farY(.27), farY(.3), 43)]).filter((_, i) => !mapType.streams || mapType.streams.includes(i));
 const inStream = (x, y, margin = 0) => streams.some(stream => y > stream.top && y < stream.bottom && stream.has(x) &&
   Math.abs(y - stream.y(x)) < stream.reach(x, margin));
 
@@ -1195,6 +1223,16 @@ const streamBridges = streams.flatMap((stream, number) => {
     found.push(choices.sort((a, b) => (a.bottom - a.top) - (b.bottom - b.top))[0]);
   }
   return found;
+});
+// Lakes of all sizes lie halfway between most bridges, clear of HOME and the river, so every bridge still crosses narrow water.
+if (mapType.lakes) streams.forEach((stream, number) => {
+  const stops = [stream.start + stream.side * 130, ...streamBridges.filter(bridge => bridge.stream === stream).map(bridge => bridge.x)];
+  for (let i = 1; i < stops.length; i++) {
+    const x = (stops[i - 1] + stops[i]) / 2, y = stream.y(x), length = Math.min(480, Math.abs(stops[i] - stops[i - 1]) / 2 - 90);
+    const width = Math.min(LAKE_WIDTH, length * .68) * (.55 + .45 * chance(number, i, 123)), room = 170 + width;
+    if (length < 200 || chance(number, i, 124) < .3 || x + length > HOME.left && x - length < HOME.right && y + room > HOME.top && y - room < HOME.bottom) continue;
+    stream.lakes.push({ x, length, width });
+  }
 });
 const allBridges = [...bridges, ...streamBridges];
 const onStreamBridge = (x, y, margin = 0) => streamBridges.some(bridge => x >= bridge.left - margin && x <= bridge.right + margin &&
@@ -1309,7 +1347,8 @@ function random() {
 }
 
 // How thick the woods are, and how much of them is rock.
-const homeGaps = VARIED_HOME ? .54 + chance(0, 0, 120) * .08 : .53, homeRocks = VARIED_HOME ? .08 + chance(0, 0, 121) * .07 : .11;
+const [leastGaps, mostGaps] = mapType.gaps ?? [.54, .62];
+const homeGaps = VARIED_HOME ? leastGaps + chance(0, 0, 120) * (mostGaps - leastGaps) : .53, homeRocks = VARIED_HOME ? .08 + (mapType.rocks ?? 0) + chance(0, 0, 121) * .07 : .11;
 for (let row = 55; row < HOME.bottom; row += 83) {
   for (let column = HOME.left + 32; column < HOME.right; column += 85) {
     const x = column + random() * 68;
@@ -1549,6 +1588,8 @@ function wayOverBridges(from, to) {
   const ends = allBridges.flatMap(({ left, right, top, bottom }) => right - left > bottom - top
     ? [{ x: left - 20, y: (top + bottom) / 2 }, { x: right + 20, y: (top + bottom) / 2 }]
     : [{ x: (left + right) / 2, y: top - 20 }, { x: (left + right) / 2, y: bottom + 20 }]);
+  // The way around a lake leads past its widest part.
+  for (const stream of streams) for (const { x } of stream.lakes) for (const side of [-1, 1]) ends.push({ x, y: stream.y(x) + side * (stream.reach(x) + RIVER_BANK_WIDTH + 24) });
   const open = [{ x: from.x, y: from.y, walked: 0, last: null }, ...ends.map(end => ({ ...end, walked: Infinity, last: null })), { x: to.x, y: to.y, walked: Infinity, last: null }];
   const goal = open.at(-1);
   while (open.length) {
@@ -7412,7 +7453,7 @@ function drawStreamRipples(now) {
     for (let number = Math.ceil((camera.x - 30 - drift) / spacing); number * spacing + drift < camera.x + camera.width; number++) {
       const x = number * spacing + drift, index = ((number % 12) + 12) % 12;
       if (!stream.has(x) || Math.abs(x - riverX(stream.y(x))) < RIVER_HALF_WIDTH + 20) continue;
-      const y = stream.y(x) + [-.35, .08, .36, -.12][index % 4] * STREAM_HALF_WIDTH;
+      const y = stream.y(x) + [-.35, .08, .36, -.12][index % 4] * (STREAM_HALF_WIDTH + 1.6 * stream.swell(x));
       if (onStreamBridge(x, y, 11) || onStreamBridge(x + 24, y, 11)) continue;
       drawRipple(x, y, 12 + index % 3 * 6, .24 + .23 * Math.abs(Math.sin(Math.PI * x / 1520)), index);
     }
@@ -9329,6 +9370,7 @@ function drawGoalRing() {
 }
 
 updateResourceHud();
+document.querySelector("#map-type").textContent = `Your land: ${mapType.name}`;
 for (const card of kingPicker.querySelectorAll("[data-king]")) {
   const kind = card.dataset.king;
   drawPortrait(card.querySelector("canvas"), kind);
@@ -10735,7 +10777,7 @@ function frame(now) {
   const riverVisible = [0, .25, .5, .75, 1].some(part =>
     Math.abs(riverX(camera.y + camera.height * part) - camera.x - camera.width / 2) < camera.width / 2 + 220);
   const streamVisible = streams.some(stream => [0, .5, 1].some(part =>
-    Math.abs(stream.y(camera.x + camera.width * part) - camera.y - camera.height / 2) < camera.height / 2 + 100));
+    Math.abs(stream.y(camera.x + camera.width * part) - camera.y - camera.height / 2) < camera.height / 2 + 100 + LAKE_WIDTH));
   if (needsDraw || ((riverVisible || streamVisible) && now - lastDraw >= 30)) {
     draw(now);
     lastDraw = now;
@@ -10933,7 +10975,7 @@ function describeVillage() {
   const farms = completedFarms();
   const cargo = load => pick(load, ["resource", "amount"]);
   return {
-    version: SAVE_VERSION, map: GAME_NUMBER, layout: PLUS ? "middle" : OLD_LAYOUT ? undefined : "corner", home: VARIED_HOME ? "varied" : undefined, villageTime, resources: withLooseLoot(), clearedLand, openingProgress, openingDismissed,
+    version: SAVE_VERSION, map: GAME_NUMBER, layout: PLUS ? "middle" : OLD_LAYOUT ? undefined : "corner", home: VARIED_HOME ? "varied" : undefined, land: MAP_TYPE, villageTime, resources: withLooseLoot(), clearedLand, openingProgress, openingDismissed,
     king: pick(king, ["kind", "x", "y", "facing", "hp", "maxHp", "struckAt"]), kingHeading,
     workers: workers.map(fox => ({ ...pick(fox, WORKER_FIELDS), load: fox.load && cargo(fox.load),
       farm: farms.includes(fox.workplace) ? spotName(fox.workplace) : null, raft: fox.raft ? boat.rafts.indexOf(fox.raft) : null })),

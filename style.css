@@ -680,6 +680,7 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 .popup form { margin: 0; }
 #king-picker { width: min(470px, calc(100% - 24px)); text-align: center; }
 #king-picker h2 { font-size: 30px; }
+#map-type { margin: 2px 0 10px; font-weight: 700; }
 #welcome-back canvas { width: 120px; height: 120px; }
 #perk-choices { display: grid; gap: 10px; margin-top: 14px; }
 .perk { display: flex; align-items: center; gap: 12px; padding: 11px 12px; border: var(--outline); border-radius: 12px; background: var(--card); color: var(--ink); text-align: left; line-height: 1.3; }
