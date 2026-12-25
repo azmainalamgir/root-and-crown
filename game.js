@@ -478,7 +478,7 @@ function refreshOpeningGuide() {
   if (openingDismissed) { openingStep = step; goalRest = null; }
   if (openingStep && openingStep !== step && !goalRest) {
     const last = steps[openingStep - 1];
-    goalRest = { title: last.done && !last.choices ? `Done: ${last.title}` : "", startedAt: villageTime };
+    goalRest = { title: last.done && !last.choices && !last.camp ? `Done: ${last.title}` : "", startedAt: villageTime };
   }
   // No rest while the menu that the next goal needs is already open.
   if (goalRest && next && shownMenu() && next.blocker?.()?.path?.menu === shownMenu()) goalRest = null;
@@ -517,10 +517,11 @@ function refreshOpeningGuide() {
   const shown = [title, hint, listedCamps, blocker?.text, blocker?.label, blocker?.urgent].join("|");
   if (openingShown === shown) return;
   openingShown = shown;
-  // The first goal opens with its line, and so does a new choice of camps, until the King walks on. Later ones arrive folded and open on tap.
+  // The first goal opens with its line, and so does the first choice of camps, until the King walks on. Later ones arrive folded and open on tap.
   if (openingStep !== step || next.choices && !choosing) {
-    setOpeningDetails(!openingStep || Boolean(next.choices));
-    if (next.choices) goalOpenedAt = { x: king.x, y: king.y };
+    const opens = Boolean(next.choices) && !beatenChoices();
+    setOpeningDetails(!openingStep || opens);
+    if (opens) goalOpenedAt = { x: king.x, y: king.y };
   }
   choosing = Boolean(next.choices);
   openingStep = step;
@@ -597,25 +598,15 @@ function hideNotice() {
   waitingOrder = null;
   needsDraw = true;
 }
-// News that comes again and again, as when villagers arrive or warriors finish training. It is short, counts up instead of starting
-// over, and gives way to any other message.
-const ROUTINE_SECONDS = 3.5;
-let routineNews = null;
-function showRoutine(message) {
-  if (!notice.hidden && !routineNews) return;
-  const count = !notice.hidden && routineNews?.message === message ? routineNews.count + 1 : 1;
-  showNotice(count > 1 ? `${message} ×${count}` : message, undefined, ROUTINE_SECONDS);
-  routineNews = { message, count };
-}
-function showNotice(message, loot, time) {
-  waitingOrder = routineNews = null;
+function showNotice(message, loot) {
+  waitingOrder = null;
   const fill = holder => holder.replaceChildren(message, ...(loot ? [" ", lootChips(loot)] : []));
   fill(notice);
   notice.hidden = false;
   notice.classList.remove("event-active");
   notice.classList.toggle("in-fight", inFight());
   void notice.offsetWidth;
-  const seconds = time ?? clamp(5.5 + message.length * .045, loot ? 8 : 6.5, 10); // time to read it
+  const seconds = clamp(5.5 + message.length * .045, loot ? 8 : 6.5, 10); // time to read it
   notice.style.animationDuration = `${seconds}s`;
   notice.classList.add("event-active");
   const panelNotice = document.querySelector("#village-notice");
@@ -650,11 +641,11 @@ function floatLoot(x, y, resource, amount, seconds = NEWS_SECONDS) {
   floatEvent(x, y, `+${amount}`, "#fff2ce", seconds);
   floatingEvents.at(-1).picture = resourcePictures[resource];
 }
-// Small news floats up from where it happens. Off screen, or behind an open menu, it is a notice instead.
+// Small news floats up from where it happens. Off screen, or behind an open menu, it stays quiet: the counts at the top tell it.
 function showNews(x, y, label, message = label) {
   const inView = x > camera.x + 40 && x < camera.x + camera.width - 40 && y > camera.y + 60 && y < camera.y + camera.height - 60;
-  if (!inView || villageDialog.open || !buildMenu.hidden) { showRoutine(message); return; }
   villageStatus.textContent = message;
+  if (!inView || villageDialog.open || !buildMenu.hidden) return;
   floatEvent(x, y, label, "#fff5d7", NEWS_SECONDS);
 }
 // Why something the player tried didn't work, over the King.
@@ -711,12 +702,14 @@ function updateAnnouncements() {
 const unlockCard = document.querySelector("#unlock-card");
 const UNLOCK_SECONDS = 25;
 let unlocked = null, unlockShownAt = null;
-function showUnlock(plan) { unlocked = plan; unlockShownAt = null; }
+const UNLOCK_AFTER = 15; // seconds of quiet after the camp that brought it
+let unlockAt = 0;
+function showUnlock(plan) { unlocked = plan; unlockShownAt = null; unlockAt = villageTime + UNLOCK_AFTER; }
 function closeUnlock() { unlocked = unlockShownAt = null; unlockCard.hidden = true; }
 function updateUnlock() {
   if (!unlocked) return;
   if (unlockShownAt === null) {
-    if (announcing() || inFight() || placement || villageDialog.open || !buildMenu.hidden || !upgradeTray.hidden || !help.hidden) return;
+    if (villageTime < unlockAt || announcing() || inFight() || placement || villageDialog.open || !buildMenu.hidden || !upgradeTray.hidden || !help.hidden) return;
     unlockShownAt = villageTime;
     unlockCard.querySelector("strong").textContent = unlocked.title;
     unlockCard.querySelector("p").textContent = unlocked.text;
@@ -977,15 +970,10 @@ function renownMark() {
   if (shownMenu() === "upgrades") return document.querySelector("#perks-owned");
   return upgradeTray.hidden ? document.querySelector(MENU_BUTTONS.upgrades) : document.querySelector("#tray-all");
 }
+// It is told with the camp that brought it. A rank won elsewhere only floats up from the King.
 function announceRenown() {
-  if (renown.explained && renown.announced >= renownRank() || !renown.points || inFight() || announcing()) return;
-  if (!renown.explained) {
-    renown.explained = true;
-    showPopup("You earned Renown!", "It makes all your warriors stronger. See it in Upgrades.", "star", () => { renown.pointUntil = villageTime + RENOWN_POINTS_FOR; });
-    return;
-  }
-  showPopup(`Renown rank ${renown.announced + 1}`, `${nextRankGain()}.`, "star");
-  renown.announced++;
+  if (renown.announced >= renownRank() || inFight() || announcing()) return;
+  floatEvent(king.x, king.y - 95, `Renown rank ${renown.announced + 1}: +1 ${RENOWN_RANKS[renown.announced++].stat}`, "#ffe28d", NEWS_SECONDS);
 }
 const nextRankGain = () => `All your warriors gain +1 ${RENOWN_RANKS[renown.announced].stat}`;
 // The Owl King's flight. Speed, feather tiers and the delays after landing or taking a hit can be tuned.
@@ -4784,13 +4772,16 @@ function settlerDefeated(enemy) {
   if (camp === settlements[0]) markOpeningProgress("ratCamp");
   if (camp === stronghold) flyOwnColors();
   refreshOpeningGuide();
-  const marked = camp === stronghold ? "" : markFinds(camp);
+  if (camp !== stronghold) markFinds(camp);
   const plan = Object.values(plans).find(plan => plan.camp() === camp);
   // A rank won with the camp is told here too, instead of in an announcement of its own.
-  const rank = renown.explained && renown.announced < renownRank() && `${nextRankGain()}.`;
-  if (rank) renown.announced++;
+  const ranked = renown.announced < renownRank(), first = !renown.explained && renown.points > 0;
+  const rank = ranked ? `${nextRankGain()}.` : first && "You earned Renown. See it in Upgrades.";
+  if (ranked) renown.announced++;
+  if (first) { renown.explained = true; renown.pointUntil = villageTime + RENOWN_POINTS_FOR; }
   showBanner(`${camp.name[0].toUpperCase()}${camp.name.slice(1)} cleared!`,
-    [rank, captives && `${captives} villagers freed.`, marked && `Your scouts found ${marked}.`].filter(Boolean).join(" "), camp.loot);
+    rank || "", camp.loot); // the freed villagers and the finds on the map speak for themselves
+  if (events.nextAt !== null) events.nextAt = Math.max(events.nextAt, villageTime + EVENT_AFTER_CAMP);
   if (plan) showUnlock(plan);
   return `The ${camp.name} is cleared! You win ${lootLabel(camp.loot)}.` + (captives ? ` The ${captives} villagers held there ${camp.base ? `will work here if you build ${BASES[camp.base].article} ${BASES[camp.base].label}` : "are on their way to your village"}.` : "");
 }
@@ -4918,8 +4909,8 @@ function updateBases() {
     if (base.kind === "hall") resources.capacity += HALL_ROOM;
     explored.reveal(base.x, base.y, BASES[base.kind].sight);
     updateResourceHud();
-    if (base.kind === "hall") showPopup("Town hall built!", `Room for ${HALL_ROOM} more and faster recruiting.`, "home");
-    else showPopup("Outpost built!", "Warriors heal and villagers deliver here.", "home");
+    if (base.kind === "hall") showNews(base.x, base.y - 90, `Town hall built: room for ${HALL_ROOM} more`);
+    else showNews(base.x, base.y - 90, "Outpost built: warriors heal here");
   }
 }
 const claimButton = document.querySelector("#claim-camp");
@@ -5662,7 +5653,8 @@ function updateCombat(dt) {
     }
     for (const fox of workers) fox.retryAt = 0;
     villageStatus.textContent = message + (loot ? ` You win ${lootLabel(loot)}.` : "");
-    if (!boar.site.settlement?.cleared && !boar.site.raid) showNotice(message, loot); // the siege card counts its own
+    // One enemy less needs no message. What it leaves floats up from it.
+    if (message !== enemyName(boar) + " defeated." && !boar.site.settlement?.cleared && !boar.site.raid) showNotice(message, loot); // the siege card counts its own
     needsDraw = true; continue;
   }
   const home = boar.home, guarded = guardedSpot(boar), stats = ENEMY_KINDS[boar.kind];
@@ -6946,28 +6938,17 @@ function noticeEnemies() {
     if (enemy.x > camera.x && enemy.x < camera.x + camera.width &&
         enemy.y - enemy.radius > camera.y && enemy.y - enemy.radius < camera.y + camera.height) combat.discovered.add(enemy.site);
   }
-  // A find is announced once it is well in view, across the screen. Never over another announcement or a fight.
+  // A find goes on the map once it is well in view, but not during a fight.
   const unit = camera.width / canvas.clientWidth, inset = FIND_INSET * unit, belowBand = canvas.clientHeight > canvas.clientWidth ? 170 * unit : inset; // clear of the resource bar
   const inSight = ({ x, y }) => x > camera.x + inset && x < camera.x + camera.width - inset && y > camera.y + belowBand && y < camera.y + camera.height - inset;
-  // The guards of an ore deposit often attack before it can be announced, so it is announced once the fight is over, won or not.
+  // The guards of an ore deposit often attack before it can be marked, so it is marked once the fight is over, won or not.
   if (inFight()) for (const vein of oreVeins) if (!vein.found && !vein.claimed && inSight(vein)) vein.seen = true;
   if (inFight()) return;
   const find = [...finds, ...oreVeins].find(find => !find.found && !find.claimed && inSight(find)) ??
     oreVeins.find(vein => vein.seen && !vein.found && awayFrom(vein) < FIND_NEAR);
   if (!find) return;
-  // Carts and ore deposits are explained once. After that they, and anything met right after another announcement, only get their
-  // sign and their place on the map.
-  const known = !isPlace(find) && find.kind !== "lost" && [...finds, ...oreVeins].some(other => other.kind === find.kind && other.found);
-  find.found = true;
-  if (known || announcing() || villageTime < findQuietUntil) return;
-  findQuietUntil = villageTime + FIND_QUIET;
-  if (isPlace(find)) { const [title, text = "Beat its guards."] = PLACES[find.kind].found.split(/(?<=!) /); showPopup(title, text); }
-  else if (find.kind === "cart") showPopup("Abandoned cart", "Walk up to it for supplies.");
-  else if (find.kind === "lost") showPopup("Lost villagers!", `Beat the ${find.guards[0]}s to free them.`);
-  else showPopup("Ore Deposit found!", find.claimed ? `You won ${VEIN_IRON} iron.` : `Beat its guards for ${VEIN_IRON} iron.`);
+  find.found = true; // its sign and its place on the map tell the rest
 }
-const FIND_QUIET = 40; // seconds between two finds that are announced
-let findQuietUntil = 0;
 const FIND_INSET = 45; // screen pixels
 // What the orange pointer leads to: a hidden place that he knows of and is close to, and lost villagers from as far as their calls
 // carry. Carts and ore deposits are left for him to come across.
@@ -10193,7 +10174,7 @@ new ResizeObserver(() => {
 // runs at a time, none starts during a fight or beside a camp, and letting one pass costs nothing. `events.active` holds
 // the running one: what it is, where it is and when it ends. Ore veins aren't announced; see placeVeins().
 // The numbers are guesses, to tune in play.
-const EVENT_EVERY = 420, EVENT_SECONDS = 180, FIRST_EVENT = 120, EVENT_PAUSE = 120;
+const EVENT_EVERY = 420, EVENT_SECONDS = 180, FIRST_EVENT = 120, EVENT_PAUSE = 120, EVENT_AFTER_CAMP = 75;
 const EVENT_NEAR = 900, EVENT_FAR = 2500; // how far to walk to one from the King, at most 12 seconds
 const GROVE_FROM_HOME = 1500; // a grove, which villagers chop, only starts with the King this near home: about 7 seconds away
 const GROVE_TREES = 6, GROVE_WOOD = 100, RESCUED = 3;
@@ -10352,10 +10333,6 @@ function endEvent(message, loot) {
   if (message) showNotice(message, loot);
   needsDraw = true;
 }
-const partingWords = {
-  grove: "The golden grove has faded.", trader: "The trader has moved on.",
-  stranded: "The stranded villagers got away safely.", beast: "The giant boar has wandered off.",
-};
 function win(loot, { x, y }) {
   Object.entries(loot).forEach(([resource, amount], index) => {
     resources[resource] += amount;
@@ -10442,20 +10419,18 @@ function updateEvents(dt) {
     if (event.trees?.some(isVisible)) needsDraw = true; // the leaves twinkle
     // An event with a fight waits for a King who has come for it.
     const busy = event.guards && (awayFrom(event) < 700 || combat.enemies.some(enemy => enemy.site.settlement === event && enemy.target));
-    if (villageTime >= event.endsAt && !busy) endEvent(partingWords[event.kind]);
+    if (villageTime >= event.endsAt && !busy) endEvent(); // it leaves without a word
     return;
   }
   if (!openingProgress.wildcat) return;
   events.nextAt ??= villageTime + FIRST_EVENT;
   const besideCamp = settlements.some(camp => !camp.cleared && awayFrom(camp) < camp.radius + 250);
-  if (villageTime < events.nextAt || raid.dueAt !== null || raid.coming || raid.party || inFight() || announcing() || villageTime < findQuietUntil || besideCamp || boat.aboard || flight.airborne || placement ||
+  if (villageTime < events.nextAt || raid.dueAt !== null || raid.coming || raid.party || inFight() || announcing() || besideCamp || boat.aboard || flight.airborne || placement ||
       villageDialog.open || !buildMenu.hidden || !help.hidden) return; // behind a menu, its news would be missed
   startNextEvent();
 }
 
-// An event is announced by its own card under the goal. The card shows what it is, and closes to one line after a while. Its icon
-// pulses for a moment.
-const EVENT_CARD_SECONDS = 8;
+// An event is one line under the goal, with a pulsing icon for a moment. Tapping it opens what it is and turns on its arrow.
 function setEventDetails(open) {
   eventGoal.setAttribute("aria-expanded", String(open));
   document.querySelector("#event-details").hidden = !open;
@@ -10483,8 +10458,6 @@ function refreshEventCard() {
     eventCard.classList.add("unseen");
     setEventDetails(false);
   }
-  const shownFor = villageTime - event.startedAt, open = shownFor < EVENT_CARD_SECONDS;
-  if (!events.cardTouched && open !== (eventGoal.getAttribute("aria-expanded") === "true")) setEventDetails(open);
   const left = Math.max(0, Math.ceil(event.endsAt - villageTime));
   const time = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`, shown = document.querySelector("#event-time");
   if (shown.textContent !== time) shown.textContent = time;
