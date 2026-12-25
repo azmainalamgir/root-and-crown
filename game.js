@@ -177,6 +177,7 @@ let openingShown = "";
 let openingStep = "";
 // A finished goal says so for a moment. Then the box stays away for a while, so that goals don't chase the player.
 const GOAL_DONE_SECONDS = 3, GOAL_REST_SECONDS = 8; // the rest includes the moment
+const REST_AFTER_CAMP = 6; // seconds without a goal once the banner of a beaten camp is gone
 let goalRest = null;
 const GOAL_FOLD_DISTANCE = 90;
 let goalOpenedAt = null; // where the King stood when a choice of camps opened by itself
@@ -356,7 +357,7 @@ function campChoiceGoal(done) {
   if (chosenCamp?.cleared) chosenCamp = null;
   // A beaten camp has its own news, so the next choice waits a moment.
   const beaten = beatenChoices();
-  if (beaten > (beatenBefore ?? beaten)) goalRest = { title: "", startedAt: villageTime };
+  if (beaten > (beatenBefore ?? beaten)) goalRest = { title: "", startedAt: villageTime, camp: true };
   beatenBefore = beaten;
   const choice = chosenCamp && CAMP_CHOICES.find(({ camp }) => camp === chosenCamp);
   if (!choice) return { title: "Choose your next camp", hint: "", choices: campChoices(), done };
@@ -478,11 +479,12 @@ function refreshOpeningGuide() {
   if (openingDismissed) { openingStep = step; goalRest = null; }
   if (openingStep && openingStep !== step && !goalRest) {
     const last = steps[openingStep - 1];
-    goalRest = { title: last.done && !last.choices && !last.camp ? `Done: ${last.title}` : "", startedAt: villageTime };
+    goalRest = { title: last.done && !last.choices && !last.camp ? `Done: ${last.title}` : "", startedAt: villageTime, camp: Boolean(last.camp && last.done) };
   }
   // No rest while the menu that the next goal needs is already open.
   if (goalRest && next && shownMenu() && next.blocker?.()?.path?.menu === shownMenu()) goalRest = null;
-  if (goalRest && villageTime - goalRest.startedAt >= GOAL_REST_SECONDS) {
+  if (goalRest?.camp && announcing()) goalRest.quietUntil = villageTime + REST_AFTER_CAMP;
+  if (goalRest && villageTime - goalRest.startedAt >= GOAL_REST_SECONDS && villageTime >= (goalRest.quietUntil ?? 0)) {
     goalRest = null;
     if (!next) openingStep = "";
   }
