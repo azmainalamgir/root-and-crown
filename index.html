@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#432a1c">
   <link rel="icon" href="data:,">
   <title>Root and Crown</title>
-  <link rel="stylesheet" href="style.css?v=5488b8f9">
-  <script src="game.js?v=4872a482" defer></script>
+  <link rel="stylesheet" href="style.css?v=8c202e4e">
+  <script src="game.js?v=1eb52444" defer></script>
 </head>
 <body>
   <main class="game" aria-label="Root and Crown">
@@ -47,9 +47,6 @@
         <button id="opening-goal" type="button" aria-expanded="true" aria-controls="opening-details">
           <span class="icon goal goal-step" aria-hidden="true"></span><strong id="opening-title" role="status"></strong><span id="goal-danger" hidden>Danger</span><span class="caret" aria-hidden="true"></span>
         </button>
-        <button id="open-hud-event" type="button" aria-label="Show special event" aria-controls="event-card">
-          <span class="icon event" aria-hidden="true"></span>
-        </button>
         <div id="opening-blocker" hidden>
           <span id="opening-reason"></span>
           <button id="opening-action" class="button go" type="button" hidden></button>
@@ -73,10 +70,11 @@
         </button>
         <p id="event-details"></p>
       </aside>
+      <p id="news-popup" class="note" role="status" hidden><span class="icon event" aria-hidden="true"></span><span><strong></strong><span class="hint"></span></span></p>
       <p id="game-notice" class="game-notice" role="status" hidden></p>
     </header>
 
-    <p id="banner" class="banner" role="status" hidden><strong></strong><span></span></p>
+    <p id="banner" class="banner" role="status" hidden><strong></strong><span class="hint"></span></p>
     <aside id="unlock-card" class="note" role="status" hidden>
       <canvas width="144" height="144" aria-hidden="true"></canvas>
       <div><strong></strong><p></p></div>
