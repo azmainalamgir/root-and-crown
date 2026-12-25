@@ -702,14 +702,12 @@ function updateAnnouncements() {
 const unlockCard = document.querySelector("#unlock-card");
 const UNLOCK_SECONDS = 25;
 let unlocked = null, unlockShownAt = null;
-const UNLOCK_AFTER = 15; // seconds of quiet after the camp that brought it
-let unlockAt = 0;
-function showUnlock(plan) { unlocked = plan; unlockShownAt = null; unlockAt = villageTime + UNLOCK_AFTER; }
+function showUnlock(plan) { unlocked = plan; unlockShownAt = null; }
 function closeUnlock() { unlocked = unlockShownAt = null; unlockCard.hidden = true; }
 function updateUnlock() {
   if (!unlocked) return;
   if (unlockShownAt === null) {
-    if (villageTime < unlockAt || announcing() || inFight() || placement || villageDialog.open || !buildMenu.hidden || !upgradeTray.hidden || !help.hidden) return;
+    if (announcing() || inFight() || placement || villageDialog.open || !buildMenu.hidden || !upgradeTray.hidden || !help.hidden) return;
     unlockShownAt = villageTime;
     unlockCard.querySelector("strong").textContent = unlocked.title;
     unlockCard.querySelector("p").textContent = unlocked.text;
