@@ -668,7 +668,7 @@ function refuse(reason) {
 // Announcements come one at a time, with a pause between them, and never behind a menu. `showBanner` is the band across the screen for
 // the few big moments. `showPopup` is a small card under the goal, for finds and other good news.
 const banner = document.querySelector("#banner"), popup = document.querySelector("#news-popup");
-const BANNER_SECONDS = 7, POPUP_SECONDS = 6.5, ANNOUNCE_FADE = .6;
+const BANNER_SECONDS = 5.5, POPUP_SECONDS = 4.5, ANNOUNCE_FADE = .6;
 const ANNOUNCE_AFTER = 1, ANNOUNCE_GAP = 1.5; // a breath after what happened, and between two announcements
 const announcements = [];
 let announced = null, announceAt = 0;
@@ -10455,7 +10455,7 @@ function updateEvents(dt) {
 
 // An event is announced by its own card under the goal. The card shows what it is, and closes to one line after a while. Its icon
 // pulses for a moment.
-const EVENT_CARD_SECONDS = 12;
+const EVENT_CARD_SECONDS = 8;
 function setEventDetails(open) {
   eventGoal.setAttribute("aria-expanded", String(open));
   document.querySelector("#event-details").hidden = !open;
