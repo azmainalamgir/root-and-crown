@@ -418,10 +418,9 @@ function campsInOrder() {
     // A small camp on the way comes before them, unless the player has already gone past it.
     const stop = settlements.find(({ stop }) => stop && camps.includes(mainCamps[stop.before]));
     const stopGoal = stop && { ...campGoal(stop, `the ${stop.name}`, kind === "badger" ? "Its campfire heals you afterward." : "Watch out for snares."), done: stop.cleared || cleared > 0 };
-    // The villages are a long walk. Whoever has beaten one anyway doesn't need the advice. The small raccoon camp doesn't count:
-    // it lies close to the second rat camp, so many beat it before they could build a Dock.
+    // Whoever has beaten a village anyway doesn't need the advice.
     const farAlready = mainCamps.slice(2).some(camp => camp.cleared);
-    return kind !== "rat" ? [...(stopGoal ? [stopGoal] : []), goal] : [goal, { ...spearGoal(), done: done.spearman || farAlready || !hasPlan("spearman") }, { ...dockGoal(), done: Boolean(boat.dock) || farAlready }];
+    return kind !== "rat" ? [...(stopGoal ? [stopGoal] : []), goal] : [goal, { ...spearGoal(), done: done.spearman || farAlready || !hasPlan("spearman") }];
     });
 }
 function refreshOpeningGuide() {
@@ -1206,6 +1205,10 @@ for (const bridge of allBridges) {
 
 const gardenFootprint = [[-59, -50], [69, -50], [69, 13], [-59, 13]];
 const dockFootprint = [[-20, -24], [30, -24], [30, 14], [-20, 14]]; // the hut on the bank; the deck reaches over the water
+// On a stream the Dock stands north of the water and faces down, or south of it and faces up, with the deck beside the hut.
+const streamDockFootprints = { down: [[-25, -24], [25, -24], [25, 14], [-25, 14]], up: [[-38, -24], [38, -24], [38, 14], [-38, 14]] };
+const dockFootprintFor = (side, facing) => streamDockFootprints[facing] ?? // corners always run clockwise, as overlapsFootprint() needs
+  (side < 0 ? dockFootprint.map(([x, y]) => [-x, y]).reverse() : dockFootprint);
 const cottageFootprint = [[-71, -31], [81, -31], [81, 21], [-71, 21]];
 const buildings = [
   { name: "Farm", kind: "garden", cost: { wood: 50 }, footprint: gardenFootprint,
@@ -1786,6 +1789,7 @@ function closeBuild(restoreFocus = false) {
   delete canvas.parentElement.dataset.placing;
   delete canvas.parentElement.dataset.buildMenu;
   placement = null;
+  picking = false;
   refreshGoalPath();
   resize();
   needsDraw = true;
@@ -1793,7 +1797,7 @@ function closeBuild(restoreFocus = false) {
 }
 
 function toggleBuild() {
-  if (!buildMenu.hidden || placement) {
+  if (!buildMenu.hidden || placement || picking) {
     closeBuild(true);
     return;
   }
@@ -1801,6 +1805,7 @@ function toggleBuild() {
   closeVillageDialog();
   setHelp(false);
   buildMenu.hidden = false;
+  moveButton.hidden = !constructionSites.length;
   canvas.parentElement.dataset.buildMenu = "";
   buildToggle.setAttribute("aria-expanded", "true");
   refreshGoalPath();
@@ -1884,11 +1889,13 @@ function placementProblem(item) {
     const crowds = camp.base === "hall" ? crowdsTownHall(item, plan) : boundsOverlap(bounds, footprintBounds({ ...plan, size: BASES[camp.base].size }, BASES[camp.base].footprint));
     if (crowdsClearing(item, plan.fire) || crowds) return `This spot is kept for ${BASES[camp.base].article} ${BASES[camp.base].label}.`;
   }
-  if (item.kind === "tower" && towers().length >= TOWER_MOST) return `You can have ${TOWER_MOST} towers.`;
+  if (item.moving && Math.hypot(item.x - item.moving.x, item.y - item.moving.y) < 12) return "Choose a new place.";
+  if (item.kind === "tower" && !item.moving && towers().length >= TOWER_MOST) return `You can have ${TOWER_MOST} towers.`;
   if (item.kind === "dock") {
-    if (constructionSites.some(site => site.kind === "dock")) return "You already have a Dock.";
-    if (!item.side) return "Place it on the bank of the river.";
-    if (nearBridge(item.y, 70)) return "Leave the bridge clear.";
+    if (!item.moving && constructionSites.some(site => site.kind === "dock")) return "You already have a Dock.";
+    if (!item.side) return "Place it on the bank of a river.";
+    const stream = dockStream(item);
+    if (stream ? streamBridges.some(bridge => bridge.stream === stream && Math.abs(item.x - bridge.x) < BRIDGE.halfHeight + 70) : nearBridge(item.y, 70)) return "Leave the bridge clear.";
   }
   if (bounds.left < WORLD.left || bounds.top < WORLD.top || bounds.right > WORLD.right || bounds.bottom > WORLD.bottom) {
     return "Keep the whole building inside the map.";
@@ -1907,6 +1914,7 @@ function placementProblem(item) {
   }
   const besides = 160; // farther than any building reaches from its own position
   for (const obstacle of solidIndex.within(bounds.left - besides, bounds.top - besides, bounds.right + besides, bounds.bottom + besides)) {
+    if (item.moving && obstacle.kind === item.kind && obstacle.x === item.moving.x && obstacle.y === item.moving.y) continue;
     const footprint = obstacle.footprint || (obstacle.kind === "cottage" ? cottageFootprint : null);
     const overlaps = footprint
       ? boundsOverlap(bounds, footprintBounds(obstacle, footprint))
@@ -1950,17 +1958,98 @@ function startPlacement(building) {
   boat.walk = null;
   placement = { ...building, x: king.x, y: king.y };
   placeBesideKing();
+  showPlacementPanel(building.name, building.cost);
+  refreshPlacement();
+}
+function showPlacementPanel(title, cost) {
   buildMenu.hidden = true;
   delete canvas.parentElement.dataset.buildMenu;
   placementPanel.hidden = false;
+  placementPanel.classList.toggle("picking", picking);
+  placeButton.hidden = picking;
   buildToggle.setAttribute("aria-expanded", "false");
   canvas.parentElement.dataset.placing = "";
   resize();
-  document.querySelector("#placement-title").textContent = building.name;
-  showCost(document.querySelector("#placement-cost"), building.cost);
-  refreshPlacement();
+  document.querySelector("#placement-title").textContent = title;
+  showCost(document.querySelector("#placement-cost"), cost);
   placementPanel.focus();
   needsDraw = true;
+}
+
+// Moving a building: the King taps one, then places it like a new one. It costs nothing, and a villager puts it up again.
+// Until then it counts as unfinished, like a broken one, but a cottage keeps its room and a villager their workplace.
+let picking = false; // the next tap chooses the building to move
+let firstFarmMoved = false; // the farm that every village starts with is part of the land
+const moveButton = document.querySelector("#move-building");
+moveButton.addEventListener("click", () => {
+  if (flight.airborne) { closeBuild(); refuse("Land first"); return; }
+  if (boat.aboard) { closeBuild(); refuse("Step off the boat first"); return; }
+  boat.walk = null;
+  picking = true;
+  showPlacementPanel("Move a building", {});
+  setPickingStatus("Tap the building to move. It's free.");
+});
+function setPickingStatus(text) {
+  placementStatus.classList.remove("weak");
+  placementStatus.textContent = text;
+}
+const movableBuildings = () => [...landmarks.filter(site => site.kind === "garden"), ...constructionSites];
+const isMovable = item => movableBuildings().includes(item.source ?? item);
+function pickToMove(x, y) {
+  // A roof can reach over the building behind it, so the one whose foot was tapped comes first.
+  const touches = (site, roof) => {
+    const { left, right, top, bottom } = footprintBounds(site, site.footprint);
+    return x > left - 10 && x < right + 10 && y > top - roof && y < bottom + 12;
+  };
+  const near = movableBuildings().sort((a, b) => b.y - a.y);
+  const site = near.find(site => touches(site, 0)) ?? near.find(site => touches(site, site.kind === "garden" ? 5 : 65));
+  if (!site) { setPickingStatus("Tap one of your buildings."); return; }
+  if (site.broken) { setPickingStatus("Repair it first."); return; }
+  if (raid.party) { setPickingStatus("Beat the raiders first."); return; }
+  if (site.trainingQueue?.length) { setPickingStatus("Wait until training is done."); return; }
+  const building = buildings.find(({ kind }) => kind === site.kind);
+  picking = false;
+  placement = { ...building, cost: {}, footprint: site.footprint, side: site.side, facing: site.facing, moving: site, follow: "ground" };
+  setPlacement(site.x, site.y);
+  showPlacementPanel("Move " + building.name.toLowerCase(), {});
+  refreshPlacement();
+}
+function moveBuilding(site, spot) {
+  const landmark = solidLandmarks.find(item => item.kind === site.kind && item.x === site.x && item.y === site.y);
+  const drawn = scenery.find(item => item.kind === site.kind && item.x === site.x && item.y === site.y);
+  const docked = site.kind === "dock" && boat.dock === site && atMooring();
+  for (const fox of workers) {
+    if (fox.pendingOrder?.target === site) fox.pendingOrder = null;
+    if (fox.task?.target === site) releaseTask(fox);
+  }
+  solidIndex.remove(landmark); sceneryIndex.remove(drawn);
+  let moved = site;
+  if (constructionSites.includes(site)) {
+    Object.assign(landmark, spot);
+    Object.assign(site, spot, getScenerySprite(spot), { moved: site.moved || site.progress === 1, progress: 0, claimed: null, blockedVersion: null });
+    solidIndex.add(landmark); sceneryIndex.add(site);
+  } else {
+    dropFirstFarm(landmark, drawn);
+    moved = Object.assign(addConstructionSite(spot, "Farm", site.production), { moved: true });
+    for (const fox of workers) if (fox.workplace === site) fox.workplace = moved;
+  }
+  if (docked) { Object.assign(boat, mooring(), { angle: spot.facing ? 0 : Math.PI / 2 }); boat.rafts.length = 0; }
+  // Whoever was bringing supplies here takes them elsewhere.
+  for (const fox of workers) if (fox.load && fox.task?.type === "deliver") startDelivery(fox, fox.load.resource, fox.load.amount);
+}
+function dropFirstFarm(landmark, drawn) {
+  firstFarmMoved = true;
+  landmarks.splice(landmarks.indexOf(landmark), 1);
+  solidLandmarks.splice(solidLandmarks.indexOf(landmark), 1);
+  scenery.splice(scenery.indexOf(drawn), 1);
+}
+function finishMove(site) {
+  Object.assign(site, { moved: false, progress: 1 });
+  const { left, right, bottom } = footprintBounds(site, site.footprint);
+  raiseDust(site.x, bottom - 4, (right - left) / 2 + 8);
+  for (const fox of workers) if (fox.workplace === site) fox.retryAt = 0;
+  showNews(site.x, site.y - 60, site.name + " moved");
+  updateResourceHud();
 }
 
 function placeBesideKing() {
@@ -1968,21 +2057,34 @@ function placeBesideKing() {
   setPlacement(king.x + king.radius + 10 - left, king.y);
 }
 
-// `spot` is where the preview was moved to. A Dock near the river then slides to the closer bank and faces the water.
+// `spot` is where the preview was moved to. A Dock near a river or stream then slides to the closest bank and faces the water.
 function setPlacement(x, y) {
   placement.spot = { x, y };
   placement.x = x;
   placement.y = y;
   if (placement.kind !== "dock") return;
-  const side = x < riverX(y) ? -1 : 1;
-  const footprint = dockFootprint.map(([cornerX, cornerY]) => [cornerX * side, cornerY]);
-  const { top, bottom } = footprintBounds({ x, y, size: placement.size }, footprint);
+  const bank = [riverBank(x, y), ...streams.map(stream => streamBank(stream, x, y))].filter(Boolean)
+    .sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
+  const near = Math.hypot(bank.x - x, bank.y - y) < 240;
+  Object.assign(placement, near ? bank : { side: 0, facing: undefined });
+}
+const BANK_GAP = 6; // between the hut and the water
+function riverBank(x, y) {
+  const side = x < riverX(y) ? -1 : 1, footprint = dockFootprintFor(side);
+  const { top, bottom } = footprintBounds({ x, y, size: BUILDING_SCALE }, footprint);
   let bank = -Infinity;
   for (let row = top; row <= bottom; row += 4) bank = Math.max(bank, side * riverX(row));
-  bank = side * (bank + RIVER_HALF_WIDTH + 6 - dockFootprint[0][0] * placement.size);
-  const near = Math.abs(bank - x) < 240;
-  placement.side = near ? side : 0;
-  if (near) { placement.x = bank; placement.footprint = footprint; }
+  return { x: side * (bank + RIVER_HALF_WIDTH + BANK_GAP - dockFootprint[0][0] * BUILDING_SCALE), y, side, facing: undefined, footprint };
+}
+function streamBank(stream, x, y) {
+  const facing = y < stream.y(x) ? "down" : "up", down = facing === "down", footprint = dockFootprintFor(1, facing);
+  const { left, right, top, bottom } = footprintBounds({ x, y: 0, size: BUILDING_SCALE }, footprint);
+  if (!stream.has(left) || !stream.has(right)) return null;
+  let bank = down ? Infinity : -Infinity;
+  for (let column = left; column <= right; column += 4) {
+    bank = down ? Math.min(bank, stream.y(column) - stream.reach(column, BANK_GAP)) : Math.max(bank, stream.y(column) + stream.reach(column, BANK_GAP));
+  }
+  return { x, y: bank - (down ? bottom : top), side: 1, facing, footprint };
 }
 
 function placeUnderCursor() {
@@ -2025,13 +2127,14 @@ function confirmPlacement() {
     refreshPlacement();
     return;
   }
-  const { name, kind, x, y, footprint, cost, size, side } = placement;
-  addConstructionSite({ kind, x, y, footprint, size, side }, name, placement.production);
+  const { name, kind, x, y, footprint, cost, size, side, facing, moving } = placement, spot = { kind, x, y, footprint, size, side, facing };
+  if (moving) moveBuilding(moving, spot);
+  else addConstructionSite(spot, name, placement.production);
   terrainVersion++;
   stepAside();
   for (const [resource, amount] of Object.entries(cost)) resources[resource] -= amount;
   updateResourceHud();
-  document.querySelector("#build-announcement").textContent = name + " queued for construction.";
+  document.querySelector("#build-announcement").textContent = name + (moving ? " is being moved." : " queued for construction.");
   closeBuild(true);
 }
 
@@ -2107,6 +2210,7 @@ function stepAside() {
 
 function completeConstruction(site, builder) {
   if (site.broken) { finishRepair(site); return; }
+  if (site.moved) { finishMove(site); return; }
   site.progress = 1;
   const { left, right, bottom } = footprintBounds(site, site.footprint);
   raiseDust(site.x, bottom - 4, (right - left) / 2 + 8);
@@ -2116,7 +2220,7 @@ function completeConstruction(site, builder) {
   if (site.kind === "cottage") resources.capacity += COTTAGE_ROOM;
   if (site.kind === "dock") {
     boat.dock = site;
-    Object.assign(boat, mooring());
+    Object.assign(boat, mooring(), site.facing && { angle: 0 });
     showNotice("Dock built. Your boat is ready.");
   }
   if (site.kind === "mill") {
@@ -2315,7 +2419,7 @@ function orderHarvest(target = null) {
 // the first wood is home.
 const harvestTip = { target: null, checkAt: 0, boxes: [] }; // `boxes` are the bars and messages over the map, measured at each check
 const TIP_WORD = TOUCH ? "Tap" : "Click";
-const tipsFit = () => ruler && !flight.airborne && !boat.aboard && !placement && !villageDialog.open && help.hidden && buildMenu.hidden && !inFight();
+const tipsFit = () => ruler && !flight.airborne && !boat.aboard && !placement && !picking && !villageDialog.open && help.hidden && buildMenu.hidden && !inFight();
 function tipKind() {
   if (!tipsFit()) return null;
   if (!tutorial) return null;
@@ -2634,6 +2738,7 @@ function assignWorker(fox, assignment, keepTask = false) {
   if (isWarrior(fox) || fox.assignment === "training") return; // military training is permanent
   fox.auto = false;
   fox.avoid = null;
+  delete fox.waitsAt;
   if (fox.assignment === assignment && assignment !== "idle") return;
   fox.assignment = assignment;
   fox.workplace = null;
@@ -2660,7 +2765,7 @@ function assignWorker(fox, assignment, keepTask = false) {
 
 // Idle foxes wait in rings around the campfire, leaving the town hall door clear.
 function campfireSpot(fox) {
-  const fire = villageFire(fox);
+  const fire = isWaiting(fox) ? planBase(settlements[fox.waitsAt]).fire : villageFire(fox);
   const taken = workers.filter(other => other !== fox && other.assignment === "idle").map(other => other.parking);
   const spots = [];
   for (const [rx, ry, count] of [[100, 50, 8], [148, 74, 11]]) {
@@ -2685,7 +2790,7 @@ const finishedQuarries = () => constructionSites.filter(site => site.kind === "q
 // Each farm and quarry keeps one villager, so two never compete for the same harvest.
 const staffOf = site => workers.find(fox => fox.workplace === site);
 function claimWorkplace(fox, sites) {
-  if (!sites.includes(fox.workplace) && !fox.workplace?.broken) {
+  if (!sites.includes(fox.workplace) && !fox.workplace?.broken && !fox.workplace?.moved) {
     fox.workplace = sites.filter(site => !staffOf(site))
       .sort((a, b) => Math.hypot(a.x - fox.x, a.y - fox.y) - Math.hypot(b.x - fox.x, b.y - fox.y))[0] ?? null;
   }
@@ -2696,7 +2801,7 @@ function assignRecurringTask(fox, assignment = fox.assignment) {
   if (assignment === "idle") return false;
   if (assignment !== "wood") {
     const site = claimWorkplace(fox, assignment === "food" ? completedFarms() : finishedQuarries());
-    if (site) return !site.broken && isUntouched(site) && startNearestTask(fox, "work", [site]);
+    if (site) return !site.broken && !site.moved && isUntouched(site) && startNearestTask(fox, "work", [site]);
     if (assignment === "food") return false;
   }
   return startNearestTask(fox, "extract", bestWild(fox, assignment));
@@ -2808,7 +2913,7 @@ function updateJobs() {
   const settled = fox => fox !== selectedFox && !fox.militia && !fox.pendingOrder && !fox.load && fox.task?.type !== "build" &&
     !(fox.task?.type === "extract" && (fox.task.target.queued || fox.task.readyAt !== null));
   for (const fox of workers) {
-    if (fox.assignment !== "idle" || villageTime - fox.idleSince < JOB_WAIT || !settled(fox)) continue;
+    if (fox.assignment !== "idle" || isWaiting(fox) || villageTime - fox.idleSince < JOB_WAIT || !settled(fox)) continue;
     const job = pickJob(fox);
     if (!job) continue;
     takeJob(fox, job);
@@ -2816,7 +2921,7 @@ function updateJobs() {
   }
   // At most one villager a second changes from a job they picked.
   const picked = workers.filter(fox => fox.auto && settled(fox));
-  const stuck = picked.find(fox => fox.stuckSince && villageTime - fox.stuckSince > JOB_WAIT);
+  const stuck = picked.find(fox => fox.stuckSince && !fox.workplace?.moved && villageTime - fox.stuckSince > JOB_WAIT);
   if (stuck) {
     const { assignment } = stuck;
     assignWorker(stuck, "idle");
@@ -2846,8 +2951,8 @@ function updateJobs() {
 }
 // Everyone free for a new job or training, best choice first: those with least to put down, and farmers and builders last.
 function freeVillagers({ x, y } = townHall) {
-  const bother = ({ assignment, workplace, load, pendingOrder, task }) =>
-    task?.type === "build" || pendingOrder?.type === "build" ? 6 : assignment === "food" ? 5 : pendingOrder || task?.type === "extract" && task.target.queued ? 4
+  const bother = ({ assignment, workplace, load, pendingOrder, task, waitsAt }) =>
+    waitsAt !== undefined ? 3 : task?.type === "build" || pendingOrder?.type === "build" ? 6 : assignment === "food" ? 5 : pendingOrder || task?.type === "extract" && task.target.queued ? 4
     : load ? 3 : workplace ? 2 : assignment !== "idle" || task && task.type !== "leave" ? 1 : 0;
   return workers.filter(isFree).sort((a, b) => bother(a) - bother(b) || Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y));
 }
@@ -2867,6 +2972,7 @@ function dispatchWorkOrders(targets, type) {
     const building = type === "build";
     const available = workers.filter(fox => {
       if (isWarrior(fox) || fox.militia || fox.assignment === "training") return false;
+      if (isWaiting(fox) && Math.hypot(fox.x - target.x, fox.y - target.y) > NEARBY_WORK) return false;
       const idle = isFree(fox);
       if (!building && !idle && fox.assignment !== resource) return false;
       if (fox.pendingOrder && !(building && idle && fox.pendingOrder.type === "extract")) return false;
@@ -3029,6 +3135,12 @@ function updateWorkerTask(fox, dt) {
   }
 }
 
+// Villagers at one settlement leave the supplies lying around another to whoever is closer.
+function leftToOthers(fox, pile) {
+  const away = ({ x, y }) => Math.hypot(x - pile.x, y - pile.y), far = away(fox);
+  return far > GATHER_REACH && workers.some(other => other !== fox && !isWarrior(other) && other.assignment !== "training" && !isWaiting(other) &&
+    (isFree(other) || other.assignment === pile.resource) && away(other) < far - NEARBY_WORK);
+}
 function updateWorkers(dt) {
   villageTime += dt;
   haulsLeft = HAULS_AT_ONCE;
@@ -3056,6 +3168,7 @@ function updateWorkers(dt) {
   if (PLUS) payForRepairs();
   dispatchWorkOrders(harvestOrders, "extract");
   if (waitingOrder && (waitingOrder.claimed || !harvestOrders.includes(waitingOrder))) hideNotice();
+  updateFreed();
   updateJobs();
   const byHaulPriority = [...workers].sort((a, b) => Number(a.assignment !== "idle") - Number(b.assignment !== "idle"));
   for (const fox of byHaulPriority) {
@@ -3078,10 +3191,15 @@ function updateWorkers(dt) {
       fox.resumeJob = false;
       if (assignRecurringTask(fox)) continue;
     }
+    if (isWaiting(fox)) {
+      fox.returnHome = Math.hypot(fox.x - fox.parking[0], fox.y - fox.parking[1]) >= 1;
+      if (!fox.returnHome) fox.retryAt = villageTime + .6;
+      continue;
+    }
     // Villagers without a job, and gatherers who picked their own, bring in supplies of any kind.
     const haulsAll = isFree(fox) && fox.assignment !== "food" && !fox.workplace;
     const piles = supplyPiles.filter(pile => pile.amount > pile.reserved &&
-      pile.blockedVersion !== terrainVersion && (haulsAll || fox.assignment === pile.resource));
+      pile.blockedVersion !== terrainVersion && (haulsAll || fox.assignment === pile.resource) && !leftToOthers(fox, pile));
     piles.sort((a, b) => Math.hypot(a.x - fox.x, a.y - fox.y) - Math.hypot(b.x - fox.x, b.y - fox.y));
     if (!startNearestTask(fox, "pickup", piles) && !assignRecurringTask(fox)) {
       fox.retryAt = villageTime + .6;
@@ -4047,7 +4165,7 @@ function markFinds(camp) {
     if (count) return `${count === 1 ? "a hidden place" : count + " hidden places"} with rewards`;
   }
   for (const place of marked) place.marked = true;
-  const names = marked.map(({ kind }) => kind in PLACES ? "a hidden place with rewards" : ({ cart: "an abandoned cart", lost: "lost villagers" })[kind] ?? "an ore vein");
+  const names = marked.map(({ kind }) => kind in PLACES ? "a hidden place with rewards" : ({ cart: "an abandoned cart", lost: "lost villagers" })[kind] ?? "an Ore Deposit");
   return names[0] && names[0] === names[1] ? names[0].replace(/^an (.*)$/, "two $1s") : names.join(" and ");
 }
 const WON_SKINS = { forge: "lit forge", cage: "open cage" };
@@ -4571,9 +4689,10 @@ function updateSettlements() {
 }
 // Freed villagers join the village even if it's full, and walk home on their own.
 let newcomers = 0; // rescued villagers so far
-function welcomeVillagers(spots) {
+function welcomeVillagers(spots, camp = null) {
   for (const { x, y } of spots) {
     const fox = createWorker(x, y);
+    if (camp?.base) fox.waitsAt = settlements.indexOf(camp);
     fox.parking = campfireSpot(fox);
     fox.returnHome = true;
   }
@@ -4581,6 +4700,25 @@ function welcomeVillagers(spots) {
   resources.capacity += spots.length; // they bring their own room, so a rescue never keeps anyone else out
   newcomers += spots.length;
   updateResourceHud();
+}
+// Those freed at a camp where the King can build wait there. Once he has, they work around it. If he goes away without
+// building, they walk home. `waitsAt` is the number of their camp.
+const FREED_WAIT_RANGE = 1500, NEARBY_WORK = 700;
+const isWaiting = fox => fox.waitsAt !== undefined;
+let nextFreedCheck = 0;
+function updateFreed() {
+  if (villageTime < nextFreedCheck) return;
+  nextFreedCheck = villageTime + 1;
+  for (const fox of workers.filter(isWaiting)) {
+    const camp = settlements[fox.waitsAt], base = baseAt(camp);
+    if (fox.assignment === "idle" && (base ? base.progress < 1 : awayFrom(camp) < FREED_WAIT_RANGE)) continue;
+    delete fox.waitsAt;
+    if (fox.assignment !== "idle") continue;
+    fox.parking = campfireSpot(fox);
+    fox.returnHome = true;
+    const job = base && ["wood", "stone"].find(job => wildInReach(job).some(item => isUntouched(item) && Math.hypot(item.x - base.x, item.y - base.y) < NEARBY_WORK));
+    if (job) takeJob(fox, job);
+  }
 }
 function settlerDefeated(enemy) {
   const camp = enemy.site.settlement;
@@ -4592,7 +4730,7 @@ function settlerDefeated(enemy) {
   // It bursts out of the tents as they are torn down.
   camp.spoils = { until: villageTime + SPOILS_WAIT, parts: shareOut(camp.loot, camp.tents.length) };
   const { captives = 0 } = camp;
-  welcomeVillagers(Array.from({ length: captives }, (_, i) => ({ x: camp.x + (i - (captives - 1) / 2) * 26, y: camp.y + 45 })));
+  welcomeVillagers(Array.from({ length: captives }, (_, i) => ({ x: camp.x + (i - (captives - 1) / 2) * 26, y: camp.y + 45 })), camp);
   lightRestFire(camp);
   if (camp === settlements[0]) markOpeningProgress("ratCamp");
   if (camp === stronghold) flyOwnColors();
@@ -4602,7 +4740,7 @@ function settlerDefeated(enemy) {
   showBanner(`${camp.name[0].toUpperCase()}${camp.name.slice(1)} cleared!`,
     [captives && `${captives} villagers freed.`, marked && `Your scouts found ${marked}.`].filter(Boolean).join(" "), camp.loot);
   if (plan) showUnlock(plan);
-  return `The ${camp.name} is cleared! You win ${lootLabel(camp.loot)}.` + (captives ? ` The ${captives} villagers held there are on their way to your village.` : "");
+  return `The ${camp.name} is cleared! You win ${lootLabel(camp.loot)}.` + (captives ? ` The ${captives} villagers held there ${camp.base ? `will work here if you build ${BASES[camp.base].article} ${BASES[camp.base].label}` : "are on their way to your village"}.` : "");
 }
 
 // What the King can build at a cleared camp, named by the camp's `base`. His squad builds it, so no villager has to walk
@@ -6293,7 +6431,15 @@ function refreshFlyAction() {
 flyButton.addEventListener("click", toggleFlight);
 
 // Where the boat waits at its Dock: just past the end of the deck.
-const mooring = () => ({ x: riverX(boat.dock.y) + boat.dock.side * 12, y: boat.dock.y });
+function mooring() {
+  const { dock } = boat, stream = dockStream(dock);
+  return stream ? { x: dock.x + streamDeck(dock.facing) * BUILDING_SCALE, y: stream.y(dock.x) + (dock.facing === "down" ? 14 : -14) } : { x: riverX(dock.y) + dock.side * 12, y: dock.y };
+}
+const atMooring = () => Math.hypot(boat.x - mooring().x, boat.y - mooring().y) < 5;
+// How far to the side of the hut the deck lies.
+const streamDeck = facing => facing === "up" ? 24 : 0;
+const streamAt = ({ x, y }) => streams.filter(stream => stream.has(x)).sort((a, b) => Math.abs(a.y(x) - y) - Math.abs(b.y(x) - y))[0];
+const dockStream = dock => dock.facing ? streamAt(dock) : null;
 // The closest place to a spot where a boat floats, clear of the banks.
 function nearestWater(x, y) {
   x = clamp(x, WORLD.left + 60, WORLD.right - 60);
@@ -6476,21 +6622,19 @@ function stepOffBoat(direction = kingHeading) {
   needsDraw = true;
 }
 
-// Along a stream to the river, then along the river to the Dock.
+// Along a stream to the river, along the river, and up another stream if the Dock is on one.
 function headingHome() {
-  const berth = mooring();
-  if (!onRiver(boat)) {
-    const stream = streams.filter(item => item.has(boat.x))
-      .sort((a, b) => Math.abs(a.y(boat.x) - boat.y) - Math.abs(b.y(boat.x) - boat.y))[0];
-    const x = boat.x - stream.side * 70;
-    return { x: x - boat.x, y: stream.y(x) - boat.y, left: Infinity };
+  const berth = mooring(), home = dockStream(boat.dock), stream = onRiver(boat) ? null : streamAt(boat);
+  const straight = () => ({ x: berth.x - boat.x, y: berth.y - boat.y, left: Math.hypot(berth.x - boat.x, berth.y - boat.y) });
+  const alongStream = (stream, way) => ({ x: way * 70, y: stream.y(boat.x + way * 70) - boat.y, left: Infinity });
+  if (stream && stream !== home) return alongStream(stream, -stream.side);
+  if (home && (stream || Math.abs(boat.y - home.y(home.start)) < 40)) {
+    return Math.abs(berth.x - boat.x) < 90 ? straight() : alongStream(home, Math.sign(berth.x - boat.x));
   }
-  const away = berth.y - boat.y;
-  if (Math.abs(away) > 90) {
-    const y = boat.y + Math.sign(away) * 70;
-    return { x: riverX(y) - boat.x, y: y - boat.y, left: Infinity };
-  }
-  return { x: berth.x - boat.x, y: away, left: Math.hypot(berth.x - boat.x, away) };
+  const away = (home ? home.y(home.start) : berth.y) - boat.y;
+  if (!home && Math.abs(away) <= 90) return straight();
+  const y = boat.y + Math.sign(away) * Math.min(70, Math.abs(away));
+  return { x: riverX(y) - boat.x, y: y - boat.y, left: Infinity };
 }
 function sailBoat(dt, x, y) {
   needsDraw = true;
@@ -6501,7 +6645,8 @@ function sailBoat(dt, x, y) {
     if (home.left < 16) {
       Object.assign(boat, mooring());
       carryPassengers();
-      stepOffBoat({ x: boat.dock.side * 2, y: 0 });
+      const { side, facing } = boat.dock;
+      stepOffBoat(facing ? { x: 0, y: facing === "up" ? 2 : -2 } : { x: side * 2, y: 0 });
       return;
     }
     ({ x, y } = home);
@@ -6590,9 +6735,8 @@ const setLabel = (button, label, key) => {
 };
 function refreshBoatActions() {
   const busy = !ruler || !boat.dock || flight.airborne || placement || !help.hidden || !buildMenu.hidden || villageDialog.open;
-  // In the village, a boat resting at its Dock needs no button until the King walks up to it.
-  const resting = Boolean(boat.dock) && Math.hypot(boat.x - mooring().x, boat.y - mooring().y) < 5 &&
-    Math.hypot(king.x - townHall.x, king.y - townHall.y) < SAFE_DISTANCE;
+  // A boat resting at its Dock needs no button until the King walks up to it. One left on a bank somewhere does.
+  const resting = Boolean(boat.dock) && atMooring();
   boatButton.hidden = Boolean(busy) || (!boat.aboard && !boat.walk && resting && !nearBoat());
   if (inFight() && !boat.aboard && !boat.walk && !nearBoat()) boatButton.hidden = true; // a stray tap would walk the King out of the fight
   setLabel(boatButton, boat.aboard ? "Step off" : boat.walk ? boat.walk.arrivedAt === null ? "Stop walking" : "Stop waiting" : nearBoat() ? "Board boat" : "Back to boat", "C");
@@ -6753,16 +6897,19 @@ function noticeEnemies() {
         enemy.y - enemy.radius > camera.y && enemy.y - enemy.radius < camera.y + camera.height) combat.discovered.add(enemy.site);
   }
   // A find is announced once it is well in view, across the screen. Never over another announcement or a fight.
-  if (!banner.hidden || inFight()) return;
   const unit = camera.width / canvas.clientWidth, inset = FIND_INSET * unit, belowBand = canvas.clientHeight > canvas.clientWidth ? 170 * unit : inset; // clear of the resource bar
-  const find = [...finds, ...oreVeins].find(({ found, claimed, x, y }) => !found && !claimed && x > camera.x + inset && x < camera.x + camera.width - inset &&
-    y > camera.y + belowBand && y < camera.y + camera.height - inset);
+  const inSight = ({ x, y }) => x > camera.x + inset && x < camera.x + camera.width - inset && y > camera.y + belowBand && y < camera.y + camera.height - inset;
+  // The guards of an ore deposit often attack before it can be announced, so it is announced once the fight is over, won or not.
+  if (inFight()) for (const vein of oreVeins) if (!vein.found && !vein.claimed && inSight(vein)) vein.seen = true;
+  if (!banner.hidden || inFight()) return;
+  const find = [...finds, ...oreVeins].find(find => !find.found && !find.claimed && inSight(find)) ??
+    oreVeins.find(vein => vein.seen && !vein.found && awayFrom(vein) < FIND_NEAR);
   if (!find) return;
   find.found = true;
   if (isPlace(find)) { const [title, text = "Beat its guards."] = PLACES[find.kind].found.split(/(?<=!) /); showBanner(title, text, null, true); }
   else if (find.kind === "cart") showBanner("Abandoned cart", "Walk up to it for supplies.", null, true);
   else if (find.kind === "lost") showBanner("Lost villagers!", `Beat the ${find.guards[0]}s to free them.`, null, true);
-  else showBanner("Ore vein", `Beat its guards for ${VEIN_IRON} iron.`, null, true);
+  else showBanner("Ore Deposit found!", find.claimed ? `You won ${VEIN_IRON} iron.` : `Beat its guards for ${VEIN_IRON} iron.`, null, true);
 }
 const FIND_INSET = 45; // screen pixels
 // What the orange pointer leads to: the nearest find that the King has seen or that is on his map, and lost villagers from as far
@@ -7846,6 +7993,31 @@ function drawDock(paint) {
   ellipse(paint, 27.4, -18, 3.4, 6, "#a4703f");
 }
 
+// On a stream the deck runs up or down the screen: out in front of the hut, or away behind it at its side.
+function drawStreamDock(paint, facing) {
+  const deck = (left, top, height, posts) => {
+    for (const y of posts) for (const x of [left - 1, left + 18]) panel(paint, x, y, 7, 15, 3, "#7d5534", 2);
+    panel(paint, left, top, 24, height, 4, "#c4915a");
+    for (let y = top + 10; y < top + height - 4; y += 10) line(paint, "#a37348", 1.4, [[left + 4, y], [left + 20, y]]);
+  };
+  const up = facing === "up", hut = up ? -38 : -25;
+  if (up) deck(12, -68, 80, [-66]);
+  else deck(-12, 8, 50, [49]);
+  for (const x of up ? [10, 31] : [-15, 7]) panel(paint, x, up ? -76 : 44, 8, 15, 3, "#8a5f3c", 2);
+  // The hut on the bank.
+  paint.save();
+  paint.translate(hut + 20, 0);
+  panel(paint, -20, -26, 50, 40, 5, "#edb96d");
+  drawRoof(paint, 32, -66, -24, "#6fb0b8", "#4a8b9c");
+  panel(paint, -3, -15, 18, 29, 5, "#885034");
+  ellipse(paint, 11, 1, 1.7, 1.7, "#edbd71");
+  line(paint, ink, 3.5, [[-16, 12], [-16, -34]]);
+  panel(paint, -21, -44, 10, 12, 3, "#ffd879", 2);
+  line(paint, "#a4703f", 3, [[24, 12], [27, -16]]);
+  ellipse(paint, 27.4, -18, 3.4, 6, "#a4703f");
+  paint.restore();
+}
+
 // Boats lie flat on the water, so they are drawn from above, turned to their heading and then squashed to the camera's tilt.
 const WATER_TILT = .74;
 // Logs tied together, or an open crate with stones or apples in it, low in the water.
@@ -8579,7 +8751,7 @@ const inView = index => index.within(camera.x - KEEP_REACH, camera.y - KEEP_REAC
 const scenerySprites = new Map();
 const COUNTRY_ART = new Set(["tree", "crate", "barrel", "cart", "empty cart", "ore vein", "mined vein", "forge", "lit forge", "cage", "open cage"]); // drawn anew in each country
 function artKey(item) {
-  if (!COUNTRY_ART.has(item.kind)) return item.kind + (item.side < 0 ? " mirrored" : ""); // a Dock faces either bank
+  if (!COUNTRY_ART.has(item.kind)) return item.kind + (item.facing ? " " + item.facing : item.side < 0 ? " mirrored" : ""); // a Dock faces the water
   const country = countryOf(item);
   return `${item.kind} ${country} ${item.kind === "tree" ? leafOf(item, leavesIn(country)) : ""}`;
 }
@@ -8756,7 +8928,7 @@ function getScenerySprite(item) {
   if (scenerySprites.has(key)) return scenerySprites.get(key);
   const originX = item.kind.endsWith("keep") ? 200 : 104;
   const originY = item.kind.endsWith("keep") ? 318 : 152;
-  const artWidth = originX * 2, artHeight = originY + 32;
+  const artWidth = originX * 2, artHeight = originY + (item.facing === "down" ? 80 : 32); // room for a deck in front
   const { surface: sprite, paint } = sceneryCanvas(artWidth, artHeight);
   paint.translate(originX, originY);
   paintScenery(paint, item);
@@ -8777,7 +8949,7 @@ function paintScenery(paint, item) {
   const country = COUNTRY_ART.has(item.kind) ? countryOf(item) : "", leaves = leavesIn(country);
   groundShade = country ? COUNTRIES[country].shade : GRASS_SHADE;
   switch (item.kind) {
-    case "dock": drawDock(paint); break;
+    case "dock": if (item.facing) drawStreamDock(paint, item.facing); else drawDock(paint); break;
     case "tree": drawTree(paint, leaves[leafOf(item, leaves)]); break;
     case "golden tree": drawTree(paint, ["#e8b02f", "#f7cf57", "#ffeaa0"]); break;
     case "crate": drawCrate(paint); break;
@@ -9265,13 +9437,13 @@ function draw(now = 0) {
       ctx.restore();
     } else if (item.sprite) {
       const size = item.size || 1;
-      if (!resource && source === (hovered?.target.source ?? hovered?.target)) {
+      if (!resource && (source === (hovered?.target.source ?? hovered?.target) || picking && isMovable(item))) {
         ctx.drawImage(getBuildingHighlight(item), item.x - item.originX * size, item.y - item.originY * size,
           item.artWidth * size, item.artHeight * size);
       }
       // Keep depth order and let the character show through foreground scenery.
       const underConstruction = item.progress < 1 && !item.broken;
-      ctx.globalAlpha = underConstruction ? .4 + item.progress * .55 : fadingCamp.items.includes(item) ? campFade : 1;
+      ctx.globalAlpha = placement?.moving === source ? .3 : underConstruction ? .4 + item.progress * .55 : fadingCamp.items.includes(item) ? campFade : 1;
       if ((!flight.airborne && obscuresAnimal(item, king)) || (item.kind === "tree" &&
           ((shownEnemies.some(enemy => obscuresAnimal(item, enemy))) ||
            meatDrops.some(drop => obscuresAnimal(item, drop)) ||
@@ -9660,7 +9832,7 @@ let hoveredAt = 0;
 const nearbyActions = document.querySelector(".context-actions");
 function refreshHover() {
   nearbyActions.classList.toggle("strolling", strolling());
-  const busy = !ruler || !cursor.inside || placement || flight.airborne || villageDialog.open ||
+  const busy = !ruler || !cursor.inside || placement || picking || flight.airborne || villageDialog.open ||
     !help.hidden || !buildMenu.hidden || king.steppedAt > cursor.movedAt; // the land moved under a resting mouse
   const next = busy ? null : thingAt(...worldPoint(cursor));
   if (next?.target !== hovered?.target) { needsDraw = true; hoveredAt = villageTime; }
@@ -9704,6 +9876,7 @@ canvas.addEventListener("click", event => {
   if (!buildMenu.hidden) { closeBuild(); return; }
   if (!help.hidden) { setHelp(false); return; }
   const [x, y] = worldPoint(event);
+  if (picking) { pickToMove(x, y); return; }
   // A mouse click confirms a preview that follows the cursor. A tap only moves it.
   if (placement) {
     if (event.pointerType === "touch") return; // the touch itself already moved the preview
@@ -9780,7 +9953,7 @@ window.addEventListener("keydown", event => {
     if (!event.repeat) confirmPlacement();
     return;
   }
-  if (placement && !["escape", "b", "h", "tab"].includes(key) && !Object.hasOwn(directions, event.code)) return;
+  if ((placement || picking) && !["escape", "b", "h", "tab"].includes(key) && !Object.hasOwn(directions, event.code)) return;
   if (Object.hasOwn(directions, event.code) && help.hidden) {
     event.preventDefault();
     // Walking brings the preview back beside the King, who then carries it.
@@ -9814,7 +9987,7 @@ window.addEventListener("keydown", event => {
   if (key === "escape") {
     if (!upgradeTray.hidden) { closeUpgradeTray(); document.querySelector("#upgrades-shortcut").focus(); return; }
     if (!quickAssign.hidden) { closeQuickAssign(); idleRole.focus(); }
-    else if (placement || !buildMenu.hidden) closeBuild(true);
+    else if (placement || picking || !buildMenu.hidden) closeBuild(true);
     else setHelp(false);
   }
 });
@@ -9946,7 +10119,7 @@ for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
     const resourceTouch = resourceTouches.get(event.pointerId);
     if (resourceTouch) {
       resourceTouches.delete(event.pointerId);
-      if (type === "pointerup" && !resourceTouch.moved && !placement && !villageDialog.open &&
+      if (type === "pointerup" && !resourceTouch.moved && !placement && !picking && !villageDialog.open &&
           help.hidden && buildMenu.hidden) {
         const source = resourceAt(...worldPoint(event));
         if (source) orderHarvest(source);
@@ -10176,7 +10349,7 @@ function guardDefeated(enemy) {
     guarded.rocks.skin = "mined vein";
     const loot = { iron: VEIN_IRON };
     win(loot, guarded);
-    return { message: "The ore vein is yours!", loot };
+    return { message: "The Ore Deposit is yours!", loot };
   }
   if (isPlace(guarded)) return winPlace(guarded);
   if (finds.includes(guarded)) {
@@ -10382,7 +10555,7 @@ function clearOfPanels(x, y, half, up, down) {
   return [camera.x + left * unit, camera.y + top * unit];
 }
 // Lifts a pointer off the menu and the action buttons. Where an open goal leaves no room above them, it goes beside them.
-const lowerBars = [".main-nav", ".fight-slot", ".context-actions"].map(name => document.querySelector(name)); // from the bottom up
+const lowerBars = [".main-nav", ".squad-actions", ".fight-slot", ".context-actions"].map(name => document.querySelector(name)); // from the bottom up
 function clearOfLowerBars(x, y, half) {
   const unit = camera.width / canvas.clientWidth, view = canvas.getBoundingClientRect(), gap = 4;
   let left = (x - camera.x) / unit, top = (y - camera.y) / unit;
@@ -10479,8 +10652,9 @@ function showPointer(sign, target, wanted, avoid) {
 // Where a pointer stands: at the edge of the open part of the screen, on the line from the King to its place.
 function pointerSpot(target) {
   const unit = camera.width / canvas.clientWidth, upright = canvas.clientHeight > canvas.clientWidth;
-  const topInset = Math.min(upright ? 215 : 80, canvas.clientHeight * .32) * unit;
-  const bottomInset = Math.min(upright ? 235 : 100, canvas.clientHeight * .33) * unit;
+  // Close to the edges on an upright phone: clearOfPanels() and clearOfLowerBars() keep it off whatever is there right now.
+  const topInset = Math.min(upright ? 40 : 80, canvas.clientHeight * .32) * unit;
+  const bottomInset = Math.min(upright ? 40 : 100, canvas.clientHeight * .33) * unit;
   const left = camera.x + 29 * unit, right = camera.x + camera.width - 29 * unit;
   const top = camera.y + topInset, bottom = camera.y + camera.height - bottomInset;
   const middleX = clamp(king.x, left + 1, right - 1), middleY = clamp(king.y - 25, top + 1, bottom - 1);
@@ -10795,7 +10969,7 @@ function showMapKey(density) {
     [events.active, "Special event", pin(EVENT_SIGN)],
     [!stronghold.cleared, "Badger stronghold", paint => drawTowerMark(paint, 0, 2, 1)],
     [activeEnemies().some(enemy => enemy.hp > 0 && combat.discovered.has(enemy.site)), "Enemy", dot("#e0241b", 3.4)],
-    [oreVeins.some(vein => (vein.found || vein.marked) && !vein.claimed), "Iron ore", diamond("#f08a3c")],
+    [oreVeins.some(vein => (vein.found || vein.marked) && !vein.claimed), "Ore Deposit", diamond("#f08a3c")],
     [found("cart"), "Abandoned cart", diamond("#f7cf57")],
     [found("lost"), "Lost villagers", diamond("#8fd3f0")],
     [places().some(place => (place.found || place.marked) && !place.claimed), "Hidden place", paint => drawPlaceMark(paint, 0, 0, 1.2)],
@@ -11055,7 +11229,7 @@ new ResizeObserver(() => { if (victory.dialog.open) paintVictoryScene(); }).obse
 const SAVE_SECONDS = 5;
 let savedAt = 0, saving = !TEST_MAP;
 const pick = (item, names) => Object.fromEntries(names.filter(name => item[name] !== undefined).map(name => [name, item[name]]));
-const WORKER_FIELDS = ["name", "x", "y", "facing", "assignment", "parking", "returnHome", "idleReason", "auto", "hp", "maxHp", "guard"];
+const WORKER_FIELDS = ["name", "x", "y", "facing", "assignment", "parking", "returnHome", "idleReason", "auto", "hp", "maxHp", "guard", "waitsAt"];
 const BOAT_FIELDS = ["x", "y", "angle", "aboard", "sailingHome", "perch"];
 
 function describeVillage() {
@@ -11070,7 +11244,7 @@ function describeVillage() {
     piles: supplyPiles.map(pile => ({ x: pile.x, y: pile.y, ...cargo(pile) })),
     orders: harvestOrders.map(spotName),
     calledOff: solidLandmarks.filter(item => item.cancelled).map(spotName),
-    sites: constructionSites.map(site => ({ ...pick(site, ["kind", "x", "y", "side", "nextHarvestAt", "broken", "repairPaid"]), built: site.progress === 1,
+    sites: constructionSites.map(site => ({ ...pick(site, ["kind", "x", "y", "side", "facing", "nextHarvestAt", "broken", "repairPaid", "moved"]), built: site.progress === 1,
       training: (site.trainingQueue || []).map(({ fox, job, readyAt }) => ({ fox: workers.indexOf(fox), job, readyAt })) })),
     upgrades: Object.fromEntries(Object.entries(upgrades).map(([job, parts]) => [job,
       Object.fromEntries(Object.entries(parts).map(([part, ladder]) => [part, pick(ladder, ["tool", "level"])]))])),
@@ -11094,7 +11268,7 @@ function describeVillage() {
     veins: oreVeins.map(vein => pick(vein, ["x", "y", "level", "claimed", "found", "marked"])),
     finds: finds.map(find => pick(find, ["kind", "x", "y", "level", "claimed", "found", "marked"])),
     renown: renown.points,
-    learned, trainingOrders, newcomers,
+    learned, trainingOrders, newcomers, firstFarmMoved,
     chosenCamp: chosenCamp ? siteName(chosenCamp) : undefined,
     crates: crates.map(crate => pick(crate, ["kind", "x", "y", "loot", "broken"])),
     events: describeEvents(),
@@ -11124,7 +11298,7 @@ function restoreVillage(save) {
   };
   villageTime = savedAt = save.villageTime;
   known(resources, save.resources);
-  resources.capacity = HALL_ROOM + save.sites.filter(site => site.built && site.kind === "cottage").length * COTTAGE_ROOM;
+  resources.capacity = HALL_ROOM + save.sites.filter(site => (site.built || site.moved) && site.kind === "cottage").length * COTTAGE_ROOM;
   // Villages saved before the rescued brought their own room get as much as they need.
   newcomers = save.newcomers ?? Math.max(0, save.resources.population - resources.capacity - (save.bases ?? []).filter(({ camp, progress }) => progress === 1 && settlements[camp].base === "hall").length * HALL_ROOM);
   resources.capacity += newcomers;
@@ -11155,10 +11329,16 @@ function restoreVillage(save) {
   }
   for (const spot of save.calledOff) if (wild.has(spot)) wild.get(spot).cancelled = true;
 
+  if (save.firstFarmMoved) {
+    const isFarm = item => item.kind === "garden", landmark = landmarks.find(isFarm), drawn = scenery.find(isFarm);
+    solidIndex.remove(landmark); sceneryIndex.remove(drawn);
+    dropFirstFarm(landmark, drawn);
+  }
   for (const saved of save.sites) {
     const { name, kind, footprint, size, production } = buildings.find(building => building.kind === saved.kind);
-    const { x, y, side } = saved;
-    const site = addConstructionSite({ kind, x, y, footprint, size, side }, name, production);
+    const { x, y, side, facing } = saved;
+    const site = addConstructionSite({ kind, x, y, footprint: kind === "dock" ? dockFootprintFor(side, facing) : footprint, size, side, facing }, name, production);
+    if (saved.moved) site.moved = true;
     if (saved.built) site.progress = 1;
     if (saved.broken) Object.assign(site, { broken: true, repairPaid: saved.repairPaid });
     if (saved.nextHarvestAt) site.nextHarvestAt = saved.nextHarvestAt;

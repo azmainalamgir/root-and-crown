@@ -106,18 +106,22 @@ A chopped tree, a mined rock and a beaten enemy fade for a third of a second, an
 
 Three narrower rivers join the main one, two on the way to the far corner and one from the near side (`streams` in `game.js`). Nobody can walk through a river. Bridges join the five lands between them: four across the main river, and one about every 1,300 pixels along each of the others (`STREAM_BRIDGE_GAP`).
 
+## Moving buildings
+
+**Move a building** in the Build menu outlines every building of the village. A tap picks one, and it is then placed like a new one (`picking`, `pickToMove`, `moveBuilding`). It costs nothing, and a villager puts it up again in `BUILD_SECONDS`. Until then it is `moved`, unfinished like a broken building, but a cottage keeps its room and a farm or quarry its villager. A broken building is repaired first, and a barracks finishes training first. Town halls and outposts stay where they are. The farm that a village starts with becomes a building like the others once it is moved (`firstFarmMoved`).
+
 ## The boat
 
-A **Dock** (120 wood, 30 stone) goes on the bank of the river and comes with a boat. A settlement has one Dock. The King steers the boat with the usual controls, at 2.5 times walking speed, along the river, under the bridges, and up the narrower rivers. Warriors within 260 pixels board with him and ride on rafts of four. Nobody can fight or be attacked on the water.
+A **Dock** (120 wood, 30 stone) goes on the bank of the main river or of a narrower one (`riverBank`, `streamBank`) and comes with a boat. On a narrower river the Dock faces up or down the screen (`facing`, `drawStreamDock`). A settlement has one Dock. The King steers the boat with the usual controls, at 2.5 times walking speed, along the river, under the bridges, and up the narrower rivers. Warriors within 260 pixels board with him and ride on rafts of four. Nobody can fight or be attacked on the water.
 
-- **Board boat** or **Back to boat** (`C`) walks the King to the boat, with his warriors, and boards after waiting a moment for them. Warriors who come later climb aboard while the boat is near them. Those told to Defend stay ashore until the order is Follow. Steering the King stops the walk.
+- **Board boat** or **Back to boat** (`C`) shows beside the boat, and anywhere while the boat isn't at its Dock. It walks the King to the boat, with his warriors, and boards after waiting a moment for them. Warriors who come later climb aboard while the boat is near them. Those told to Defend stay ashore until the order is Follow. Steering the King stops the walk.
 - While the King is aboard, the brown house pointer leads to the nearest town hall, next to the goal's or event's pointer.
 - **Step off** (`C`) lands everyone on the closest bank, preferring the direction the King is heading. The boat stays there.
 - **Dock at village** (`X`) sails back to the Dock and steps off. Steering takes over again.
 
 **Supplies float on the rivers**: tied logs, and crates of stone or apples. Sailing within 80 pixels collects them straight into the village's supplies. There is one in every 1,200 pixels of river, and 5 minutes after it is collected another drifts in elsewhere along the same stretch. A load is 40 wood, 25 stone or 20 food, plus 10 for each threat level past the first. Wood is the most common.
 
-"Build a Dock" is a goal after the second rat camp, because the camps after it are a long walk. It goes away once there is a Dock, or once a raccoon village or the stronghold is beaten without one. The small raccoon camp doesn't count, because it lies close to the second rat camp and is often beaten first.
+"Build a Dock" is a goal after the second rat camp, but not in New game plus, because the camps after it are a long walk. It goes away once there is a Dock, or once a raccoon village or the stronghold is beaten without one. The small raccoon camp doesn't count, because it lies close to the second rat camp and is often beaten first.
 
 The numbers are guesses to tune in play: `BOAT_SPEED`, the Dock's cost in `buildings`, and the `FLOAT_` constants.
 
@@ -195,7 +199,7 @@ The two small camps are stepping stones. In New game plus each holds 20 iron and
 | Badger lookout | On the way to the stronghold, about 29 seconds | 4 | 10 badgers, 6 of them in tents, with 2 tall shields and 3 archers | 80, 300, 60, 30 |
 | Badger stronghold | Near the opposite corner, about 40 seconds | 4 (chieftain 5) | A chieftain and 26 badgers, 14 of them in tents, 6 on towers and 3 with tall shields, then 4 more from the keep, 2 with tall shields | 120, 350, 180, 60 |
 
-Clearing the second rat camp frees 2 villagers, and the raccoon villages free 3 and 4 (`captives` in `settlements`). They walk home on their own and join the village even if it's full.
+Clearing the second rat camp frees 2 villagers, and the raccoon villages free 3 and 4 (`captives` in `settlements`). They join the village even if it's full, and wait at the camp for a town hall or outpost (see "Freed villagers").
 
 Once a camp is cleared, the King can build on some of them. A green hammer marks the spot there and on the maps. Walk into the camp and tap the spot or the gold button (or press N). The squad builds it in 8 seconds, and the enemy buildings make way. Until then the spot is kept free.
 
@@ -278,15 +282,19 @@ Once the wildcat is beaten, a special event is announced about every 5 minutes, 
 | Stranded villagers | Wild animals have three villagers cornered; needs 2 warriors | All three join, and bring their own room (`newcomers`) |
 | Giant boar | One huge boar with a ground slam to dodge; needs 5 warriors and a cleared settlement | Wood and stone (`BEAST_LOOT`) |
 
-Three **ore veins** also lie on the map from the start of a game, unannounced, until the King finds them. Wild animals guard each one, and beating them wins 10 iron. Hawks guard one of the veins, so it takes archers. They show on the maps as orange diamonds once found.
+Three **Ore Deposits** (`oreVeins`) also lie on the map from the start of a game until the King finds them, which a banner announces, after the fight if one has begun. Wild animals guard each one, and beating them wins 10 iron. Hawks guard one of them, so it takes archers. They show on the maps as orange diamonds once found.
 
 **Finds** (`FINDS`, `placeFinds`) also wait from the start of a game, away from the ways to the camps (`nearTrail`): six abandoned carts with wood and stone (`CART_LOADS`), free for a King who walks up to one, and two pairs of lost villagers with wild animals around them. They show on the maps once seen, carts as yellow diamonds and villagers as blue ones. An orange sign stands over a cart or an ore vein, and an orange pointer leads to one that was seen or marked, within `FIND_NEAR`. Lost villagers call for help from `CALL_CARRIES` away, before they are seen. Older saved villages get them too.
 
 Rewards and strengths are guesses to tune in play: `EVENT_EVERY`, `EVENT_SECONDS`, `GROVE_WOOD`, `TRADES`, `BEAST_HEALTH`, `BEAST_LOOT`, `STRANDED_GUARDS`, `VEINS` and `VEIN_IRON` in `game.js`. To add an event, add it to `eventKinds` and `eventMakers`.
 
+### Freed villagers
+
+Villagers freed at a camp where a town hall or outpost can be built wait there (`waitsAt`, `updateFreed`). Once it is built they gather around it. If the King goes `FREED_WAIT_RANGE` away without building, they walk home.
+
 ### Renown
 
-Every group of enemies beaten earns Renown: 1 for wild animals, 2 for a camp, an ore vein, lost villagers or a fight event. Raiders in New game plus earn none. At 4, 9, 13 and 14 (`RENOWN_RANKS`) all warriors gain 1 attack or 1 defense, new ones included, so it outlasts a lost squad. Enemies don't grow to match. In scripted fights all four ranks together cut the losses at a camp by about half, and twice as much was too easy. The Upgrades tab shows it, and a banner announces a rank once the fight is over. A village saved before there was Renown gets it for what it had beaten.
+Every group of enemies beaten earns Renown: 1 for wild animals, 2 for a camp, an Ore Deposit, lost villagers or a fight event. Raiders in New game plus earn none. At 4, 9, 13 and 14 (`RENOWN_RANKS`) all warriors gain 1 attack or 1 defense, new ones included, so it outlasts a lost squad. Enemies don't grow to match. In scripted fights all four ranks together cut the losses at a camp by about half, and twice as much was too easy. The Upgrades tab shows it, and a banner announces a rank once the fight is over. A village saved before there was Renown gets it for what it had beaten.
 
 ### Things to smash, and drops
 

@@ -723,6 +723,8 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 
 #placement-panel { bottom: var(--bottom); width: 360px; }
 #placement-panel p { font-size: 14px; }
+#placement-panel.picking :is(.touch-help, .keyboard-help) { display: none; }
+#move-building { min-height: 34px; padding: 0 12px; font-size: 14px; }
 #placement-status { font-weight: 800; color: #38591f; }
 #placement-status.weak { color: #754509; }
 #placement-status:has(+ .button-row #place-building:disabled) { color: var(--red); }
@@ -813,6 +815,8 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   #build-menu, #village-dialog { min-height: var(--menu); padding: 5px 12px 9px; overflow: visible; }
   :is(#build-menu, #village-dialog) > .sheet-header { min-height: 24px; margin-bottom: 4px; }
   :is(#build-menu, #village-dialog) > .sheet-header h2 { font-size: 18px; line-height: 1.2; }
+  #move-building { position: relative; min-height: 28px; margin-left: auto; font-size: 13.5px; }
+  #move-building::after { content: ""; position: absolute; inset: -8px; }
   :is(#build-menu, #village-dialog) > .sheet-header .close-button { position: absolute; top: -36px; right: 14px; width: 46px; height: 34px; border: var(--outline); border-bottom: 0; border-radius: 11px 11px 0 0; background: var(--parchment); }
   :is(#build-menu, #village-dialog) > .sheet-header .close-button::after { content: ""; position: absolute; inset: -5px; }
   #village-dialog > .sheet-header + .village-notice span { top: -82px; right: 64px; min-height: 26px; }
