@@ -504,6 +504,15 @@ button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shad
 /* Villagers and Train: one big picture for each kind. The picture is the button, with a name above and what a tap does below, and
    its line lies over the foot of the picture, so an empty line leaves no gap and nothing moves. */
 #recruit-panel:not([hidden]) { display: grid; grid-template-columns: 114px minmax(0, 1fr); gap: 11px; height: 160px; }
+#grow-hall:not([hidden]) { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 50px; margin-bottom: 9px; padding: 0 13px 4px; background: var(--gold); --lip: #b98a2c; color: var(--ink); line-height: 1.2; text-align: left; }
+#grow-hall b, #grow-hall small { display: block; font-family: inherit; }
+#grow-hall small { font-weight: 600; }
+#grow-hall:disabled { opacity: 1; border-color: var(--line); background: var(--card); }
+#grow-hall .cost { flex: none; }
+.locked > .build-card { border-color: var(--muted); background: none; }
+.locked > .build-card canvas { filter: grayscale(1); opacity: .5; }
+.locked > .build-card .cost { display: none; }
+.locked > .build-card .build-description { display: block; margin-top: auto; padding-top: 0; font-weight: 700; }
 .tile-cell { --tile: 160px; position: relative; display: grid; grid-template-rows: minmax(0, 1fr); min-width: 0; }
 .tile {
   position: relative; display: grid; grid-template-rows: 23px minmax(0, 1fr) auto; min-width: 0; margin: 0; padding: 0; overflow: hidden;
