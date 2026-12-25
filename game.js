@@ -3617,9 +3617,9 @@ function trainWarrior(job) {
   needsDraw = true;
   return true;
 }
-// The Upgrades button opens a low tray over the running game, with the next upgrade of every kind of gear under the warrior it is
-// for, each always in the same place. The shield lies under swordsmen and spearmen, who share it. A tap buys it and shows the one after. The button carries the number the village can pay for now. The full ladders
-// are behind "All gear".
+// The Upgrades button opens a low tray over the running game: a card for each kind of warrior and the King, with the next upgrade
+// of their gear, each always in the same place. The shield lies across swordsmen and spearmen, who share it. A tap buys it and shows the one after. The button carries the number the village can pay for now. The full ladders
+// are behind "Full menu".
 const upgradeTray = document.querySelector("#upgrade-tray"), traySpots = [["swordsman", "weapon", "Sword"], ["swordsman", "armor", "Shield"],
   ["archer", "weapon", "Bow"], ["archer", "armor", "Archer armor"], ["spearman", "weapon", "Spear"], ["king", "emblem", "King"]];
 let trayCheckAt = 0;
@@ -3627,7 +3627,7 @@ const trayTiles = traySpots.map(([job, part]) => {
   const tile = document.createElement("button");
   tile.type = "button";
   tile.dataset.offer = `${job}-${part}`;
-  tile.innerHTML = '<canvas width="96" height="96" aria-hidden="true"></canvas><span class="cost"></span><small></small>';
+  tile.innerHTML = '<canvas width="96" height="96" aria-hidden="true"></canvas><small></small><span class="cost"></span>';
   tile.addEventListener("click", () => {
     if (job === "spearman" && !learned.spearman) learnSpearmen(); else buyUpgrade(job, part);
     trayCheckAt = 0;
@@ -3678,6 +3678,9 @@ function refreshUpgradeTray() {
     tile.setAttribute("aria-label", `${title}, ${gain}` + (Object.keys(cost).length ? `, ${costLabel(cost)}` : "") + (missing.length ? `. Needs ${missing.join(", ")}` : ""));
   });
   const badge = document.querySelector("#upgrades-ready"), count = hasBarracks() ? ready : 0;
+  const line = document.querySelector("#tray-ready"), words = `${ready} ready`;
+  line.hidden = !ready;
+  if (line.textContent !== words) line.textContent = words;
   badge.hidden = !count;
   if (badge.textContent !== String(count)) badge.textContent = count;
 }
