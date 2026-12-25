@@ -104,6 +104,8 @@ Each kind of enemy colors the land around its camps (`COUNTRIES`, `countryShares
 
 New normal villages start in a clearing (`ROOMY`, saved as `layout: "clearing"`) on an 11,080 × 7,540 map, with the river about 5 seconds' walk from the town hall. `HOME_GROUPS` places small groups of trees near the town hall, and woods and stone around the edge of the clearing. Danger grows with distance: boars, a cart and two lost villagers without guards come first, then a wildcat, weasels and small groups of rats (`WILD_RINGS`, `firstBands`), the first rat camp about 10 seconds away, and the bear past it. The side facing the map's corner stays calm. Villages saved with `layout: "corner"` keep the older land, where the first camp and the bear are close to home.
 
+In the same villages the King hunts (`HUNTING`): he swings by himself at rabbits, wild turkeys (`PREY`) and boars beside him, and leaves every other enemy to his warriors. Prey lives 340 to 850 px from the town hall, darts away once as he comes near, and comes back a few minutes after it is caught, farther out as buildings fill the land.
+
 A chopped tree, a mined rock and a beaten enemy fade for a third of a second, and a finished building settles in a little dust (`fadeAway` and `raiseDust`). These happen constantly, so keep them quiet: no bouncing, spinning or shaking.
 
 Three narrower rivers join the main one, two on the way to the far corner and one from the near side (`streams` in `game.js`). Nobody can walk through a river. Bridges join the five lands between them: four across the main river, and one about every 1,300 pixels along each of the others (`STREAM_BRIDGE_GAP`).

@@ -4725,6 +4725,122 @@ const lastingPower = units => {
   const total = units.reduce((sum, unit) => sum + unit.hp, 0);
   return (1 + units.reduce((sum, unit) => sum + (unit.hp / total) ** 2, 0)) / 2;
 };
+// The King hunts: he strikes by himself at prey and boars beside him, and leaves every other enemy to his warriors. Prey never fights
+// back. It darts away as he comes near, then has to catch its breath. Food from it comes back slowly, so farms take over as the village grows.
+// All numbers are guesses, to tune in play.
+const HUNTING = ROOMY, HUNT_REACH = 26, HUNT_READY = 260, HUNTER_SHARE = .5, HUNTER_ARMOR = 4;
+const PREY = {
+  rabbit: { count: 6, blows: 1, food: 6, radius: 9, alert: 125, dash: 310, dashSeconds: .42, tired: 1.7, hop: 55, scale: 1.15 },
+  turkey: { count: 3, blows: 2, food: 14, radius: 12, alert: 110, dash: 250, dashSeconds: .45, tired: 1.9, hop: 35, scale: 1.2 },
+};
+const PREY_NEAR = 340, PREY_FAR = 850, PREY_BACK = [150, 250];
+const prey = [];
+const kingHunts = () => HUNTING && ruler && !flight.airborne && !boat.aboard;
+const huntable = enemy => HUNTING && enemy.kind === "boar" && enemy.hp > 0 && !enemy.site.settlement;
+// Prey lives on open ground near home. As buildings fill that, it comes back farther out.
+function preySpot(radius) {
+  for (let attempt = 0; attempt < 240; attempt++) {
+    const angle = Math.random() * Math.PI * 2, away = PREY_NEAR + Math.random() * (PREY_FAR - PREY_NEAR + Math.max(0, attempt - 40) * 4);
+    const spot = { x: Math.round(townHall.x + Math.cos(angle) * away), y: Math.round(townHall.y + Math.sin(angle) * away) };
+    const close = (item, distance) => Math.hypot(item.x - spot.x, item.y - spot.y) < distance;
+    if (!canStand(spot.x, spot.y, radius + 12) || prey.some(animal => !animal.backAt && close(animal, 170)) || constructionSites.some(site => close(site, 210))) continue;
+    if (villageTime > 1 && isVisible(spot) || enemySites.some(site => site.home && close(site.home, 330)) || finds.some(find => close(find, 120))) continue;
+    if (findFoxPath({ x: clearing.x, y: clearing.y + 30, radius: 25 }, [spot.x, spot.y])) return spot;
+  }
+  return null;
+}
+function addPrey(kind, saved) {
+  prey.push({ kind, x: 0, y: 0, facing: 1, step: 0, radius: PREY[kind].radius, blows: PREY[kind].blows, backAt: 0, restUntil: 0, moves: null, placed: Boolean(saved), ...saved });
+}
+function updatePrey(dt) {
+  if (!HUNTING) return;
+  if (!prey.length) for (const kind in PREY) for (let i = 0; i < PREY[kind].count; i++) addPrey(kind);
+  const hunting = kingHunts();
+  for (const animal of prey) {
+    const stats = PREY[animal.kind];
+    if (!animal.placed || animal.backAt) {
+      if (villageTime < animal.backAt) continue;
+      const spot = preySpot(animal.radius);
+      if (!spot) { animal.backAt = villageTime + 10; animal.placed = true; continue; }
+      Object.assign(animal, spot, { placed: true, backAt: 0, blows: stats.blows, moves: null, facing: Math.random() < .5 ? 1 : -1, restUntil: villageTime + 2 + Math.random() * 8 });
+    }
+    const away = Math.hypot(animal.x - king.x, animal.y - king.y);
+    if (away > 1400) continue; // nobody sees it
+    if (hunting && away < stats.alert && villageTime >= (animal.tiredUntil ?? 0) && !animal.moves?.dart) startPreyMove(animal, stats.dash, stats.dashSeconds, Math.atan2(animal.y - king.y, animal.x - king.x), true);
+    else if (!animal.moves && villageTime >= animal.restUntil) startPreyMove(animal, 90, stats.hop / 90, Math.random() * Math.PI * 2);
+    if (!animal.moves) continue;
+    const { x, y, until, dart } = animal.moves;
+    moveAnimal(animal, x * dt, y * dt);
+    animal.step += dt * (dart ? 22 : 11);
+    if (villageTime >= until) {
+      animal.moves = null; animal.step = 0;
+      animal.restUntil = villageTime + 5 + Math.random() * 7;
+      if (dart) animal.tiredUntil = villageTime + stats.tired;
+    }
+    if (isVisible(animal)) needsDraw = true;
+  }
+}
+// The way nearest to `angle` that has room for the whole move.
+function startPreyMove(animal, speed, seconds, angle, dart = false) {
+  const reach = speed * seconds;
+  for (const turn of [0, .5, -.5, 1, -1, 1.5, -1.5, 2.1, -2.1]) {
+    const x = Math.cos(angle + turn), y = Math.sin(angle + turn);
+    if (![.35, .7, 1].every(share => canStand(animal.x + x * reach * share, animal.y + y * reach * share, animal.radius))) continue;
+    if (!dart && Math.hypot(animal.x + x * reach - clearing.x, animal.y + y * reach - clearing.y) < 240) continue;
+    animal.moves = { x: x * speed, y: y * speed, until: villageTime + seconds, dart };
+    if (Math.abs(x) > .1) animal.facing = x > 0 ? 1 : -1;
+    return;
+  }
+  animal.restUntil = villageTime + 2;
+  // A building went up right over it, so it steps out beside the wall.
+  if (!canStand(animal.x, animal.y, animal.radius)) for (let step = 0; step < 60; step++) {
+    const x = animal.x + Math.cos(step * .8) * (20 + step * 4), y = animal.y + Math.sin(step * .8) * (20 + step * 4);
+    if (canStand(x, y, animal.radius)) { animal.x = x; animal.y = y; break; }
+  }
+  if (dart) animal.tiredUntil = villageTime + PREY[animal.kind].tired; // cornered
+}
+function updateHunt() {
+  if (!kingHunts()) return;
+  const away = target => Math.hypot(target.x - king.x, target.y - king.y);
+  const targets = [...prey.filter(animal => animal.placed && !animal.backAt), ...combat.enemies.filter(huntable)].filter(target => away(target) < HUNT_READY).sort((a, b) => away(a) - away(b));
+  if (!targets.length) return;
+  king.armedUntil = villageTime + 1.2; // his sword stays out for a moment
+  const target = targets[0];
+  if (away(target) > target.radius + king.radius + HUNT_REACH || villageTime < (king.attackAt ?? 0)) return;
+  king.attackAt = villageTime + ATTACK_SECONDS;
+  king.attackUntil = villageTime + SWING_SECONDS;
+  if (Math.abs(target.x - king.x) > 2) king.facing = target.x > king.x ? 1 : -1;
+  needsDraw = true;
+  if (!(target.kind in PREY)) {
+    const helped = workers.some(fox => isWarrior(fox) && away(fox) < KING_GUARD_RANGE);
+    hitEnemy(target, attackOf("swordsman"), king, helped ? HUNTER_SHARE : 1);
+    return;
+  }
+  target.blows--;
+  target.hurtUntil = villageTime + .18;
+  knockBack(target, king, 3);
+  if (target.blows > 0) { target.tiredUntil = 0; return; }
+  const { food } = PREY[target.kind], apart = away(target) || 1;
+  resources.food += food;
+  dropMeat(target);
+  floatLoot(target.x, target.y - 60, "food", food);
+  fadeAway(target, { enemy: { ...target }, away: { x: (target.x - king.x) / apart * 14, y: (target.y - king.y) / apart * 14 } });
+  Object.assign(target, { backAt: villageTime + PREY_BACK[0] + Math.random() * (PREY_BACK[1] - PREY_BACK[0]), moves: null, tiredUntil: 0 });
+  explained.add("hunt");
+  updateResourceHud();
+}
+// Whether the King would beat a boar alone, with some health to spare.
+function kingBeats(enemy) {
+  const blows = Math.ceil(enemy.hp / hitDamage(attackOf("swordsman"), enemy.defense));
+  return king.hp > blows * ATTACK_SECONDS / ENEMY_KINDS[enemy.kind].interval * hitDamage(enemy.attack, HUNTER_ARMOR) * 1.1;
+}
+// Until the first catch, the nearest animal says how hunting works.
+function drawHuntTip() {
+  if (!HUNTING || !tutorial || explained.has("hunt") || harvestTip.target || !tipsFit()) return;
+  const near = prey.filter(animal => animal.placed && !animal.backAt && isVisible(animal));
+  if (near.length) { const { x, y } = nearestOf(near, king); drawPill(x, y + 20, "Walk up to hunt", 16); }
+}
+
 const SLAM_CATCHES = 2; // how many warriors a slam is taken to hit, as a player dodges some of them
 // `everyone` counts all warriors who go along with the King, wherever they are now.
 function fightOdds(enemy, everyone = false) {
@@ -4751,7 +4867,7 @@ const dangerous = new WeakMap();
 function isDangerous(enemy) {
   const group = bandOf(enemy) ?? enemy, last = dangerous.get(group);
   if (last && villageTime >= last.at && villageTime < last.at + DANGER_CHECK_SECONDS) return last.is;
-  const is = fightOdds(enemy) < dangerBelow(enemy) + (last?.is ? DANGER_LINGERS : 0);
+  const is = !(huntable(enemy) && kingBeats(enemy)) && fightOdds(enemy) < dangerBelow(enemy) + (last?.is ? DANGER_LINGERS : 0);
   dangerous.set(group, { is, at: villageTime });
   return is;
 }
@@ -5485,7 +5601,44 @@ function drawHawk(paint, hawk) {
   smoothLine(paint, "#33211a", 2, "M14.4 -35 L22 -32.6");
   paint.restore();
 }
-const enemyArt = { beast: drawBeast, weasel: drawWeasel, porcupine: drawPorcupine, hawk: drawHawk, boar: drawBoar, wildcat: drawWildcatBody, bear: drawBearBody, rat: drawSettler, raccoon: drawSettler, badger: drawSettler };
+// Prey has round shapes and no outline of teeth or claws, so that it never looks like a threat.
+function drawRabbit(paint, rabbit) {
+  paint.save(); paint.scale((rabbit.facing || 1) * PREY.rabbit.scale, PREY.rabbit.scale);
+  const hop = rabbit.step ? Math.abs(Math.sin(rabbit.step * .5)) : 0, hurt = rabbit.hurtUntil > villageTime;
+  const coat = hurt ? "#e9cdb0" : "#b99a78", dark = hurt ? "#cfae90" : "#987a5b", cream = "#fbf1dc";
+  paint.translate(0, -hop * 8);
+  smoothOutlined(paint, cream, "M-17 -9 C-22 -10 -22 -3 -16 -4 Z", 1.6);
+  smoothOutlined(paint, dark, `M6 -19 C${1 - hop * 5} -31 ${4 - hop * 6} -37 ${7 - hop * 5} -36 C11 -34 11 -25 10 -19 Z`, 1.6);
+  smoothOutlined(paint, coat, "M-16 -5 C-18 -15 -9 -19 -1 -17 C5 -16 9 -11 9 -5 C8 0 -13 1 -16 -5 Z", 1.8);
+  smoothOutlined(paint, coat, `M-14 -1 C-15 -9 -5 -11 -3 -4 L-1 ${hop * 2} L-13 ${hop * 2} Z`, 1.6);
+  smoothOutlined(paint, coat, `M10 -20 C${7 - hop * 5} -32 ${11 - hop * 6} -39 ${14 - hop * 5} -37 C18 -35 16 -25 14 -19 Z`, 1.6);
+  smoothFill(paint, "#eab9a6", `M12 -22 C${10 - hop * 4} -30 ${12.5 - hop * 5} -35 ${13.5 - hop * 4} -34 C15.5 -32 14.5 -26 13.5 -22 Z`);
+  smoothOutlined(paint, coat, "M4 -14 C4 -21 12 -23 17 -20 C22 -17 21 -10 15 -9 C9 -8 4 -9 4 -14 Z", 1.8);
+  smoothFill(paint, cream, "M13 -12.5 C15 -15 20 -15 19.6 -12.5 C18 -10 14 -10 13 -12.5 Z");
+  smoothFill(paint, "#c9776a", "M19 -16 l2.2 .4 l-1.3 1.7 Z");
+  drawEye(paint, 13.5, -16.2, 1.5);
+  smoothLine(paint, ink, 4.6, "M6 -3 L8 0"); smoothLine(paint, coat, 2.4, "M6 -3 L8 0");
+  paint.restore();
+}
+function drawTurkey(paint, turkey) {
+  paint.save(); paint.scale((turkey.facing || 1) * PREY.turkey.scale, PREY.turkey.scale);
+  const stride = Math.sin(turkey.step || 0) * 3, hurt = turkey.hurtUntil > villageTime;
+  const coat = hurt ? "#b98d6a" : "#6f4a33", wing = hurt ? "#cfa884" : "#8d6243";
+  // A fan of tail feathers behind a round body.
+  for (let i = 0; i < 7; i++) drawAt(paint, -9, -17, -2.35 + i * .3, 1, () => {
+    smoothOutlined(paint, i % 2 ? "#a86b3f" : "#8a5533", "M0 -4 C10 -6 19 -6.5 21 0 C19 6.5 10 6 0 4 Z", 1.5);
+    smoothFill(paint, "#f0d9a8", "M17.5 -3.6 C20 -3 20 3 17.5 3.6 Z");
+  });
+  for (const x of [-3 + stride, 4 - stride]) { smoothLine(paint, ink, 4, `M${x} -7 L${x} 0 L${x + 4} 0`); smoothLine(paint, "#e0944a", 1.9, `M${x} -7 L${x} 0 L${x + 4} 0`); }
+  smoothOutlined(paint, coat, "M-15 -16 C-15 -26 -4 -27 4 -24 C12 -21 13 -11 6 -7 C-2 -4 -14 -6 -15 -16 Z", 1.9);
+  smoothOutlined(paint, wing, "M-11 -17 C-6 -21 3 -20 4 -14 C1 -9 -8 -9 -11 -17 Z", 1.5);
+  smoothOutlined(paint, "#c98f84", "M6 -20 C8 -25 8 -30 10 -33 C13 -37 19 -35 18.5 -30 C18 -27 15 -26 14 -23 C13 -19 9 -16 6 -20 Z", 1.6);
+  smoothOutlined(paint, "#ecb14f", "M18 -32.5 L24.5 -30 L18 -28.5 Z", 1.3);
+  smoothOutlined(paint, "#cf4b3c", "M17 -28.5 C20.5 -28 20 -21 17.5 -21 C15.5 -21.5 15.5 -26 17 -28.5 Z", 1.2);
+  drawEye(paint, 14.5, -31.5, 1.4);
+  paint.restore();
+}
+const enemyArt = { rabbit: drawRabbit, turkey: drawTurkey, beast: drawBeast, weasel: drawWeasel, porcupine: drawPorcupine, hawk: drawHawk, boar: drawBoar, wildcat: drawWildcatBody, bear: drawBearBody, rat: drawSettler, raccoon: drawSettler, badger: drawSettler };
 // Settlers share the villagers' build. Their gear follows their own level, not the player's upgrades.
 function drawSettler(paint, enemy) {
   if (enemy.hurtUntil > villageTime) {
@@ -5517,6 +5670,7 @@ function drawEnemy(paint, enemy) {
     ellipse(paint, 0, enemy.lift + 2, 22 - enemy.lift * .08, 7.5, "#34432855");
   } else if (enemy.kind === "weasel") ellipse(paint, -2 * facing, 1, 30, 7, "#34432866");
   else if (enemy.kind === "porcupine") ellipse(paint, 0, 3, 40, 10, "#34432866");
+  else if (enemy.kind in PREY) ellipse(paint, 0, 1, enemy.radius * 2.1, 6, "#34432855");
   else ellipse(paint, -3 * facing, 3, 41, 11, "#34432866");
   const drawBody = enemyArt[enemy.kind];
   if (combat.order !== "fight" || combat.fightTarget !== enemy) { drawBody(paint, enemy); return; }
@@ -6713,7 +6867,7 @@ function beginEnemyWindup(enemy, target, kind, duration, slam) {
   needsDraw = true;
 }
 
-const armorOf = unit => unit === king || unit.militia ? 0 : defenseOf(unit.assignment);
+const armorOf = unit => unit === king && HUNTING ? HUNTER_ARMOR : unit === king || unit.militia ? 0 : defenseOf(unit.assignment);
 function applyEnemyStrike(enemy, target, fighters, attack = enemy.attack) {
   if (target !== king && !workers.includes(target)) return; // another blow felled them this same frame
   if (target.assignment === "archer") target.backUntil = villageTime + ARCHER_BACK_SECONDS;
@@ -7361,6 +7515,8 @@ function update(dt) {
   updateTrainingQueues();
   healWarriorsAtTownHall(dt);
   updateCombat(dt);
+  updatePrey(dt);
+  updateHunt();
   updateEvents(dt);
   updateFinds();
   updatePickups();
@@ -9104,6 +9260,20 @@ function drawHeldSpear(paint, animal) {
 const SPEAR_BOX = { left: 12, top: 56, width: 24, height: 86 }, PAW_BOX = { left: 6, top: 6, width: 12, height: 12 };
 // The see-through shadow under a glowing character is tinted along with it.
 const mixed = (color, alpha) => `rgba(${color.map((part, i) => part + (GLOW_COLOR.split(", ")[i] - part) * glow).join(", ")}, ${alpha})`;
+// A sword held out to the right.
+function drawSword(paint, sword) {
+  paint.save();
+  paint.translate(12, -15);
+  paint.rotate(1);
+  const length = [25, 27, 30, 31.5, 33][sword.tool], width = [2.7, 3, 3.3, 3.5, 3.7][sword.tool];
+  smoothOutlined(paint, SWORD_COLORS[sword.tool], `M${-width} -3 L${-width} ${7 - length} L0 ${-length} L${width} ${7 - length} L${width} -3 Z`, 1.9);
+  line(paint, SWORD_SHADES[sword.tool], 1.2, [[0, -5], [0, 7 - length]]);
+  smoothLine(paint, ink, 5.4, "M0 -2 L0 5");
+  smoothLine(paint, "#72513b", 2.4, "M0 -2 L0 5");
+  smoothLine(paint, ink, 5.6, "M-5.4 -3 L5.4 -3");
+  smoothLine(paint, HILT_COLORS[sword.tool], 2.6, "M-5.4 -3 L5.4 -3");
+  paint.restore();
+}
 function drawAnimal(paint, animal) {
   const flying = animal === king && flight.height > 0;
   const motion = isWarrior(animal) ? warriorMotion(animal) : null;
@@ -9203,17 +9373,7 @@ function drawAnimal(paint, animal) {
     const { weapon: sword, armor: shield } = animal.gear ?? upgrades.swordsman;
     drawLayer(paint, `arms ${settler ? animal.kind : ""} ${animal.role} ${sword.tool} ${shield.tool}`, BODY_BOX, paint => {
       block(paint, -13, -26, 25, 20, 5, settler?.tunic ?? "#a64d37");
-      paint.save();
-      paint.translate(12, -15);
-      paint.rotate(1);
-      const length = [25, 27, 30, 31.5, 33][sword.tool], width = [2.7, 3, 3.3, 3.5, 3.7][sword.tool];
-      smoothOutlined(paint, SWORD_COLORS[sword.tool], `M${-width} -3 L${-width} ${7 - length} L0 ${-length} L${width} ${7 - length} L${width} -3 Z`, 1.9);
-      line(paint, SWORD_SHADES[sword.tool], 1.2, [[0, -5], [0, 7 - length]]);
-      smoothLine(paint, ink, 5.4, "M0 -2 L0 5");
-      smoothLine(paint, "#72513b", 2.4, "M0 -2 L0 5");
-      smoothLine(paint, ink, 5.6, "M-5.4 -3 L5.4 -3");
-      smoothLine(paint, HILT_COLORS[sword.tool], 2.6, "M-5.4 -3 L5.4 -3");
-      paint.restore();
+      drawSword(paint, sword);
       if (!["shieldbearer", "trapper"].includes(animal.role)) {
         paint.save();
         if (!settler) {
@@ -9261,6 +9421,14 @@ function drawAnimal(paint, animal) {
       for (const [color, width] of [[ink, 5.6], ["#b98352", 2.6]]) smoothLine(paint, color, width, "M0 14 L0 -17");
       for (const [color, width] of [[ink, 5], ["#c3cecb", 2.2]]) smoothLine(paint, color, width, "M-6 -27 L-6 -19 C-6 -16 6 -16 6 -19 L6 -27 M0 -17 L0 -28");
     });
+    paint.restore();
+  }
+  // The King's sword is out only near animals he hunts, as his warriors do the rest of the fighting.
+  if (animal === king && !flying && king.armedUntil > villageTime) {
+    const lunge = animal.attackUntil > villageTime ? Math.sin(Math.PI * (animal.attackUntil - villageTime) / SWING_SECONDS) : 0, { weapon } = upgrades.swordsman;
+    paint.save();
+    paint.translate(7 * lunge, -2 * lunge); paint.rotate(-.4 * lunge);
+    drawLayer(paint, "royal sword " + weapon.tool, BODY_BOX, paint => drawSword(paint, weapon));
     paint.restore();
   }
   if (animal.role === "chieftain") drawLayer(paint, "chieftain helm " + animal.kind, BODY_BOX, paint => drawChieftainHelm(paint, animal.kind));
@@ -9985,7 +10153,7 @@ function draw(now = 0) {
   if (campFade) needsDraw = true; else fadingCamp.items = [];
   for (let i = leaving.length - 1; i >= 0; i--) if (villageTime >= leaving[i].started + leaving[i].seconds) leaving.splice(i, 1);
   if (leaving.length) needsDraw = true;
-  const visible = [...inView(sceneryIndex), ...fadingCamp.items, ...leaving, ...animals.filter(unit => !isAboard(unit)),
+  const visible = [...inView(sceneryIndex), ...fadingCamp.items, ...leaving, ...animals.filter(unit => !isAboard(unit)), ...prey.filter(animal => animal.placed && !animal.backAt && isVisible(animal)),
     ...vessels.filter(vessel => !passing.includes(vessel)), ...litBases().map(({ kind, fire }) => ({ kind: "campfire", small: kind === "outpost", x: fire.x, y: fire.y })), ...restFires().map(({ x, y }) => ({ kind: "campfire", small: true, x, y })), ...campFires(), ...activeEnemies(), ...eventFolk()].filter(isVisible)
     .sort((a, b) => inTheAir(a) - inTheAir(b) || a.y - b.y);
   for (const item of visible) {
@@ -10015,7 +10183,7 @@ function draw(now = 0) {
       ctx.globalAlpha = placement?.moving === source ? .3 : underConstruction ? .4 + item.progress * .55 : fadingCamp.items.includes(item) ? campFade : 1;
       if ((!flight.airborne && obscuresAnimal(item, king)) || (item.kind === "tree" &&
           ((shownEnemies.some(enemy => obscuresAnimal(item, enemy))) ||
-           meatDrops.some(drop => obscuresAnimal(item, drop)) ||
+           meatDrops.some(drop => obscuresAnimal(item, drop)) || prey.some(animal => !animal.backAt && isVisible(animal) && obscuresAnimal(item, animal)) ||
            supplyPiles.some(pile => pile.resource === "food" && obscuresAnimal(item, pile))))) ctx.globalAlpha *= .30;
       const solidity = ctx.globalAlpha;
       if (tipped) ctx.globalAlpha *= tipGlow();
@@ -10111,6 +10279,7 @@ function draw(now = 0) {
   drawFarmStaffing();
   drawStuckFoxes();
   drawHarvestTip();
+  drawHuntTip();
   drawEventSigns();
   if (recruitment.length) {
     for (const hall of halls()) if (isVisible(hall)) drawRecruitmentIndicator(hall);
@@ -10202,6 +10371,7 @@ for (const card of kingPicker.querySelectorAll("[data-king]")) {
 }
 kingPicker.addEventListener("cancel", event => event.preventDefault());
 document.querySelector("#plus-help").hidden = !PLUS;
+document.querySelector("#hunt-help").hidden = !HUNTING;
 const buildingInfo = {
   garden: { description: "+Food", detail: "One villager works it and grows food for good." },
   mill: { description: "Wood Drop-off", detail: "Villagers drop wood here. Build it by trees, far from the town hall, to save them the walk." },
@@ -11847,6 +12017,7 @@ function describeVillage() {
     raid: PLUS ? { fought: raid.fought - (raid.party ? 1 : 0), resumed: raid.party ? 60 : raid.coming ? Math.max(30, raid.coming.at - villageTime) : raid.resumed } : undefined,
     perks: PLUS ? [...perks] : undefined,
     packs: wildPacks,
+    prey: prey.map(animal => pick(animal, ["kind", "x", "y", "facing", "backAt"])),
     warbands: WAR_LAND ? pick(warbands, ["beaten"]) : undefined, // those that are out form up again on return
     settlements: Object.fromEntries(settlements.map(camp => [siteName(camp), { cleared: camp.cleared, spotted: camp.spotted, searched: camp.searched, foughtAt: camp.foughtAt, everHalved: camp.everHalved, torn: camp.torn }])),
     veins: oreVeins.map(vein => pick(vein, ["x", "y", "level", "claimed", "found", "marked"])),
@@ -12020,6 +12191,7 @@ function restoreVillage(save) {
   // Villages saved before the sieges skip the one whose camps fell long ago.
   Object.assign(raid, PLUS && save.raid?.fought === undefined ? { fought: mainCamps.filter(camp => camp.cleared).length > SIEGES[0].after ? 1 : 0 } : save.raid);
   Object.assign(warbands, save.warbands);
+  for (const animal of save.prey ?? []) if (animal.kind in PREY) addPrey(animal.kind, animal);
   for (const perk of save.perks ?? []) if (perk in PERKS) perks.add(perk);
   explored.restore(save.explored);
   mapPin = save.mapPin ?? null;
