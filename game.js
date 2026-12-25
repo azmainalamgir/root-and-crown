@@ -38,18 +38,24 @@ const WAR_LAND = !PLUS && (freshStart || savedVillage?.map !== GAME_NUMBER || WA
 // HOME sits near one corner of the map, a different one from game to game, and the journey leads to the opposite corner.
 // `AWAY` is the way there: 1 for east or south, -1 for west or north. Villages saved before the corner start have no
 // `layout` and keep the larger map they grew on, with HOME in the middle.
-const OLD_LAYOUT = !TEST_MAP && !freshStart && Boolean(savedVillage) && !["corner", "middle"].includes(savedVillage.layout);
+const OLD_LAYOUT = !TEST_MAP && !freshStart && Boolean(savedVillage) && !["corner", "middle", "clearing"].includes(savedVillage.layout);
 const AWAY = { x: chance(0, 0, 80) < .5 ? 1 : -1, y: chance(1, 0, 80) < .5 ? 1 : -1 };
-const HOME_MARGIN = 1090; // land between HOME and the two near edges
-const WORLD = OLD_LAYOUT ? { left: -5090, top: -3690, width: 12600, height: 8600 } : { width: 10080, height: 6880 };
+// New normal villages stand in an open clearing with the river, the wildlife and the first camps farther off, on a map about a tenth
+// larger. Villages saved with the "corner" layout keep the land they grew on. See "The clearing" below.
+const ROOMY = !PLUS && !OLD_LAYOUT && (freshStart || !savedVillage || savedVillage.layout === "clearing");
+const RIVER_SHIFT = ROOMY ? -530 : 0;
+// Land between HOME and the two near edges. Rows of the squares that routes are searched on have to stay in line with the home
+// bridge, so heights and margins up and down change in steps of 60.
+const HOME_MARGIN = ROOMY ? { x: 1620, y: 1390 } : { x: 1090, y: 1090 };
+const WORLD = OLD_LAYOUT ? { left: -5090, top: -3690, width: 12600, height: 8600 } : ROOMY ? { width: 11080, height: 7540 } : { width: 10080, height: 6880 };
 if (PLUS) {
   // The town hall stands in the middle. The squares that routes are searched on start here, and their rows have to line up
   // with the home bridge as they do in other games, or large animals find no way over it.
   WORLD.left = -3830;
   WORLD.top = -2830;
 } else if (!OLD_LAYOUT) {
-  WORLD.left = AWAY.x > 0 ? HOME.left - HOME_MARGIN : HOME.right + HOME_MARGIN - WORLD.width;
-  WORLD.top = AWAY.y > 0 ? HOME.top - HOME_MARGIN : HOME.bottom + HOME_MARGIN - WORLD.height;
+  WORLD.left = AWAY.x > 0 ? HOME.left - HOME_MARGIN.x : HOME.right + HOME_MARGIN.x - WORLD.width;
+  WORLD.top = AWAY.y > 0 ? HOME.top - HOME_MARGIN.y : HOME.bottom + HOME_MARGIN.y - WORLD.height;
 }
 WORLD.right = WORLD.left + WORLD.width;
 WORLD.bottom = WORLD.top + WORLD.height;
@@ -1177,7 +1183,7 @@ const riverDrift = Float64Array.from({ length: Math.ceil(WORLD.height / DRIFT_ST
 function riverX(y) {
   const at = clamp((y - WORLD.top) / DRIFT_STEP + 1, 0, riverDrift.length - 2), i = Math.floor(at);
   const drift = riverDrift[i] + (riverDrift[i + 1] - riverDrift[i]) * (at - i);
-  return 538 + Math.sin((y - 520) / 215) * 102 + Math.sin(y / 87) * 19 + drift;
+  return 538 + RIVER_SHIFT + Math.sin((y - 520) / 215) * 102 + Math.sin(y / 87) * 19 + drift;
 }
 
 const RIVER_HALF_WIDTH = 95;
@@ -1200,7 +1206,7 @@ function straightestBridge(middle) {
 const bridges = [makeBridge(BRIDGE.y), ...(OLD_LAYOUT
   ? [WORLD.top, WORLD.bottom].flatMap(edge => [.55, .85].map(share => townHall.y + (edge - townHall.y) * share))
   : PLUS ? [WORLD.top, WORLD.bottom].flatMap(edge => [.4, .75].map(share => townHall.y + (edge - townHall.y) * share))
-  : [farY(.45), farY(.8), AWAY.y > 0 ? HOME.top - HOME_MARGIN / 2 : HOME.bottom + HOME_MARGIN / 2]).map(straightestBridge)];
+  : [farY(.45), farY(.8), AWAY.y > 0 ? HOME.top - HOME_MARGIN.y / 2 : HOME.bottom + HOME_MARGIN.y / 2]).map(straightestBridge)];
 const nearBridge = (y, margin = 0) => bridges.some(bridge => Math.abs(y - bridge.y) <= BRIDGE.halfHeight + margin);
 
 // Three narrower rivers, called streams here, run from the river to the side edges. The course is worked out once: its middle, and how much taller than wide a slanted part is.
@@ -1317,7 +1323,7 @@ function random() {
   return seed / 2147483647;
 }
 
-for (let row = 55; row < HOME.bottom; row += 83) {
+for (let row = 55; !ROOMY && row < HOME.bottom; row += 83) {
   for (let column = 32; column < HOME.right; column += 85) {
     const x = column + random() * 68;
     const y = row + random() * 65;
@@ -1337,12 +1343,49 @@ for (let row = 55; row < HOME.bottom; row += 83) {
   }
 }
 
-// The bear's den replaces the scenery right around it and in front of its mouth.
-const bearDen = { kind: "den", x: 1950, y: 330, size: 1.15, footprint: [[-62, -34], [62, -34], [62, 6], [-62, 6]] };
-for (let i = landmarks.length - 1; i >= 0; i--) {
-  if (Math.abs(landmarks[i].x - bearDen.x) < 115 && landmarks[i].y > bearDen.y - 70 && landmarks[i].y < bearDen.y + 150) landmarks.splice(i, 1);
+// The clearing. Around the town hall lies open ground to build on, with a few small groups of trees and some stone for the first
+// buildings. Woods and patches of stone stand around its edge, in new places each game, so that it matters where a lumber camp
+// goes. Distances are px from the town hall. They and the counts are guesses, to tune in play.
+const CLEARING_EDGE = 540, HOME_SCENERY = 1000, SCENERY_GAP = 64;
+const HOME_GROUPS = [
+  { kind: "tree", groups: 7, count: 5, away: [300, 470], reach: 95 },
+  { kind: "rock", groups: 1, count: 4, away: [330, 420], reach: 75 },
+  { kind: "tree", groups: 7, count: 17, away: [690, 850], reach: 215 },
+  { kind: "rock", groups: 3, count: 7, away: [600, 720], reach: 120 },
+];
+const onHomePath = (x, y) => x < 930 && x > riverX(y) && Math.abs(y - BRIDGE.y) < 60 || x > 1440 && x < 1720 && Math.abs(y - 720) < 80;
+const beyondHall = (x, y) => Math.hypot(x - townHall.x, y - townHall.y);
+function growClearing() {
+  for (let i = landmarks.length - 1; i >= 0; i--) if (["tree", "rock"].includes(landmarks[i].kind)) landmarks.splice(i, 1);
+  HOME_GROUPS.forEach(({ kind, groups, count, away, reach }, row) => {
+    const turn = chance(row, 0, 150);
+    for (let group = 0; group < groups; group++) {
+      const id = row * 100 + group, angle = (group + turn + chance(id, 1, 150) * .45) / groups * Math.PI * 2;
+      const distance = away[0] + chance(id, 2, 150) * (away[1] - away[0]);
+      const middleX = townHall.x + Math.cos(angle) * distance, middleY = townHall.y + 40 + Math.sin(angle) * distance;
+      for (let attempt = 0, grown = 0; attempt < 160 && grown < count; attempt++) {
+        const at = chance(attempt, id, 151) * Math.PI * 2, out = Math.sqrt(chance(attempt, id, 152)) * reach;
+        const x = middleX + Math.cos(at) * out, y = middleY + Math.sin(at) * out * .85, size = .75 + chance(attempt, id, 153) * .57;
+        if (onHomePath(x, y) || reach > 100 && beyondHall(x, y) < CLEARING_EDGE || landmarks.some(item => Math.hypot(item.x - x, item.y - y) < (item.radius ? SCENERY_GAP : 130))) continue;
+        landmarks.push(kind === "rock" ? { kind, x, y, size, radius: 18 * size } : { kind, x, y, radius: 19 });
+        grown++;
+      }
+    }
+  });
 }
-landmarks.push(bearDen);
+if (ROOMY) growClearing();
+
+// The bear's den replaces the scenery right around it and in front of its mouth. Beside a clearing it lies far off, see placeBear().
+const bearDen = { kind: "den", x: 1950, y: 330, size: 1.15, footprint: [[-62, -34], [62, -34], [62, 6], [-62, 6]] };
+function settleBear() {
+  for (let i = landmarks.length - 1; i >= 0; i--) {
+    if (["tree", "rock"].includes(landmarks[i].kind) && Math.abs(landmarks[i].x - bearDen.x) < 115 && landmarks[i].y > bearDen.y - 70 && landmarks[i].y < bearDen.y + 150) landmarks.splice(i, 1);
+  }
+  landmarks.push(bearDen);
+}
+if (ROOMY) bearDen.x = bearDen.y = Infinity; // until it has a place
+else settleBear();
+const nearDen = (x, y, distance) => ROOMY && Math.hypot(bearDen.x - x, bearDen.y - y) < distance;
 
 // Clear wild resources from the dirt clearing and a perimeter around the hall.
 const hallBounds = footprintBounds({ ...townHall, size: HALL_SCALE }, cottageFootprint);
@@ -1401,10 +1444,13 @@ function growLand() {
     }
   };
   spots(85, 10, (column, row, x, y) => {
-    if (x > HOME.left - 25 && x < HOME.right + 25 && y > HOME.top - 25 && y < HOME.bottom + 25) return;
-    if (distanceToEdge(x, y) < EDGE_WOODS + 20 || !free(x, y)) return;
+    const away = beyondHall(x, y);
+    if (ROOMY ? away < HOME_SCENERY : x > HOME.left - 25 && x < HOME.right + 25 && y > HOME.top - 25 && y < HOME.bottom + 25) return;
+    if (distanceToEdge(x, y) < EDGE_WOODS + 20 || !free(x, y) || ROOMY && onHomePath(x, y)) return;
     const land = landAt(x, y);
-    if (chance(column, row, 12) > land.filled) return;
+    // Woods and open ground take turns beside the clearing, and mix farther out.
+    const grouped = ROOMY && away < 2000 ? chanceField(x / 330, y / 330, 154) > .5 ? 1.35 : .3 : 1;
+    if (chance(column, row, 12) > land.filled * grouped) return;
     const size = .75 + chance(column, row, 14) * .57;
     landmarks.push(chance(column, row, 13) < land.rocks ? { kind: "rock", x, y, size, radius: 18 * size }
       : { kind: "tree", x, y, radius: 19 });
@@ -1538,11 +1584,12 @@ const siteName = ({ kind, x, y }) => `${kind} ${Math.round(x)},${Math.round(y)}`
 const loadedVillage = !freshStart && savedVillage?.map === GAME_NUMBER ? savedVillage : null;
 const settledSpots = loadedVillage ? [loadedVillage.king, ...loadedVillage.sites] : [];
 // Whether a camp fits here: on dry land, clear of bridges and away from HOME and the camps already placed.
-function campFits(x, y, radius) {
+function campFits(x, y, radius, spacing = CAMP_SPACING) {
   const room = radius + 45;
+  if (nearDen(x, y, radius + 600)) return false;
   if (x > HOME.left - room && x < HOME.right + room && y > HOME.top - room && y < HOME.bottom + room) return false;
   if (settledSpots.some(spot => Math.hypot(spot.x - x, spot.y - y) < radius + 250)) return false;
-  if (settlements.some(camp => camp.x !== undefined && Math.hypot(camp.x - x, camp.y - y) < CAMP_SPACING)) return false;
+  if (settlements.some(camp => camp.x !== undefined && Math.hypot(camp.x - x, camp.y - y) < spacing)) return false;
   if (allBridges.some(({ left, right, top, bottom }) =>
     Math.hypot(x - clamp(x, left, right), y - clamp(y, top, bottom)) < room + 60)) return false;
   for (let distance = 0; distance <= room; distance += room / 4) {
@@ -1600,6 +1647,7 @@ function placeStop(camp) {
     let best = null;
     for (const { way } of ways) for (const point of way) for (let i = 0; i <= 8; i++) {
       const x = Math.round(point.x + (i && Math.cos(i * Math.PI / 4) * beside)), y = Math.round(point.y + (i && Math.sin(i * Math.PI / 4) * beside));
+      if (ROOMY && beyondHall(x, y) < SECOND_CAMP_AWAY) continue;
       const away = Math.hypot(x - end.x, y - end.y), score = Math.abs(away - (near + far) / 2) + (i && 60);
       if (away < near - slack / 2 || away > far + slack || best && score >= best.score) continue;
       if (settlements.some(other => other.x !== undefined && Math.hypot(other.x - x, other.y - y) < other.radius + camp.radius + 700) ||
@@ -1622,6 +1670,7 @@ function placeStops() {
     else if (loadedVillage && (loadedVillage.stops || loadedVillage.settlements?.[siteName(before)]?.cleared) || !placeStop(camp)) settlements.splice(settlements.indexOf(camp), 1);
   }
 }
+const SECOND_CAMP_AWAY = 2900; // no camp but the first lies nearer to a clearing than this
 // Each camp goes near its spot, a little off it in a new way each game and farther off until it fits. Farther camps are
 // larger and harder to fit, so they choose first.
 function placeSettlements() {
@@ -1634,7 +1683,8 @@ function placeSettlements() {
     // One camp in each corner, in a new order every game. The distances keep the camps in their usual order.
     const corners = [[1, 1], [1, -1], [-1, 1], [-1, -1]].map((corner, i) => ({ corner, turn: chance(i, 0, 57) })).sort((a, b) => a.turn - b.turn);
     camps.forEach((camp, i) => { camp.spot = [[.46, .5], [.63, .6], [.63, .6], [.78, .72]][i].map((share, axis) => share * corners[i].corner[axis]); });
-  } else [one.spot, other.spot] = chance(0, 0, 50) < .5 ? [[.58, .13], [.42, .84]] : [[.3, .7], [.74, .14]]; // the smaller village is the nearer one
+  } else if (ROOMY) camps[0].spot = [.33, .34]; // farther than the first one
+  if (!PLUS) [one.spot, other.spot] = chance(0, 0, 50) < .5 ? [[.58, .13], [.42, .84]] : [[.3, .7], [.74, .14]]; // the smaller village is the nearer one
   for (const [number, camp] of [...camps.entries()].reverse()) {
     for (let attempt = 0; attempt < 5000 && camp.x === undefined; attempt++) {
       const wander = .1 + attempt * .0002;
@@ -1644,7 +1694,7 @@ function placeSettlements() {
       if (!OLD_LAYOUT && attempt < 2500 && threatAt(x, y) !== camp.level) continue;
       if (!PLUS && attempt < 4000 && camps.some(other => other.x !== undefined &&
         Math.hypot(other.x - x, other.y - y) < (other.wall?.kind === "rampart" ? STRONGHOLD_SPACING : FAR_CAMP_SPACING))) continue;
-      if (!campFits(x, y, camp.radius)) continue;
+      if (!campFits(x, y, camp.radius) || ROOMY && beyondHall(x, y) < SECOND_CAMP_AWAY) continue;
       // Bridges can make the nearer village the longer walk.
       if (!PLUS && attempt < 4000 && camp === one && wayOverBridges(clearing, { x, y }).length >= wayOverBridges(clearing, other).length) continue;
       Object.assign(camp, { x, y });
@@ -1653,7 +1703,9 @@ function placeSettlements() {
 }
 // The first rat camp lies outside HOME, a short march from the town hall and on a different side from game to game. With no room it
 // stays at its old place south of the town hall. New game plus keeps it there.
-const FIRST_CAMP_AWAY = [1150, 1450], BEAR_CLEAR = 700;
+const FIRST_CAMP_AWAY = ROOMY ? [1950, 2250] : [1150, 1450], BEAR_CLEAR = 700;
+// The side of home that faces the map's corner stays calm: dangers lie on the way the journey goes, or beside it.
+const awayFromCorner = (x, y) => ((x - townHall.x) * AWAY.x + (y - townHall.y) * AWAY.y) / Math.SQRT2 > -.2 * beyondHall(x, y);
 function placeFirstCamp() {
   if (PLUS || OLD_LAYOUT || loadedVillage) return;
   const camp = mainCamps[0], { x: oldX, y: oldY } = camp, room = camp.radius + CAMP_EDGE;
@@ -1661,12 +1713,27 @@ function placeFirstCamp() {
   for (let attempt = 0; attempt < 3000 && camp.x === undefined; attempt++) {
     const angle = chance(attempt, 0, 140) * Math.PI * 2, away = FIRST_CAMP_AWAY[0] + chance(attempt, 1, 140) * (FIRST_CAMP_AWAY[1] - FIRST_CAMP_AWAY[0]);
     const x = Math.round(townHall.x + Math.cos(angle) * away), y = Math.round(townHall.y + Math.sin(angle) * away);
-    if (x < WORLD.left + room || x > WORLD.right - room || y < WORLD.top + room || y > WORLD.bottom - room || !campFits(x, y, camp.radius)) continue;
+    if (x < WORLD.left + room || x > WORLD.right - room || y < WORLD.top + room || y > WORLD.bottom - room || !campFits(x, y, camp.radius) || ROOMY && !awayFromCorner(x, y)) continue;
     // The way there leads well past the bear, which a first squad can't beat.
     const way = wayOverBridges(clearing, { x, y });
-    if (way.length && way.length * WAY_STEP < FIRST_CAMP_AWAY[1] * 1.25 && way.every(point => Math.hypot(point.x - bearDen.x, point.y - bearDen.y) > BEAR_CLEAR)) Object.assign(camp, { x, y });
+    if (way.length && way.length * WAY_STEP < FIRST_CAMP_AWAY[1] * 1.25 && (ROOMY || way.every(point => Math.hypot(point.x - bearDen.x, point.y - bearDen.y) > BEAR_CLEAR))) Object.assign(camp, { x, y });
   }
   if (camp.x === undefined) Object.assign(camp, { x: oldX, y: oldY });
+}
+// Beside a clearing the bear lives past the first rat camp, off the way to it and to the other camps, where only a real squad goes.
+const BEAR_AWAY = [2350, 3000];
+function placeBear() {
+  if (!ROOMY) return;
+  if (loadedVillage?.bear) Object.assign(bearDen, loadedVillage.bear);
+  const first = wayOverBridges(clearing, mainCamps[0]);
+  for (let attempt = 0; attempt < 4000 && bearDen.x === Infinity; attempt++) {
+    const angle = chance(attempt, 0, 155) * Math.PI * 2, away = BEAR_AWAY[0] + chance(attempt, 1, 155) * (BEAR_AWAY[1] - BEAR_AWAY[0]);
+    const x = Math.round(townHall.x + Math.cos(angle) * away), y = Math.round(townHall.y + Math.sin(angle) * away), room = 400;
+    if (x < WORLD.left + room || x > WORLD.right - room || y < WORLD.top + room || y > WORLD.bottom - room || !campFits(x, y, 130, 800)) continue;
+    if (first.some(point => Math.hypot(point.x - x, point.y - y) < BEAR_CLEAR) || attempt < 2500 && campWays.some(({ way }) => way.some(point => Math.hypot(point.x - x, point.y - y) < 450))) continue;
+    if (wayOverBridges(clearing, { x, y }).length) Object.assign(bearDen, { x, y });
+  }
+  if (bearDen.x !== Infinity) settleBear();
 }
 // The war camps lie in open country off the ways to the stronghold, well apart, so that going there is a trip of its own. With no room
 // they settle closer.
@@ -1692,6 +1759,7 @@ placeSettlements();
 placeFirstCamp();
 placeStops();
 placeWarCamps();
+placeBear();
 const COMPASS = ["east", "southeast", "south", "southwest", "west", "northwest", "north", "northeast"];
 const compassFromHall = ({ x, y }) => COMPASS[Math.round(Math.atan2(y - townHall.y, x - townHall.x) / (Math.PI / 4)) + 8 & 7];
 for (const camp of settlements) {
@@ -4197,7 +4265,7 @@ const WILD_PACKS = [
 const PACK_SPACING = PLUS ? 1100 : 1000, TRAIL_WIDTH = 450, PACK_SEARCH_STEP = 300;
 const awayFromBounds = (x, y, { left, right, top, bottom }) => Math.hypot(x - clamp(x, left, right), y - clamp(y, top, bottom));
 // Whether a pack fits here: on open ground, clear of the map's edge, of bridges, and of the land a camp chases over.
-const packFits = (x, y, occupied = settledSpots) => canStand(x, y, 60) &&
+const packFits = (x, y, occupied = settledSpots) => canStand(x, y, 60) && !nearDen(x, y, 700) &&
   Math.min(x - WORLD.left, WORLD.right - x, y - WORLD.top, WORLD.bottom - y) >= EDGE_WOODS + 250 &&
   !settlements.some(camp => Math.hypot(camp.x - x, camp.y - y) < camp.radius + 550) &&
   !occupied.some(spot => Math.hypot(spot.x - x, spot.y - y) < 450) &&
@@ -4277,6 +4345,11 @@ if (!PLUS) FINDS.push(
   { kind: "captured", level: 4, guards: ["badger", "badger archer", "badger shieldbearer", "badger", "badger archer", "badger", "badger", "badger shieldbearer", "badger archer", "badger"] },
   { kind: "forge", level: 4, guards: ["badger", "badger archer", "badger shieldbearer", "badger", "badger archer", "badger", "badger", "badger shieldbearer", "badger archer", "badger"] },
 );
+// Beside a clearing the first finds are close to home and unguarded, one villager each, and the first hoard is a short walk farther.
+if (ROOMY) {
+  FINDS.unshift({ kind: "lost", level: 1, guards: [], ring: [950, 1400] }, { kind: "lost", level: 1, guards: [], ring: [950, 1400] }, { kind: "cart", level: 1, ring: [1000, 1450] });
+  FINDS.find(({ kind }) => kind === "hoard").ring = [2050, 2450];
+}
 const isPlace = find => find.kind in PLACES, places = () => finds.filter(isPlace), wonPlaces = () => places().filter(place => place.claimed).length;
 const PLACE_REACH = 1800; // how far off the way from camp to camp they lie at most, where there is room
 const PLACES_WANTED = 2; // before the stronghold, if the player likes
@@ -4287,7 +4360,7 @@ function placeWaypoint() {
   if (next && !known.length) next.marked = true;
   return next;
 }
-const CART_LOADS = { 2: { wood: 80, stone: 40 }, 3: { wood: 120, stone: 60 }, 4: { wood: 160, stone: 80 } };
+const CART_LOADS = { 1: { wood: 50, stone: 30 }, 2: { wood: 80, stone: 40 }, 3: { wood: 120, stone: 60 }, 4: { wood: 160, stone: 80 } };
 const LOST_VILLAGERS = 2, CART_REACH = 105, FIND_SPACING = 900;
 // The way from home to each camp in turn, as points. The camps come in the order the goals name them, small ones before theirs.
 function wayFromCampToCamp() {
@@ -4296,7 +4369,7 @@ function wayFromCampToCamp() {
 }
 const BESIDE_NEAR = 120, BESIDE_FAR = 220;
 // Room beside the way is short, between the packs, camps and bridges there. So `close` finds make do with less.
-const roomBeside = (x, y) => canStand(x, y, 60) && Math.min(x - WORLD.left, WORLD.right - x, y - WORLD.top, WORLD.bottom - y) >= EDGE_WOODS + 100 &&
+const roomBeside = (x, y) => canStand(x, y, 60) && !nearDen(x, y, 700) && Math.min(x - WORLD.left, WORLD.right - x, y - WORLD.top, WORLD.bottom - y) >= EDGE_WOODS + 100 &&
   !settlements.some(camp => Math.hypot(camp.x - x, camp.y - y) < camp.radius + 400) && !settledSpots.some(spot => Math.hypot(spot.x - x, spot.y - y) < 450) &&
   !oreVeins.some(vein => Math.hypot(vein.x - x, vein.y - y) < 450) && !allBridges.some(bridge => awayFromBounds(x, y, bridge) < 160);
 function findFits(kind, x, y, { beside, close, apart, fromPacks }, finds) {
@@ -4308,7 +4381,7 @@ function findFits(kind, x, y, { beside, close, apart, fromPacks }, finds) {
 function placeFinds() {
   if (loadedVillage?.finds) return loadedVillage.finds.map(find => ({ ...find, radius: 150 }));
   const finds = [], passed = wayFromCampToCamp();
-  FINDS.forEach(({ kind, level, beside: wanted }, number) => {
+  FINDS.forEach(({ kind, level, beside: wanted, ring }, number) => {
     // Lost villagers keep their distance from the packs, or settle closer where no spot is left.
     for (let attempt = 0; attempt < 5000; attempt++) {
       const beside = wanted && attempt < 3000; // with no room there, it goes away from the way
@@ -4319,7 +4392,13 @@ function placeFinds() {
         const away = BESIDE_NEAR + chance(attempt, number, 112) * (BESIDE_FAR - BESIDE_NEAR);
         x = Math.round(point.x + Math.cos(angle) * away); y = Math.round(point.y + Math.sin(angle) * away);
       }
+      if (ring && attempt < 4000) {
+        const angle = chance(attempt, number, 110) * Math.PI * 2, away = ring[0] + chance(attempt, number, 111) * (ring[1] - ring[0]);
+        x = Math.round(townHall.x + Math.cos(angle) * away); y = Math.round(townHall.y + Math.sin(angle) * away);
+      }
       if (threatAt(x, y) !== level) continue;
+      if (level === 1 && !findFits(kind, x, y, { beside: true, close: true, fromPacks: 450, apart: FIND_SPACING }, finds)) continue;
+      if (level === 1) { finds.push({ kind, x, y, level, claimed: false, found: false, radius: 150 }); break; }
       if (kind in PLACES && attempt < 3000 && !passed.some(point => Math.hypot(point.x - x, point.y - y) < PLACE_REACH)) continue;
       const close = beside && attempt >= 1000, fromPacks = close ? 300 : kind === "lost" && attempt < 1500 ? 650 : 450;
       if (!findFits(kind, x, y, { beside, close, fromPacks, apart: close ? 500 : kind in PLACES && attempt > 1500 ? 700 : FIND_SPACING }, finds)) continue;
@@ -4333,7 +4412,7 @@ const finds = placeFinds();
 // Crates and barrels lie in small heaps beside the way from camp to camp. Warriors smash them as the King walks past, and what
 // was inside is for him to sweep up. Amounts are guesses, to tune in play: a little food and wood, and iron in some of the heaps.
 const CRATE_HEAPS = [3, 2, 4, 3, 2, 3, 4, 2, 3, 3, 2, 4, 3, 2], IRON_HEAPS = 10, CRATE_LOOT = [{ food: 8 }, { wood: 10 }, { iron: 4 }];
-const CRATE_FROM_HOME = 750, HEAP_SPACING = 420;
+const CRATE_FROM_HOME = ROOMY ? 600 : 750, HEAP_SPACING = 420;
 // The camps of New game plus lie all around home, so the player often sets out from there. More heaps line those ways, all with iron.
 const HOME_HEAPS = PLUS ? [3, 2, 3, 3, 2, 3, 2, 3] : [], WAR_HEAPS = [3, 4, 3];
 function heapFits(x, y, heaps) {
@@ -4363,9 +4442,12 @@ function placeCrates() {
     WAR_HEAPS.forEach((count, index) => lay(way, count, CRATE_HEAPS.length + side * WAR_HEAPS.length + index, index, WAR_HEAPS.length));
   });
   HOME_HEAPS.forEach((count, index) => lay(fromHome, count, CRATE_HEAPS.length + index, index, HOME_HEAPS.length));
+  // Around a clearing a few small heaps wait close by, without iron.
+  const lastHeap = 1000, ring = Array.from({ length: 48 }, (_, i) => ({ x: townHall.x + Math.cos(i * Math.PI / 24) * 950, y: townHall.y + Math.sin(i * Math.PI / 24) * 950 }));
+  if (ROOMY) for (let i = 0; i < 4; i++) lay(ring, 2 + i % 2, lastHeap + i, i, 4);
   const places = [[-30, 6], [24, 14], [2, -20], [52, -14]];
   return heaps.flatMap(({ x, y, count, number }) => places.slice(0, count).map(([dx, dy], i) =>
-    ({ kind: (i + number) % 3 === 1 ? "barrel" : "crate", x: x + dx, y: y + dy, loot: i === 0 && (number < IRON_HEAPS || number >= CRATE_HEAPS.length) ? 2 : (i + number) % 2 })));
+    ({ kind: (i + number) % 3 === 1 ? "barrel" : "crate", x: x + dx, y: y + dy, loot: i === 0 && (number < IRON_HEAPS || number >= CRATE_HEAPS.length && number < lastHeap) ? 2 : (i + number) % 2 })));
 }
 // A hoard is a half circle of crates and barrels behind its guards.
 const HOARD = [[-104, -38], [-70, -66], [-26, -82], [22, -84], [66, -70], [102, -42], [-58, -28], [-14, -44], [32, -46], [66, -30]];
@@ -4398,7 +4480,7 @@ const WON_SKINS = { forge: "lit forge", cage: "open cage" };
 for (const find of finds) {
   if (find.kind === "lost") {
     find.guards = FINDS.find(({ kind, level }) => kind === "lost" && level === find.level).guards;
-    find.folk = [-24, 22].slice(0, LOST_VILLAGERS).map((dx, i) =>
+    find.folk = (find.level === 1 ? [0] : [-24, 22].slice(0, LOST_VILLAGERS)).map((dx, i) =>
       ({ kind: "fox", assignment: "stranded", x: find.x + dx, y: find.y - 4, radius: 11, facing: i ? -1 : 1, step: 0 }));
     continue;
   }
@@ -4421,13 +4503,41 @@ const packSites = pack => Array.from({ length: pack.count }, (_, i) => {
   return { kind: pack.kinds?.[i] ?? pack.kind, pack, number: i, x: Math.round(pack.x + Math.cos(angle) * away), y: Math.round(pack.y + Math.sin(angle) * away), reach: 200, step: 20, respawnAt: 0 };
 });
 
+// What lives around a clearing. The farther from home, the more dangerous: boars, then a wildcat and a few weasels, and then the first
+// rat camp and the bear. The wildcat and weasels stay off the calm side.
+const WILD_RINGS = { boar: [1000, 1400], wildcat: [1550, 1950], weasel: [1600, 2000] };
+const ringSpots = [];
+function ringSpot(kind, number) {
+  const [near, far] = WILD_RINGS[kind], close = (spot, distance) => Math.hypot(spot.x - spotX, spot.y - spotY) < distance;
+  let spotX = 0, spotY = 0;
+  for (let attempt = 0; attempt < 1500; attempt++) {
+    const angle = chance(attempt, number, 156) * Math.PI * 2, away = near + chance(attempt, number, 157) * (far - near);
+    spotX = Math.round(townHall.x + Math.cos(angle) * away); spotY = Math.round(townHall.y + Math.sin(angle) * away);
+    if (kind !== "boar" && !awayFromCorner(spotX, spotY) || !canStand(spotX, spotY, 45) || ringSpots.some(spot => close(spot, 700)) || finds.some(find => close(find, 420))) continue;
+    if (Math.min(spotX - WORLD.left, WORLD.right - spotX, spotY - WORLD.top, WORLD.bottom - spotY) < EDGE_WOODS + 150 || allBridges.some(bridge => awayFromBounds(spotX, spotY, bridge) < 220)) continue;
+    if (settlements.some(camp => close(camp, camp.radius + 450)) || wildPacks.some(pack => close(pack, 700)) || !findFoxPath({ x: clearing.x, y: clearing.y + 30, radius: 25 }, [spotX, spotY])) continue;
+    ringSpots.push({ x: spotX, y: spotY });
+    return { x: spotX, y: spotY };
+  }
+  return null;
+}
+const wildSite = (kind, number) => { const spot = ringSpot(kind, number); return spot ? [{ kind, ...spot, reach: 200, step: 20, respawnAt: 0 }] : []; };
+const ringSites = !ROOMY ? [] : loadedVillage?.wild ? loadedVillage.wild.map(spot => ({ ...spot, reach: 200, step: 20, respawnAt: 0 })) : [...wildSite("boar", 1), ...wildSite("boar", 2), ...wildSite("wildcat", 3)];
+if (ROOMY && !loadedVillage?.packs) {
+  const spot = ringSpot("weasel", 4);
+  if (spot) wildPacks.push({ kind: "weasel", ...spot, count: 2, nearHome: true });
+}
+
 // One enemy lives at each site, and a settlement has a site for each defender. The first clear, reachable spot around the site becomes its home.
 const enemySites = [
-  { kind: "boar", x: 1780, y: 1120, reach: 450, step: 28, respawnAt: 0 },
-  // The wildcat's home is entirely west of the river.
-  { kind: "wildcat", x: 230, y: 850, reach: 330, step: 24, respawnAt: 0,
-    allows: (x, y) => x + 34 < riverX(y) - RIVER_HALF_WIDTH },
-  { kind: "bear", x: bearDen.x, y: bearDen.y + 75, reach: 200, step: 20, respawnAt: 0 },
+  ...(ROOMY ? ringSites : [
+    { kind: "boar", x: 1780, y: 1120, reach: 450, step: 28, respawnAt: 0 },
+    // The wildcat's home is entirely west of the river.
+    { kind: "wildcat", x: 230, y: 850, reach: 330, step: 24, respawnAt: 0,
+      allows: (x, y) => x + 34 < riverX(y) - RIVER_HALF_WIDTH },
+  ]),
+  // Far off, the bear may live across a river, where it is too large to come over the bridges.
+  ...(bearDen.x === Infinity ? [] : [{ kind: "bear", x: bearDen.x, y: bearDen.y + 75, reach: 200, step: 20, respawnAt: 0, ...(ROOMY && { level: 1, apart: true }) }]),
   ...settlements.flatMap(camp => camp.defenders.map(([x, y, role, inside, perch]) =>
     ({ kind: camp.kind, role, inside, perch, level: (role === "chieftain" && camp.chieftainLevel) || camp.level || 1, x: camp.x + x, y: camp.y + y, reach: 120, step: 20, respawnAt: 0, settlement: camp }))),
   ...oreVeins.flatMap((vein, number) => guardSites(vein, VEINS[number].guards, vein.claimed ? Infinity : 0)),
@@ -4444,7 +4554,7 @@ function guardSites(guarded, kinds, respawnAt = 0) {
   });
 }
 // A settlement keeps its ground clear and its gates open, and packs settle on open ground, so only the other enemies need their way checked.
-function findEnemyHome({ kind, x, y, reach, step, allows, settlement, pack, perch }) {
+function findEnemyHome({ kind, x, y, reach, step, allows, settlement, pack, perch, apart }) {
   if (perch) return { x, y };
   const radius = ENEMY_KINDS[kind].radius;
   const from = { x: clearing.x, y: clearing.y + 30, radius };
@@ -4452,7 +4562,7 @@ function findEnemyHome({ kind, x, y, reach, step, allows, settlement, pack, perc
     for (let a = 0; a < Math.PI * 2; a += Math.PI / 8) {
       const spot = { x: x + Math.cos(a) * r, y: y + Math.sin(a) * r };
       if (allows && !allows(spot.x, spot.y)) continue;
-      if (canStand(spot.x, spot.y, radius) && (settlement || pack || findFoxPath(from, [spot.x, spot.y]))) return spot;
+      if (canStand(spot.x, spot.y, radius) && (settlement || pack || apart || findFoxPath(from, [spot.x, spot.y]))) return spot;
     }
   }
   return null;
@@ -4519,14 +4629,15 @@ function returningPack(old) {
 // Near home it is a boar, a wildcat or a few weasels, never far from the village. The first boar and wildcat wait where the goals lead.
 function returningNearHome(old) {
   for (let attempt = 0; attempt < RETURN_TRIES; attempt++) {
-    const angle = Math.random() * Math.PI * 2, away = 600 + Math.random() * (SAFE_DISTANCE - 650);
+    const kind = pickOne(["boar", "wildcat", "weasel"]), [least, most] = ROOMY ? WILD_RINGS[kind] : [600, SAFE_DISTANCE - 50];
+    const angle = Math.random() * Math.PI * 2, away = least + Math.random() * (most - least);
     const x = Math.round(townHall.x + Math.cos(angle) * away), y = Math.round(townHall.y + Math.sin(angle) * away);
     const near = (spot, distance) => Math.hypot(spot.x - x, spot.y - y) < distance;
     if (near(old, 400) || near(king, 450) || !canStand(x, y, 50) || !awayFromVillageAndView({ x, y }) ||
         settlements.some(camp => !camp.cleared && near(camp, camp.radius + 300)) || allBridges.some(bridge => awayFromBounds(x, y, bridge) < 150) ||
         enemySites.some(site => site.enemy && !site.settlement && near(site.enemy, 450)) ||
         !findFoxPath({ x: clearing.x, y: clearing.y + 30, radius: 25 }, [x, y])) continue;
-    const kind = pickOne(["boar", "wildcat", "weasel"]);
+    if (ROOMY && kind !== "boar" && !awayFromCorner(x, y)) continue;
     return { kind, x, y, count: kind === "weasel" ? campsCleared() ? 3 : 2 : 1, nearHome: true };
   }
   return null;
@@ -6079,8 +6190,12 @@ function updateCombat(dt) {
 // after another, until the stronghold falls. They show on the maps, keep well away from the village and from camps, and never attack it.
 // The last to fall drops the band's supplies. Only badgers give Renown, and each of their bands is larger than the last, up to a limit.
 // Numbers are guesses, to tune in play.
+// Beside a clearing, small groups of rats already wander at the edge of the near woods once there are warriors to meet them.
+const FIRST_BANDS_AT = 3, FIRST_BANDS = 2;
+const firstBands = () => ROOMY && !settlements[0].cleared && workers.filter(isWarrior).length >= FIRST_BANDS_AT;
 const BANDS = {
-  rat: { open: () => settlements[0].cleared, size: [3, 5], threat: 2, level: () => 2, roles: [undefined, "slinger"], fromHome: 1400, crosses: true, loot: { food: 20, wood: 30 } },
+  rat: { open: () => settlements[0].cleared || firstBands(), get size() { return firstBands() ? [2, 4] : [3, 5]; }, get threat() { return firstBands() ? 1 : 2; }, level: () => firstBands() ? 1 : 2,
+    roles: [undefined, "slinger"], fromHome: ROOMY ? 1450 : 1400, crosses: true, loot: { food: 20, wood: 30 } },
   raccoon: { open: () => settlements[0].cleared && beatenChoices() > 0, size: [5, 8], threat: 3, level: () => 3, roles: [undefined, undefined, "archer"], fromHome: 1700, crosses: true, loot: { food: 30, wood: 30, stone: 20 } },
   badger: { open: () => villageBeaten(), size: [12, 22], threat: 3, level: () => warbands.beaten ? 4 : 3, roles: [undefined, "shieldbearer", undefined, "archer"], fromHome: 1900, loot: { food: 60, stone: 20, iron: 5 } },
 };
@@ -6141,9 +6256,9 @@ function marchSpot(band, number) {
   return canStand(x, y, 13) ? { x, y } : { x: band.x, y: band.y };
 }
 function updateWarbands(dt) {
-  if (!WAR_LAND || stronghold.cleared || !settlements[0].cleared) return;
+  if (!WAR_LAND || stronghold.cleared || !settlements[0].cleared && !warbands.out.length && !firstBands()) return;
   warbands.dueAt ??= villageTime + BAND_EVERY / 2;
-  if (villageTime >= warbands.dueAt && warbands.out.length < BANDS_AT_ONCE) {
+  if (villageTime >= warbands.dueAt && warbands.out.length < (settlements[0].cleared ? BANDS_AT_ONCE : firstBands() ? FIRST_BANDS : 0)) {
     const before = warbands.out.length;
     raiseWarband();
     warbands.dueAt = villageTime + (warbands.out.length > before ? BAND_EVERY : 1);
@@ -7321,6 +7436,12 @@ const squadBeside = spot => workers.some(fox => isWarrior(fox) && !fox.guard && 
 function updateFinds() {
   if (flight.airborne || boat.aboard) return;
   for (const find of finds) if (find.kind === "cart" && !find.claimed && awayFrom(find) < CART_REACH && !squadBeside(find)) claimCart(find);
+  for (const find of finds) if (find.kind === "lost" && !find.guards.length && !find.claimed && awayFrom(find) < CART_REACH) {
+    find.claimed = find.found = true;
+    welcomeVillagers(find.folk);
+    refreshOpeningGuide();
+    showNotice("A lost villager joins you!");
+  }
   for (const crate of crates) if (!crate.broken && awayFrom(crate) < 40) breakCrate(crate);
   for (const camp of settlements) if (camp.spoils && villageTime > camp.spoils.until) collectSpoils(camp);
 }
@@ -7767,7 +7888,7 @@ function paintLand(paint, left, top, right, bottom, step) {
 }
 
 // The village path and the clearing, with room for the path's width.
-const DIRT = { left: 180, right: 1500, top: 580, bottom: 900 };
+const DIRT = { left: 180 + RIVER_SHIFT, right: 1500, top: 580, bottom: 900 };
 
 // The ground is painted in square pieces as they come near the screen, and only recent pieces are kept. One picture of
 // the whole map would outgrow a phone's memory. Each piece has a rim that its neighbors repeat, to hide the joins.
@@ -7834,7 +7955,7 @@ function paintGroundPiece(column, row) {
     dirt.width = dirt.height = side;
     const soil = dirt.getContext("2d");
     soil.translate(-left, -top);
-    line(soil, "#e2bd7a", 42, [[230, 850], [bridges[0].left - 30, BRIDGE.y], [bridges[0].right + 30, BRIDGE.y],
+    line(soil, "#e2bd7a", 42, [[230 + RIVER_SHIFT, 850], [bridges[0].left - 30, BRIDGE.y], [bridges[0].right + 30, BRIDGE.y],
       [905, BRIDGE.y], [1035, BRIDGE.y], [1115, 765]]);
     for (const { x, y, rx, ry } of fires) ellipse(soil, x, y, rx, ry, "#e2bd7a");
     // Source-atop clips all soil marks to the path and the clearing, including their joined edge.
@@ -11696,7 +11817,7 @@ function describeVillage() {
   const farms = completedFarms();
   const cargo = load => pick(load, ["resource", "amount"]);
   return {
-    version: SAVE_VERSION, map: GAME_NUMBER, layout: PLUS ? "middle" : OLD_LAYOUT ? undefined : "corner", villageTime, resources: withLooseLoot(), clearedLand, openingProgress, openingDismissed,
+    version: SAVE_VERSION, map: GAME_NUMBER, layout: PLUS ? "middle" : OLD_LAYOUT ? undefined : ROOMY ? "clearing" : "corner", villageTime, resources: withLooseLoot(), clearedLand, openingProgress, openingDismissed,
     king: pick(king, ["kind", "x", "y", "facing", "hp", "maxHp", "struckAt"]), kingHeading,
     workers: workers.map(fox => ({ ...pick(fox, WORKER_FIELDS), load: fox.load && cargo(fox.load),
       farm: farms.includes(fox.workplace) ? spotName(fox.workplace) : null, raft: fox.raft ? boat.rafts.indexOf(fox.raft) : null })),
@@ -11715,6 +11836,7 @@ function describeVillage() {
     enemies: Object.fromEntries(enemySites.filter(site => !site.pack?.warband).map(site => [siteName(site), { respawnAt: site.respawnAt, home: site.home,
       discovered: combat.discovered.has(site), beaten: site.beaten, fellAt: site.enemy ? undefined : site.fellAt, alive: site.enemy && site.enemy.hp > 0 ? pick(site.enemy, ["x", "y", "hp"]) : null }])),
     camps: mainCamps.map(camp => pick(camp, ["x", "y"])),
+    ...(ROOMY && { wild: ringSites.map(site => pick(site, ["kind", "x", "y"])), bear: bearDen.x === Infinity ? undefined : pick(bearDen, ["x", "y"]) }),
     stops: Object.fromEntries(settlements.filter(camp => camp.stop).map(camp => [camp.name, pick(camp, ["x", "y"])])),
     bases: bases.slice(1).map(({ camp, progress }) => ({ camp: settlements.indexOf(camp), progress })),
     guard: bases.findIndex(base => base.fire === guardedFire),
