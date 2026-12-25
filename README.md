@@ -47,13 +47,13 @@ The camera follows the King. Trees and rocks block movement, and bridges cross t
 
 A white outline marks each explicitly queued tree or rock until it is cleared. Selecting a queued one again cancels the order; selecting one that a villager is already working on under their own job keeps their progress and marks it as ordered. A villager without a job takes a one-time harvest order first, followed by whoever is close and either picked their own job or works on the matching resource. A villager the player gave another job is not interrupted. If nobody is available, a notice appears and the order waits. The 10-second timer starts when the worker arrives. The resulting pile holds 50 wood or stone and shrinks as villagers take 15 units per trip.
 
-Recruitment costs 10 food and reserves a population slot when queued. In the Villagers menu, the villager's picture is the Recruit button. The line under it shows the time left for the next one and how many follow, and a tap on it cancels the last one for a full refund. The Workers button on the main screen shows the same progress, as the Warriors button does for training. Each town hall brings one villager every 15 seconds, and the indicator includes the current recruit. If the entrance is blocked, the completed recruit waits until it is clear. A villager without a job picks one after five seconds (`updateJobs`): first an empty farm, then an empty quarry or whichever of wood and stone the village is shorter of. Villagers who picked their own job (`auto`) change it as needs change, leave farms and quarries once stores are full, and are free for the player's orders and for training at any moment. A job from the player stays until the player changes it or chooses Auto.
+Recruitment costs 10 food and reserves a population slot when queued. In the Villagers menu, the villager's picture is the Recruit button. The line under it shows the time left for the next one and how many follow, and a tap on it cancels the last one for a full refund. The Workers button on the main screen shows the same progress, as the Warriors button does for training. Each town hall brings one villager every 15 seconds, and the indicator includes the current recruit. If the entrance is blocked, the completed recruit waits until it is clear. If a new building closes the way to a drop-off, whoever carries supplies there looks for another (`rerouteDelivery`). A villager without a job picks one after five seconds (`updateJobs`): first an empty farm, then an empty quarry or whichever of wood and stone the village is shorter of. Villagers who picked their own job (`auto`) change it as needs change, leave farms and quarries once stores are full, and are free for the player's orders and for training at any moment. A job from the player stays until the player changes it or chooses Auto.
 
 Wood and stone villagers look for trees and rocks up to 1,200 pixels from any drop-off that takes the resource (`wildInReach`), and choose by the length of the walk, mostly the haul back (`bestWild`). More than 346 pixels from a drop-off they keep clear of uncleared camps and wild animals. Golden trees wait for the player's tap. Stone villagers fill completed quarries first.
 
 Villagers choose trees and rocks themselves. To clear a certain one, tap it. A pop-up appears only when nothing is left within reach of any drop-off. Each farm takes one villager, who keeps that farm; an unstaffed farm shows a 0/1 label while the village has less than 300 food. Tap a farm or quarry to send someone there, or to see who works there. Tap a villager to see what they are doing or why they stopped.
 
-The settlement starts with **20 Food**, **40 Wood**, **20 Stone**, **3 Population**, and a **Population Capacity of 5**.
+The settlement starts with **40 Food**, **40 Wood**, **20 Stone**, **3 Population**, and a **Population Capacity of 5**.
 
 ## Build
 
@@ -63,7 +63,7 @@ Nobody has to make room for a new building: the King, villagers, warriors and an
 
 | Completed building | Output |
 | --- | --- |
-| Farm | About 9 Food per minute from one villager at the starting farm; closer farms are faster |
+| Farm | About 13 Food per minute (`FARM_YIELD` in each harvest) from one villager at the starting farm; closer farms are faster |
 | Lumber Camp | Accepts wood deliveries; no passive production |
 | Quarry | 1 Stone per delivery, at least 2.5 seconds between pickups |
 

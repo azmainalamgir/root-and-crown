@@ -61,11 +61,12 @@ const DOORSTEP = 346; // this close to a drop-off villagers gather whatever is a
 const GATHER_REACH = 1200; // how far from a drop-off villagers look for trees and rocks by themselves
 const WILD_YIELD = 50;
 const HAUL_LIMIT = 15;
+const FARM_YIELD = 1.5; // food in each harvest; the half waits at the farm for the next one
 const RECRUIT_COST = 10;
 const RECRUIT_SECONDS = 15, HALL_ROOM = 5, COTTAGE_ROOM = 4;
 const FOX_SPEED = 81.07;
 const BRIDGE = { y: 795, halfHeight: 30 };
-const resources = { food: 20, wood: 40, stone: 20, iron: 0, population: 3, capacity: HALL_ROOM };
+const resources = { food: 40, wood: 40, stone: 20, iron: 0, population: 3, capacity: HALL_ROOM };
 const king = { kind: "stag", x: 1110, y: 760, radius: 12, facing: 1, step: 0 };
 const townHall = { x: 1211, y: 611 };
 const HALL_SCALE = 1.1;
@@ -2947,9 +2948,11 @@ const PLENTY = { get food() { return trainingOrders.length ? 300 : 150; }, stone
 // How well a supply is doing, counting who works on it. The village uses at least four times as much wood as stone.
 const supplyLevel = job => (resources[job] + 40 * workers.filter(fox => fox.assignment === job).length) / (job === "wood" ? 4 : 1);
 // Training takes woodcutters before farmers, so without this a small village can end up with farmers alone, and no wood for a
-// cottage. One villager stays on wood while it is scarce, unless there is hardly any food. `least` is the food that allows it.
+// cottage. One villager stays on wood while it is scarce, unless there is hardly any food. `least` is the food that allows it, but
+// with a few villagers farming one can always be spared: a long line of warriors keeps food near zero however many farm.
 const SCARCE_WOOD = 150; // enough for a cottage or a quarry
-const needsWoodcutter = (least, others = workers) => resources.wood < SCARCE_WOOD && resources.food >= least && hasWork("wood") && !others.some(fox => fox.assignment === "wood");
+const FARMERS_ENOUGH = 3;
+const needsWoodcutter = (least, others = workers) => resources.wood < SCARCE_WOOD && (resources.food >= least || countOf("food") >= FARMERS_ENOUGH) && hasWork("wood") && !others.some(fox => fox.assignment === "wood");
 function pickJob(fox) {
   const open = ["food", "stone", "wood"].filter(job => hasWork(job) && !(fox.avoid?.job === job && villageTime < fox.avoid.until));
   if (open.includes("wood") && needsWoodcutter(3 * TRAIN_COST.food)) return "wood";
@@ -3131,6 +3134,16 @@ function startDelivery(fox, resource, amount) {
   needsDraw = true;
 }
 
+// A new building can close the way to a drop-off. Whoever carries a load there then looks for another one, once a second,
+// so that they never stand still for good with a job waiting for them.
+function rerouteDelivery(fox) {
+  const { task, load: { resource } } = fox;
+  if (villageTime < (task.rerouteAt ?? 0)) return;
+  task.rerouteAt = villageTime + 1;
+  const chosen = shortestDropOff(fox, resource, resource === "food");
+  if (chosen) Object.assign(task, { goal: chosen.goal, destination: chosen.name, path: chosen.path, version: terrainVersion });
+}
+
 function updateWorkerTask(fox, dt) {
   const task = fox.task;
   if (task.version !== terrainVersion) {
@@ -3138,7 +3151,7 @@ function updateWorkerTask(fox, dt) {
     task.version = terrainVersion;
   }
   if (!task.path) {
-    if (fox.load) return;
+    if (fox.load) { rerouteDelivery(fox); return; }
     if (task.target) {
       task.target.blockedVersion = terrainVersion;
       if (task.type === "build" || task.type === "extract") task.target.progress = 0;
@@ -3204,7 +3217,9 @@ function updateWorkerTask(fox, dt) {
   } else if (villageTime >= (task.target.nextHarvestAt ?? 0)) {
     const { resource, interval } = task.target.production;
     task.target.nextHarvestAt = villageTime + interval / rulerBoost("gathering");
-    startDelivery(fox, resource, 1);
+    const ready = (resource === "food" ? FARM_YIELD : 1) + (task.target.leftOver ?? 0), amount = Math.floor(ready);
+    task.target.leftOver = ready - amount;
+    startDelivery(fox, resource, amount);
   }
 }
 
