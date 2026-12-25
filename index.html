@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#432a1c">
   <link rel="icon" href="data:,">
   <title>Root and Crown</title>
-  <link rel="stylesheet" href="style.css?v=a62744bb">
-  <script src="game.js?v=0dab3cdf" defer></script>
+  <link rel="stylesheet" href="style.css?v=3794b228">
+  <script src="game.js?v=abd74d62" defer></script>
 </head>
 <body>
   <main class="game" aria-label="Root and Crown">
@@ -97,8 +97,8 @@
         <section class="help-section"><h3>Fighting</h3><ul>
           <li><span class="icon army" aria-hidden="true"></span><span><span class="touch-help"><strong>Walk up to an enemy</strong> and your warriors attack.</span><span class="keyboard-help"><strong>Click an enemy</strong> close by to attack.</span></span></li>
           <li><span class="icon danger" aria-hidden="true"></span><span><strong>Danger:</strong> you would probably lose. Train or upgrade first.</span></li>
-          <li><span class="icon upgrade" aria-hidden="true"></span><span>Under <strong>Train</strong>, tap once for each warrior. It costs 25 food and one villager. Use − and + below to balance your squad.</span></li>
-          <li><span class="icon fox" aria-hidden="true"></span><span>A new villager takes a <strong>fallen warrior's</strong> place after about a minute. Train them again.</span></li>
+          <li><span class="icon upgrade" aria-hidden="true"></span><span>Under <strong>Train</strong>, tap once for each warrior. It costs 25 food and one villager. Turn on <strong>Auto</strong> and the village trains by itself, in your mix, until half of it are warriors, with at least eight people left at work. Use − and + below to balance your squad.</span></li>
+          <li><span class="icon fox" aria-hidden="true"></span><span>A new villager takes a <strong>fallen warrior's</strong> place after about a minute. Train them again, or let <strong>Auto</strong> do it.</span></li>
           <li><span class="icon retreat" aria-hidden="true"></span><span><strong>Retreat</strong> runs. <strong>Defend</strong> leaves warriors on guard.</span></li>
           <li><span class="icon dodge" aria-hidden="true"></span><span>Red circle on the ground? Tap <strong>Dodge</strong>.</span></li>
           <li><span class="icon fire" aria-hidden="true"></span><span>Stand by a <strong>campfire</strong> to heal. A sign leads to the nearest when you are hurt.</span></li>
@@ -178,7 +178,7 @@
     </section>
 
     <dialog id="village-dialog" class="sheet" aria-labelledby="village-title">
-      <div class="sheet-header"><h2 id="village-title">Villagers</h2><span id="village-homes"></span><div id="army-line"><p id="army-status" role="status"></p><button id="train-full" class="expand" type="button" aria-expanded="false" aria-controls="train-more"><span>Full menu</span><i class="caret" aria-hidden="true"></i></button></div><button id="perks-owned" type="button" aria-haspopup="dialog" hidden><span>Perks</span> <b></b></button><button id="upgrades-less" class="expand" type="button" aria-expanded="true" hidden><span>Show less</span><i class="caret" aria-hidden="true"></i></button><form method="dialog"><button class="close-button" type="submit" aria-label="Close menu">×</button></form></div>
+      <div class="sheet-header"><h2 id="village-title">Villagers</h2><span id="village-homes"></span><div id="army-line"><button id="self-train" type="button" role="switch" aria-checked="false" aria-label="The village trains warriors by itself until half of it are warriors">Auto<i aria-hidden="true"></i></button><p id="army-status" role="status"></p><button id="train-full" class="expand" type="button" aria-expanded="false" aria-controls="train-more"><span>Full menu</span><i class="caret" aria-hidden="true"></i></button></div><button id="perks-owned" type="button" aria-haspopup="dialog" hidden><span>Perks</span> <b></b></button><button id="upgrades-less" class="expand" type="button" aria-expanded="true" hidden><span>Show less</span><i class="caret" aria-hidden="true"></i></button><form method="dialog"><button class="close-button" type="submit" aria-label="Close menu">×</button></form></div>
       <p id="village-notice" class="village-notice" role="status" hidden><span></span></p>
       <div id="villagers-panel">
         <p id="village-details" hidden></p>
