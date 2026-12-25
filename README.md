@@ -185,7 +185,7 @@ Enemies get stronger with distance from the town hall. Everything within 1,200 p
 
 ### Enemy settlements
 
-Seven settlements can be raided. They are listed in `settlements` in `game.js`. The first rat camp is always south of the town hall. The other four fan out toward the three far corners, each near its `spot`, which is a share of the way across and down to the far edges. The raccoon villages swap sides in some games, and the smaller one is always the shorter walk. Villages lie at least 2,910 pixels from the stronghold (`STRONGHOLD_SPACING`), and the other far camps at least 2,080 apart (`FAR_CAMP_SPACING`).
+Nine settlements can be raided, or seven in New game plus and in villages saved before the war camps. They are listed in `settlements` in `game.js`. The first rat camp is always south of the town hall. The other four fan out toward the three far corners, each near its `spot`, which is a share of the way across and down to the far edges. The raccoon villages swap sides in some games, and the smaller one is always the shorter walk. Villages lie at least 2,910 pixels from the stronghold (`STRONGHOLD_SPACING`), and the other far camps at least 2,080 apart (`FAR_CAMP_SPACING`).
 
 The two small camps are stepping stones. In New game plus each holds 20 iron and gives no perk. Each has a `stop`: the camp it comes before, and how near and far from it it may lie. `placeStop` puts it on the way there (`wayOverBridges`). A saved village keeps its small camps. One saved before they existed gets those that still lie ahead, where there is room.
 
@@ -209,6 +209,10 @@ Once a camp is cleared, the King can build on some of them. A green hammer marks
 | Raccoon villages | Town hall | 300 wood, 100 stone | All of that, room for 5 more villagers, and one more villager recruited at a time |
 
 Every town hall shares one recruiting queue, and villagers arrive at the hall nearest the King. Costs and effects are in `BASES` in `game.js`.
+
+The two war camps (`WAR_CAMPS`, `placeWarCamps`) lie in the badgers' land, off the ways to the stronghold and at least 1,600 pixels from it, and open once a raccoon village has fallen. The badger armory has 30 badgers behind a rampart with no towers, 10 of them with tall shields. The badger archery camp is open, with 28 badgers, 11 of them archers, and frees 3 villagers. Each gives 200 food, 100 wood and 50 iron, and keeps its campfire burning. Each also lends the stronghold 7 guards (`WAR_GUARDS`, `lentGuards`), who are gone for good once their camp falls. So a King who goes straight to the stronghold meets 45 defenders instead of 31.
+
+From the first raccoon village's fall until the stronghold's, up to two warbands of 12 to 22 badgers march about the far half of the map (`updateWarbands`, `warbandWay`). They show on the maps, keep away from the village, its halls and camps, and never attack them. Beating one wins 60 food, 5 iron and 1 Renown, and the next is larger. Bands aren't saved: new ones form after a visit.
 
 Rats live in tents, raccoons around a timber hall inside a log fence, and badgers around a stone keep inside a rampart. Walled camps have an open gate on each of their four sides; the back one at the stronghold is beside the keep, which would hide it. The badger chieftain keeps to one side of the keep, a different one from game to game (`HELD_SIDE`). Six of the stronghold's archers stand on towers, two at each gate except the one across from him (`OPEN_GATE`). They shoot from up to 250 pixels, over walls, and only arrows can reach them. When nobody else is left they climb down to fight. Near one, the view draws back and leans toward its hall. A few defenders patrol outside; the ones in the tents come out when the camp is alarmed and go back in once it has been quiet for 5 seconds. An alarmed camp attacks all at once, chieftain included, however far apart its defenders are, and gives up 450 pixels outside its clearing. Settlers and warriors who haven't met notice each other from 135 pixels.
 
@@ -294,7 +298,7 @@ Villagers freed at a camp where a town hall or outpost can be built wait there (
 
 ### Renown
 
-Every group of enemies beaten earns Renown: 1 for wild animals, 2 for a camp, an Ore Deposit, lost villagers or a fight event. Raiders in New game plus earn none. At 4, 9, 13 and 14 (`RENOWN_RANKS`) all warriors gain 1 attack or 1 defense, new ones included, so it outlasts a lost squad. Enemies don't grow to match. In scripted fights all four ranks together cut the losses at a camp by about half, and twice as much was too easy. The Upgrades tab shows it, and a banner announces a rank once the fight is over. A village saved before there was Renown gets it for what it had beaten.
+Every group of enemies beaten earns Renown: 1 for wild animals, 2 for a camp, an Ore Deposit, lost villagers or a fight event. Raiders in New game plus earn none. At 4, 9, 15 and 20, or 4, 9, 13 and 14 without war camps (`RENOWN_RANKS`), all warriors gain 1 attack or 1 defense, new ones included, so it outlasts a lost squad. Enemies don't grow to match. In scripted fights all four ranks together cut the losses at a camp by about half, and twice as much was too easy. The Upgrades tab shows it, and a banner announces a rank once the fight is over. A village saved before there was Renown gets it for what it had beaten.
 
 ### Things to smash, and drops
 
@@ -304,7 +308,7 @@ What comes out lies on the ground and flies to the King when he is near (`update
 
 ### Plans
 
-Two plans are won at camps (`plans`). The larger rat camp has the one for spearmen, who are then learned in the Upgrades menu for 100 wood and 10 iron. The larger raccoon village has the one for steel, the fifth tool of every warrior ladder. Until then the menu shows them as dark outlines and says who has the plan. A plan counts as found once its camp is beaten, in older saves too, and a village that already owns steel knows it.
+Two plans are won at camps (`plans`). The larger rat camp has the one for spearmen, who are then learned in the Upgrades menu for 100 wood and 10 iron. Whichever raccoon village falls first (always the larger one in New game plus) has the one for steel, the fifth tool of every warrior ladder. Until then the menu shows them as dark outlines and says who has the plan. A plan counts as found once its camp is beaten, in older saves too, and a village that already owns steel knows it.
 
 ### Upgrades and the bear
 
