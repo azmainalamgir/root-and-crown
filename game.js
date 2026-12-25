@@ -9173,6 +9173,21 @@ function drawPill(x, y, label, size = 11) {
   ctx.fillText(label, x, y + size * 1.18);
 }
 
+// The first cart says what to do with it, until one has been opened.
+function drawCartTip() {
+  const carts = finds.filter(find => find.kind === "cart"), cart = !carts.length || carts.some(find => find.claimed) ? null : nearestOf(carts, king);
+  if (!cart || inFight() || !isVisible(cart)) return;
+  const [title, text] = ["Abandoned cart found!", "Walk up to it for supplies."], y = cart.y + 24;
+  ctx.textAlign = "center";
+  ctx.font = "600 14px Nunito, system-ui";
+  const width = ctx.measureText(text).width + 22;
+  block(ctx, cart.x - width / 2, y, width, 46, 9, "#493524", null);
+  ctx.fillStyle = "#fff1c7";
+  ctx.fillText(text, cart.x, y + 37);
+  ctx.font = "800 16px Nunito, system-ui";
+  ctx.fillText(title, cart.x, y + 19);
+}
+
 // Farms without a fox say so, unless there is plenty of food and they are empty on purpose. Staffed farms show their count when the King is close.
 function drawFarmStaffing() {
   for (const farm of completedFarms()) {
@@ -10512,6 +10527,7 @@ tradeButton.addEventListener("click", openTrade);
 const lostFolk = () => finds.filter(find => find.folk && !find.claimed).flatMap(find => find.folk);
 const eventFolk = () => [...(events.active?.folk ?? []), ...lostFolk(), events.active?.trader, events.leaving].filter(Boolean);
 function drawEventSigns() {
+  drawCartTip();
   for (const find of finds) if (find.folk && !find.claimed && isVisible(find)) drawPill(find.x, find.y - (find.art ? 122 : 104), "Help!", 17);
   for (const find of [...finds, ...oreVeins]) if (!find.folk && !find.claimed && isVisible(find)) drawFindSign(find);
   const event = events.active;
