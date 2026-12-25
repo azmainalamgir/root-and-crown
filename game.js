@@ -3,9 +3,9 @@
 // World positions use CSS pixels. The camera converts them to screen positions.
 // HOME is the hand-tuned area around the town hall and is the same in every game. The land around it is grown from the
 // game's number, so each game gets new woods. Positions outside HOME can be negative.
-// The normal game has two war camps in the badgers' land, in any order. Each lends the stronghold WAR_GUARDS defenders for as long as it
-// stands. A village saved before there were any stays without them.
-const WAR_CAMPS = ["badger armory", "badger archery camp"], WAR_GUARDS = 7;
+// The normal game has two war camps in the badgers' land, in any order, and more guards in the stronghold, whichever camps
+// have fallen. A village saved before there were any stays without them.
+const WAR_CAMPS = ["badger armory", "badger archery camp"];
 const HOME = { left: 0, top: 0, right: 2240, bottom: 1520 };
 // Adding ?map=123 to the address grows the same land every time, for testing.
 const ADDRESS = new URLSearchParams(location.search), TEST_MAP = Number(ADDRESS.get("map"));
@@ -352,8 +352,9 @@ const CAMP_CHOICES = [
   { camp: () => mainCamps[2], name: "smaller raccoon village", get prize() { return hasPlan("steel") ? "Town hall and 50 iron" : "Steel gear, 50 iron"; }, hint: "Beat the chieftain's guards first." },
   { camp: () => mainCamps[3], name: "larger raccoon village", get prize() { return hasPlan("steel") ? "Town hall and 100 iron" : "Steel gear, 100 iron"; }, hint: "Beat the chieftain's guards first." },
   { camp: () => settlements.find(({ stop }) => stop?.before === 4), name: "badger lookout", prize: "Healing fire, 30 iron", hint: "Its campfire heals you afterward." },
-  ...WAR_CAMPS.map(name => ({ camp: () => settlements.find(camp => camp.name === name), name, get prize() { return `${WAR_GUARDS} fewer stronghold guards`; }, hint: "Its guards also defend the stronghold." })),
-  { camp: () => mainCamps[4], name: "badger stronghold", get prize() { const extra = warCampsLeft().length * WAR_GUARDS; return extra ? `Win the game, +${extra} guards` : "Win the game"; }, hint: "" },
+  { camp: () => settlements.find(({ name }) => name === WAR_CAMPS[0]), name: WAR_CAMPS[0], prize: "Healing fire, 50 iron", hint: "Shields stop arrows. Use swords." },
+  { camp: () => settlements.find(({ name }) => name === WAR_CAMPS[1]), name: WAR_CAMPS[1], prize: "3 villagers, 50 iron", hint: "Its archers shoot from afar." },
+  { camp: () => mainCamps[4], name: "badger stronghold", prize: "Win the game", hint: "" },
 ].map(choice => Object.defineProperty(choice, "camp", { get: choice.camp }));
 let chosenCamp = null; // the camp the player picked from the list
 const beatenChoices = () => CAMP_CHOICES.filter(({ camp }) => camp?.cleared).length;
@@ -1437,10 +1438,10 @@ const raccoonVillage = (spot, outside, trappers, inside, archersInside, iron, ca
     ...inTents(RACCOON_TENTS, inside, archersInside)],
   hall: { kind: "lodge", y: -46, size: 1, footprint: [[-76, -31], [76, -31], [76, 14], [-76, 14]] },
   wall: RACCOON_WALL, tents: RACCOON_TENTS, snared: true, restful: true, loot: { food: 120, wood: 200, stone: 100, iron }, captives });
-// The guards a war camp lends wait in the stronghold's tents, a step farther out than those who live there.
-const lentGuards = (from, role, down) => Array.from({ length: WAR_GUARDS }, (_, i) => {
+// More guards wait in the stronghold's tents, a step farther out than the others.
+const moreGuards = (role, down) => Array.from({ length: 7 }, (_, i) => {
   const [x, y] = BADGER_TENTS[i % BADGER_TENTS.length];
-  return [x + (Math.floor(i / BADGER_TENTS.length) - .5) * 18, y + down, i < 4 ? role : undefined, "tent", undefined, from];
+  return [x + (Math.floor(i / BADGER_TENTS.length) - .5) * 18, y + down, i < 4 ? role : undefined, "tent"];
 });
 const ARMORY_WALL = { kind: "rampart", half: 300, top: -204, bottom: 188, back: 0 }, RANGE_TENTS = [[-150, -40], [-92, -104], [0, -132], [92, -104], [150, -40]];
 // New game plus has about a tenth more defenders in every camp but the stronghold, and a camp on each side of home.
@@ -1456,7 +1457,7 @@ const settlements = [
     defenders: [[...CHIEFTAIN_POST, "chieftain"], ...patrol(6, { wall: BADGER_WALL }, "shieldbearer", 3), ...inTents(BADGER_TENTS, 14, PLUS ? 4 : 3),
       ...[-60, -36, 36, 60].map(x => [x, -22, Math.abs(x) === 36 ? "shieldbearer" : undefined, "reserve"]),
       ...towerSpots(BADGER_WALL).map(([x, y]) => [x, y + 9, "archer", undefined, true]),
-      ...(WAR_LAND ? [...lentGuards(WAR_CAMPS[0], "shieldbearer", 48), ...lentGuards(WAR_CAMPS[1], "archer", 62)] : [])],
+      ...(WAR_LAND ? [...moreGuards("shieldbearer", 48), ...moreGuards("archer", 62)] : [])],
     hall: { kind: "keep", y: -60, size: 1, footprint: [[-160, -56], [160, -56], [160, 14], [-160, 14]] },
     wall: BADGER_WALL, tents: BADGER_TENTS, chieftainLevel: 5, loot: { food: 120, wood: 350, stone: 180, iron: 60 } },
   // Two small camps lie on the way to the harder ones: raccoons before the smaller village, and badgers before the stronghold. `stop`
@@ -1641,7 +1642,6 @@ function placeWarCamps() {
     if (camp.x !== undefined) continue;
     warCamps.splice(warCamps.indexOf(camp), 1);
     settlements.splice(settlements.indexOf(camp), 1);
-    fort.defenders = fort.defenders.filter(([, , , , , from]) => from !== camp.name);
   }
 }
 placeSettlements();
@@ -4336,8 +4336,8 @@ const enemySites = [
   { kind: "wildcat", x: 230, y: 850, reach: 330, step: 24, respawnAt: 0,
     allows: (x, y) => x + 34 < riverX(y) - RIVER_HALF_WIDTH },
   { kind: "bear", x: bearDen.x, y: bearDen.y + 75, reach: 200, step: 20, respawnAt: 0 },
-  ...settlements.flatMap(camp => camp.defenders.map(([x, y, role, inside, perch, from]) =>
-    ({ kind: camp.kind, role, inside, perch, from, level: (role === "chieftain" && camp.chieftainLevel) || camp.level, x: camp.x + x, y: camp.y + y, reach: 120, step: 20, respawnAt: 0, settlement: camp }))),
+  ...settlements.flatMap(camp => camp.defenders.map(([x, y, role, inside, perch]) =>
+    ({ kind: camp.kind, role, inside, perch, level: (role === "chieftain" && camp.chieftainLevel) || camp.level, x: camp.x + x, y: camp.y + y, reach: 120, step: 20, respawnAt: 0, settlement: camp }))),
   ...oreVeins.flatMap((vein, number) => guardSites(vein, VEINS[number].guards, vein.claimed ? Infinity : 0)),
   ...finds.filter(find => find.guards).flatMap(find => guardSites(find, find.guards, find.claimed ? Infinity : 0)),
   ...wildPacks.flatMap(packSites),
@@ -4854,15 +4854,6 @@ function updateFreed() {
     if (job) takeJob(fox, job);
   }
 }
-// Once a war camp has fallen, those it lent the stronghold are gone from there for good. Returns how many still stood.
-function sendLentGuardsAway(camp) {
-  const lent = enemySites.filter(site => site.settlement === stronghold && site.from === camp.name), standing = lent.filter(site => site.enemy);
-  for (const site of lent) {
-    combat.enemies = combat.enemies.filter(enemy => enemy !== site.enemy);
-    Object.assign(site, { enemy: null, beaten: true, respawnAt: Infinity });
-  }
-  return standing.length;
-}
 function settlerDefeated(enemy) {
   const camp = enemy.site.settlement;
   if (enemy.site.pack?.warband) return warbandDefeated(enemy);
@@ -4878,7 +4869,6 @@ function settlerDefeated(enemy) {
   lightRestFire(camp);
   if (camp === settlements[0]) markOpeningProgress("ratCamp");
   if (camp === stronghold) flyOwnColors();
-  const lent = camp.stop?.war && !stronghold.cleared ? sendLentGuardsAway(camp) : 0;
   refreshOpeningGuide();
   if (camp !== stronghold) markFinds(camp);
   const plan = Object.values(plans).find(plan => plan.camp() === camp);
@@ -4888,7 +4878,7 @@ function settlerDefeated(enemy) {
   if (ranked) renown.announced++;
   if (first) { renown.explained = true; renown.pointUntil = villageTime + RENOWN_POINTS_FOR; }
   showBanner(`${camp.name[0].toUpperCase()}${camp.name.slice(1)} cleared!`,
-    [lent && `The stronghold has ${lent} fewer guards.`, rank].filter(Boolean).join(" "), camp.loot); // the freed villagers and the finds on the map speak for themselves
+    rank || "", camp.loot); // the freed villagers and the finds on the map speak for themselves
   if (events.nextAt !== null) events.nextAt = Math.max(events.nextAt, villageTime + EVENT_AFTER_CAMP);
   if (plan) showUnlock(plan);
   return `The ${camp.name} is cleared! You win ${lootLabel(camp.loot)}.` + (captives ? ` The ${captives} villagers held there ${camp.base ? `will work here if you build ${BASES[camp.base].article} ${BASES[camp.base].label}` : "are on their way to your village"}.` : "");
