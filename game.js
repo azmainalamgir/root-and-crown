@@ -3826,14 +3826,21 @@ function smoothFill(paint, color, path) {
   paint.fillStyle = color;
   paint.fill(smoothPath(path));
 }
+// Gear in the menus has thinner outlines than the characters: this is how much is left of them while it is drawn.
+let outlineScale = 1;
+const GEAR_OUTLINE = .7;
 function smoothLine(paint, color, width, path) {
   paint.strokeStyle = color;
-  paint.lineWidth = width;
+  // A wide dark line lies under a narrower colored one, so only what sticks out on either side gets thinner.
+  paint.lineWidth = outlineScale === 1 || color !== ink || width <= 3 ? width : width > 4.4 ? Math.max(width - 3.2 * (1 - outlineScale), width / 2) : width * outlineScale;
   paint.lineCap = paint.lineJoin = "round";
   paint.stroke(smoothPath(path));
 }
 function smoothOutlined(paint, color, path, weight = 2.4) {
-  smoothLine(paint, ink, weight * 2, path);
+  const scale = outlineScale;
+  outlineScale = 1;
+  smoothLine(paint, ink, weight * 2 * scale, path);
+  outlineScale = scale;
   smoothFill(paint, color, path);
 }
 function drawEye(paint, x, y, size = 2) {
@@ -8336,6 +8343,11 @@ function drawEmblem(paint, kind, tier) {
 }
 // One piece of gear on its own, for the Upgrades menu.
 function drawTool(icon, job, part, tool) {
+  outlineScale = GEAR_OUTLINE;
+  drawGear(icon, job, part, tool);
+  outlineScale = 1;
+}
+function drawGear(icon, job, part, tool) {
   icon.width = icon.height = Math.round(40 * Math.min(window.devicePixelRatio || 1, 3));
   const paint = icon.getContext("2d");
   paint.scale(icon.width / 40, icon.height / 40);
