@@ -3337,7 +3337,7 @@ function showLine(button, count, left, progress) {
   const text = left === null ? `${count} in line` : `${Math.ceil(left)}s` + (count > 1 ? ` · ${count - 1} more` : "");
   const label = button.querySelector("span");
   if (label.textContent !== text) label.textContent = text;
-  button.querySelector("i").style.width = clamp(progress, 0, 1) * 100 + "%";
+  button.style.setProperty("--done", clamp(progress, 0, 1) * 100 + "%");
 }
 // The small menu holds what is used most. The full one adds the balance of the squad, everyone's strength and the home guard.
 function showFullTrain(full) {
