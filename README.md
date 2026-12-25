@@ -106,7 +106,7 @@ New normal villages start in a clearing (`ROOMY`, saved as `layout: "clearing"`)
 
 In the same villages the King hunts (`HUNTING`): he swings by himself at rabbits, wild turkeys (`PREY`) and boars beside him, and leaves every other enemy to his warriors. Prey lives 340 to 850 px from the town hall, darts away once as he comes near, and comes back a few minutes after it is caught, farther out as buildings fill the land.
 
-The town hall there starts as a camp and grows into a village (`GROWTH`, saved as `stage`) once 18 people live there, for 500 wood and 100 stone. Until then the barracks and quarry (`STAGE_BUILDINGS`) can't be built.
+The town hall there starts as a camp and grows into a village (`GROWTH`, saved as `stage`) once 18 people live there, for 500 wood and 100 stone. Until then the barracks and quarry (`STAGE_BUILDINGS`) can't be built. At 30 people, after the first rat camp's goal, it grows again into a town for 1,500 wood and 200 stone, which opens bronze gear.
 
 A chopped tree, a mined rock and a beaten enemy fade for a third of a second, and a finished building settles in a little dust (`fadeAway` and `raiseDust`). These happen constantly, so keep them quiet: no bouncing, spinning or shaking.
 

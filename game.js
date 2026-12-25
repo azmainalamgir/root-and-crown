@@ -423,7 +423,7 @@ const spearGoal = () => ({ basic: true, title: learned.spearman ? "Train a spear
 const quarryGoal = () => ({ title: "Build a quarry", blocker: () => buildingBlocker("Quarry", "quarry"), hint: stoneGone ? "The stone near home is gone. A quarry never runs out." : "Its stone never runs out. Better gear and town halls need plenty." });
 // Once the rocks near home are gone, the quarry comes before any other goal, unless it comes too early to afford one.
 let stoneGone = false;
-const quarryFirst = done => stoneGone && !canGrow() && !PLUS && (done.barracks || !tutorial) && !done.quarry && !done.skippedQuarry;
+const quarryFirst = done => stoneGone && !isCamp() && !PLUS && (done.barracks || !tutorial) && !done.quarry && !done.skippedQuarry;
 const dockGoal = () => ({ title: "Build a Dock", waypoint: () => ({ x: riverX(DOCK_GOAL_Y), y: DOCK_GOAL_Y }), blocker: () => buildingBlocker("Dock", "dock"),
   hint: "Sail the rivers to reach far camps fast. Build it on the riverbank." });
 // Before the badgers there is time to roam. Nobody has to.
@@ -448,6 +448,10 @@ function campsInOrder() {
     return kind !== "rat" ? [...(stopGoal ? [stopGoal] : []), goal] : [goal, { ...spearGoal(), done: done.spearman || farAlready || !hasPlan("spearman") }];
     });
 }
+function growGoal(stage) {
+  const { name, people } = GROWTH[stage], count = resources.population < people ? ` (${resources.population} / ${people})` : "";
+  return { done: town.stage > stage, title: `Grow into a ${name}${count}`, blocker: () => nextStage() ? growBlocker() : null };
+}
 function refreshOpeningGuide() {
   const done = openingProgress;
   if (done.farm && workers.filter(fox => fox.assignment === "food").length >= 2) done.secondFarmer = true;
@@ -464,8 +468,7 @@ function refreshOpeningGuide() {
       hint: "Four more villagers move in." },
     { basic: true, done: done.mill, title: "Build a lumber camp", blocker: () => buildingBlocker("Lumber Camp", "mill"),
       hint: "Build it by trees, far from home." },
-    ...(ROOMY ? [{ done: town.stage > 0, passes: true, title: resources.population < GROWTH.people ? `Grow into a Village (${resources.population} / ${GROWTH.people})` : "Grow into a Village", blocker: growBlocker,
-      hint: "Opens the barracks and the quarry. Cottages and rescued villagers add people." }] : []),
+    ...(ROOMY ? [{ ...growGoal(0), passes: true, hint: "Opens the barracks and the quarry. Cottages and rescued villagers add people." }] : []),
     { basic: true, done: done.barracks, passes: true, title: "Build a barracks", blocker: () => buildingBlocker("Barracks", "barracks"),
       hint: "It turns villagers into warriors." },
     { basic: true, done: done.twoWarriors, passes: true, title: `Train 2 warriors (${fighters} / 2)`, blocker: () => armyBlocker(2),
@@ -482,6 +485,8 @@ function refreshOpeningGuide() {
     // From here on the player looks for the camps: a goal knows only roughly where its camp lies until the King has seen it.
     ...(PLUS ? campsInOrder() : [
       { ...quarryGoal(), changes: true, skips: "skippedQuarry", done: done.quarry || done.skippedQuarry || !stoneGone && (Boolean(chosenCamp) || beatenChoices() > 1) },
+      // Camps are open at any time, so whoever goes on without growing is left to it.
+      ...(ROOMY ? [{ ...growGoal(1), done: town.stage > 1 || Boolean(chosenCamp) || beatenChoices() > 0, hint: "Opens bronze gear for the next camps. Warriors count as villagers too." }] : []),
       campChoiceGoal(beatenChoices() > 0),
       { ...spearGoal(), changes: true, skips: "skippedSpear", done: done.spearman || done.skippedSpear || !hasPlan("spearman") || Boolean(chosenCamp) || !campChoices().length },
       { ...dockGoal(), changes: true, done: Boolean(boat.dock) || done.skippedDock || beatenChoices() > 1 },
@@ -967,7 +972,9 @@ const plans = {
 const hasPlan = name => plans[name].camp().cleared ||
   name === "steel" && WARRIOR_JOBS.some(job => Object.values(upgrades[job]).some(({ tool }) => tool === STEEL));
 const learned = { spearman: false };
-const toolLocked = (job, tool) => job !== "king" && tool === STEEL && !hasPlan("steel");
+const needsTown = (job, tool) => ROOMY && job !== "king" && tool === BRONZE && town.stage < 2;
+const toolLocked = (job, tool) => needsTown(job, tool) || job !== "king" && tool === STEEL && !hasPlan("steel");
+const lockReason = (job, tool) => needsTown(job, tool) ? "Grow into a Town first" : plans.steel.from;
 const toolCost = (job, tool) => (job === "king" ? emblemCosts : upgradeToolCosts)[tool];
 const ladderPoints = ({ tool, level }) => tool * UPGRADE_PER_TOOL + level * UPGRADE_PER_LEVEL;
 // The King has upgrades of his own, so he stays at his starting numbers until `upgrades` has a king entry.
@@ -1297,11 +1304,16 @@ const buildings = [
   { name: "Dock", kind: "dock", cost: { wood: 120, stone: 30 }, footprint: dockFootprint },
   ...(PLUS ? [{ name: "Tower", kind: "tower", cost: { wood: 120, stone: 40 }, footprint: [[-27, -20], [27, -20], [27, 8], [-27, 8]] }] : []),
 ].map(building => ({ ...building, size: BUILDING_SCALE }));
-const GROWTH = { name: "Village", people: 18, cost: { wood: 500, stone: 100 } }, STAGE_BUILDINGS = ["barracks", "quarry"];
-const town = { stage: 0 }; // 0 for a camp and 1 for a village
+const GROWTH = [
+  { name: "Village", people: 18, cost: { wood: 500, stone: 100 }, opens: "Opens the barracks and quarry", news: "You can build a barracks and a quarry." },
+  { name: "Town", people: 30, cost: { wood: 1500, stone: 200 }, opens: "Opens bronze gear", news: "You can now make bronze gear." },
+];
+const STAGE_BUILDINGS = ["barracks", "quarry"], BRONZE = 2;
+const town = { stage: 0 }; // 0 for a camp, 1 for a village and 2 for a town
 const growButton = document.querySelector("#grow-hall");
-const canGrow = () => ROOMY && town.stage < 1;
-const isLocked = building => canGrow() && STAGE_BUILDINGS.includes(building.kind);
+const nextStage = () => ROOMY ? GROWTH[town.stage] : undefined;
+const isCamp = () => ROOMY && town.stage === 0;
+const isLocked = building => isCamp() && STAGE_BUILDINGS.includes(building.kind);
 const cottage = buildings.find(({ kind }) => kind === "cottage");
 Object.defineProperty(cottage, "cost", { enumerable: true, get() {
   return { ...COTTAGE_COST, wood: COTTAGE_COST.wood + COTTAGE_COST_RISE * constructionSites.filter(site => site.kind === "cottage").length };
@@ -3100,7 +3112,7 @@ function tellStoneGone() {
 }
 let stoneCheckAt = 0;
 function noticeStoneGone() {
-  if (stoneGone || canGrow() || villageTime < stoneCheckAt || inFight()) return; // a camp can't build a quarry yet
+  if (stoneGone || isCamp() || villageTime < stoneCheckAt || inFight()) return; // a camp can't build a quarry yet
   stoneCheckAt = villageTime + 2;
   // One on the way or still at a rock counts as stone left.
   if (constructionSites.some(site => site.kind === "quarry") || hasWork("stone") || workers.some(fox => fox.assignment === "stone" && (fox.task || fox.load))) return;
@@ -3484,7 +3496,7 @@ function updateWorkers(dt) {
     }
     villageStatus.textContent = `No ${things} within reach`;
     if (resource === "wood") showVillageAlert("Out of trees", "Build a lumber camp by more trees.");
-    else if (!canGrow()) tellStoneGone();
+    else if (!isCamp()) tellStoneGone();
     else showVillageAlert("Nearby stone is gone", "Tap rocks farther away.");
     needsDraw = true;
   }
@@ -3559,9 +3571,9 @@ function refreshBarracks() {
   document.querySelector("#barracks-empty").hidden = Boolean(selectedBarracks);
   const broken = constructionSites.some(site => site.kind === "barracks" && site.broken);
   document.querySelector("#barracks-empty p").textContent = broken ? "Broken. Waiting for repairs."
-    : canGrow() ? `Grow into a ${GROWTH.name} to build a barracks.` : barracksTab === "upgrades" ? "Build a barracks to unlock upgrades." : "Build a barracks to train warriors.";
+    : isCamp() ? `Grow into a ${GROWTH[0].name} to build a barracks.` : barracksTab === "upgrades" ? "Build a barracks to unlock upgrades." : "Build a barracks to train warriors.";
   document.querySelector("#barracks-build").hidden = broken;
-  document.querySelector("#barracks-build").textContent = canGrow() ? "Open Villagers" : "Open Build";
+  document.querySelector("#barracks-build").textContent = isCamp() ? "Open Villagers" : "Open Build";
   document.querySelector("#barracks-ready").hidden = !selectedBarracks;
   refreshSpearmen();
   refreshHomeGuard();
@@ -3768,12 +3780,12 @@ function refreshUpgrades() {
     button.classList.toggle("complete", !next);
     const shownEffect = part === "emblem" ? effect.replace(ruler.boost, "").trim() : effect;
     setText(button.querySelector("b"), next?.locked ? "" : newTool ? next.label.split(" and ")[0] : next ? shownEffect : "Complete");
-    setText(button.querySelector("small"), next?.locked ? plans.steel.from : newTool || !next ? shownEffect : "");
+    setText(button.querySelector("small"), next?.locked ? lockReason(job, ladder.tool + 1) : newTool || !next ? shownEffect : "");
     showCost(button.querySelector(".cost"), next ? next.cost : {});
     button.disabled = !selectedBarracks || !next || next.locked || missing.length > 0;
     const ironNote = card.querySelector(".iron-note");
     if (ironNote) ironNote.hidden = !next?.cost.iron || resources.iron >= next.cost.iron;
-    const label = !next ? `${ladder.names[ladder.tool]} complete` : next.locked ? `${next.label}: ${plans.steel.from}` :
+    const label = !next ? `${ladder.names[ladder.tool]} complete` : next.locked ? `${next.label}: ${lockReason(job, ladder.tool + 1)}` :
       `${newTool ? "Buy " + next.label : "Improve " + ladder.names[ladder.tool]}, ${effect.replace("→", "to")}, ${costLabel(next.cost)}` +
         (levels ? `. Level ${ladder.level} of ${levels}` : "") + (missing.length ? `. Needs ${missing.join(", ")}` : "");
     if (button.getAttribute("aria-label") !== label) button.setAttribute("aria-label", label);
@@ -3786,7 +3798,7 @@ function drawToolPath(path, job, part) {
     const step = document.createElement("li"), art = document.createElement("canvas");
     step.className = tool < current ? "owned" : tool === current ? "current" : "ahead";
     step.title = name;
-    step.classList.toggle("unknown", toolLocked(job, tool));
+    step.classList.toggle("unknown", toolLocked(job, tool) && !needsTown(job, tool));
     drawTool(art, job, part, tool);
     step.append(art);
     // Under each tool, a dot for each small level. A King's gear has none, so each tier is a level of its own.
@@ -3924,6 +3936,7 @@ function trayOffer(job, part, name) {
     : { tool: 0, title: "Spearmen", gain: "Not found", cost: {}, unknown: true };
   const ladder = upgrades[job][part], next = nextUpgrade(job, part), fresh = ladder.level === (ladder.levels ?? UPGRADE_LEVELS);
   if (!next) return { tool: ladder.tool, title: gearName(job, part, ladder.tool), gain: "Complete", cost: {} };
+  if (next.locked && needsTown(job, ladder.tool + 1)) return { tool: ladder.tool + 1, title: "Bronze", gain: "Needs a Town", cost: {} };
   if (next.locked) return { tool: ladder.tool + 1, title: "Steel", gain: "Not found", cost: {}, unknown: true };
   const gain = part === "emblem" ? `${boostText(ladder.tool + 1)} ${ruler.shortBoost ?? ""}`.trim() : `+${upgradeGain(ladder)} ${part === "weapon" ? "attack" : "defense"}`;
   return { tool: ladder.tool + fresh, title: fresh ? gearName(job, part, ladder.tool + 1).split(" and ")[0] : name, gain, cost: next.cost, fresh, open: !missingSupplies(next.cost).length };
@@ -7821,19 +7834,21 @@ function refreshHomes() {
   refreshArrivals();
   refreshGrowth();
 }
-// The town hall grows from a camp into a village once enough people live here, which opens the buildings in STAGE_BUILDINGS. Only villages
+// The town hall grows from a camp into a village and then a town, each once enough people live here. A village can build what is in
+// STAGE_BUILDINGS, and a town can make bronze gear and everything after it. Only villages
 // that start in a clearing have this. The numbers are guesses, to tune in play.
 function refreshGrowth() {
-  growButton.hidden = !canGrow();
-  if (growButton.hidden) return;
-  const { people, cost, name } = GROWTH, few = resources.population < people;
-  const title = `Grow into a ${name}`, text = few ? `${resources.population} of ${people} villagers` : "Opens the barracks and quarry";
+  const stage = nextStage();
+  growButton.hidden = !stage;
+  if (!stage) return;
+  const { people, cost, name, opens } = stage, few = resources.population < people;
+  const title = `Grow into a ${name}`, text = few ? `${resources.population} of ${people} villagers` : opens;
   for (const [selector, words] of [["b", title], ["small", text]]) { const part = growButton.querySelector(selector); if (part.textContent !== words) part.textContent = words; }
   showCost(growButton.querySelector(".cost"), cost);
   growButton.disabled = few || missingSupplies(cost).length > 0;
 }
 function growBlocker() {
-  const { people, cost } = GROWTH, need = people - resources.population;
+  const { people, cost } = nextStage(), need = people - resources.population;
   if (need > 0) {
     const text = `${need} more ${need === 1 ? "villager" : "villagers"} to go.`;
     if (villagersComing() >= need || constructionSites.some(site => site.kind === "cottage" && site.progress < 1)) return { text };
@@ -7843,20 +7858,21 @@ function growBlocker() {
   return short ?? { text: "Your people are ready.", label: "Open Villagers", act: () => openVillageDialog(), path: guideTo("villagers", () => growButton) };
 }
 function growHall() {
-  const { people, cost, name } = GROWTH;
-  if (!canGrow() || resources.population < people || missingSupplies(cost).length) return;
+  if (!nextStage()) return;
+  const { people, cost, name, news } = nextStage(), before = ["camp", "Village"][town.stage];
+  if (resources.population < people || missingSupplies(cost).length) return;
   for (const [resource, amount] of Object.entries(cost)) resources[resource] -= amount;
-  town.stage = 1;
+  town.stage++;
   dressHall();
   closeVillageDialog();
   raiseDust(townHall.x, townHall.y + 20, 100);
-  showBanner(`Your camp is now a ${name}!`, "You can build a barracks and a quarry.");
-  updateResourceHud();
+  showBanner(`Your ${before} is now a ${name}!`, news);
+  updateResourceHud(); refreshBarracks();
 }
 growButton.addEventListener("click", growHall);
 // The town hall at home wears the look of its stage. It keeps its footprint, so nothing around it has to move.
 function dressHall() {
-  Object.assign(scenery.find(item => item.kind === "hall" && item.x === townHall.x && item.y === townHall.y), { grown: town.stage > 0 }, getScenerySprite({ kind: "hall", grown: town.stage > 0 }));
+  Object.assign(scenery.find(item => item.kind === "hall" && item.x === townHall.x && item.y === townHall.y), { grown: town.stage }, getScenerySprite({ kind: "hall", grown: town.stage }));
   drawBuildingLocks();
   needsDraw = true;
 }
@@ -8539,9 +8555,17 @@ function drawBuilding(paint, kind, flag = true) {
   }
 }
 
-// The town hall of a village: on a stone base, with windows in the roof, flowers, and a taller clock tower with a roof of its own.
-function drawVillageHall(paint) {
+// The town hall of a village, and of a town (`grand`), which has gold along its roof and a banner at each end: on a stone base, with windows in the roof, flowers, and a taller clock tower with a roof of its own.
+function drawVillageHall(paint, grand) {
   drawBuilding(paint, "hall", false);
+  if (grand) {
+    // Gold along the ridge and the eaves, and a flag at each end of the roof.
+    for (const [y, half, width] of [[-88, 58, 6], [-27, 76, 6]]) { line(paint, ink, width + 3.6, [[-half, y], [half, y]]); line(paint, "#f2c542", width, [[-half, y], [half, y]]); }
+    for (const x of [-58, 58]) {
+      line(paint, ink, 3, [[x, -88], [x, -122]]);
+      outlined(paint, "#4c79a8", [[x, -122], [x + 22, -118], [x + 16, -112], [x + 22, -106], [x, -109]], 2);
+    }
+  }
   // Stone along the foot of the walls and up their corners.
   for (const side of [-1, 1]) {
     panel(paint, side < 0 ? -73 : 17, 6, 56, 14, 3, "#a9b0ab");
@@ -8557,12 +8581,13 @@ function drawVillageHall(paint) {
   // The taller tower covers the small one.
   panel(paint, -21, -113, 42, 51, 4, "#f0d29a");
   panel(paint, -24, -68, 48, 7, 2, "#c67e49", ink, 2);
-  ellipse(paint, 0, -90, 13, 13, ink); ellipse(paint, 0, -90, 10.5, 10.5, "#fff2cf");
+  ellipse(paint, 0, -90, 13, 13, ink); ellipse(paint, 0, -90, 10.5, 10.5, grand ? "#f8d978" : "#fff2cf");
   line(paint, "#795039", 2.4, [[0, -98], [0, -90], [6, -86]]);
   line(paint, ink, 3, [[0, -130], [0, -149]]);
   outlined(paint, "#f2c542", [[0, -149], [24, -145], [18, -139], [24, -133], [0, -136]], 2);
-  outlined(paint, "#c8523e", [[-28, -110], [0, -136], [28, -110]], 2.6);
-  line(paint, "#f39465", 3, [[-18, -114.5], [-1, -130]]);
+  outlined(paint, grand ? "#4c79a8" : "#c8523e", [[-28, -110], [0, -136], [28, -110]], 2.6);
+  line(paint, grand ? "#7fa6cc" : "#f39465", 3, [[-18, -114.5], [-1, -130]]);
+  if (grand) for (const side of [-1, 1]) outlined(paint, "#4c79a8", [[side * 15 - 6, -47], [side * 15 + 6, -47], [side * 15 + 6, -29], [side * 15, -24], [side * 15 - 6, -29]], 2);
 }
 function drawDen(paint) {
   ellipse(paint, 0, 4, 76, 13, "#34432855");
@@ -9552,7 +9577,7 @@ const inView = index => index.within(camera.x - KEEP_REACH, camera.y - KEEP_REAC
 const scenerySprites = new Map();
 const COUNTRY_ART = new Set(["tree", "crate", "barrel", "cart", "empty cart", "ore vein", "mined vein", "forge", "lit forge", "cage", "open cage"]); // drawn anew in each country
 function artKey(item) {
-  if (!COUNTRY_ART.has(item.kind)) return item.kind + (item.grown ? " grown" : "") + (item.facing ? " " + item.facing : item.side < 0 ? " mirrored" : ""); // a Dock faces the water
+  if (!COUNTRY_ART.has(item.kind)) return item.kind + (item.grown ? " grown " + item.grown : "") + (item.facing ? " " + item.facing : item.side < 0 ? " mirrored" : ""); // a Dock faces the water
   const country = countryOf(item);
   return `${item.kind} ${country} ${item.kind === "tree" ? leafOf(item, leavesIn(country)) : ""}`;
 }
@@ -9761,7 +9786,7 @@ function paintScenery(paint, item) {
     case "cage": case "open cage": drawCage(paint, item.kind === "open cage"); break;
     case "cart": case "empty cart": drawCart(paint, item.kind === "empty cart"); break;
     case "ore vein": case "mined vein": drawOreVein(paint, item.kind === "mined vein"); break;
-    case "hall": if (item.grown) drawVillageHall(paint); else drawBuilding(paint, "hall"); break;
+    case "hall": if (item.grown) drawVillageHall(paint, item.grown > 1); else drawBuilding(paint, "hall"); break;
     case "outpost": drawOutpost(paint); break;
     case "cottage": drawBuilding(paint, "cottage"); break;
     case "garden": drawGarden(paint); break;
@@ -10479,7 +10504,7 @@ function showBuildings() {
     const price = document.createElement("span"); price.className = "cost";
     showCost(price, building.cost);
     info.append(name, description, price); button.append(illustration, info);
-    button.addEventListener("click", () => isLocked(building) ? showNotice(`Grow into a ${GROWTH.name} first. Tap your town hall.`) : startPlacement(building));
+    button.addEventListener("click", () => isLocked(building) ? showNotice(`Grow into a ${GROWTH[0].name} first. Tap your town hall.`) : startPlacement(building));
     const card = document.createElement("div"); card.className = "build-card-wrap"; card.dataset.building = building.name;
     const more = document.createElement("button");
     more.type = "button"; more.className = "build-info-button";
@@ -10502,7 +10527,7 @@ function drawBuildingLocks() {
   for (const building of buildings.filter(({ kind }) => STAGE_BUILDINGS.includes(kind))) {
     const card = buildingOptions.querySelector(`[data-building="${building.name}"]`), locked = isLocked(building);
     card.classList.toggle("locked", locked);
-    card.querySelector(".build-description").textContent = locked ? `Needs a ${GROWTH.name}` : buildingInfo[building.kind].description;
+    card.querySelector(".build-description").textContent = locked ? `Needs a ${GROWTH[0].name}` : buildingInfo[building.kind].description;
   }
 }
 document.querySelector("#build-close").addEventListener("click", () => closeBuild(true));
@@ -10521,7 +10546,7 @@ for (const [id, menu] of [["#warriors-shortcut", "train"], ["#warriors-role", "t
 document.querySelector("#upgrades-shortcut").addEventListener("click", () => {
   if (ruler) toggleUpgrades();
 });
-document.querySelector("#barracks-build").addEventListener("click", () => canGrow() ? openVillageDialog() : toggleBuild());
+document.querySelector("#barracks-build").addEventListener("click", () => isCamp() ? openVillageDialog() : toggleBuild());
 orderButton.addEventListener("click", () => orderHarvest());
 cottageButton.addEventListener("click", () => { closeVillageDialog(); startPlacement(cottage); });
 drawBuildingPicture(cottageButton.querySelector("canvas"), cottage);
@@ -12277,7 +12302,7 @@ function restoreVillage(save) {
   // Villages saved before the sieges skip the one whose camps fell long ago.
   Object.assign(raid, PLUS && save.raid?.fought === undefined ? { fought: mainCamps.filter(camp => camp.cleared).length > SIEGES[0].after ? 1 : 0 } : save.raid);
   Object.assign(warbands, save.warbands);
-  town.stage = save.stage ?? 1;
+  town.stage = Math.min(save.stage ?? 1, GROWTH.length);
   dressHall();
   for (const animal of save.prey ?? []) if (animal.kind in PREY) addPrey(animal.kind, animal);
   for (const perk of save.perks ?? []) if (perk in PERKS) perks.add(perk);
