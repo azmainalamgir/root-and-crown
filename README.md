@@ -96,9 +96,7 @@ The high overhead view uses broad roof planes and short front walls. Every chara
 
 ## The land
 
-The map is 10,080 by 6,880 pixels and ends in woods too thick to pass. The town hall sits near one of the four corners, a different one from game to game (`AWAY` in `game.js` is the way to the opposite corner), and the badger stronghold waits near the opposite one, about 40 seconds' walk away. The area around the town hall (`HOME`) keeps its town hall, campfire and home bridge. The river runs on either side (`MIRRORED`), and its bends, the trees and rocks, the first farm, the first rat camp, the boar and the bear's den differ from game to game (`starts`). The last three always lie about as far from the town hall as each other, in directions of their own. Villages saved before that keep the start that every game used to share (`VARIED_HOME`). Villages saved before the corner start keep the 12,600 by 8,600 map they grew on, with the town hall in the middle (`OLD_LAYOUT`). All of it is grown from `GAME_NUMBER`, which is random for each game: open meadow, woods rich in trees, and hills rich in rocks. Add `?map=123` to the address to grow the same land every time.
-
-Each map is one of four types (`MAP_TYPES`, saved as `land`): a river valley, lake country, where streams widen into lakes between their bridges, open plains, with few trees and one stream less, or deep forest. A player's first village lies in a river valley, and a new village never gets the type that the last one had. The King picker names the land. On a test map, `&land=lakes` picks the type.
+The map is 10,080 by 6,880 pixels and ends in woods too thick to pass. The town hall sits near one of the four corners, a different one from game to game (`AWAY` in `game.js` is the way to the opposite corner), and the badger stronghold waits near the opposite one, about 40 seconds' walk away. The area around the town hall (`HOME`) is the same in every game. Villages saved before the corner start keep the 12,600 by 8,600 map they grew on, with the town hall in the middle (`OLD_LAYOUT`). Everything beyond it is grown from `GAME_NUMBER`, which is random for each game: open meadow, woods rich in trees, and hills rich in rocks. Add `?map=123` to the address to grow the same land every time.
 
 `LANDS` sets each kind of land's color and how much grows there, and `WORLD` sets the size. Positions north or west of the home area are negative, so compare against `WORLD.left` and `WORLD.top`, not 0.
 
@@ -183,13 +181,13 @@ Enemies get stronger with distance from the town hall. Everything within 1,200 p
 
 ### Enemy settlements
 
-Seven settlements can be raided. They are listed in `settlements` in `game.js`. The first rat camp is about 735 pixels from the town hall, in a direction that changes from game to game. The other four fan out toward the three far corners, each near its `spot`, which is a share of the way across and down to the far edges. The raccoon villages swap sides in some games, and the smaller one is always the shorter walk. Villages lie at least 2,910 pixels from the stronghold (`STRONGHOLD_SPACING`), and the other far camps at least 2,080 apart (`FAR_CAMP_SPACING`).
+Seven settlements can be raided. They are listed in `settlements` in `game.js`. The first rat camp is always south of the town hall. The other four fan out toward the three far corners, each near its `spot`, which is a share of the way across and down to the far edges. The raccoon villages swap sides in some games, and the smaller one is always the shorter walk. Villages lie at least 2,910 pixels from the stronghold (`STRONGHOLD_SPACING`), and the other far camps at least 2,080 apart (`FAR_CAMP_SPACING`).
 
 The two small camps are stepping stones. In New game plus each holds 20 iron and gives no perk. Each has a `stop`: the camp it comes before, and how near and far from it it may lie. `placeStop` puts it on the way there (`wayOverBridges`). A saved village keeps its small camps. One saved before they existed gets those that still lie ahead, where there is room.
 
 | Settlement | Place | Level | Defenders | Loot: food, wood, stone, iron |
 | --- | --- | --- | --- | --- |
-| Rat camp | Near home | 1 | 3 rats, one a slinger | 60, 60, 30, 25 |
+| Rat camp | South of home | 1 | 3 rats, one a slinger | 60, 60, 30, 25 |
 | Rat camp | On the way out, about 15 seconds from home | 2 | 11 rats, 8 of them in tents, 3 of those slingers | 80, 120, 60, 25 |
 | Raccoon camp | On the way to a raccoon village, about 14 seconds | 3 | 7 raccoons, 4 of them in tents, with 1 trapper and 1 archer | 60, 80, 40, 10 |
 | Raccoon village | Toward one side corner, about 24 seconds | 3 | A chieftain and 14 raccoons, 6 of them in tents and one a trapper | 120, 200, 100, 50 |
@@ -261,7 +259,11 @@ Wins and the best time are recorded for each King in this browser under `root-an
 
 Any recorded win opens **New game plus**, a switch in the choice of King. The village then stands in the middle of autumn woods (`PLUS`, saved as `layout: "middle"`) with the main settlements in the corners around it, each about a tenth larger. Rats, raccoons and badgers have a fifth more health, and 2, 4 and 6 more attack. Animal packs keep 1,100 pixels apart beside the ways from home and from camp to camp, and 8 more heaps of crates, all with iron, lie beside the ways from home (`HOME_HEAPS`). Wins are recorded apart from the normal game. For testing, add `&plus=1` to a `?map=` address.
 
-The nearest standing main camp attacks the village while the King is more than 1,800 pixels from its campfire (`RAID_KING_AWAY`), so the towers and warriors he leaves there have to hold. It attacks once at most until he comes home, never as he fights, not before 8 minutes and at least 4 minutes apart (`RAID_FIRST`, `RAID_EVERY`). There is a 15-second warning, never more than 6 raiders, and a banner says how it went. Clearing a camp brings a 3-minute lull. Raiders hit buildings for a flat 5. A broken building stops working until a villager repairs it for half its wood, which happens by itself after the attack. Nothing is lost for good, and docks are left alone. **Towers** (4 at most) shoot raiders. Warriors on **home guard**, set for each kind in Warriors > Train, stay behind to defend.
+Two **sieges** hit the village (`SIEGES`), once two and once four main camps are cleared. The weakest camp still standing sends them: 12 raiders from one side, then 24 with a chieftain from two. Each is announced 3 minutes ahead with a banner and a card that shows who is coming, counts down, and then counts the raiders left. No special event starts meanwhile. Raiders go in bands, each for its own building, and hit it for a flat 5. A broken building stops working until a villager repairs it for half its wood, which happens by itself afterwards. They leave after breaking 6 buildings or running out of time. Beating them all wins food, supplies and iron. Nothing is lost for good, and docks are left alone. **Towers** (4 at most) shoot raiders. Warriors on **home guard**, set for each kind in Warriors > Train, stay behind to defend. A siege under way when the game is closed starts over a minute ahead.
+
+A camp can't be worn down by shooting and running: each time the King draws his squad out of a fight, up to 3 of the fighters beaten since the last time are back (`REGROUPS`). Falling back after losing half the squad keeps what was won.
+
+In both modes, once the tutorial is over, a message suggests another farm when food has run short and every farm has its villager.
 
 Each main camp cleared before the stronghold gives a **perk** for this village only (`PERKS`): rat camps offer militia, sturdy walls or watchful towers, and raccoon villages offer thorned armor, piercing arrows or first strike. The choice waits until the fight is over.
 
