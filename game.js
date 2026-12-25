@@ -72,7 +72,7 @@ const BUILDING_SCALE = 1.2;
 const rulers = {
   stag: { name: "Stag King", boost: "Gathering speed", shortBoost: "speed", gear: ["Mossy antlers", "Leafy antlers", "Golden antlers"], effect: "Villagers chop, mine, farm and walk faster.", gathering: [1.05, 1.08, 1.1], health: 200 },
   wolf: { name: "Wolf King", boost: "Warrior attack", shortBoost: "attack", gear: ["Tattered banner", "Pack banner", "Royal banner"], effect: "Swordsmen and archers hit harder.", might: [1.05, 1.08, 1.1], health: 220 },
-  owl: { name: "Owl King", boost: "Flight range", gear: ["Downy feathers", "Swift feathers", "Golden feathers"], effect: "Better feathers fly farther and need less rest.", range: [850, 1100, null], cooldown: [10, 5, 0], health: 160 },
+  owl: { name: "Owl King", boost: "Flight range", gear: ["Downy feathers", "Swift feathers", "Golden feathers"], effect: "Range is how far he can fly from takeoff. Better feathers shorten or remove the wait after landing.", range: [850, 1100, null], cooldown: [10, 5, 0], health: 160 },
 };
 const deliveryPoint = [townHall.x, townHall.y + 35];
 let villageTime = 0;
@@ -615,14 +615,14 @@ let villageAlertTimeout;
 function closeVillageAlert() {
   clearTimeout(villageAlertTimeout);
   villageAlert.hidden = true;
-  document.querySelector("#idle-count").classList.remove("needs-attention");
+  document.querySelector("#idle-role").classList.remove("needs-attention");
 }
 function showVillageAlert(title, message) {
   clearTimeout(villageAlertTimeout);
   document.querySelector("#village-alert-title").textContent = title;
   document.querySelector("#village-alert-text").textContent = message;
   villageAlert.hidden = false;
-  document.querySelector("#idle-count").classList.add("needs-attention");
+  document.querySelector("#idle-role").classList.add("needs-attention");
   villageAlertTimeout = setTimeout(closeVillageAlert, 15000);
 }
 document.querySelector("#close-village-alert").addEventListener("click", closeVillageAlert);
@@ -1726,6 +1726,17 @@ function drawPortrait(icon, kind, assignment) {
   paint.scale(density * (royal ? .8 : 1), density * (royal ? .8 : 1));
   drawAnimal(paint, { kind, assignment, facing: 1, step: 0 });
 }
+// Small fox portraits stand in for a head count. Beyond the limit, the number beside them tells the rest.
+function showFaces(holder, count, limit) {
+  const shown = Math.min(count, limit);
+  while (holder.children.length > shown) holder.lastChild.remove();
+  while (holder.children.length < shown) {
+    const face = document.createElement("canvas");
+    drawPortrait(face, "fox");
+    holder.append(face);
+  }
+}
+
 function setHelp(open) {
   if (open) { clearInput(); closeVillageDialog(); }
   if (!open && help.contains(document.activeElement)) helpToggle.focus();
@@ -2898,7 +2909,7 @@ function updateJobs() {
   if (villageTime < nextJobCheck) return;
   nextJobCheck = villageTime + 1;
   suggestFarm();
-  if (!openingProgress.assignedWood && !openingProgress.tappedTree && villageTime < FIRST_ORDER_WAIT) return;
+  if (!openingProgress.assignedWood && !openingProgress.tappedTree && villageTime < FIRST_ORDER_WAIT || !quickAssign.hidden) return;
   const settled = fox => fox !== selectedFox && !fox.militia && !fox.pendingOrder && !fox.load && fox.task?.type !== "build" &&
     !(fox.task?.type === "extract" && (fox.task.target.queued || fox.task.readyAt !== null));
   for (const fox of workers) {
@@ -3300,7 +3311,7 @@ function refreshBarracks() {
   document.querySelector("#king-stats").hidden = shownWarrior !== "king";
   const owlRecovery = king.kind === "owl" ? flyCooldown() : null;
   document.querySelector("#king-effect").textContent = ruler.effect +
-    (owlRecovery === null ? "" : owlRecovery ? ` He rests ${owlRecovery} seconds after landing.` : " He never rests.");
+    (owlRecovery === null ? "" : owlRecovery ? ` Grounded cooldown: ${owlRecovery} seconds.` : " No cooldown after landing.");
   document.querySelector("#king-health").textContent = ruler.health;
   document.querySelector("#king-boost").textContent = boostText(upgrades.king.emblem.tool);
   document.querySelector("#king-boost-name").textContent = ruler.boost;
@@ -3310,50 +3321,67 @@ function refreshBarracks() {
 // The Train menu: what the line waits for, a Train button for each kind, and the line itself. All of it keeps its place.
 function refreshTraining() {
   const setText = (element, text) => { if (element.textContent !== text) element.textContent = text; };
-  const { text, need } = armyStatus(), status = document.querySelector("#army-status"), current = nowTraining();
-  const balancing = villageDialog.classList.contains("full"), left = Math.ceil((current?.readyAt ?? Infinity) - villageTime);
-  refreshSquadSplit();
-  setText(status, balancing ? squadSwitchStatus() : text === "In training" && left > 0 && left < Infinity ? `${text}, ${left}s` : text);
-  status.dataset.need = balancing ? "" : need ?? "";
-  const full = trainingLine().length + trainingOrders.length >= LINE_MOST;
+  const { text, need } = armyStatus(), status = document.querySelector("#army-status");
+  setText(status.lastElementChild, text);
+  status.dataset.need = need ?? "";
+  status.firstElementChild.className = "icon " + ({ food: "food", room: "home", villager: "fox" }[need] ?? "army");
+  const line = trainingLine(), current = nowTraining(), full = line.length + trainingOrders.length >= LINE_MOST;
   for (const card of barracksPanel.querySelectorAll("[data-train]")) {
-    const job = card.dataset.train, waiting = inLine(job), cancel = card.querySelector("[data-cancel]");
+    const job = card.dataset.train;
     setText(card.querySelector("output"), String(countOf(job)));
     card.querySelector("[data-order]").disabled = full;
-    // How many of this kind are in line. A tap takes the last one out.
-    cancel.hidden = !waiting;
-    setText(cancel, "+" + waiting);
-    cancel.setAttribute("aria-label", `${waiting} ${JOB_NAMES[job][waiting === 1 ? 0 : 1]} in line. Cancel one`);
     for (const [name, value] of Object.entries({ health: healthOf(job), attack: Math.round(attackOf(job)), defense: defenseOf(job) }))
       setText(card.querySelector(`[data-stat="${name}"]`), String(value));
   }
+  const first = document.querySelector("#training-now");
+  first.hidden = !current;
+  document.querySelector("#training-empty").hidden = Boolean(current) || trainingOrders.length > 0;
+  if (current) {
+    const left = Math.max(0, (current.readyAt ?? Infinity) - villageTime), face = first.querySelector("canvas");
+    if (face.dataset.job !== current.job) { face.dataset.job = current.job; drawPortrait(face, "fox", current.job); }
+    setText(first.querySelector("small"), left < Infinity ? `${Math.ceil(left)}s` : "Next");
+    first.querySelector("i").style.width = left < Infinity ? (1 - left / TRAIN_SECONDS) * 100 + "%" : 0;
+    first.setAttribute("aria-label", `${capitalized(current.job)} in training. Cancel`);
+  }
+  for (const chip of barracksPanel.querySelectorAll("[data-cancel]")) {
+    const job = chip.dataset.cancel, count = inLine(job) - (current?.job === job);
+    chip.hidden = !count;
+    setText(chip.querySelector("b"), String(count));
+    chip.setAttribute("aria-label", `${count} more ${JOB_NAMES[job][count === 1 ? 0 : 1]} in line. Cancel one`);
+  }
+  refreshSquadSplit();
 }
-// The same rows either train warriors or, behind "Balance squad", switch them between kinds. That view adds their strength and the home guard.
+// The small menu holds what is used most. The full one adds the balance of the squad, everyone's strength and the home guard.
 function showFullTrain(full) {
   villageDialog.classList.toggle("full", full);
   const button = document.querySelector("#train-full");
-  button.querySelector("span").textContent = full ? "Back to training" : "Balance squad";
+  button.querySelector("span").textContent = full ? "Show less" : "Full menu";
   button.setAttribute("aria-expanded", String(full));
   document.querySelector("#train-more").hidden = !full;
   if (full) clearInput();
   clearSpare();
 }
-// A − sets a warrior aside, and a + gives one of those its kind, or takes one from the largest other kind when none is set aside.
-// That is only a mark in this menu: until a + changes them, warriors keep their kind, and closing the menu clears the marks.
+// A bar split between the kinds of warriors in exact proportion, with a − and a + for each kind below it. A − moves a warrior to the
+// gray part of the bar, and a + gives a gray one its kind, or takes one from the largest other kind when none is gray. Gray is
+// only a mark in this menu: until a + changes them, warriors keep their kind, and closing the menu clears the marks.
 const spare = Object.fromEntries(WARRIOR_JOBS.map(job => [job, 0]));
 const spareCount = () => Object.values(spare).reduce((sum, count) => sum + count, 0);
 function clearSpare() { for (const job of WARRIOR_JOBS) spare[job] = 0; }
 function refreshSquadSplit() {
-  const counts = Object.fromEntries(WARRIOR_JOBS.map(job => [job, countOf(job)])), cards = barracksPanel.querySelector(".train-cards");
-  for (const job of WARRIOR_JOBS) {
-    spare[job] = inFight() ? 0 : Math.min(spare[job], counts[job]); // some may have fallen
-    const shown = counts[job] - spare[job];
-    cards.querySelector(`[data-split-count="${job}"]`).textContent = shown;
-    cards.querySelector(`[data-free="${job}"]`).disabled = !shown || inFight();
-    cards.querySelector(`[data-switch="${job}"]`).disabled = inFight() || !spare[job] && !counts[giverTo(job)];
+  const counts = Object.fromEntries(WARRIOR_JOBS.map(job => [job, countOf(job)])), split = document.querySelector("#squad-split");
+  for (const job of WARRIOR_JOBS) spare[job] = inFight() ? 0 : Math.min(spare[job], counts[job]); // some may have fallen
+  const free = spareCount();
+  document.querySelector("#squad-free").textContent = inFight() ? "Not during a fight" : free ? `${free} to place` : "Switching is free";
+  for (const [job, count] of [...Object.entries(counts), ["free", free]]) {
+    const part = split.querySelector(`[data-split="${job}"]`), shown = count - (spare[job] ?? 0);
+    part.hidden = !shown;
+    part.style.flexGrow = shown;
+    if (job === "free") continue;
+    split.querySelector(`[data-split-count="${job}"]`).textContent = shown;
+    split.querySelector(`[data-free="${job}"]`).disabled = !shown || inFight();
+    split.querySelector(`[data-switch="${job}"]`).disabled = inFight() || !spare[job] && !counts[giverTo(job)];
   }
 }
-const squadSwitchStatus = () => inFight() ? "Not during a fight" : spareCount() ? `${spareCount()} to place` : "Switching is free";
 function freeWarrior(job) {
   if (inFight() || countOf(job) <= spare[job]) return;
   spare[job]++;
@@ -3557,7 +3585,7 @@ function orderWarrior(job) {
 // The last one of that kind leaves the line. Food already paid comes back.
 function cancelOrder(job) {
   const index = trainingOrders.lastIndexOf(job), current = nowTraining();
-  if (index < 0) { cancelTraining(trainingLine().findLast(entry => entry.job === job && entry !== current) ?? (current?.job === job ? current : undefined)); return; }
+  if (index < 0) { cancelTraining(trainingLine().findLast(entry => entry.job === job && entry !== current)); return; }
   trainingOrders.splice(index, 1);
   army.nextCheck = 0;
   document.querySelector("#training-status").textContent = "Training canceled";
@@ -3645,13 +3673,12 @@ function refreshUpgradeTray() {
     drawTool(tile.querySelector("canvas"), job, part, tool);
     tile.querySelector("small").textContent = gain;
     showCost(tile.querySelector(".cost"), cost);
-    tile.classList.toggle("fresh", fresh);
+    tile.classList.toggle("new-tool", fresh && open);
     tile.classList.toggle("unknown", unknown);
     tile.disabled = !open;
     const missing = missingSupplies(cost);
     tile.setAttribute("aria-label", `${title}, ${gain}` + (Object.keys(cost).length ? `, ${costLabel(cost)}` : "") + (missing.length ? `. Needs ${missing.join(", ")}` : ""));
   });
-  upgradeTray.classList.toggle("unlearned", !learned.spearman);
   const badge = document.querySelector("#upgrades-ready"), count = hasBarracks() ? ready : 0;
   badge.hidden = !count;
   if (badge.textContent !== String(count)) badge.textContent = count;
@@ -3659,7 +3686,7 @@ function refreshUpgradeTray() {
 function openUpgradeTray() {
   if (!hasBarracks()) { openBarracks("upgrades"); return; }
   if (inFight()) { refuse("Finish the fight first"); return; }
-  clearInput(); setHelp(false); closeBuild(); closeVillageDialog();
+  clearInput(); setHelp(false); closeBuild(); closeVillageDialog(); closeQuickAssign();
   upgradeTray.hidden = false;
   trayCheckAt = 0;
   refreshUpgradeTray();
@@ -6724,34 +6751,72 @@ function useBoat() {
 boatButton.addEventListener("click", useBoat);
 sailHomeButton.addEventListener("click", () => { boat.sailingHome = !boat.sailingHome; });
 
-// The bottom buttons carry the counts: everyone and the room there is, idle villagers in gold, and warriors. While someone is on
-// the way, a bar along the button fills until they are ready.
-function refreshCounts(counts) {
-  const setText = (element, text) => { if (element.textContent !== text) element.textContent = text; };
-  const idle = document.querySelector("#idle-count");
-  idle.hidden = !counts.idle;
-  setText(idle, String(counts.idle));
-  setText(document.querySelector("#warrior-count"), String(counts.warriors));
-  const describe = (selector, label, progress) => {
-    const button = document.querySelector(selector);
+// The row under the supplies counts foxes by role. Each count opens the menu that manages it.
+const idleRole = document.querySelector("#idle-role");
+const quickAssign = document.querySelector("#quick-assign");
+const squadOf = job => workers.filter(fox => fox.assignment === job && !fox.guard).length;
+function refreshRoles(counts) {
+  for (const [role, count] of Object.entries(counts)) {
+    const element = document.querySelector(`[data-count="${role}"]`);
+    const coming = role === "training" || role === "recruits", text = coming ? "+" + count : String(count);
+    if (coming) element.hidden = !count;
+    if (element.textContent !== text) element.textContent = text;
+  }
+  const describe = (role, label, progress) => {
+    const button = document.querySelector(role);
     if (button.getAttribute("aria-label") !== label) button.setAttribute("aria-label", label);
+    // The bar along the bottom of the button fills until the next one is ready.
     button.classList.toggle("filling", progress !== null);
     if (progress !== null) button.style.setProperty("--filled", progress);
   };
   const ends = Math.min(...constructionSites.map(site => site.trainingQueue?.[0]?.readyAt ?? Infinity));
-  describe("#village-shortcut", `Villagers, ${resources.population} of ${resources.capacity}` + (counts.idle ? `, ${counts.idle} idle` : "") +
-    (counts.recruits ? `, ${counts.recruits} on the way` : ""), counts.recruits ? recruitProgress() : null);
-  describe("#warriors-shortcut", `Train, ${counts.warriors} warriors` + (counts.training ? `, ${counts.training} in training` : ""),
+  const room = document.querySelector("#population").closest("div");
+  room.classList.toggle("filling", counts.recruits > 0);
+  if (counts.recruits) room.style.setProperty("--filled", recruitProgress());
+  describe("#warriors-role", `Warriors ${counts.warriors}` + (counts.training ? `, ${counts.training} in training` : ""),
     counts.training ? clamp(1 - (ends - villageTime) / TRAIN_SECONDS, 0, 1) : null);
+  idleRole.disabled = !counts.idle;
+  if (!counts.idle) closeQuickAssign();
 }
-// One order shows at a time: Retreat in a fight, Follow while the squad does something else, and Defend near a campfire.
-function refreshSquadOrders(warriors) {
-  const fire = nearestFire(king), away = Math.hypot(king.x - fire.x, king.y - fire.y) > GUARD_RANGE;
-  const next = ["retreat", "defend"].includes(combat.order) ? "follow" : inFight() ? "retreat" : away ? null : "defend";
-  document.querySelector(".squad-actions").hidden = !warriors || !next;
-  actionStack.classList.toggle("with-squad", warriors > 0);
-  for (const button of document.querySelectorAll("[data-squad]")) button.hidden = button.dataset.squad !== next;
+// The bar under the roles splits the squad by kind, each part with its count and the weapon it carries now. A tap opens Train.
+// These are only the ones who follow the King. The home guard has its own part at the end, with a house.
+const squadCount = document.querySelector("#squad-count");
+function refreshSquadCount(counts) {
+  const home = homeGuard().length, homePart = squadCount.querySelector('[data-part="home"]');
+  squadCount.hidden = !home && !Object.values(counts).some(Boolean);
+  if (squadCount.hidden) return;
+  homePart.hidden = !home;
+  if (homePart.textContent !== String(home)) homePart.querySelector("b").textContent = home;
+  for (const [job, count] of Object.entries(counts)) {
+    const part = squadCount.querySelector(`[data-part="${job}"]`), number = part.querySelector("b"), icon = part.querySelector("canvas");
+    const tool = String(upgrades[job].weapon.tool), text = String(count);
+    part.hidden = !count;
+    part.style.flexGrow = Math.max(count, 1);
+    if (number.textContent !== text) number.textContent = text;
+    if (icon.dataset.tool !== tool) { icon.dataset.tool = tool; drawTool(icon, job, "weapon", Number(tool)); }
+  }
+  const label = "Warriors: " + WARRIOR_JOBS.filter(job => counts[job]).map(job => warriorCount(job, counts[job])).concat(home ? home + " at home" : []).join(", ");
+  if (squadCount.getAttribute("aria-label") !== label) squadCount.setAttribute("aria-label", label);
 }
+function closeQuickAssign() {
+  quickAssign.hidden = true;
+  idleRole.setAttribute("aria-expanded", "false");
+}
+idleRole.addEventListener("click", () => {
+  if (!ruler) return;
+  const opening = quickAssign.hidden;
+  closeVillageDialog(); setHelp(false);
+  if (!buildMenu.hidden) closeBuild();
+  quickAssign.hidden = !opening;
+  idleRole.setAttribute("aria-expanded", String(opening));
+});
+// Stays open while foxes are still idle, so several can be assigned in a row.
+for (const button of quickAssign.querySelectorAll("[data-quick-job]")) {
+  button.addEventListener("click", () => changeStaffing(button.dataset.quickJob, 1));
+}
+document.addEventListener("pointerdown", event => {
+  if (!quickAssign.contains(event.target) && !idleRole.contains(event.target)) closeQuickAssign();
+});
 
 let guideCheckAt = 0;
 function update(dt) {
@@ -6781,13 +6846,16 @@ function update(dt) {
     else counts.workers++;
   }
   counts.training += trainingOrders.length;
-  refreshCounts(counts);
+  refreshRoles(counts);
   if (villageTime >= guideCheckAt) {
     guideCheckAt = villageTime + .25;
     refreshOpeningGuide();
     noticeFloats();
   }
-  refreshSquadOrders(counts.warriors);
+  document.querySelector(".squad-actions").hidden = !counts.warriors;
+  refreshSquadCount(Object.fromEntries(WARRIOR_JOBS.map(job => [job, squadOf(job)])));
+  // Defend can be given near the town hall, and stays in view while it is the current order.
+  defendButton.hidden = combat.order !== "defend" && Math.hypot(king.x - nearestFire(king).x, king.y - nearestFire(king).y) > GUARD_RANGE;
 
   updateWorkers(dt);
   updateArmy();
@@ -7067,7 +7135,7 @@ function recruitmentSpot() {
 
 function villageRoom() {
   const room = Math.max(0, resources.capacity - resources.population);
-  return room ? `Room for ${room} more` : "No room left";
+  return `${resources.population} villagers · ` + (room ? `room for ${room} more` : "no room left");
 }
 function refreshRecruitment() {
   const full = resources.population + recruitment.length >= resources.capacity;
@@ -7085,14 +7153,19 @@ function refreshRecruitment() {
 }
 // How far along the next villager is, from 0 to 1. One who has nowhere to stand yet waits at 1.
 const recruitProgress = () => clamp(1 - (nextRecruitAt() - villageTime) / RECRUIT_SECONDS, 0, 1);
-// Under "New villager": when the next one is ready. Beside it, how many are on the way; a tap there cancels one.
+// The next villager with their progress, then how many come after, like the line for training. A tap cancels one.
 function refreshRecruitQueue() {
-  const time = document.querySelector("#recruit-time"), cancel = document.querySelector("#cancel-recruit"), count = recruitment.length;
-  const left = Math.ceil(nextRecruitAt() - villageTime), label = !count ? "" : left > 0 ? `Ready in ${left}s` : "Arriving";
+  const list = document.querySelector("#recruit-list"), more = list.lastElementChild;
+  list.hidden = !recruitment.length;
+  document.querySelector("#recruit-empty").hidden = recruitment.length > 0;
+  if (!recruitment.length) return;
+  const left = Math.ceil(nextRecruitAt() - villageTime), label = left > 0 ? `Ready in ${left}s` : "Arriving";
+  const time = list.querySelector("small");
   if (time.textContent !== label) time.textContent = label;
-  cancel.hidden = !count;
-  if (cancel.textContent !== "+" + count) cancel.textContent = "+" + count;
-  cancel.setAttribute("aria-label", `${count} on the way. Cancel one`);
+  list.querySelector("i > i").style.width = recruitProgress() * 100 + "%";
+  more.hidden = recruitment.length < 2;
+  more.querySelector("b").textContent = recruitment.length - 1;
+  more.firstElementChild.setAttribute("aria-label", `${recruitment.length - 1} more on the way. Cancel one`);
 }
 function cancelRecruit(recruit) {
   if (!recruitment.includes(recruit)) return;
@@ -7140,18 +7213,39 @@ function workerActivity(fox) {
 function refreshStaffing() {
   const counts = { wood: 0, stone: 0, food: 0, idle: 0, training: 0, swordsman: 0, spearman: 0, archer: 0 };
   for (const fox of workers) counts[fox.assignment]++;
+  const roster = workers.map(fox => {
+    const assignment = assignmentNames[fox.assignment];
+    const job = ["wood", "stone", "food"].includes(fox.assignment) ? assignment + " worker" : assignment;
+    return { label: fox.name + " · " + job + (fox.auto ? " (auto)" : ""), activity: workerActivity(fox) };
+  });
   const farms = completedFarms();
   const farmed = farms.filter(staffOf).length;
-  const snapshot = JSON.stringify([counts, farmed, farms.length, ["wood", "stone", "food"].map(job => canTakeJob(job))]);
+  const snapshot = JSON.stringify([roster, farmed, farms.length]); // the roster also says who picked their own job
   if (snapshot === staffSnapshot) return;
   staffSnapshot = snapshot;
+  showFaces(document.querySelector("#idle-faces"), counts.idle, 3);
+  const auto = workers.filter(fox => fox.auto).length;
+  document.querySelector("#idle-summary").textContent = counts.idle
+    ? `${counts.idle} idle, about to pick a job`
+    : auto ? `${auto} picked their own job` : "All have the job you gave";
   for (const row of villageDialog.querySelectorAll("[data-staff]")) {
     const count = counts[row.dataset.staff];
     row.querySelector("output").textContent = count;
+    showFaces(row.querySelector(".faces"), count, 4);
     row.querySelector('[data-change="-1"]').disabled = count === 0;
     row.querySelector('[data-change="1"]').disabled = !canTakeJob(row.dataset.staff);
   }
   document.querySelector("#farm-staffing").textContent = `${farmed} of ${farms.length} ${farms.length === 1 ? "farm" : "farms"}`;
+  const list = document.querySelector("#staffing-roster");
+  list.replaceChildren(...roster.map(({ label, activity }) => {
+    const item = document.createElement("li");
+    const job = document.createElement("strong");
+    const status = document.createElement("span");
+    job.textContent = label;
+    status.textContent = activity;
+    item.append(job, status);
+    return item;
+  }));
 }
 
 // Explain a job that has no work instead of sending a fox to stand around.
@@ -9583,14 +9677,15 @@ document.querySelector("#build-close").addEventListener("click", () => closeBuil
 showBuildings();
 drawBuildingPicture(document.querySelector("#barracks-picture"), buildings.find(item => item.kind === "barracks"));
 buildToggle.addEventListener("click", toggleBuild);
-document.querySelector("#village-shortcut").addEventListener("click", () => {
+for (const id of ["#village-shortcut", "#workers-role"]) document.querySelector(id).addEventListener("click", () => {
   if (!ruler) return;
   if (villageDialog.open && !villagersPanel.hidden && !selectedFox) closeVillageDialog(); else openVillageDialog();
 });
-document.querySelector("#warriors-shortcut").addEventListener("click", () => {
-  if (!ruler) return;
-  if (shownMenu() === "train") closeVillageDialog(); else openBarracks();
-});
+for (const [id, menu] of [["#warriors-shortcut", "train"], ["#warriors-role", "train"], ["#squad-count", "train"]])
+  document.querySelector(id).addEventListener("click", () => {
+    if (!ruler) return;
+    if (shownMenu() === menu) closeVillageDialog(); else openBarracks(menu);
+  });
 document.querySelector("#upgrades-shortcut").addEventListener("click", () => {
   if (!ruler) return;
   if (shownMenu() === "upgrades") closeVillageDialog(); else toggleUpgradeTray();
@@ -9601,16 +9696,22 @@ hallButton.addEventListener("click", () => {
 });
 orderButton.addEventListener("click", () => orderHarvest());
 recruitButton.addEventListener("click", recruitFox);
-drawPortrait(document.querySelector("#recruit-face"), "fox", "idle");
+for (const face of document.querySelectorAll("#recruit-list canvas")) drawPortrait(face, "fox", "idle");
+document.querySelector("#recruit-list li:first-child button").addEventListener("click", () =>
+  cancelRecruit(recruitment.find(({ readyAt }) => readyAt === nextRecruitAt())));
 // The last one to join leaves first.
-document.querySelector("#cancel-recruit").addEventListener("click", () => cancelRecruit(recruitment.at(-1)));
+document.querySelector("#recruit-list li:last-child button").addEventListener("click", () => cancelRecruit(recruitment.at(-1)));
 barracksButton.addEventListener("click", () => openBarracks());
 
 for (const button of document.querySelectorAll("[data-upgrade]")) {
   button.addEventListener("click", () => buyUpgrade(shownWarrior, button.dataset.upgrade));
 }
 for (const button of document.querySelectorAll("[data-order]")) button.addEventListener("click", () => orderWarrior(button.closest("[data-train]").dataset.train));
-for (const button of document.querySelectorAll("[data-cancel]")) button.addEventListener("click", () => cancelOrder(button.dataset.cancel));
+for (const button of document.querySelectorAll("[data-cancel]")) {
+  button.addEventListener("click", () => cancelOrder(button.dataset.cancel));
+  drawPortrait(button.querySelector("canvas"), "fox", button.dataset.cancel);
+}
+document.querySelector("#training-now").addEventListener("click", () => cancelTraining(nowTraining()));
 document.querySelector("#train-full").addEventListener("click", () => { showFullTrain(!villageDialog.classList.contains("full")); refreshBarracks(); });
 for (const button of document.querySelectorAll("[data-switch]")) button.addEventListener("click", () => switchWarrior(button.dataset.switch));
 for (const button of document.querySelectorAll("[data-free]")) button.addEventListener("click", () => freeWarrior(button.dataset.free));
@@ -9885,7 +9986,8 @@ window.addEventListener("keydown", event => {
   if (key === "h") setHelp(help.hidden);
   if (key === "escape") {
     if (!upgradeTray.hidden) { closeUpgradeTray(); document.querySelector("#upgrades-shortcut").focus(); return; }
-    if (placement || picking || !buildMenu.hidden) closeBuild(true);
+    if (!quickAssign.hidden) { closeQuickAssign(); idleRole.focus(); }
+    else if (placement || picking || !buildMenu.hidden) closeBuild(true);
     else setHelp(false);
   }
 });
