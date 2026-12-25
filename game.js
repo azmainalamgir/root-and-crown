@@ -1625,7 +1625,7 @@ function placeSettlements() {
 }
 // The first rat camp lies outside HOME, a short march from the town hall and on a different side from game to game. With no room it
 // stays at its old place south of the town hall. New game plus keeps it there.
-const FIRST_CAMP_AWAY = [1150, 1450];
+const FIRST_CAMP_AWAY = [1150, 1450], BEAR_CLEAR = 700;
 function placeFirstCamp() {
   if (PLUS || OLD_LAYOUT || loadedVillage) return;
   const camp = mainCamps[0], { x: oldX, y: oldY } = camp, room = camp.radius + CAMP_EDGE;
@@ -1634,8 +1634,9 @@ function placeFirstCamp() {
     const angle = chance(attempt, 0, 140) * Math.PI * 2, away = FIRST_CAMP_AWAY[0] + chance(attempt, 1, 140) * (FIRST_CAMP_AWAY[1] - FIRST_CAMP_AWAY[0]);
     const x = Math.round(townHall.x + Math.cos(angle) * away), y = Math.round(townHall.y + Math.sin(angle) * away);
     if (x < WORLD.left + room || x > WORLD.right - room || y < WORLD.top + room || y > WORLD.bottom - room || !campFits(x, y, camp.radius)) continue;
-    const way = wayOverBridges(clearing, { x, y }).length;
-    if (way && way * WAY_STEP < FIRST_CAMP_AWAY[1] * 1.25) Object.assign(camp, { x, y });
+    // The way there leads well past the bear, which a first squad can't beat.
+    const way = wayOverBridges(clearing, { x, y });
+    if (way.length && way.length * WAY_STEP < FIRST_CAMP_AWAY[1] * 1.25 && way.every(point => Math.hypot(point.x - bearDen.x, point.y - bearDen.y) > BEAR_CLEAR)) Object.assign(camp, { x, y });
   }
   if (camp.x === undefined) Object.assign(camp, { x: oldX, y: oldY });
 }
