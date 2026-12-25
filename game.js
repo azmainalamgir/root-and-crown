@@ -61,11 +61,13 @@ const DOORSTEP = 346; // this close to a drop-off villagers gather whatever is a
 const GATHER_REACH = 1200; // how far from a drop-off villagers look for trees and rocks by themselves
 const WILD_YIELD = 50;
 const HAUL_LIMIT = 15;
-const FARM_YIELD = 1.5; // food in each harvest; the half waits at the farm for the next one
+// Food in each harvest, by farm tool. A fraction waits at the farm for the next one.
+const FARM_YIELD = [1.5, 2, 2.5, 3];
+const farmYield = () => FARM_YIELD[upgrades.king.farm.tool];
 // Homes fill by themselves, one villager at a time for each town hall. The place of a fallen warrior stays empty a while first.
 const ARRIVAL_SECONDS = 15, HALL_ROOM = 5, COTTAGE_ROOM = 4, MOURNING_SECONDS = 45;
-// Every cottage costs more wood than the one before, so the village can't grow without end.
-const COTTAGE_COST = { wood: 100, stone: 20 }, COTTAGE_COST_RISE = 15;
+// Every cottage costs more wood than the one before, and from the sixth on much more, so the village can't grow without end.
+const COTTAGE_COST = { wood: 100, stone: 20 }, COTTAGE_COST_RISE = 15, CHEAP_COTTAGES = 5, LATE_COTTAGE_COST_RISE = 45;
 const FOX_SPEED = 81.07;
 const BRIDGE = { y: 795, halfHeight: 30 };
 const resources = { food: 40, wood: 40, stone: 20, iron: 0, population: 3, capacity: HALL_ROOM };
@@ -905,9 +907,11 @@ const upgrades = {
     weapon: { tool: 0, level: 0, names: ["Short bow", "Hunting bow", "Longbow", "Iron-tipped bow", "Steel-tipped bow"] },
     armor: { tool: 0, level: 0, names: ["Leaf cloak", "Padded jerkin and hood", "Studded leather and hood", "Iron mail and hood", "Steel mail and hood"] },
   },
-  // Each King improves something of his own: antlers, a war banner or flight feathers. There are no small levels.
+  // Each King improves something of his own: antlers, a war banner or flight feathers. His kingdom's farm tools share the tab. There are
+  // no small levels in either.
   king: {
     emblem: { tool: 0, level: 0, levels: 0, get names() { return ruler.gear; } },
+    farm: { tool: 0, level: 0, levels: 0, names: ["Wooden sickle", "Stone sickle", "Bronze sickle", "Iron sickle"] }, // for every farm
   },
 };
 upgrades.spearman.armor = upgrades.swordsman.armor;
@@ -919,6 +923,7 @@ const gearName = (job, part, tool) => {
 const upgradeLevelCosts = [[25, 35, 45], [60, 70, 80], [100, 110, 120], [100, 110, 120], [100, 120, 140]]; // wood
 const upgradeToolCosts = [null, { wood: 100, stone: 40 }, { iron: 10 }, { iron: 20 }, { iron: 40 }];
 const emblemCosts = [null, { wood: 200, stone: 40 }, { wood: 400, stone: 80 }];
+const farmToolCosts = [null, { wood: 200 }, { wood: 500 }, { wood: 1000 }];
 // Plans are won at camps. Steel gear can't be bought, or spearmen learned, before their plan is found. Whoever has steel knows it.
 const STEEL = 4, SPEAR_COST = { wood: 100, iron: 10 };
 const plans = {
@@ -932,7 +937,7 @@ const hasPlan = name => plans[name].camp().cleared ||
   name === "steel" && WARRIOR_JOBS.some(job => Object.values(upgrades[job]).some(({ tool }) => tool === STEEL));
 const learned = { spearman: false };
 const toolLocked = (job, tool) => job !== "king" && tool === STEEL && !hasPlan("steel");
-const toolCost = (job, tool) => (job === "king" ? emblemCosts : upgradeToolCosts)[tool];
+const toolCost = (job, part, tool) => ({ emblem: emblemCosts, farm: farmToolCosts }[part] ?? upgradeToolCosts)[tool];
 const ladderPoints = ({ tool, level }) => tool * UPGRADE_PER_TOOL + level * UPGRADE_PER_LEVEL;
 // The King has upgrades of his own, so he stays at his starting numbers until `upgrades` has a king entry.
 // What the King multiplies: "gathering" or "might" (warrior attack). 1 when he has no such boost.
@@ -1263,7 +1268,8 @@ const buildings = [
 ].map(building => ({ ...building, size: BUILDING_SCALE }));
 const cottage = buildings.find(({ kind }) => kind === "cottage");
 Object.defineProperty(cottage, "cost", { enumerable: true, get() {
-  return { ...COTTAGE_COST, wood: COTTAGE_COST.wood + COTTAGE_COST_RISE * constructionSites.filter(site => site.kind === "cottage").length };
+  const built = constructionSites.filter(site => site.kind === "cottage").length, late = Math.max(0, built - CHEAP_COTTAGES);
+  return { ...COTTAGE_COST, wood: COTTAGE_COST.wood + COTTAGE_COST_RISE * (built - late) + LATE_COTTAGE_COST_RISE * late };
 } });
 
 const landmarks = [
@@ -3257,7 +3263,7 @@ function updateWorkerTask(fox, dt) {
   } else if (villageTime >= (task.target.nextHarvestAt ?? 0)) {
     const { resource, interval } = task.target.production;
     task.target.nextHarvestAt = villageTime + interval / rulerBoost("gathering");
-    const ready = (resource === "food" ? FARM_YIELD : 1) + (task.target.leftOver ?? 0), amount = Math.floor(ready);
+    const ready = (resource === "food" ? farmYield() : 1) + (task.target.leftOver ?? 0), amount = Math.floor(ready);
     task.target.leftOver = ready - amount;
     startDelivery(fox, resource, amount);
   }
@@ -3559,9 +3565,11 @@ function nextUpgrade(job, part) {
   if (level < levels) return { cost: { wood: upgradeLevelCosts[tool][level] }, label: "Improve" };
   if (tool + 1 === names.length) return null;
   const locked = toolLocked(job, tool + 1);
-  return { cost: locked ? {} : toolCost(job, tool + 1), label: gearName(job, part, tool + 1), locked };
+  return { cost: locked ? {} : toolCost(job, part, tool + 1), label: gearName(job, part, tool + 1), locked };
 }
+const farmBoostText = tool => `+${Math.round((FARM_YIELD[tool] / FARM_YIELD[0] - 1) * 100)}%`;
 function upgradeEffect(job, part) {
+  if (part === "farm") return `Farm food ${farmBoostText(upgrades.king.farm.tool)}`;
   if (part === "emblem") return `${ruler.boost} ${boostText(upgrades.king.emblem.tool)}`;
   return part === "weapon" ? `Attack ${Math.round(attackOf(job))}` : `Defense ${defenseOf(job)}`;
 }
@@ -3591,7 +3599,7 @@ function refreshUpgrades() {
   const setText = (element, text) => { if (element.textContent !== text) element.textContent = text; };
   // Each tab says how many upgrades the village can pay for there. A shield that swordsmen and spearmen share counts on both.
   for (const badge of barracksPanel.querySelectorAll("[data-tab-ready]")) {
-    const kind = badge.dataset.tabReady, parts = kind === "king" ? ["emblem"] : kind === "spearman" && !learned.spearman ? ["weapon"] : ["weapon", "armor"];
+    const kind = badge.dataset.tabReady, parts = kind === "king" ? ["emblem", "farm"] : kind === "spearman" && !learned.spearman ? ["weapon"] : ["weapon", "armor"];
     const ready = parts.filter(part => trayOffer(kind, part, "").open).length;
     badge.hidden = !ready;
     setText(badge, String(ready));
@@ -3615,7 +3623,8 @@ function refreshUpgrades() {
     if (!ladder) continue;
     const next = nextUpgrade(job, part), missing = next ? missingSupplies(next.cost) : [];
     const levels = ladder.levels ?? UPGRADE_LEVELS, newTool = Boolean(next) && ladder.level === levels;
-    const after = part === "emblem" ? boostText(Math.min(ladder.tool + 1, ladder.names.length - 1))
+    const last = Math.min(ladder.tool + 1, ladder.names.length - 1);
+    const after = part === "emblem" ? boostText(last) : part === "farm" ? farmBoostText(last)
       : Math.round((part === "weapon" ? attackOf : defenseOf)(job, upgradeGain(ladder)));
     const effect = next ? `${upgradeEffect(job, part).replace(" steps", "")}\u00a0→\u00a0${after}` : upgradeEffect(job, part);
     setText(card.querySelector("strong"), gearName(job, part, ladder.tool).split(" and ")[0]);
@@ -3658,7 +3667,7 @@ function drawToolPath(path, job, part) {
       label.append(...Array.from({ length: UPGRADE_LEVELS }, () => document.createElement("i")));
     }
     step.append(label);
-    if (tool > current && toolCost(job, tool).iron) {
+    if (tool > current && toolCost(job, part, tool).iron) {
       const lock = document.createElement("span");
       lock.className = "icon lock";
       step.append(lock);
@@ -3675,7 +3684,7 @@ function buyUpgrade(job, part) {
   if (job !== "king" && part === "weapon" && ladder.tool > 0) markOpeningProgress("newWeapon");
   updateResourceHud(); refreshBarracks();
   document.querySelector("#training-status").textContent =
-    `${gearName(job, part, ladder.tool)}: ${upgradeEffect(job, part)} for ${job === "king" ? "the King" : "every " + job}.`;
+    `${gearName(job, part, ladder.tool)}: ${upgradeEffect(job, part)} for ${part === "farm" ? "every farm" : job === "king" ? "the King" : "every " + job}.`;
   needsDraw = true;
 }
 // Warriors the player ordered who haven't started yet, first come, first served. They cost nothing until there is food and a villager
@@ -3763,7 +3772,7 @@ function trainWarrior(job) {
 // for, each always in the same place. The shield lies under swordsmen and spearmen, who share it. A tap buys it and shows the one after. The button carries the number the village can pay for now. The full ladders
 // are behind "Full menu".
 const upgradeTray = document.querySelector("#upgrade-tray"), traySpots = [["swordsman", "weapon", "Sword"], ["swordsman", "armor", "Shield"],
-  ["archer", "weapon", "Bow"], ["archer", "armor", "Archer armor"], ["spearman", "weapon", "Spear"], ["king", "emblem", "King"]];
+  ["archer", "weapon", "Bow"], ["archer", "armor", "Archer armor"], ["spearman", "weapon", "Spear"], ["king", "emblem", "King"], ["king", "farm", "Farm tools"]];
 let trayCheckAt = 0;
 const trayTiles = traySpots.map(([job, part]) => {
   const tile = document.createElement("button");
@@ -3786,7 +3795,7 @@ function trayOffer(job, part, name) {
   const ladder = upgrades[job][part], next = nextUpgrade(job, part), fresh = ladder.level === (ladder.levels ?? UPGRADE_LEVELS);
   if (!next) return { tool: ladder.tool, title: gearName(job, part, ladder.tool), gain: "Complete", cost: {} };
   if (next.locked) return { tool: ladder.tool + 1, title: "Steel", gain: "Not found", cost: {}, unknown: true };
-  const gain = part === "emblem" ? `${boostText(ladder.tool + 1)} ${ruler.shortBoost ?? ""}`.trim() : `+${upgradeGain(ladder)} ${part === "weapon" ? "attack" : "defense"}`;
+  const gain = part === "farm" ? `${farmBoostText(ladder.tool + 1)} food` : part === "emblem" ? `${boostText(ladder.tool + 1)} ${ruler.shortBoost ?? ""}`.trim() : `+${upgradeGain(ladder)} ${part === "weapon" ? "attack" : "defense"}`;
   return { tool: ladder.tool + fresh, title: fresh ? gearName(job, part, ladder.tool + 1).split(" and ")[0] : name, gain, cost: next.cost, fresh, open: !missingSupplies(next.cost).length };
 }
 function refreshUpgradeTray() {
@@ -8671,7 +8680,12 @@ function drawGear(icon, job, part, tool) {
   const paint = icon.getContext("2d");
   paint.scale(icon.width / 40, icon.height / 40);
   paint.translate(20, 20);
-  if (job === "king") {
+  if (part === "farm") {
+    paint.rotate(.45);
+    smoothLine(paint, ink, 6.4, "M0 7 L0 16");
+    smoothLine(paint, "#9a6b42", 3.2, "M0 7 L0 16");
+    smoothOutlined(paint, SWORD_COLORS[tool], "M-2.5 8 L2.5 8 C2.5 5 4 4 7 2 C13 -3 12 -13 2 -16 C-4 -17.5 -10 -15 -13 -9 C-8 -12 -3 -12.5 1 -10 C6 -7 5 -2 1 1 C-2 3 -2.5 5 -2.5 8 Z", 1.8);
+  } else if (job === "king") {
     drawEmblem(paint, king.kind, tool);
   } else if (job === "swordsman" && part === "weapon") {
     paint.rotate(.75);
