@@ -464,7 +464,7 @@ function refreshOpeningGuide() {
       hint: "They stay warriors for good." },
     { basic: true, done: done.boar, fights: true, waypoint: () => huntWaypoint("boar"), passes: true, title: "Defeat the boar", blocker: () => squadBlocker(2),
       hint: TOUCH ? "Walk up to it. Your warriors attack by themselves." : "Walk up to it, then press Fight." },
-    { ...HEAL_GOAL, basic: true, done: done.healed, blocker: () => squadBlocker(1) },
+    { ...HEAL_GOAL, basic: true, done: done.healed },
     { basic: true, done: done.wildcat, fights: true, waypoint: () => huntWaypoint("wildcat"), passes: true, title: "Defeat the wildcat", blocker: () => squadBlocker(2),
       hint: "If it goes badly, tap Retreat." },
     { basic: true, done: done.newWeapon, title: "Make a better weapon", blocker: weaponBlocker,
@@ -6687,7 +6687,7 @@ function healWarriorsAtTownHall(dt) {
     for (const fox of eligible) if (isWarrior(fox)) fox.healing = true;
   }
   if (villageTime - healingDisplay.completedAt < 3) needsDraw = true;
-  if (openingProgress.boar && workers.some(isWarrior) && !inFight() && ![king, ...workers.filter(isWarrior)].some(isHurt)) markOpeningProgress("healed");
+  if (openingProgress.boar && !inFight() && ![king, ...workers.filter(isWarrior)].some(isHurt)) markOpeningProgress("healed");
 }
 
 function landingSpot() {
