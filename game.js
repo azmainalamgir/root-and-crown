@@ -62,8 +62,10 @@ const GATHER_REACH = 1200; // how far from a drop-off villagers look for trees a
 const WILD_YIELD = 50;
 const HAUL_LIMIT = 15;
 const FARM_YIELD = 1.5; // food in each harvest; the half waits at the farm for the next one
-const RECRUIT_COST = 10;
-const RECRUIT_SECONDS = 15, HALL_ROOM = 5, COTTAGE_ROOM = 4;
+// Homes fill by themselves, one villager at a time for each town hall. The place of a fallen warrior stays empty a while first.
+const ARRIVAL_SECONDS = 15, HALL_ROOM = 5, COTTAGE_ROOM = 4, MOURNING_SECONDS = 45;
+// Every cottage costs more wood than the one before, so the village can't grow without end.
+const COTTAGE_COST = { wood: 100, stone: 20 }, COTTAGE_COST_RISE = 15;
 const FOX_SPEED = 81.07;
 const BRIDGE = { y: 795, halfHeight: 30 };
 const resources = { food: 40, wood: 40, stone: 20, iron: 0, population: 3, capacity: HALL_ROOM };
@@ -122,7 +124,6 @@ const kingPicker = document.querySelector("#king-picker");
 const moveStick = document.querySelector("#move-stick");
 const stickKnob = moveStick.querySelector("span");
 const orderButton = document.querySelector("#resource-order");
-const hallButton = document.querySelector("#town-hall-action");
 const flyButton = document.querySelector("#fly-action");
 const boatButton = document.querySelector("#boat-action");
 const sailHomeButton = document.querySelector("#sail-home");
@@ -138,14 +139,14 @@ const arrows = [];
 const snares = [];
 let kingHeading = {x: 0, y: 1};
 const villageDialog = document.querySelector("#village-dialog");
-const recruitButton = document.querySelector("#recruit-fox");
+const cottageButton = document.querySelector("#more-homes");
 const villageStatus = document.querySelector("#village-status");
 const notice = document.querySelector("#game-notice");
 let noticeTimeout;
 const openingGuide = document.querySelector("#opening-guide");
 const openingGoal = document.querySelector("#opening-goal");
 const openingProgress = {
-  assignedWood: false, woodPile: false, deliveredWood: false, recruited: false, farm: false, cottage: false,
+  assignedWood: false, woodPile: false, deliveredWood: false, farm: false, cottage: false,
   secondFarmer: false, mill: false, quarry: false, barracks: false, twoWarriors: false, boar: false, healed: false,
   wildcat: false, newWeapon: false, bear: false, ratCamp: false, gaveJob: false, spearman: false,
   // Not goals: whether the player has ever ordered one by hand. Until then a tree and a rock say that they can be tapped.
@@ -236,8 +237,6 @@ const isFree = fox => !isWarrior(fox) && fox.assignment !== "training" && (fox.a
 const canTakeJob = job => workers.some(fox => isFree(fox) && fox.assignment !== job);
 const jobAction = (job, label) => ({ label, act: () => changeStaffing(job, 1) });
 const staffButton = job => document.querySelector(`[data-staff="${job}"] [data-change="1"]`);
-const recruitPath = guideTo("villagers", () => recruitButton);
-const openRecruiting = { label: "Open Villagers", act: () => openVillageDialog(), path: recruitPath };
 const openTrain = job => ({ label: "Open Train", act: () => openBarracks(), path: guideTo("train", () => barracksPanel.querySelector(`[data-train="${job}"] [data-order]`)) });
 function supplyBlocker(cost) {
   const missing = missingSupplies(cost);
@@ -260,11 +259,7 @@ function buildingBlocker(name, kind, count = 1) {
 function farmBlocker() {
   if (!openingProgress.farm) return buildingBlocker("Farm", "garden");
   return canTakeJob("food") ? { text: "It needs a farmer.", urgent: true, ...jobAction("food", "Assign a farmer"), path: guideTo("villagers", () => staffButton("food")) }
-    : { text: "No villager is free.", ...openRecruiting };
-}
-function recruitBlocker() {
-  if (recruitment.length) return { text: "On the way." };
-  return supplyBlocker({ food: RECRUIT_COST }) ?? { text: "Costs 10 food.", label: "Recruit", act: recruitFox, path: recruitPath };
+    : { text: recruitment.length ? "A villager is on the way." : "No villager is free." };
 }
 // The first job a player gives by hand. Wood comes first, since the village always needs more of it.
 function jobBlocker() {
@@ -443,14 +438,12 @@ function refreshOpeningGuide() {
   // `passes` marks goals that show the player has moved on: reaching one drops every goal before it. `basic` ones are the
   // tutorial, and are left out without it.
   const steps = [
-    { basic: true, done: done.recruited, title: "Recruit a villager", blocker: recruitBlocker,
-      hint: "More hands, more supplies." },
     { basic: true, done: done.gaveJob, title: "Give a villager a job", blocker: jobBlocker,
       hint: "They find work, but your word comes first." },
     { basic: true, done: done.secondFarmer, title: done.farm ? "Staff the second farm" : "Build a second farm", blocker: farmBlocker,
       hint: "Each farm needs one villager." },
-    { basic: true, done: done.cottage, title: "Make room with a cottage", blocker: () => buildingBlocker("Cottage", "cottage"),
-      hint: "Room for four more villagers." },
+    { basic: true, done: done.cottage, title: "Build a cottage", blocker: () => buildingBlocker("Cottage", "cottage"),
+      hint: "Four more villagers move in." },
     { basic: true, done: done.mill, title: "Build a lumber camp", blocker: () => buildingBlocker("Lumber Camp", "mill"),
       hint: "Build it by trees, far from home." },
     { basic: true, done: done.barracks, passes: true, title: "Build a barracks", blocker: () => buildingBlocker("Barracks", "barracks"),
@@ -479,7 +472,7 @@ function refreshOpeningGuide() {
   const passed = steps.findLastIndex(step => step.done && step.passes);
   // The game opens on the woods alone. In the tutorial, goals start once the first wood is home, or with the first step
   // beyond it.
-  const started = !tutorial || done.deliveredWood || done.recruited || done.cottage || done.mill || passed >= 0;
+  const started = !tutorial || done.deliveredWood || done.cottage || done.mill || passed >= 0;
   const next = started ? steps.find((step, index) => index > passed && !step.done) : undefined;
   document.querySelector("#show-goals").hidden = !openingDismissed || started && !next;
   openingGuide.hidden = !ruler || openingDismissed || !next;
@@ -734,7 +727,9 @@ let placement = null;
 let nearbyResource = null;
 let terrainVersion = 0;
 let selectedFox = null;
-const recruitment = [];
+const recruitment = []; // villagers on their way, each with the time they arrive
+const emptyPlaces = []; // until when the place of each fallen warrior stays empty
+let fallenExplained = false; // the first loss says that a new villager will come
 const combat = { order: "follow", enemies: [], discovered: new Set(), fightTarget: null, skirmish: null, searches: 0, lastBlowAt: -Infinity };
 const inFight = () => combat.order === "fight" || villageTime - combat.lastBlowAt < FIGHT_NOTICE_SECONDS;
 // Settlers resting in a tent or the keep are out of sight and out of reach until their camp is alarmed.
@@ -845,7 +840,7 @@ function threatAt(x, y) {
   return 1 + THREAT_SHARES.filter(start => share >= start).length;
 }
 king.hp = king.maxHp = rulers.stag.health;
-const TRAIN_SECONDS = 10, TRAIN_COST = { food: 15 };
+const TRAIN_SECONDS = 10, TRAIN_COST = { food: 25 };
 const WILDCAT_POUNCE_SECONDS = .36, WILDCAT_SWIPE_SECONDS = .32;
 // Phones and tablets show no Fight button (the same rule is in style.css), so fights start from farther away there. With a
 // mouse, the button gives that order from a distance, and warriors start by themselves only from close by.
@@ -1261,11 +1256,15 @@ const buildings = [
   { name: "Lumber Camp", kind: "mill", cost: { wood: 80, stone: 15 }, footprint: [[-59, -41], [53, -41], [53, 16], [-59, 16]] },
   { name: "Quarry", kind: "quarry", cost: { wood: 150, stone: 25 }, footprint: [[-50, -40], [52, -40], [52, 15], [-50, 15]],
     production: { resource: "stone", interval: 2.5 } },
-  { name: "Cottage", kind: "cottage", cost: { wood: 100, stone: 20 }, footprint: cottageFootprint },
+  { name: "Cottage", kind: "cottage", cost: COTTAGE_COST, footprint: cottageFootprint },
   { name: "Barracks", kind: "barracks", cost: { wood: 250, stone: 50 }, footprint: [[-77, -38], [85, -38], [85, 23], [-77, 23]] },
   { name: "Dock", kind: "dock", cost: { wood: 120, stone: 30 }, footprint: dockFootprint },
   ...(PLUS ? [{ name: "Tower", kind: "tower", cost: { wood: 120, stone: 40 }, footprint: [[-27, -20], [27, -20], [27, 8], [-27, 8]] }] : []),
 ].map(building => ({ ...building, size: BUILDING_SCALE }));
+const cottage = buildings.find(({ kind }) => kind === "cottage");
+Object.defineProperty(cottage, "cost", { enumerable: true, get() {
+  return { ...COTTAGE_COST, wood: COTTAGE_COST.wood + COTTAGE_COST_RISE * constructionSites.filter(site => site.kind === "cottage").length };
+} });
 
 const landmarks = [
   { kind: "tree", x: 935, y: 572, radius: 19 },
@@ -1827,7 +1826,7 @@ function updateResourceHud() {
     if (name === "iron" && amount) element.parentElement.hidden = false;
     element.textContent = name === "capacity" ? "/" + amount : amount < 1000 ? amount : (Math.floor(amount / 100) / 10) + "k";
   }
-  if (villageDialog.open && !selectedFox) refreshRecruitment();
+  if (villageDialog.open && !selectedFox) refreshHomes();
   refreshOpeningGuide();
   refreshBuildCosts();
 }
@@ -1881,6 +1880,9 @@ function toggleBuild() {
   setHelp(false);
   buildMenu.hidden = false;
   moveButton.hidden = !constructionSites.length;
+  const card = buildingOptions.querySelector('[data-building="Cottage"]'), choice = card.querySelector(".build-card");
+  showCost(card.querySelector(".cost"), cottage.cost);
+  choice.setAttribute("aria-label", choice.getAttribute("aria-label").replace(/Cost: .*/, "Cost: " + costLabel(cottage.cost)));
   canvas.parentElement.dataset.buildMenu = "";
   buildToggle.setAttribute("aria-expanded", "true");
   refreshGoalPath();
@@ -3232,20 +3234,17 @@ function leftToOthers(fox, pile) {
 function updateWorkers(dt) {
   villageTime += dt;
   haulsLeft = HAULS_AT_ONCE;
-  startRecruits();
-  const arriving = recruitment.findIndex(({ readyAt }) => readyAt !== null && villageTime >= readyAt);
+  fillHomes();
+  const arriving = recruitment.findIndex(({ readyAt }) => villageTime >= readyAt);
   if (arriving !== -1) {
     const spot = recruitmentSpot();
     if (spot) {
       const recruit = createWorker(...spot);
       recruit.parking = campfireSpot(recruit);
       resources.population++;
-      markOpeningProgress("recruited");
       recruitment.splice(arriving, 1);
-      startRecruits();
       updateResourceHud();
-      if (villageDialog.open && !villagersPanel.hidden) villageStatus.textContent = "New villager arrived"; // the open menu shows it
-      else showNews(recruit.x, recruit.y - 70, "New villager", "New villager arrived");
+      villageStatus.textContent = "New villager arrived"; // the count on the screen shows it
       needsDraw = true;
     }
   }
@@ -3314,12 +3313,12 @@ function updateWorkers(dt) {
       ? "Build a lumber camp by more trees." : "Build a quarry. It never runs out.");
     needsDraw = true;
   }
-  if (villageDialog.open && !villagersPanel.hidden) refreshRecruitQueue(); // every frame, so that its bar fills smoothly
+  if (villageDialog.open && !villagersPanel.hidden) refreshArrivals(); // every frame, so that its bar fills smoothly
   if (villageDialog.open && villageTime >= nextStaffRefresh) {
     if (selectedFox) refreshFoxJobs();
     else {
       refreshStaffing();
-      refreshRecruitment();
+      refreshHomes();
     }
     nextStaffRefresh = villageTime + .25;
   }
@@ -3355,7 +3354,7 @@ function showVillageTab(tab) {
     selectedBarracks = nearBarracks() || constructionSites.filter(site => site.kind === "barracks" && site.progress === 1)
       .sort((a, b) => Math.hypot(a.x - king.x, a.y - king.y) - Math.hypot(b.x - king.x, b.y - king.y))[0] || null;
     refreshBarracks();
-  } else { refreshRecruitment(); refreshStaffing(); }
+  } else { refreshHomes(); refreshStaffing(); }
   villageDialog.scrollTop = 0;
 }
 // Three of the main buttons share one dialog, so light up the one being shown.
@@ -3642,10 +3641,10 @@ function buyUpgrade(job, part) {
   needsDraw = true;
 }
 // Warriors the player ordered who haven't started yet, first come, first served. They cost nothing until there is food and a villager
-// for them. The village then trains them, and recruits when nobody can be spared. A few villagers always stay at work.
+// for them. A few villagers always stay at work.
 const trainingOrders = [];
-const LINE_MOST = 40, WORKERS_KEPT = [4, 8], LINE_AT_ONCE = 2, RECRUIT_PAUSE = 60, ROOM_NOTICE_EVERY = 180;
-const army = { nextCheck: 0, recruitAt: 0, roomNoticeAt: 0 };
+const LINE_MOST = 40, WORKERS_KEPT = [4, 8], LINE_AT_ONCE = 2, ROOM_NOTICE_EVERY = 180;
+const army = { nextCheck: 0, roomNoticeAt: 0 };
 const finishedBarracks = () => constructionSites.filter(site => site.kind === "barracks" && site.progress === 1);
 const hasBarracks = () => finishedBarracks().length > 0;
 const countOf = job => workers.filter(fox => fox.assignment === job).length;
@@ -3669,10 +3668,8 @@ function armyStatus() {
     return warrior > 0 ? { need: "food", brief: `Need ${warrior} more food`, text: `Need ${warrior} more food. ${arrives}` }
       : { need: "villager", brief: `Villager in ${wait}s`, text: arrives };
   }
-  if (!hasRoom()) return { need: "room", brief: "No room. Build a cottage", text: "No room for villagers. Build a cottage" };
-  const recruit = short(RECRUIT_COST);
-  return recruit > 0 ? { need: "food", brief: `Need ${recruit} more food`, text: `Need ${recruit} more food for a villager` }
-    : { need: "villager", brief: "Calling a villager", text: "Calling a villager" };
+  return hasRoom() ? { need: "villager", brief: "Villagers on the way", text: "New villagers are on the way" }
+    : { need: "room", brief: "Build a cottage", text: "Too few villagers. Build a cottage" };
 }
 // What the next tap on a warrior would do, for the Train menu's title row: how many more can train at once, or what they would wait
 // for. Those already in line count first.
@@ -3689,7 +3686,7 @@ function trainingOutlook() {
 function orderWarrior(job) {
   if (!hasBarracks() || job === "spearman" && !learned.spearman || trainingLine().length + trainingOrders.length >= LINE_MOST) return;
   trainingOrders.push(job);
-  army.nextCheck = army.recruitAt = 0;
+  army.nextCheck = 0;
   document.querySelector("#training-status").textContent = `${capitalized(job)} added to the line`;
   updateArmy(); refreshBarracks(); needsDraw = true;
 }
@@ -3705,16 +3702,10 @@ function cancelOrder(job) {
 function updateArmy() {
   if (villageTime < army.nextCheck) return;
   army.nextCheck = villageTime + 1;
-  if (hasBarracks()) {
-    if (trainingOrders.length && canSpareVillager() && trainWarrior(trainingOrders[0])) trainingOrders.shift();
-    // Warriors in line come first, so a villager is only called for them when nobody can be spared. Otherwise a village with an army
-    // keeps growing its workforce by itself.
-    const waiting = trainingOrders.length > 0, wanted = waiting ? !canSpareVillager() : workers.some(isWarrior);
-    if (wanted && hasRoom() && recruitment.length < halls().length && resources.food >= RECRUIT_COST && villageTime >= army.recruitAt) recruitFox();
-    if (waiting && armyStatus().need === "room" && !inFight() && villageTime >= army.roomNoticeAt) {
-      army.roomNoticeAt = villageTime + ROOM_NOTICE_EVERY;
-      showNotice("No room for more warriors. Build a cottage.");
-    }
+  if (hasBarracks() && trainingOrders.length && canSpareVillager() && trainWarrior(trainingOrders[0])) trainingOrders.shift();
+  if (trainingOrders.length && armyStatus().need === "room" && !inFight() && villageTime >= army.roomNoticeAt) {
+    army.roomNoticeAt = villageTime + ROOM_NOTICE_EVERY;
+    showNotice("Too few villagers to train. Build a cottage.");
   }
   document.querySelector("#food").parentElement.classList.toggle("short", armyStatus().need === "food");
 }
@@ -5008,7 +4999,7 @@ function updateBases() {
     if (base.kind === "hall") resources.capacity += HALL_ROOM;
     explored.reveal(base.x, base.y, BASES[base.kind].sight);
     updateResourceHud();
-    if (base.kind === "hall") showNews(base.x, base.y - 90, `Town hall built: room for ${HALL_ROOM} more`);
+    if (base.kind === "hall") showNews(base.x, base.y - 90, `Town hall built: ${HALL_ROOM} more villagers`);
     else showNews(base.x, base.y - 90, "Outpost built: warriors heal here");
   }
 }
@@ -6073,7 +6064,7 @@ const raidersNear = (reach = VILLAGE_REACH) => raid.party !== null && raiders().
 // The home guard meets raiders at any building, but doesn't follow them back toward their camp.
 const atBuildings = enemy => constructionSites.some(site => site.kind !== "dock" && Math.hypot(enemy.x - site.x, enemy.y - site.y) < 170) &&
   !settlements.some(camp => !camp.cleared && Math.hypot(enemy.x - camp.x, enemy.y - camp.y) < camp.radius + 200);
-const repairCost = site => Math.round(buildings.find(({ kind }) => kind === site.kind).cost.wood / (perks.has("walls") ? 4 : 2));
+const repairCost = site => Math.round((site.kind === "cottage" ? COTTAGE_COST : buildings.find(({ kind }) => kind === site.kind).cost).wood / (perks.has("walls") ? 4 : 2));
 
 // Perks: after each main camp but the stronghold, the player picks one that lasts for this village. Rat camps give one for the
 // village, and raccoon villages one for all warriors of a kind, never for a single warrior.
@@ -6499,6 +6490,11 @@ function applyEnemyStrike(enemy, target, fighters, attack = enemy.attack) {
     workers.splice(workers.indexOf(target), 1);
     animals.splice(animals.indexOf(target), 1);
     resources.population--;
+    emptyPlaces.push(villageTime + MOURNING_SECONDS);
+    if (!fallenExplained) {
+      fallenExplained = true;
+      showPopup("A new villager is coming", "They take your fallen warrior's place. Train them at the barracks.", "fox");
+    }
     const camp = enemy.site.settlement;
     if (camp?.wall) camp.fallen = (camp.fallen ?? 0) + 1;
     updateResourceHud();
@@ -7006,7 +7002,7 @@ const squadOf = job => workers.filter(fox => fox.assignment === job && !fox.guar
 function refreshRoles(counts) {
   for (const [role, count] of Object.entries(counts)) {
     const element = document.querySelector(`[data-count="${role}"]`);
-    const coming = role === "training" || role === "recruits", text = coming ? "+" + count : String(count);
+    const coming = role === "training", text = coming ? "+" + count : String(count);
     if (coming) element.hidden = !count;
     if (element.textContent !== text) element.textContent = text;
   }
@@ -7019,8 +7015,8 @@ function refreshRoles(counts) {
   };
   const ends = Math.min(...constructionSites.map(site => site.trainingQueue?.[0]?.readyAt ?? Infinity));
   const room = document.querySelector("#population").closest("div");
-  room.classList.toggle("filling", counts.recruits > 0);
-  if (counts.recruits) room.style.setProperty("--filled", recruitProgress());
+  room.classList.toggle("filling", recruitment.length > 0);
+  if (recruitment.length) room.style.setProperty("--filled", arrivalProgress());
   const kinds = refreshSquadCount(Object.fromEntries(WARRIOR_JOBS.map(job => [job, squadOf(job)])));
   describe("#warriors-role", `Warriors ${counts.warriors}` + (kinds && `: ${kinds}`) + (counts.training ? `, ${counts.training} in training` : ""),
     counts.training ? clamp(1 - (ends - villageTime) / TRAIN_SECONDS, 0, 1) : null);
@@ -7084,9 +7080,8 @@ function update(dt) {
   else walk(king, x * speed, y * speed);
   if (Math.hypot(king.x - kingX, king.y - kingY) > .1) king.steppedAt = villageTime;
   refreshResourceAction();
-  refreshHallAction();
   refreshBarracksAction();
-  const counts = { workers: 0, warriors: 0, idle: 0, training: 0, recruits: recruitment.length };
+  const counts = { workers: 0, warriors: 0, idle: 0, training: 0 };
   for (const fox of workers) {
     if (isWarrior(fox)) counts.warriors++;
     else if (fox.assignment === "training") counts.training++;
@@ -7349,32 +7344,8 @@ function nearTownHall() {
 }
 const hallNearKing = () => ({ ...nearestOf(halls(), king), size: HALL_SCALE, footprint: cottageFootprint });
 
-function refreshHallAction() {
-  hallButton.hidden = !ruler || !help.hidden || !buildMenu.hidden || Boolean(placement) ||
-    villageDialog.open || !nearTownHall();
-  setLabel(hallButton, "Recruit villager", "E");
-}
-
-function distanceToFootprint(site) {
-  const bounds = footprintBounds(site, site.footprint);
-  const x = clamp(king.x, bounds.left, bounds.right);
-  const y = clamp(king.y, bounds.top, bounds.bottom);
-  return Math.hypot(king.x - x, king.y - y);
-}
-function primarySettlementAction() {
-  if (hallButton.hidden) return barracksButton.hidden ? null : barracksButton;
-  if (barracksButton.hidden) return hallButton;
-  return distanceToFootprint(hallNearKing()) <= distanceToFootprint(nearBarracks()) ? hallButton : barracksButton;
-}
 function refreshActionPresentation() {
-  const primary = primarySettlementAction();
-  for (const button of [hallButton, barracksButton]) {
-    button.classList.toggle("primary-action", button === primary);
-    const hint = button.querySelector("kbd");
-    if (hint) hint.hidden = button !== primary;
-    if (button === primary) button.setAttribute("aria-keyshortcuts", "E");
-    else button.removeAttribute("aria-keyshortcuts");
-  }
+  barracksButton.classList.toggle("primary-action", !barracksButton.hidden);
   const fieldPrimary = !fightButton.hidden ? fightButton : !orderButton.hidden ? orderButton : null;
   fightButton.classList.toggle("primary-action", fightButton === fieldPrimary);
   orderButton.classList.toggle("primary-action", orderButton === fieldPrimary);
@@ -7384,12 +7355,15 @@ function refreshActionPresentation() {
   else orderButton.removeAttribute("aria-keyshortcuts");
 }
 
-// Every town hall recruits one villager at a time from the shared queue. They arrive at the hall nearest the King, so he can
-// bring people to a new one.
-function startRecruits() {
-  for (const recruit of recruitment.slice(0, halls().length)) recruit.readyAt ??= villageTime + RECRUIT_SECONDS;
+// Every town hall brings one villager at a time while homes have room. They arrive at the hall nearest the King, so he can bring
+// people to a new one.
+function fillHomes() {
+  while (emptyPlaces.length && villageTime >= emptyPlaces[0]) emptyPlaces.shift();
+  const free = resources.capacity - resources.population - emptyPlaces.length;
+  while (recruitment.length < Math.min(free, halls().length)) recruitment.push({ readyAt: villageTime + ARRIVAL_SECONDS });
 }
-const nextRecruitAt = () => Math.min(...recruitment.filter(({ readyAt }) => readyAt !== null).map(({ readyAt }) => readyAt));
+const nextRecruitAt = () => Math.min(...recruitment.map(({ readyAt }) => readyAt));
+const villagersComing = () => Math.max(0, resources.capacity - resources.population);
 function recruitmentSpot() {
   const hall = nearestOf(halls(), king);
   for (const y of [93, 116, 139].map(down => hall.y + down)) {
@@ -7402,39 +7376,26 @@ function recruitmentSpot() {
   return null;
 }
 
-function villageRoom() {
-  const room = Math.max(0, resources.capacity - resources.population);
-  return `${resources.population} villagers · ` + (room ? `room for ${room} more` : "no room left");
-}
-function refreshRecruitment() {
-  const full = resources.population + recruitment.length >= resources.capacity;
-  const short = !full && missingSupplies({ food: RECRUIT_COST }).length > 0;
-  const label = full ? "No room" : "Recruit", text = recruitButton.querySelector(".recruit-label");
-  if (text.textContent !== label) text.textContent = label;
-  recruitButton.disabled = full || short;
-  recruitButton.classList.toggle("short", full || short);
-  showCost(recruitButton.querySelector(".cost"), full ? {} : { food: RECRUIT_COST });
-  const homes = document.querySelector("#village-homes"), room = full ? "No room. Build a cottage" : villageRoom();
-  homes.classList.toggle("short", full);
-  if (homes.textContent !== room) homes.textContent = room;
-  refreshRecruitQueue();
+// The tile beside the jobs builds the next cottage, which is how a village grows.
+function refreshHomes() {
+  const { cost } = cottage;
+  cottageButton.classList.toggle("short", missingSupplies(cost).length > 0);
+  showCost(cottageButton.querySelector(".cost"), cost);
+  const homes = document.querySelector("#village-homes"), coming = villagersComing();
+  const text = `${resources.population} villagers · ` + (coming ? `${coming} on the way` : "homes full");
+  if (homes.textContent !== text) homes.textContent = text;
+  refreshArrivals();
 }
 // How far along the next villager is, from 0 to 1. One who has nowhere to stand yet waits at 1.
-const recruitProgress = () => clamp(1 - (nextRecruitAt() - villageTime) / RECRUIT_SECONDS, 0, 1);
-function refreshRecruitQueue() {
-  const count = recruitment.length;
-  showLine(document.querySelector("#cancel-recruit"), count, count ? Math.max(0, nextRecruitAt() - villageTime) : null,
-    count ? recruitProgress() : 0, `${count === 1 ? "villager" : "villagers"} on the way`);
-}
-function cancelRecruit(recruit) {
-  if (!recruitment.includes(recruit)) return;
-  recruitment.splice(recruitment.indexOf(recruit), 1);
-  resources.food += RECRUIT_COST;
-  army.recruitAt = villageTime + RECRUIT_PAUSE; // the village won't call one right back
-  startRecruits();
-  villageStatus.textContent = "Recruiting canceled";
-  updateResourceHud();
-  needsDraw = true;
+const arrivalProgress = () => clamp(1 - (nextRecruitAt() - villageTime) / ARRIVAL_SECONDS, 0, 1);
+function refreshArrivals() {
+  const line = cottageButton.parentElement.querySelector(".tile-line"), [time, waiting] = line.querySelectorAll("b, small");
+  line.hidden = !recruitment.length;
+  if (line.hidden) return;
+  const left = `${Math.ceil(Math.max(0, nextRecruitAt() - villageTime))}s`, next = "next villager";
+  if (time.textContent !== left) time.textContent = left;
+  if (waiting.textContent !== next) waiting.textContent = next;
+  line.style.setProperty("--done", arrivalProgress() * 100 + "%");
 }
 
 const assignmentNames = { wood: "Wood", stone: "Stone", food: "Food", idle: "Idle", training: "Training", swordsman: "Swordsman", spearman: "Spearman", archer: "Archer" };
@@ -7548,21 +7509,6 @@ function refreshFoxJobs() {
   for (const button of villageDialog.querySelectorAll("[data-job]")) {
     button.setAttribute("aria-pressed", button.dataset.job === (selectedFox.auto ? "idle" : selectedFox.assignment));
   }
-}
-
-function recruitFox() {
-  if (resources.population + recruitment.length >= resources.capacity || resources.food < RECRUIT_COST) {
-    villageStatus.textContent = resources.population + recruitment.length >= resources.capacity ? "No more room. Build a cottage." : "Need 10 food";
-    showNotice(villageStatus.textContent);
-    return false;
-  }
-  recruitment.push({ readyAt: null });
-  startRecruits();
-  resources.food -= RECRUIT_COST;
-  updateResourceHud();
-  villageStatus.textContent = "Villager queued · " + recruitment.length;
-  needsDraw = true;
-  return true;
 }
 
 // The ground, cached scenery and moving characters share these drawing helpers.
@@ -9443,7 +9389,7 @@ function drawStuckFoxes() {
 function drawRecruitmentIndicator(hall) {
   const x = hall.x;
   const y = hall.y - 157 * HALL_SCALE;
-  const progress = recruitProgress();
+  const progress = arrivalProgress();
   block(ctx, x - 48, y, 96, 17, 8, "#493524", null);
   block(ctx, x - 45, y + 3, 90, 11, 5, "#8c6a46", null);
   if (progress > 0) block(ctx, x - 45, y + 3, 90 * progress, 11, 5, "#f7c962", null);
@@ -9459,7 +9405,7 @@ function drawRecruitmentIndicator(hall) {
   ctx.font = "bold 13px Nunito, system-ui";
   ctx.textAlign = "center";
   ctx.fillStyle = "#fff1c7";
-  ctx.fillText(String(recruitment.length), x + 27, y - 13);
+  ctx.fillText(String(villagersComing()), x + 27, y - 13);
 }
 
 function trainingQueueGroups(queue) {
@@ -9893,10 +9839,10 @@ const buildingInfo = {
   garden: { description: "+Food", detail: "One villager works it and grows food for good." },
   mill: { description: "Wood Drop-off", detail: "Villagers drop wood here. Build it by trees, far from the town hall, to save them the walk." },
   quarry: { description: "+Stone", detail: "One villager works it, and it never runs out." },
-  cottage: { description: "Room for 4 more", detail: "Room for four more villagers." },
+  cottage: { description: "4 more villagers", detail: "Four more villagers move in, one at a time. Each cottage costs more wood than the last." },
   tower: { description: "Shoots raiders", detail: "Shoots raiders inside its circle. Better bows help it too. You can have four." },
   dock: { description: "Boat travel", detail: "Gives you a boat, and rafts for your warriors. Build it on a riverbank." },
-  barracks: { description: "Train Warriors", detail: "Turns villagers into warriors for good, for 15 food each. Set how many you want, and the village trains them." },
+  barracks: { description: "Train Warriors", detail: "Turns villagers into warriors for good, for 25 food each. Tap as many as you want, and the village trains them." },
 };
 // A building's artwork in a menu, without the empty strips above and below it.
 function drawBuildingPicture(picture, building) {
@@ -9954,14 +9900,9 @@ document.querySelector("#upgrades-shortcut").addEventListener("click", () => {
   if (ruler) toggleUpgrades();
 });
 document.querySelector("#barracks-build").addEventListener("click", toggleBuild);
-hallButton.addEventListener("click", () => {
-  if (nearTownHall()) recruitFox();
-});
 orderButton.addEventListener("click", () => orderHarvest());
-recruitButton.addEventListener("click", recruitFox);
-drawPortrait(recruitButton.querySelector("canvas"), "fox", "idle");
-// The last one to join leaves first.
-document.querySelector("#cancel-recruit").addEventListener("click", () => cancelRecruit(recruitment.at(-1)));
+cottageButton.addEventListener("click", () => { closeVillageDialog(); startPlacement(cottage); });
+drawBuildingPicture(cottageButton.querySelector("canvas"), cottage);
 barracksButton.addEventListener("click", () => openBarracks());
 
 for (const button of document.querySelectorAll("[data-upgrade]")) {
@@ -10221,15 +10162,13 @@ window.addEventListener("keydown", event => {
   }
   if (event.repeat) return;
   if (key === "e") {
-    const action = primarySettlementAction();
-    if (action === hallButton) recruitFox();
-    else if (action === barracksButton) openBarracks();
+    if (!barracksButton.hidden) openBarracks();
   }
   if (key === "f") {
     if (!fightButton.hidden) useFightButton();
     else if (!orderButton.hidden) orderHarvest();
   }
-  if (key === "t" && !hallButton.hidden) openVillageDialog();
+  if (key === "t" && nearTownHall()) openVillageDialog();
   if (key === "p" && !tradeButton.hidden) openTrade();
   if (key === "q" && !flyButton.hidden) toggleFlight();
   if (key === "c" && !boatButton.hidden) useBoat();
@@ -11488,7 +11427,7 @@ function describeVillage() {
     king: pick(king, ["kind", "x", "y", "facing", "hp", "maxHp", "struckAt"]), kingHeading,
     workers: workers.map(fox => ({ ...pick(fox, WORKER_FIELDS), load: fox.load && cargo(fox.load),
       farm: farms.includes(fox.workplace) ? spotName(fox.workplace) : null, raft: fox.raft ? boat.rafts.indexOf(fox.raft) : null })),
-    recruitment,
+    recruitment, emptyPlaces, fallenExplained,
     piles: supplyPiles.map(pile => ({ x: pile.x, y: pile.y, ...cargo(pile) })),
     orders: harvestOrders.map(spotName),
     calledOff: solidLandmarks.filter(item => item.cancelled).map(spotName),
@@ -11617,7 +11556,10 @@ function restoreVillage(save) {
   });
   // Villages saved while the army had a planned size order the warriors it was still short of.
   trainingOrders.push(...(save.trainingOrders ?? WARRIOR_JOBS.flatMap(job => Array(Math.max(0, (save.armyPlan?.[job] ?? 0) - countOf(job) - inLine(job))).fill(job))));
-  recruitment.push(...save.recruitment);
+  // Older villages may have more villagers on the way at once, some without a time.
+  recruitment.push(...save.recruitment.map(({ readyAt }) => ({ readyAt: readyAt ?? villageTime + ARRIVAL_SECONDS })));
+  emptyPlaces.push(...(save.emptyPlaces ?? []));
+  fallenExplained = save.fallenExplained ?? false;
   supplyPiles.push(...save.piles.map(pile => ({ x: pile.x, y: pile.y, reserved: 0, ...cargo(pile) })));
   for (const [job, parts] of Object.entries(save.upgrades)) {
     for (const [part, ladder] of Object.entries(parts)) if (upgrades[job]?.[part]) Object.assign(upgrades[job][part], ladder);
