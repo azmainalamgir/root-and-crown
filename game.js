@@ -299,7 +299,7 @@ const HEAL_GOAL = { title: "Heal at a campfire", waypoint: () => nearestFire(kin
 function weaponBlocker() {
   const progress = ({ weapon: { tool, level } }) => tool * 10 + level;
   const job = progress(upgrades.archer) > progress(upgrades.swordsman) ? "archer" : "swordsman", next = nextUpgrade(job, "weapon");
-  return supplyBlocker(next.cost) ?? { text: next.label === "Improve" ? "You can buy a level now." : "You can buy it now.", label: "Open Upgrades", act: () => openBarracks("upgrades"),
+  return supplyBlocker(next.cost) ?? { text: next.label === "Improve" ? "You can buy a level now." : "You can buy it now.", label: "Open Upgrades", act: openUpgrades,
     path: { offer: `${job}-weapon`, ...guideTo("upgrades", () => shownWarrior === job ? barracksPanel.querySelector('[data-upgrade="weapon"]') : warriorTab(job)) } };
 }
 const warriorTab = job => barracksPanel.querySelector(`[data-warrior-tab="${job}"]`);
@@ -3711,15 +3711,27 @@ function closeUpgradeTray() {
   upgradeTray.hidden = true;
   refreshMenuButtons();
 }
-// The Upgrades button opens the full menu, and closes whichever of the two is open.
+// Upgrades opens in full until the player chooses "Show less", and from then on in whichever size they chose last. The choice belongs
+// to the player, not to one village.
+const SMALL_UPGRADES_KEY = "root-and-crown-small-upgrades";
+let smallUpgrades = false;
+try { smallUpgrades = localStorage.getItem(SMALL_UPGRADES_KEY) === "on"; } catch { /* starts in full */ }
+function openUpgrades() { if (smallUpgrades) openUpgradeTray(); else openBarracks("upgrades"); }
+function chooseUpgradesSize(small) {
+  smallUpgrades = small;
+  try { localStorage.setItem(SMALL_UPGRADES_KEY, small ? "on" : "off"); } catch { /* it holds until the page closes */ }
+  if (!small) closeUpgradeTray();
+  openUpgrades();
+}
+// The Upgrades button closes whichever of the two is open.
 function toggleUpgrades() {
   if (!upgradeTray.hidden) closeUpgradeTray();
   else if (shownMenu() === "upgrades") closeVillageDialog();
-  else openBarracks("upgrades");
+  else openUpgrades();
 }
 document.querySelector("#tray-close").addEventListener("click", closeUpgradeTray);
-document.querySelector("#tray-all").addEventListener("click", () => { closeUpgradeTray(); openBarracks("upgrades"); });
-document.querySelector("#upgrades-less").addEventListener("click", openUpgradeTray);
+document.querySelector("#tray-all").addEventListener("click", () => chooseUpgradesSize(false));
+document.querySelector("#upgrades-less").addEventListener("click", () => chooseUpgradesSize(true));
 
 // Gives the orders in line a villager each, as long as anyone is free. The rest wait for the next one.
 function enlistTrainees(site) {
