@@ -729,6 +729,7 @@ let terrainVersion = 0;
 let selectedFox = null;
 const recruitment = []; // villagers on their way, each with the time they arrive
 const emptyPlaces = []; // until when the place of each fallen warrior stays empty
+let fallenExplained = false; // the first loss says that a new villager will come
 const combat = { order: "follow", enemies: [], discovered: new Set(), fightTarget: null, skirmish: null, searches: 0, lastBlowAt: -Infinity };
 const inFight = () => combat.order === "fight" || villageTime - combat.lastBlowAt < FIGHT_NOTICE_SECONDS;
 // Settlers resting in a tent or the keep are out of sight and out of reach until their camp is alarmed.
@@ -6490,6 +6491,10 @@ function applyEnemyStrike(enemy, target, fighters, attack = enemy.attack) {
     animals.splice(animals.indexOf(target), 1);
     resources.population--;
     emptyPlaces.push(villageTime + MOURNING_SECONDS);
+    if (!fallenExplained) {
+      fallenExplained = true;
+      showPopup("A new villager is coming", "They take your fallen warrior's place. Train them at the barracks.", "fox");
+    }
     const camp = enemy.site.settlement;
     if (camp?.wall) camp.fallen = (camp.fallen ?? 0) + 1;
     updateResourceHud();
@@ -11422,7 +11427,7 @@ function describeVillage() {
     king: pick(king, ["kind", "x", "y", "facing", "hp", "maxHp", "struckAt"]), kingHeading,
     workers: workers.map(fox => ({ ...pick(fox, WORKER_FIELDS), load: fox.load && cargo(fox.load),
       farm: farms.includes(fox.workplace) ? spotName(fox.workplace) : null, raft: fox.raft ? boat.rafts.indexOf(fox.raft) : null })),
-    recruitment, emptyPlaces,
+    recruitment, emptyPlaces, fallenExplained,
     piles: supplyPiles.map(pile => ({ x: pile.x, y: pile.y, ...cargo(pile) })),
     orders: harvestOrders.map(spotName),
     calledOff: solidLandmarks.filter(item => item.cancelled).map(spotName),
@@ -11554,6 +11559,7 @@ function restoreVillage(save) {
   // Older villages may have more villagers on the way at once, some without a time.
   recruitment.push(...save.recruitment.map(({ readyAt }) => ({ readyAt: readyAt ?? villageTime + ARRIVAL_SECONDS })));
   emptyPlaces.push(...(save.emptyPlaces ?? []));
+  fallenExplained = save.fallenExplained ?? false;
   supplyPiles.push(...save.piles.map(pile => ({ x: pile.x, y: pile.y, reserved: 0, ...cargo(pile) })));
   for (const [job, parts] of Object.entries(save.upgrades)) {
     for (const [part, ladder] of Object.entries(parts)) if (upgrades[job]?.[part]) Object.assign(upgrades[job][part], ladder);
