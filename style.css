@@ -58,6 +58,8 @@ body {
   background: #8cc555;
   color: var(--ink);
   font: 600 15.5px/1.35 Nunito, system-ui, sans-serif;
+  /* A long press in play would otherwise select the words on screen. */
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
 }
 h2, h3, p { margin: 0; }
 h2, h3, .button, .main-nav, .staff-label, .build-card-info strong, .king-card strong, .note strong { font-family: var(--title); font-weight: 600; }

@@ -473,9 +473,10 @@ function refreshOpeningGuide() {
       hint: "It turns villagers into warriors." },
     { basic: true, done: done.twoWarriors, passes: true, title: `Train 2 warriors (${fighters} / 2)`, blocker: () => armyBlocker(2),
       hint: "They stay warriors for good." },
-    { basic: true, done: done.boar, fights: true, waypoint: () => huntWaypoint("boar"), passes: true, title: "Defeat the boar", blocker: () => squadBlocker(2),
+    // A King who hunts one alone early on hasn't moved past the village's first steps.
+    { basic: true, done: done.boar, fights: true, waypoint: () => huntWaypoint("boar"), passes: !HUNTING || done.twoWarriors, title: "Defeat the boar", blocker: () => squadBlocker(2),
       hint: TOUCH ? "Walk up to it. Your warriors attack by themselves." : "Walk up to it, then press Fight." },
-    { ...HEAL_GOAL, basic: true, done: done.healed, blocker: () => squadBlocker(1) },
+    { ...HEAL_GOAL, basic: true, done: done.healed },
     { basic: true, done: done.wildcat, fights: true, waypoint: () => huntWaypoint("wildcat"), passes: true, title: "Defeat the wildcat", blocker: () => squadBlocker(2),
       hint: "If it goes badly, tap Retreat." },
     { basic: true, done: done.newWeapon, title: "Make a better weapon", blocker: weaponBlocker,
@@ -1305,8 +1306,8 @@ const buildings = [
   ...(PLUS ? [{ name: "Tower", kind: "tower", cost: { wood: 120, stone: 40 }, footprint: [[-27, -20], [27, -20], [27, 8], [-27, 8]] }] : []),
 ].map(building => ({ ...building, size: BUILDING_SCALE }));
 const GROWTH = [
-  { name: "Village", people: 18, cost: { wood: 500, stone: 100 }, opens: "Opens the barracks and quarry", news: "You can build a barracks and a quarry." },
-  { name: "Town", people: 30, cost: { wood: 1500, stone: 200 }, opens: "Opens bronze gear", news: "You can now make bronze gear." },
+  { name: "Village", people: 12, cost: { wood: 500, stone: 100 }, opens: "Opens the barracks and quarry", news: "You can build a barracks and a quarry." },
+  { name: "Town", people: 24, cost: { wood: 1500, stone: 200 }, opens: "Opens bronze gear", news: "You can now make bronze gear." },
 ];
 const STAGE_BUILDINGS = ["barracks", "quarry"], BRONZE = 2;
 const town = { stage: 0 }; // 0 for a camp, 1 for a village and 2 for a town
@@ -1367,8 +1368,8 @@ for (let row = 55; !ROOMY && row < HOME.bottom; row += 83) {
 // goes. Distances are px from the town hall. They and the counts are guesses, to tune in play.
 const CLEARING_EDGE = 540, HOME_SCENERY = 1000, SCENERY_GAP = 64;
 const HOME_GROUPS = [
-  { kind: "tree", groups: 7, count: 5, away: [300, 470], reach: 95 },
   { kind: "rock", groups: 1, count: 4, away: [330, 420], reach: 75 },
+  { kind: "tree", groups: 8, count: 6, away: [290, 490], reach: 100 },
   { kind: "tree", groups: 7, count: 17, away: [690, 850], reach: 215 },
   { kind: "rock", groups: 3, count: 7, away: [600, 720], reach: 120 },
 ];
@@ -1385,7 +1386,7 @@ function growClearing() {
       for (let attempt = 0, grown = 0; attempt < 160 && grown < count; attempt++) {
         const at = chance(attempt, id, 151) * Math.PI * 2, out = Math.sqrt(chance(attempt, id, 152)) * reach;
         const x = middleX + Math.cos(at) * out, y = middleY + Math.sin(at) * out * .85, size = .75 + chance(attempt, id, 153) * .57;
-        if (onHomePath(x, y) || reach > 100 && beyondHall(x, y) < CLEARING_EDGE || landmarks.some(item => Math.hypot(item.x - x, item.y - y) < (item.radius ? SCENERY_GAP : 130))) continue;
+        if (onHomePath(x, y) || reach > 110 && beyondHall(x, y) < CLEARING_EDGE || landmarks.some(item => Math.hypot(item.x - x, item.y - y) < (item.radius ? SCENERY_GAP : 130))) continue;
         landmarks.push(kind === "rock" ? { kind, x, y, size, radius: 18 * size } : { kind, x, y, radius: 19 });
         grown++;
       }
@@ -1689,7 +1690,7 @@ function placeStops() {
     else if (loadedVillage && (loadedVillage.stops || loadedVillage.settlements?.[siteName(before)]?.cleared) || !placeStop(camp)) settlements.splice(settlements.indexOf(camp), 1);
   }
 }
-const SECOND_CAMP_AWAY = 2900; // no camp but the first lies nearer to a clearing than this
+const SECOND_CAMP_AWAY = 2400; // no camp but the first lies nearer to a clearing than this
 // Each camp goes near its spot, a little off it in a new way each game and farther off until it fits. Farther camps are
 // larger and harder to fit, so they choose first.
 function placeSettlements() {
@@ -1702,7 +1703,7 @@ function placeSettlements() {
     // One camp in each corner, in a new order every game. The distances keep the camps in their usual order.
     const corners = [[1, 1], [1, -1], [-1, 1], [-1, -1]].map((corner, i) => ({ corner, turn: chance(i, 0, 57) })).sort((a, b) => a.turn - b.turn);
     camps.forEach((camp, i) => { camp.spot = [[.46, .5], [.63, .6], [.63, .6], [.78, .72]][i].map((share, axis) => share * corners[i].corner[axis]); });
-  } else if (ROOMY) camps[0].spot = [.33, .34]; // farther than the first one
+  } else if (ROOMY) camps[0].spot = [.28, .29]; // farther than the first one
   if (!PLUS) [one.spot, other.spot] = chance(0, 0, 50) < .5 ? [[.58, .13], [.42, .84]] : [[.3, .7], [.74, .14]]; // the smaller village is the nearer one
   for (const [number, camp] of [...camps.entries()].reverse()) {
     for (let attempt = 0; attempt < 5000 && camp.x === undefined; attempt++) {
@@ -1722,7 +1723,7 @@ function placeSettlements() {
 }
 // The first rat camp lies outside HOME, a short march from the town hall and on a different side from game to game. With no room it
 // stays at its old place south of the town hall. New game plus keeps it there.
-const FIRST_CAMP_AWAY = ROOMY ? [1950, 2250] : [1150, 1450], BEAR_CLEAR = 700;
+const FIRST_CAMP_AWAY = ROOMY ? [1400, 1650] : [1150, 1450], BEAR_CLEAR = 700;
 // The side of home that faces the map's corner stays calm: dangers lie on the way the journey goes, or beside it.
 const awayFromCorner = (x, y) => ((x - townHall.x) * AWAY.x + (y - townHall.y) * AWAY.y) / Math.SQRT2 > -.2 * beyondHall(x, y);
 function placeFirstCamp() {
@@ -1740,7 +1741,7 @@ function placeFirstCamp() {
   if (camp.x === undefined) Object.assign(camp, { x: oldX, y: oldY });
 }
 // Beside a clearing the bear lives past the first rat camp, off the way to it and to the other camps, where only a real squad goes.
-const BEAR_AWAY = [2350, 3000];
+const BEAR_AWAY = [1850, 2450];
 function placeBear() {
   if (!ROOMY) return;
   if (loadedVillage?.bear) Object.assign(bearDen, loadedVillage.bear);
@@ -4527,7 +4528,7 @@ const packSites = pack => Array.from({ length: pack.count }, (_, i) => {
 
 // What lives around a clearing. The farther from home, the more dangerous: boars, then a wildcat and a few weasels, and then the first
 // rat camp and the bear. The wildcat and weasels stay off the calm side.
-const WILD_RINGS = { boar: [1000, 1400], wildcat: [1550, 1950], weasel: [1600, 2000] };
+const WILD_RINGS = { boar: [850, 1150], wildcat: [1200, 1500], weasel: [1250, 1600] };
 const ringSpots = [];
 function ringSpot(kind, number) {
   const [near, far] = WILD_RINGS[kind], close = (spot, distance) => Math.hypot(spot.x - spotX, spot.y - spotY) < distance;
@@ -6367,12 +6368,12 @@ function updateCombat(dt) {
 // The last to fall drops the band's supplies. Only badgers give Renown, and each of their bands is larger than the last, up to a limit.
 // Numbers are guesses, to tune in play.
 // Beside a clearing, small groups of rats already wander at the edge of the near woods once there are warriors to meet them.
-const FIRST_BANDS_AT = 3, FIRST_BANDS = 2, FIRST_BANDS_WITHIN = 2600;
+const FIRST_BANDS_AT = 3, FIRST_BANDS = 2, FIRST_BANDS_WITHIN = 2100;
 const firstBands = () => ROOMY && !settlements[0].cleared && workers.filter(isWarrior).length >= FIRST_BANDS_AT;
 const bandMayGo = (x, y) => !firstBands() || beyondHall(x, y) < FIRST_BANDS_WITHIN;
 const BANDS = {
   rat: { open: () => settlements[0].cleared || firstBands(), get size() { return firstBands() ? [2, 4] : [3, 5]; }, get threat() { return firstBands() ? 1 : 2; }, level: () => firstBands() ? 1 : 2,
-    roles: [undefined, "slinger"], fromHome: ROOMY ? 1450 : 1400, crosses: true, loot: { food: 20, wood: 30 } },
+    roles: [undefined, "slinger"], fromHome: ROOMY ? 1250 : 1400, crosses: true, loot: { food: 20, wood: 30 } },
   raccoon: { open: () => settlements[0].cleared && beatenChoices() > 0, size: [5, 8], threat: 3, level: () => 3, roles: [undefined, undefined, "archer"], fromHome: 1700, crosses: true, loot: { food: 30, wood: 30, stone: 20 } },
   badger: { open: () => villageBeaten(), size: [12, 22], threat: 3, level: () => warbands.beaten ? 4 : 3, roles: [undefined, "shieldbearer", undefined, "archer"], fromHome: 1900, loot: { food: 60, stone: 20, iron: 5 } },
 };
@@ -7025,7 +7026,7 @@ function healWarriorsAtTownHall(dt) {
     for (const fox of eligible) if (isWarrior(fox)) fox.healing = true;
   }
   if (villageTime - healingDisplay.completedAt < 3) needsDraw = true;
-  if (openingProgress.boar && workers.some(isWarrior) && !inFight() && ![king, ...workers.filter(isWarrior)].some(isHurt)) markOpeningProgress("healed");
+  if (openingProgress.boar && !inFight() && ![king, ...workers.filter(isWarrior)].some(isHurt)) markOpeningProgress("healed");
 }
 
 function landingSpot() {
