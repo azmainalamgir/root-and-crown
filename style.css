@@ -1064,9 +1064,9 @@ button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shad
   .tray-groups { gap: 4px 6px; }
   .tray-groups h3 { font-size: 13px; margin-bottom: -3px; }
   /* One line for each upgrade: picture, price, gain. */
-  .tray-groups button { grid-template-columns: 28px auto auto; gap: 5px; }
-  .tray-groups button canvas { width: 28px; height: 28px; }
-  .tray-groups small { grid-column: auto; font-size: 13px; white-space: nowrap; }
+  .tray-groups button { grid-template-columns: 24px auto auto; gap: 4px; }
+  .tray-groups button canvas { width: 24px; height: 24px; }
+  .tray-groups small { grid-column: auto; font-size: 12.5px; white-space: nowrap; }
   .tray-groups [data-offer="king-emblem"] { row-gap: 2px; }
   .tray-groups [data-offer="king-emblem"] canvas { width: 34px; height: 34px; }
   .tool-path { margin: 4px 0; }
