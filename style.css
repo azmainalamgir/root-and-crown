@@ -104,6 +104,9 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 .button, .staffing-controls button, .expand { --lip: #d2b27a; box-shadow: inset 0 -4px 0 var(--lip), inset 0 2px 0 #ffffff50; }
 .button.go, .staffing-controls button { --lip: #2d4a1e; }
 .button.new-tool { --lip: #cf9f2c; }
+.tray-groups button:enabled { --lip: #d2b27a; box-shadow: inset 0 -4px 0 var(--lip), inset 0 2px 0 #ffffff50; }
+.tray-groups button.goal-next:enabled { border-color: var(--goal); box-shadow: 0 0 0 3px var(--goal); }
+.tray-groups button:active:enabled { transform: translateY(2px); box-shadow: inset 0 -2px 0 var(--lip); }
 :is(.button, .staffing-controls button, .expand):active:enabled { transform: translateY(2px); box-shadow: inset 0 -2px 0 var(--lip), inset 0 2px 0 #ffffff30; }
 :is(.button, .staffing-controls button):disabled { box-shadow: none; }
 @media (hover: hover) { .button:hover:enabled { background: #ffeec2; } }
@@ -580,56 +583,37 @@ button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shad
 .kind[data-kind="swordsman"] { color: var(--red); }
 .kind[data-kind="spearman"] { color: #235069; }
 .kind[data-kind="archer"] { color: #38591f; }
-/* Every next upgrade in a low tray, on a card for the warrior it is for, with the game running above it. */
-#upgrade-tray { position: absolute; z-index: 4; left: var(--left); bottom: var(--above-nav); display: flex; flex-direction: column; width: 430px; height: var(--menu); padding: 0 12px 8px; border: var(--outline); border-radius: 18px; background: var(--parchment); }
+/* Every next upgrade in a low tray, under the warrior it is for, with the game running above it. */
+#upgrade-tray { position: absolute; z-index: 4; left: var(--left); bottom: var(--above-nav); display: flex; flex-direction: column; width: 430px; height: var(--menu); padding: 0 12px 9px; border: var(--outline); border-radius: 18px; background: var(--parchment); }
 #upgrade-tray[hidden] { display: none; }
 /* The close button is a tab on top of the tray, so it takes no room inside. */
 #tray-close { position: absolute; top: -36px; right: 14px; width: 46px; height: 34px; border: var(--outline); border-bottom: 0; border-radius: 11px 11px 0 0; background: #cba46a; }
 #tray-close::after { content: ""; position: absolute; inset: -5px; }
-.tray-header { flex: none; display: flex; align-items: center; gap: 10px; height: 35px; margin: 0 -12px 6px; padding: 0 12px; border-bottom: 2px solid #a87f4b; border-radius: 15px 15px 0 0; background: #cba46a; }
+.tray-header { flex: none; display: flex; align-items: center; gap: 10px; height: 35px; margin: 0 -12px 5px; padding: 0 12px; border-bottom: 2px solid #a87f4b; border-radius: 15px 15px 0 0; background: #cba46a; }
 .tray-header h2 { font-size: 18px; line-height: 1.2; }
 #tray-ready { padding: 0 11px; border-radius: 99px; background: var(--gold); font-size: 14px; font-weight: 800; line-height: 24px; }
 #tray-ready[hidden] { display: none; }
 .tray-header .expand { height: 28px; padding: 0 10px 3px; border-width: 2px; border-radius: 9px; background: var(--card); }
-.tray-groups { flex: 1; display: grid; grid-template: minmax(0, 1fr) 41px 47px / repeat(4, minmax(0, 1fr)); gap: 4px 7px; min-height: 0; }
-/* The card itself, behind the buttons. */
-.tray-groups h3 { position: relative; grid-row: 1 / 4; overflow: hidden; border: var(--outline); border-radius: 13px; background: linear-gradient(#cfe3a6 23px, #a9cf74); font-size: 14px; line-height: 20px; text-align: center; }
-.tray-groups h3 span { position: relative; z-index: 1; display: block; background: var(--card); }
-.tray-groups h3 canvas { position: absolute; left: 50%; top: 4px; width: 104px; height: 104px; translate: -50%; }
-.tray-groups [data-group="swordsman"] { grid-column: 1; }
-.tray-groups [data-group="spearman"] { grid-column: 2; }
-.tray-groups [data-group="archer"] { grid-column: 3; }
-.tray-groups [data-group="king"] { grid-column: 4; }
-.tray-groups button {
-  z-index: 1; display: grid; align-content: center; justify-items: center; margin: 0 4px; padding: 0 0 4px;
-  --lip: #2d4a1e; border: 2px solid var(--ink); border-radius: 10px; background: var(--green); box-shadow: inset 0 -4px 0 var(--lip), inset 0 2px 0 #ffffff40; color: #fffbea;
-}
-/* The lower ones keep clear of the card's edge. */
-.tray-groups button:is([data-offer$="armor"], [data-offer="king-emblem"]) { margin-bottom: 6px; }
-.tray-groups button.goal-next { border-color: var(--goal); box-shadow: 0 0 0 3px var(--goal); }
-.tray-groups button:active:enabled { transform: translateY(2px); box-shadow: inset 0 -2px 0 var(--lip); }
-/* Only the wide button has room for a picture of the gear. */
-.tray-groups button canvas { display: none; grid-row: 1 / 3; width: 30px; height: 30px; }
-.tray-groups [data-offer="swordsman-armor"] { grid-template-columns: 30px auto; justify-content: center; align-items: center; justify-items: start; column-gap: 7px; }
-.tray-groups [data-offer="swordsman-armor"] canvas { display: block; }
-.tray-groups [data-offer="spearman-weapon"] .cost { gap: 3px; }
-.tray-groups small { color: inherit; font-size: 13px; font-weight: 800; line-height: 1.15; white-space: nowrap; }
-.tray-groups .cost { gap: 4px; font-size: 13.5px; font-weight: 800; line-height: 1.1; }
-.tray-groups .cost .icon { width: 14px; height: 14px; }
-.tray-groups .cost-part { gap: 2px; }
-.tray-groups [data-offer="swordsman-weapon"] { grid-area: 2 / 1; }
-.tray-groups [data-offer="spearman-weapon"] { grid-area: 2 / 2; }
-.tray-groups [data-offer="swordsman-armor"] { grid-area: 3 / 1 / auto / 3; }
-.tray-groups [data-offer="archer-weapon"] { grid-area: 2 / 3; }
-.tray-groups [data-offer="archer-armor"] { grid-area: 3 / 3; }
-/* The King's gear costs two kinds of supplies, one line each. */
-.tray-groups [data-offer="king-emblem"] { grid-area: 2 / 4 / 4; align-self: end; min-height: 60px; }
-[data-offer="king-emblem"] .cost { flex-direction: column; align-items: flex-start; gap: 0; }
-.tray-groups [data-group="king"] canvas { top: -5px; }
-.tray-groups button.new-tool { --lip: #cf9f2c; background: var(--gold); color: var(--ink); }
-.tray-groups button:disabled { --lip: #b8925c; background: #d6b67e; box-shadow: none; color: var(--ink); opacity: 1; }
+.tray-groups { flex: 1; min-height: 0; display: grid; grid-template: auto repeat(2, minmax(0, 1fr)) / repeat(4, minmax(0, 1fr)); gap: 5px 6px; }
+.tray-groups h3.unknown { color: var(--muted); }
+.tray-groups h3 { grid-row: 1; display: flex; align-items: center; justify-content: center; gap: 1px; margin-bottom: -2px; font-size: 13px; line-height: 1.15; }
+.tray-groups button { display: grid; grid-template-columns: 30px auto; align-content: center; align-items: center; justify-content: center; gap: 1px 5px; padding: 1px 3px 2px; border: var(--outline); border-radius: 11px; background: var(--card); color: var(--ink); }
+.tray-groups button canvas { width: 30px; height: 30px; }
+.tray-groups small { grid-column: 1 / -1; font-size: 14px; font-weight: 700; line-height: 1.15; }
+.tray-groups .cost { flex-direction: column; align-items: flex-start; gap: 0; font-size: 14.5px; line-height: 1.1; }
+.tray-groups .cost .icon { width: 16px; height: 16px; }
+[data-offer="swordsman-weapon"] { grid-area: 2 / 1; }
+[data-offer="spearman-weapon"] { grid-area: 2 / 2; }
+[data-offer="swordsman-armor"] { grid-area: 3 / 1 / auto / 3; }
+[data-offer="archer-weapon"] { grid-area: 2 / 3; }
+[data-offer="archer-armor"] { grid-area: 3 / 3; }
+/* The King has one upgrade, so his button is tall, with everything stacked. */
+[data-offer="king-emblem"] { grid-area: 2 / 4 / 4; }
+.tray-groups [data-offer="king-emblem"] { grid-template-columns: auto; justify-items: center; row-gap: 5px; }
+.tray-groups [data-offer="king-emblem"] canvas { width: 44px; height: 44px; }
+.tray-groups .new-tool { background: var(--gold); }
+.tray-groups button:disabled { border-color: var(--line); background: none; }
 .tray-groups button:disabled canvas { opacity: .6; }
-.tray-groups button:disabled .insufficient { color: #7d1f16; }
 .tray-groups .unknown canvas { filter: brightness(0); opacity: .5; }
 .main-nav #upgrades-shortcut { position: relative; }
 #upgrades-ready { position: absolute; top: -7px; right: -5px; display: grid; place-items: center; min-width: 22px; height: 22px; padding: 0 4px; border: 2px solid var(--ink); border-radius: 11px; background: var(--gold); color: var(--ink); font: 800 13px/1 Nunito, system-ui, sans-serif; }
@@ -849,6 +833,9 @@ button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shad
   .slim #king-stats { grid-template-columns: 58px 1fr; align-content: space-evenly; }
   .slim #king-stats canvas { width: 58px; height: 58px; }
   #barracks-empty { min-height: 168px; }
+  .tray-groups h3 { font-size: 14.5px; }
+  .tray-groups button canvas { width: 34px; height: 34px; }
+  .tray-groups button { grid-template-columns: 34px auto; gap: 2px 4px; }
 }
 @media (max-width: 379px) and (min-height: 471px) {
   .slim .tool-path li { width: 24px; height: 27px; }
@@ -966,21 +953,12 @@ button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shad
   .status-panel { width: calc(100vw - var(--edge) * 2 - 69px); }
   .supplies dd { letter-spacing: -.3px; }
   .roles button { padding: 0 4px; font-size: 12px; }
-  .tray-groups button { margin: 0 2px; }
-  .tray-groups .cost { gap: 2px; font-size: 13px; letter-spacing: -.2px; }
 }
 @media (max-width: 379px) {
   .minimap-frame { top: calc(var(--top) + 72px); }
   .round-button { top: calc(var(--top) + 130px); }
   .status-panel { width: calc(100vw - var(--edge) * 2); }
   #opening-guide, #event-card, #village-alert, .game-notice { max-width: calc(100vw - var(--edge) * 2 - 84px); }
-  .tray-groups { gap: 4px 4px; }
-  .tray-groups h3 { font-size: 12.5px; }
-  .tray-groups button { margin: 0 2px; }
-  .tray-groups small { font-size: 12px; }
-  .tray-groups .cost { gap: 2px; font-size: 12px; letter-spacing: -.3px; }
-  .tray-groups .cost .icon { width: 12px; height: 12px; }
-  .tray-groups .cost-part { gap: 1px; }
   #quick-assign { padding: 8px 9px 10px; }
   .quick-jobs { gap: 5px; }
   .quick-jobs button { gap: 3px; padding: 0 8px 0 5px; font-size: 14px; }
@@ -1013,6 +991,12 @@ button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shad
   #army-status { font-size: 12.5px; }
   #army-line .expand { padding: 0 7px; }
   .kind .pill button { width: 32px; }
+  .tray-groups h3 { font-size: 12.5px; }
+  .tray-groups small { font-size: 12px; }
+  .tray-groups .cost { font-size: 12.5px; }
+  .tray-groups .cost .icon { width: 14px; height: 14px; }
+  .tray-groups button { grid-template-columns: 20px auto; gap: 1px 2px; padding: 3px 1px; }
+  .tray-groups button canvas { width: 20px; height: 20px; }
   .stats { gap: 0 9px; }
   .stats dt { font-size: 12px; }
   .tool-path li { width: 40px; height: 40px; }
@@ -1075,9 +1059,16 @@ button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shad
   #train-full .caret { margin-top: -5px; transform: rotate(45deg); }
   #train-full[aria-expanded="true"] .caret { margin-top: 5px; transform: rotate(225deg); }
   .slim #upgrade-view:not([hidden]) { grid-column: 1 / -1; }
-  #upgrade-tray { width: 620px; }
-  .tray-header { height: 32px; margin-bottom: 4px; }
-  .tray-groups h3 canvas { display: none; }
+  #upgrade-tray { width: 620px; padding-bottom: 7px; }
+  .tray-header { height: 31px; margin-bottom: 3px; }
+  .tray-groups { gap: 4px 6px; }
+  .tray-groups h3 { font-size: 13px; margin-bottom: -3px; }
+  /* One line for each upgrade: picture, price, gain. */
+  .tray-groups button { grid-template-columns: 28px auto auto; gap: 5px; }
+  .tray-groups button canvas { width: 28px; height: 28px; }
+  .tray-groups small { grid-column: auto; font-size: 13px; white-space: nowrap; }
+  .tray-groups [data-offer="king-emblem"] { row-gap: 2px; }
+  .tray-groups [data-offer="king-emblem"] canvas { width: 34px; height: 34px; }
   .tool-path { margin: 4px 0; }
   .tool-path li { width: 40px; height: 40px; }
   .tool-path canvas { width: 33px; height: 33px; }

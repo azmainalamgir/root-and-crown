@@ -3617,8 +3617,8 @@ function trainWarrior(job) {
   needsDraw = true;
   return true;
 }
-// The Upgrades button opens a low tray over the running game: a card for each kind of warrior and the King, with the next upgrade
-// of their gear, each always in the same place. The shield lies across swordsmen and spearmen, who share it. A tap buys it and shows the one after. The button carries the number the village can pay for now. The full ladders
+// The Upgrades button opens a low tray over the running game, with the next upgrade of every kind of gear under the warrior it is
+// for, each always in the same place. The shield lies under swordsmen and spearmen, who share it. A tap buys it and shows the one after. The button carries the number the village can pay for now. The full ladders
 // are behind "Full menu".
 const upgradeTray = document.querySelector("#upgrade-tray"), traySpots = [["swordsman", "weapon", "Sword"], ["swordsman", "armor", "Shield"],
   ["archer", "weapon", "Bow"], ["archer", "armor", "Archer armor"], ["spearman", "weapon", "Spear"], ["king", "emblem", "King"]];
@@ -3627,7 +3627,7 @@ const trayTiles = traySpots.map(([job, part]) => {
   const tile = document.createElement("button");
   tile.type = "button";
   tile.dataset.offer = `${job}-${part}`;
-  tile.innerHTML = '<canvas width="96" height="96" aria-hidden="true"></canvas><small></small><span class="cost"></span>';
+  tile.innerHTML = '<canvas width="96" height="96" aria-hidden="true"></canvas><span class="cost"></span><small></small>';
   tile.addEventListener("click", () => {
     if (job === "spearman" && !learned.spearman) learnSpearmen(); else buyUpgrade(job, part);
     trayCheckAt = 0;
@@ -3652,15 +3652,7 @@ function refreshUpgradeTray() {
   if (villageTime < trayCheckAt) return;
   trayCheckAt = villageTime + .25;
   let ready = 0;
-  const faces = king.kind + Object.values(upgrades).flatMap(ladders => Object.values(ladders).map(ladder => ladder.tool)).join() + hasPlan("spearman");
-  if (!upgradeTray.hidden && upgradeTray.dataset.faces !== faces) {
-    upgradeTray.dataset.faces = faces;
-    for (const heading of upgradeTray.querySelectorAll("[data-group]")) {
-      const { group } = heading.dataset;
-      drawPortrait(heading.querySelector("canvas"), group === "king" ? king.kind : "fox", group);
-      heading.classList.toggle("unknown", group === "spearman" && !hasPlan("spearman") && !learned.spearman);
-    }
-  }
+  if (!upgradeTray.hidden) upgradeTray.querySelector('[data-group="spearman"]').classList.toggle("unknown", !hasPlan("spearman") && !learned.spearman);
   traySpots.forEach(([job, part, name], index) => {
     const { tool, title, gain, cost, fresh = false, open = false, unknown = false } = trayOffer(job, part, name), tile = trayTiles[index];
     if (open) ready++;
