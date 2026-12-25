@@ -1194,14 +1194,14 @@ body{font-weight:700}
 h2,h3,.button,.main-nav button,.staff-label,.build-card-info strong,.gear-name strong,.king-card strong,.train-cards h3,.note strong,.warrior-tabs button,.expand{font-family:Bitter,serif!important;font-weight:700!important}
 .cost,.cost *,.staff-label small,output,b,.roles button,#upgrades-ready{font-family:Nunito,sans-serif!important}
 .queue button{background:#f5e5bd!important}
-#recruit-list li:last-child b::before{content:""!important}
-#recruit-list li:last-child b::after{content:" waiting";font-weight:700}
-.queue li:not(:first-child) button{width:auto!important;padding:0 6px!important;gap:3px!important}
-.queue li:first-child{flex-shrink:1}
-.queue b{white-space:nowrap;font-size:14px!important}
 .recruit-row{grid-template-columns:minmax(0,1.55fr) minmax(0,1fr)!important}
 .sheet .queue li button.x,.sheet .queue li:not(.x) button{background:#f5e5bd!important;opacity:1}
 .sheet .line button{background:#f5e5bd!important;padding:0 7px!important}
+/* buttons that can't be used yet are flat */
+.sheet :is(.gear-card,.train-card) .button:disabled{background:#e4cf9f!important;color:#43302a!important}
+.tray-groups button:disabled{background:#e9d3a366!important}
+.train-card.learn [data-learn]:disabled{padding:0 4px;font-size:11px!important;line-height:1.05;white-space:normal;text-align:center}
+.recruit-row .button:disabled{background:#f5e5bd!important;color:#43302a!important;font-size:14px}
 /* what holds the player up keeps its strong color */
 #army-status:is([data-need=food],[data-need=room]){background:#982d20!important;color:#fffbea}
 #army-status[data-need=villager]{background:var(--gold)!important;color:#43302a}
@@ -1213,7 +1213,16 @@ h2,h3,.button,.main-nav button,.staff-label,.build-card-info strong,.gear-name s
 .slim #king-stats>p{grid-column:1/-1;font-size:13px;line-height:1.25}
 @media (max-width:379px){
 .recruit-row{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)!important}
-#recruit-list li:last-child b::before{content:"+"!important}
-#recruit-list li:last-child b::after{content:none}
 #village-dialog .gear-card .button{border-radius:12px!important}
 }
+/* Those on the way are faces with how many on them, and a red × on the corner to cancel, so × never reads as "times". */
+.queue,.line{gap:10px!important}
+:is(.queue,.line) button{position:relative;overflow:visible!important;padding:0 7px!important}
+:is(.queue,.line) button::after{content:"×";position:absolute;top:-5px;right:-6px;display:grid;place-items:center;width:17px;height:17px;border-radius:50%;background:#b0392b;color:#fffbea;font:800 14px/1 Nunito,sans-serif}
+.queue li canvas{display:block!important;width:30px!important;height:30px!important;flex:none}
+.queue li:not(:first-child) button,.line [data-cancel]{width:48px!important;justify-content:center}
+.queue li:not(:first-child) b,.line [data-cancel] b{position:absolute;right:3px;bottom:2px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:#43302a;color:#fffbea;font-size:13px!important;line-height:18px;text-align:center}
+.queue li:not(:first-child) b::before{content:none!important}
+.line canvas{width:30px;height:30px}
+#training-now i{border-radius:0 0 0 10px}
+@media (max-width:379px){.queue li:first-child canvas{display:none!important}.line-row .line{gap:8px!important}}
