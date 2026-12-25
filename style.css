@@ -870,38 +870,40 @@ button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shad
 
 /* Upright phones */
 @media (max-width: 640px) and (min-height: 471px) {
-  /* The bar takes the whole width, and the map sits under it. */
-  .minimap-frame { top: calc(var(--top) + 72px); width: 76px; height: 52px; border-width: 2px; }
-  .round-button { top: calc(var(--top) + 130px); width: 32px; height: 32px; border-width: 2px; border-radius: 9px; font-size: 16px; }
+  .minimap-frame { width: 76px; height: 52px; border-width: 2px; }
+  .round-button { top: calc(var(--top) + 57px); width: 32px; height: 32px; border-width: 2px; border-radius: 9px; font-size: 16px; }
   .warrior-tabs canvas { display: none; }
   .hud { gap: 6px; }
-  .status-panel { width: calc(100vw - var(--edge) * 2); border-width: 2px; overflow: visible; }
-  .supplies { height: 30px; padding: 0 5px; }
-  .supplies > div { padding: 0 4px; gap: 4px; }
-  .supplies .icon { width: 18px; height: 18px; }
-  .supplies dd { font-size: 16px; }
+  /* The bar reaches almost to the map. */
+  .status-panel { width: calc(100vw - var(--edge) * 2 - 82px); border-width: 2px; overflow: visible; }
+  .supplies { height: 30px; padding: 0 1px; }
+  .supplies > div { padding: 0 2px; gap: 3px; }
+  .supplies .icon { width: 16px; height: 16px; }
+  .supplies dd { font-size: 13.5px; }
   .supplies small { margin-left: 2px; }
   .supplies > .filling { align-self: stretch; }
   .supplies > .short { margin-left: -2px; padding-left: 5px !important; }
   .roles { border-radius: 0 0 11px 11px; }
-  .roles button { position: relative; min-height: 32px; padding: 0 8px; gap: 5px; font-size: 14px; }
+  .roles button { position: relative; min-height: 32px; padding: 0 5px; gap: 3px; font-size: 13px; letter-spacing: -.3px; }
   .roles button:first-child { border-radius: 0 0 0 11px; }
   .roles button:last-child { border-radius: 0 0 11px; }
-  .roles b { font-size: 15px; }
+  .roles b { font-size: 13px; }
   .roles .caret { display: none; }
-  #squad-count { gap: 4px; }
-  #squad-count span { gap: 2px; height: 24px; padding: 0 6px 0 3px; }
-  #squad-count canvas { width: 17px; height: 17px; }
+  #squad-count { gap: 2px; }
+  #squad-count span { gap: 1px; height: 24px; padding: 0 4px 0 2px; }
+  #squad-count canvas { width: 15px; height: 15px; }
   #squad-count .icon { width: 16px; height: 16px; }
   /* A home guard adds a fourth badge. The bar along the bottom still shows the training. */
   .roles:has([data-part="home"]:not([hidden])) small { display: none; }
-  .roles:has([data-part="home"]:not([hidden])) button { padding: 0 5px; }
+  /* With four badges, the colors alone tell them apart. */
+  #squad-count:has([data-part="home"]:not([hidden])) canvas { display: none; }
+  #squad-count:has([data-part="home"]:not([hidden])) span { padding: 0 5px; }
   /* These look slim, but a thumb can land a little outside them. */
   .roles button::after, .round-button::after { content: ""; position: absolute; inset: -8px 0; }
   .round-button::after { inset: -4px -8px -8px; }
   /* Goals and messages take one line each. */
   .note { border-width: 2px; border-radius: 10px; }
-  #opening-guide, #event-card { max-width: calc(100vw - var(--edge) * 2 - 84px); }
+  #opening-guide, #event-card { max-width: calc(100vw - var(--edge) * 2 - 44px); }
   :is(#opening-goal, #event-goal) { position: relative; gap: 7px; min-height: 31px; padding: 2px 11px 2px 4px; font-size: 14px; }
   :is(#opening-goal, #event-goal)::after { content: ""; position: absolute; inset: 0 0 -7px; }
   .icon.goal-step { width: 25px; height: 28px; }
@@ -909,12 +911,12 @@ button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shad
   #opening-blocker { gap: 8px; padding: 2px 6px 6px 11px; }
   #opening-action { position: relative; min-height: 34px; padding: 0 10px; border-width: 2px; font-size: 13.5px; }
   #opening-action::after { content: ""; position: absolute; inset: -5px -4px; }
-  #village-alert { display: flex; align-items: center; gap: 7px; width: fit-content; max-width: calc(100vw - var(--edge) * 2 - 84px); min-height: 32px; padding: 0 0 0 11px; font-size: 14px; }
+  #village-alert { display: flex; align-items: center; gap: 7px; width: fit-content; max-width: calc(100vw - var(--edge) * 2 - 44px); min-height: 32px; padding: 0 0 0 11px; font-size: 14px; }
   #village-alert strong { white-space: nowrap; }
   #village-alert p { margin: 0; font-size: 13.5px; }
   #village-alert .close-button { position: relative; top: 0; right: 0; width: 34px; height: 30px; font-size: 20px; }
   #village-alert .close-button::after { content: ""; position: absolute; inset: -6px -8px; }
-  .game-notice { max-width: calc(100vw - var(--edge) * 2 - 84px); padding: 2px 4px; font-size: 15px; }
+  .game-notice { max-width: calc(100vw - var(--edge) * 2 - 44px); padding: 2px 4px; font-size: 15px; }
   .banner, #unlock-card { top: 160px; }
   /* The buttons sit on a wooden shelf along the bottom edge. */
   :root { --nav-height: 44px; --above-nav: calc(var(--nav-height) + 16px + env(safe-area-inset-bottom)); }
@@ -936,22 +938,19 @@ button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shad
   #placement-panel { bottom: 0; padding-bottom: calc(var(--bottom) + 4px); }
   #help { inset: auto 0 calc(var(--above-nav) - 1px); }
 }
+/* A slightly smaller map leaves the bar room for a large army. */
+@media (min-width: 380px) and (max-width: 401px) and (min-height: 471px) {
+  .minimap-frame { width: 64px; height: 44px; }
+  .round-button { top: calc(var(--top) + 49px); }
+  .status-panel { width: calc(100vw - var(--edge) * 2 - 69px); }
+  .supplies dd { letter-spacing: -.3px; }
+  .roles button { padding: 0 4px; font-size: 12px; }
+}
 @media (max-width: 379px) {
-  .supplies { padding: 0 1px; }
-  .supplies > div { padding: 0 2px; gap: 3px; }
-  .supplies .icon { width: 16px; height: 16px; }
-  .supplies dd { font-size: 13.5px; }
-  .roles button { padding: 0 5px; gap: 3px; font-size: 13px; }
-  .roles b { font-size: 13.5px; }
-  #squad-count { gap: 2px; }
-  #squad-count span { padding: 0 4px 0 2px; gap: 1px; }
-  #squad-count canvas { width: 15px; height: 15px; }
-  .roles button { letter-spacing: -.3px; }
-  .roles b { letter-spacing: -.3px; font-size: 13px; }
-  /* With a home guard there are four badges, so the colors alone tell them apart. */
-  #squad-count:has([data-part="home"]:not([hidden])) canvas { display: none; }
-  #squad-count:has([data-part="home"]:not([hidden])) span { padding: 0 5px; }
-  /* An open goal needs more room than there is beside the map. */
+  .minimap-frame { top: calc(var(--top) + 72px); }
+  .round-button { top: calc(var(--top) + 130px); }
+  .status-panel { width: calc(100vw - var(--edge) * 2); }
+  #opening-guide, #event-card, #village-alert, .game-notice { max-width: calc(100vw - var(--edge) * 2 - 84px); }
   #quick-assign { padding: 8px 9px 10px; }
   .quick-jobs { gap: 5px; }
   .quick-jobs button { gap: 3px; padding: 0 8px 0 5px; font-size: 14px; }
