@@ -2788,10 +2788,22 @@ function takeJob(fox, job) {
   assignWorker(fox, job);
   Object.assign(fox, { auto: true, avoid });
 }
+// Each farm keeps one villager, so once every farm has a villager and food still runs out, only another farm helps.
+const FOOD_SHORT = 25, FOOD_SHORT_SECONDS = 20, FARM_HINT_EVERY = 150; // food for a new villager and their training
+const farmHint = { since: null, nextAt: 0 };
+function suggestFarm() {
+  const farms = constructionSites.filter(site => site.kind === "garden");
+  if (tutorial || resources.food >= FOOD_SHORT || !hasBarracks() || farms.some(site => !site.broken && (site.progress < 1 || !staffOf(site)))) { farmHint.since = null; return; }
+  farmHint.since ??= villageTime;
+  if (villageTime - farmHint.since < FOOD_SHORT_SECONDS || villageTime < farmHint.nextAt || resources.wood < 50 || inFight() || raid.party || !notice.hidden) return;
+  farmHint.nextAt = villageTime + FARM_HINT_EVERY;
+  showNotice("Food is short and every farm is full. Build another Farm.");
+}
 let nextJobCheck = 0;
 function updateJobs() {
   if (villageTime < nextJobCheck) return;
   nextJobCheck = villageTime + 1;
+  suggestFarm();
   if (!openingProgress.assignedWood && !openingProgress.tappedTree && villageTime < FIRST_ORDER_WAIT || !quickAssign.hidden) return;
   const settled = fox => fox !== selectedFox && !fox.militia && !fox.pendingOrder && !fox.load && fox.task?.type !== "build" &&
     !(fox.task?.type === "extract" && (fox.task.target.queued || fox.task.readyAt !== null));
@@ -4425,6 +4437,28 @@ function updateSnares(fighters) {
     needsDraw = true;
   }
 }
+// In New game plus a camp can't be worn down by shooting and running. Each time the King draws his squad out of a fight, so that nobody
+// there has anyone left to chase, a few of those beaten since the last time are back. A squad that has lost half its warriors, and falls
+// back, keeps what it won.
+const REGROUPS = 3, REGROUP_AFTER = 1;
+function regroup(camp) {
+  if (!PLUS) return;
+  const chasing = combat.enemies.some(enemy => enemy.site.settlement === camp && enemy.target);
+  if (chasing) { camp.stirredAt ??= villageTime; camp.quietAt = null; return; }
+  if (camp.stirredAt == null || camp.halved || fallingBack) return;
+  const left = combat.order === "retreat" || Math.hypot(king.x - camp.x, king.y - camp.y) > camp.radius + 200;
+  if (!left) { camp.quietAt = null; return; }
+  camp.quietAt ??= villageTime;
+  if (villageTime - camp.quietAt < REGROUP_AFTER) return;
+  const back = enemySites.filter(site => site.settlement === camp && !site.enemy && !site.beaten && site.fellAt >= camp.stirredAt)
+    .sort((a, b) => Boolean(b.inside) - Boolean(a.inside)).slice(0, REGROUPS);
+  camp.stirredAt = camp.quietAt = null;
+  if (!back.length) return;
+  for (const site of back) site.respawnAt = Math.min(site.respawnAt, villageTime);
+  if (villageTime < (camp.regroupNoticeAt ?? 0)) return;
+  camp.regroupNoticeAt = villageTime + 60;
+  showNotice("You left the fight, so the camp got fighters back.");
+}
 const campFighters = camp => workers.filter(fox => isWarrior(fox) && !fox.guard && Math.hypot(fox.x - camp.x, fox.y - camp.y) < camp.radius + ALARM_CHASE);
 function reinforceWalled(camp) {
   if (alarmed(camp)) {
@@ -4445,7 +4479,7 @@ function reinforceWalled(camp) {
 }
 function updateSettlements() {
   for (const camp of settlements) {
-    if (!camp.cleared) { updateShelters(camp); updatePerches(camp); }
+    if (!camp.cleared) { updateShelters(camp); updatePerches(camp); regroup(camp); }
     if (camp.snared && !camp.cleared && !camp.snaresLaid && !alarmed(camp)) { clearSnares(camp); laySnares(camp); }
     if (camp.cleared) continue;
     if (camp.wall) { reinforceWalled(camp); continue; }
@@ -4471,10 +4505,9 @@ function welcomeVillagers(spots) {
 }
 function settlerDefeated(enemy) {
   const camp = enemy.site.settlement;
-  if (enemy.site.raid) return raiders().length ? enemyName(enemy) + " defeated." : "The raiders are beaten. Your village is safe.";
+  if (enemy.site.raid) return raiders().length ? enemyName(enemy) + " defeated." : "All raiders beaten.";
   if (enemySites.some(site => site.settlement === camp && site.enemy)) return enemyName(enemy) + " defeated.";
   camp.cleared = true;
-  raid.nextAt = Math.max(raid.nextAt, villageTime + RAID_LULL);
   clearSnares(camp);
   // Camps are too far from home for villagers to fetch the loot, so the King takes it.
   // It bursts out of the tents as they are torn down.
@@ -4550,7 +4583,7 @@ function tapCampSpot(camp) {
 // around the campfire. `sign` in BASES is how high the label hangs. It comes lower where the boxes at the top would cover it.
 function campSignY({ y, kind }) {
   const unit = camera.width / canvas.clientWidth, view = canvas.getBoundingClientRect().top;
-  const covered = Math.max(...[statusPanel, openingGuide, eventCard].map(panel => panel.getBoundingClientRect().bottom - view));
+  const covered = Math.max(...[statusPanel, openingGuide, siegeCard, eventCard].map(panel => panel.getBoundingClientRect().bottom - view));
   return clamp(camera.y + covered * unit + 74, y - BASES[kind].sign, y - 30);
 }
 const spotBox = plan => ({ left: plan.x - 90, right: plan.x + 90, top: campSignY(plan) - 66, bottom: plan.y + 30 });
@@ -5195,6 +5228,7 @@ function updateCombat(dt) {
   updateSettlements();
   updateEnemySpawns();
   updateRaids();
+  refreshSiegeCard();
   updateTowers();
   updateMilitia(dt);
   const enemies = [...activeEnemies()], leader = squadLeader();
@@ -5359,7 +5393,7 @@ function updateCombat(dt) {
     }
     for (const fox of workers) fox.retryAt = 0;
     villageStatus.textContent = message + (loot ? ` You win ${lootLabel(loot)}.` : "");
-    if (!boar.site.settlement?.cleared) showNotice(message, loot);
+    if (!boar.site.settlement?.cleared && !boar.site.raid) showNotice(message, loot); // the siege card counts its own
     needsDraw = true; continue;
   }
   const home = boar.home, guarded = guardedSpot(boar), stats = ENEMY_KINDS[boar.kind];
@@ -5550,18 +5584,23 @@ function updateCombat(dt) {
   }
 }
 
-// New game plus: attacks on the village. The nearest camp still standing sends raiders while the King is far away, once for each time
-// he sets out, tougher ones once the weaker camps have fallen. They go for buildings, so what he leaves behind has to hold. One that is beaten down stops working until a villager repairs it,
-// and nothing is lost for good. All numbers are guesses, to tune in play.
-const RAID_FIRST = 480, RAID_EVERY = 240, RAID_LULL = 180; // least seconds before the first attack, between two, and of quiet after a camp falls
-const RAID_KING_AWAY = 1800, RAID_KING_HOME = 700; // how far the King is from the campfire when a camp dares to attack, and when he counts as back
-const RAID_WARNING = 15, RAID_WALK = 6, RAID_HINT = 120, RAID_LASTS = 60, RAID_GIVES_UP = 150, RAID_BREAKS = 3, RAID_MOST = 6;
-const RAID_SIZES = { rat: 2, raccoon: 3, badger: 4 }; // and one more for each camp cleared
+// New game plus: two sieges of the village. Each is announced minutes ahead, once enough main camps have fallen, so that the King can
+// come home and lead the defense. The besiegers come from the weakest camp still standing and go for buildings, in bands that each pick
+// their own. A building that is beaten down stops working until a villager repairs it, and nothing is lost for good. Beating all of them
+// wins the reward. All numbers are guesses, to tune in play.
+const SIEGES = [
+  { after: 2, roles: { undefined: 9, archer: 3 }, sides: 1, loot: { food: 100, wood: 100, iron: 15 } },
+  { after: 4, roles: { chieftain: 1, undefined: 13, shieldbearer: 4, archer: 6 }, sides: 2, loot: { food: 150, stone: 100, iron: 25 } },
+].map(siege => ({ ...siege, count: Object.values(siege.roles).reduce((sum, count) => sum + count, 0) }));
+const SIEGE_PAUSE = 40, SIEGE_WARNING = 180, SIEGE_BAND = 4; // seconds from the camp's fall to the news, and from the news to the attack
+const RAID_KING_HOME = 700; // how far from the campfire the King still counts as home
+const RAID_WALK = 6, RAID_LASTS = 120, RAID_GIVES_UP = 200, RAID_BREAKS = 6;
 const BUILDING_HEALTH = 300, RAID_BLOW = 5, REPAIR_SECONDS = 20, VILLAGE_REACH = 600;
 const TOWER_MOST = 4, TOWER_SECONDS = .75, TOWER_TOP = 92;
-// `coming` is an attack that has been announced: the camp, where its raiders appear, and when. `party` is one under way.
-// `way` is the road from the village to the camp that attacks next, and `spent` says that this time away has had its attack.
-const raid = { nextAt: RAID_FIRST, hinted: false, spent: false, coming: null, party: null, way: null };
+// `fought` counts the sieges so far. `coming` is one that has been announced: the camp, where its raiders appear, and when. `party` is
+// one under way. `dueAt` is when the next one is announced, and `resumed` the seconds that were left when a saved village was closed.
+const raid = { fought: 0, dueAt: null, resumed: null, coming: null, party: null };
+const ways = new Map(); // the roads from the village to the camps
 const raiders = () => combat.enemies.filter(enemy => enemy.site.raid && enemy.hp > 0);
 const raidersNear = (reach = VILLAGE_REACH) => raid.party !== null && raiders().some(enemy => Math.hypot(enemy.x - clearing.x, enemy.y - clearing.y) < reach);
 // The home guard meets raiders at any building, but doesn't follow them back toward their camp.
@@ -5572,9 +5611,9 @@ const repairCost = site => Math.round(buildings.find(({ kind }) => kind === site
 // Perks: after each main camp but the stronghold, the player picks one that lasts for this village. Rat camps give one for the
 // village, and raccoon villages one for all warriors of a kind, never for a single warrior.
 const PERKS = {
-  militia: { camp: "rat", name: "Militia", text: "Up to 6 villagers fight raiders. None die." },
+  militia: { camp: "rat", name: "Militia", text: "In a siege, up to 6 villagers fight. None die." },
   walls: { camp: "rat", name: "Sturdy walls", text: "Half the damage to buildings, half the repair cost." },
-  towers: { camp: "rat", name: "Watchful towers", text: "Towers shoot 30% farther. Warnings come 15 seconds sooner." },
+  towers: { camp: "rat", name: "Watchful towers", text: "Towers shoot 30% farther. Sieges are seen a minute sooner." },
   thorns: { camp: "raccoon", name: "Thorned armor", text: "Enemies lose 4 health when they hit a warrior." },
   piercing: { camp: "raccoon", name: "Piercing arrows", text: "Arrows also hit the enemy behind, for half." },
   strike: { camp: "raccoon", name: "First strike", text: "First hits do double. Ready again after 20 calm seconds." },
@@ -5582,7 +5621,7 @@ const PERKS = {
 const perks = new Set();
 const MILITIA_MOST = 6, MILITIA_REACH = 450, MILITIA_HEALTH = 60, MILITIA_ATTACK = 10;
 const THORNS = 4, PIERCE_REACH = 90, PIERCE_WIDTH = 28, CALM_SECONDS = 20;
-const raidWarning = () => RAID_WARNING + (perks.has("towers") ? 15 : 0);
+const siegeWarning = () => SIEGE_WARNING + (perks.has("towers") ? 60 : 0);
 const towerRange = () => TOWER_RANGE * (perks.has("towers") ? 1.3 : 1);
 // The kind of camp a perk is still owed for, if any.
 const owedPerk = () => PLUS ? ["rat", "raccoon"].find(kind => mainCamps.filter(camp => camp.kind === kind && camp.cleared).length >
@@ -5648,16 +5687,15 @@ function standDown(fox) {
 const raidingCamp = () => mainCamps.filter(camp => !camp.cleared)
   .sort((a, b) => (a.level ?? 1) - (b.level ?? 1) || Math.hypot(a.x - townHall.x, a.y - townHall.y) - Math.hypot(b.x - townHall.x, b.y - townHall.y))[0];
 
-// Finding the way to a far camp takes a moment, so it is done once, as soon as it is known which camp comes next.
+// Finding the way to a far camp takes a moment, so it is done once.
 function wayToCamp(camp) {
-  if (raid.way?.camp !== camp) {
+  if (!ways.has(camp)) {
     const front = [camp.x, camp.y + (camp.wall ? camp.wall.bottom + 70 : camp.radius * .6)];
-    raid.way = { camp, path: findFoxPath({ x: clearing.x, y: clearing.y + 30, radius: 14 }, front) };
+    ways.set(camp, findFoxPath({ x: clearing.x, y: clearing.y + 30, radius: 14 }, front));
   }
-  return raid.way.path;
+  return ways.get(camp);
 }
-// Raiders appear on the way from their camp, RAID_WALK seconds from the village. The King is farther out, so he neither sees them
-// appear nor runs into them.
+// Raiders appear on the way from their camp, RAID_WALK seconds from the village or farther, where the player can't see them appear.
 function raidStart(camp) {
   const path = wayToCamp(camp);
   if (!path) return null;
@@ -5676,73 +5714,149 @@ function raidStart(camp) {
   }
   return start ?? { x: from[0], y: from[1], away: walked };
 }
-function announceRaid() {
-  const camp = raidingCamp();
-  if (!camp) return;
-  const start = raidStart(camp);
-  raid.nextAt = villageTime + RAID_EVERY;
-  if (!start) return;
-  const walk = Math.max(0, start.away - VILLAGE_REACH * .6) / ENEMY_KINDS[camp.kind].chaseSpeed;
-  raid.coming = { camp, start, at: villageTime + Math.max(0, raidWarning() - walk) };
-  const name = camp.kind[0].toUpperCase() + camp.kind.slice(1) + "s", from = compassFromHall(camp);
-  showBanner(`${name} are coming!`, `From the ${from}, in ${raidWarning()} seconds`);
-  villageStatus.textContent = `${name} are coming from the ${from}.`;
+const SIEGE_HINT_SECONDS = 20;
+const siegeLevel = camp => Math.max(1, (camp.level ?? 1) - 1);
+const campName = camp => camp.kind[0].toUpperCase() + camp.kind.slice(1);
+const siegeSides = ({ starts }) => [...new Set(starts.map(compassFromHall))].join(" and the ");
+// The raiders come along the road from their camp. Those of a second side take the road from the camp most nearly across from it.
+function announceSiege(seconds) {
+  const siege = SIEGES[raid.fought], camp = raidingCamp(), start = raidStart(camp);
+  if (!start) { raid.fought++; return; }
+  const starts = [start], toward = spot => Math.atan2(spot.y - clearing.y, spot.x - clearing.x);
+  if (siege.sides > 1) {
+    const across = spot => Math.cos(toward(spot) - toward(start));
+    const other = mainCamps.filter(other => other !== camp).map(raidStart).filter(Boolean).sort((a, b) => across(a) - across(b))[0];
+    if (other && across(other) < .5) starts.push(other);
+  }
+  raid.coming = { camp, starts, since: villageTime, at: villageTime + seconds, reminded: seconds <= 60 };
+  raid.dueAt = raid.resumed = null;
+  const minutes = Math.round(seconds / 60);
+  showBanner(`${siege.count} ${camp.kind}s are coming!`, `From the ${siegeSides(raid.coming)}, in ${minutes} minute${minutes === 1 ? "" : "s"}. Get your village ready.`);
+  villageStatus.textContent = `${siege.count} ${camp.kind}s will attack your village from the ${siegeSides(raid.coming)}.`;
 }
-function startRaid() {
-  const { camp, start } = raid.coming, cleared = mainCamps.filter(({ cleared }) => cleared).length;
-  const party = { x: start.x, y: start.y, startedAt: villageTime, arrivedAt: null, leaving: false, broken: 0, building: null, avoid: new Set() };
-  party.count = Math.min(RAID_MOST, RAID_SIZES[camp.kind] + cleared);
-  for (let number = 0; number < party.count; number++) {
+function startSiege() {
+  const { camp } = raid.coming, { count, loot, roles } = SIEGES[raid.fought];
+  const starts = raid.coming.starts.map(start => isVisible(start) ? raidStart(camp) ?? start : start); // the camera may have come closer since
+  const party = { startedAt: villageTime, arrivedAt: null, leaving: false, broken: 0, count, loot, camp, kind: camp.kind };
+  const bands = Array.from({ length: Math.ceil(count / SIEGE_BAND) }, (_, i) => ({ start: starts[i % starts.length], building: null, avoid: new Set() }));
+  party.bands = bands;
+  // Each role is spread over the bands, and the chieftain walks with the first.
+  const line = Object.entries(roles).flatMap(([role, number]) => Array(number).fill(role === "undefined" ? undefined : role));
+  for (let number = 0; number < count; number++) {
+    const band = bands[number % bands.length], { start } = band;
     let spot = { x: start.x, y: start.y };
     for (let turn = 0; turn < 24; turn++) {
       const angle = turn * 2.4 + number, away = 14 + turn * 3 + number * 6;
       const x = start.x + Math.cos(angle) * away, y = start.y + Math.sin(angle) * away;
       if (canStand(x, y, 13) && landNumber(x, y) === landNumber(start.x, start.y)) { spot = { x, y }; break; }
     }
-    const site = { kind: camp.kind, level: Math.max(1, (camp.level ?? 1) - 1), pack: party, raid: party, number, x: spot.x, y: spot.y, respawnAt: Infinity };
+    const site = { kind: camp.kind, role: line[number], level: siegeLevel(camp), pack: party, raid: party, band, number, x: spot.x, y: spot.y, respawnAt: Infinity };
     site.enemy = addEnemy(camp.kind, spot, site);
     combat.discovered.add(site); // the warning puts them on the map
   }
   raid.party = party;
   raid.coming = null;
+  raid.fought++;
 }
 function updateRaids() {
   if (!PLUS) return;
-  const next = raidingCamp();
-  if (next) wayToCamp(next);
-  if (!raid.hinted && villageTime >= raid.nextAt - RAID_HINT) {
-    raid.hinted = true;
-    if (next) showNotice("Raiders come while you're away. Build a Tower.");
+  const siege = SIEGES[raid.fought], camp = raidingCamp(), { party, coming } = raid;
+  if (coming) {
+    if (coming.camp.cleared) { raid.coming = null; raid.fought++; return; } // nobody is left there to come
+    if (!coming.reminded && villageTime >= coming.at - 60) {
+      coming.reminded = true;
+      showNotice("One minute until the siege! Tap Defend at your campfire.");
+    }
+    if (villageTime >= coming.at) startSiege();
+    return;
   }
-  const away = Math.hypot(king.x - clearing.x, king.y - clearing.y);
-  if (away < RAID_KING_HOME) raid.spent = false;
-  if (villageTime >= raid.nextAt && away > RAID_KING_AWAY && !raid.spent && !raid.party && !raid.coming && !inFight()) {
-    raid.spent = true;
-    announceRaid();
+  if (!party) {
+    if (!siege || !camp) return;
+    if (raid.resumed !== null) { announceSiege(raid.resumed); return; }
+    if (mainCamps.filter(({ cleared }) => cleared).length < siege.after) return;
+    raid.dueAt ??= villageTime + SIEGE_PAUSE;
+    if (villageTime >= raid.dueAt && !inFight() && (!events.active || villageTime > raid.dueAt + 60) && !owedPerk() && !unlocked && banner.hidden && !villageDialog.open) announceSiege(siegeWarning());
+    return;
   }
-  if (raid.coming) { if (villageTime >= raid.coming.at) startRaid(); return; }
-  const { party } = raid;
-  if (!party) return;
   needsDraw = true;
-  if (!raiders().some(enemy => enemy.site.raid === party)) { endRaid(); return; }
+  if (!raiders().length) { endSiege(); return; }
   if (!party.arrivedAt && raidersNear()) party.arrivedAt = villageTime;
   if (party.leaving) return;
   const over = party.broken >= RAID_BREAKS || party.arrivedAt && villageTime - party.arrivedAt >= RAID_LASTS || villageTime - party.startedAt >= RAID_GIVES_UP;
   if (!over) return;
+  // They stay for a fight that is still on, unless they have broken all they came for or it drags on.
+  if (party.broken < RAID_BREAKS && villageTime - party.startedAt < RAID_GIVES_UP * 1.5 && raiders().some(enemy => enemy.target)) return;
+  for (const enemy of raiders()) enemy.target = null;
   party.leaving = true;
   party.leftAt = villageTime;
   showNotice("The raiders are leaving.");
 }
-function endRaid() {
-  const { broken } = raid.party;
+function endSiege() {
+  const { broken, leaving, loot, kind } = raid.party, repairs = broken ? `${broken} ${broken === 1 ? "building needs" : "buildings need"} repairs.` : "";
   raid.party = null;
-  if (Math.hypot(king.x - clearing.x, king.y - clearing.y) > VILLAGE_REACH) {
-    if (broken) showBanner("The raiders are gone", `${broken} ${broken === 1 ? "building needs" : "buildings need"} repairs`);
-    else showBanner("Your village held!", "Nothing was broken");
+  if (leaving) showBanner(`The ${kind}s are gone`, repairs || "Nothing was broken.");
+  else {
+    for (const [resource, amount] of Object.entries(loot)) resources[resource] += amount;
+    updateResourceHud();
+    showBanner("Your village held!", repairs || "Nothing was broken.", loot);
   }
   // Scratches mend by themselves. Only a building that was beaten down needs repairs.
   for (const site of constructionSites) if (!site.broken) site.hurt = 0;
   needsDraw = true;
+}
+// The card that counts down to a siege, and then counts the raiders left. It takes the goal's place meanwhile.
+const siegeCard = document.querySelector("#siege-card");
+let siegeShown = "";
+// Who is coming, and later who is left: a picture of each kind with its number.
+const siegeStrip = siegeCard.querySelector("#siege-foes");
+const roleNames = { chieftain: "chieftain", undefined: "fighters", shieldbearer: "shield bearers", archer: "archers" };
+function refreshSiegeStrip(kind, level, counts) {
+  const key = kind + level;
+  if (siegeStrip.dataset.key !== key) {
+    siegeStrip.dataset.key = key;
+    siegeStrip.replaceChildren(...Object.keys(roleNames).map(role => {
+      const cell = document.createElement("span"), picture = document.createElement("canvas"), number = document.createElement("i");
+      cell.dataset.role = role;
+      const density = Math.min(window.devicePixelRatio || 1, 3), paint = (picture.width = picture.height = Math.round(80 * density), picture.getContext("2d"));
+      const size = density * (role === "chieftain" ? .74 : 1.05);
+      paint.translate(picture.width * .46, picture.height * .9);
+      paint.scale(size, size);
+      drawSettler(paint, { kind, level, role: role === "undefined" ? undefined : role, facing: 1, step: 0, hurtUntil: 0, attackUntil: 0 });
+      cell.append(picture, number);
+      return cell;
+    }));
+  }
+  for (const cell of siegeStrip.children) {
+    const count = counts[cell.dataset.role] ?? 0;
+    cell.hidden = !count;
+    if (cell.lastChild.textContent !== String(count)) {
+      cell.lastChild.textContent = count;
+      cell.title = `${count} ${roleNames[cell.dataset.role]}`;
+    }
+  }
+  siegeStrip.setAttribute("aria-label", Object.keys(roleNames).filter(role => counts[role]).map(role => `${counts[role]} ${roleNames[role]}`).join(", "));
+}
+function refreshSiegeCard() {
+  const { coming, party } = raid;
+  siegeCard.hidden = !ruler || !coming && !party;
+  if (siegeCard.hidden) return;
+  const kind = coming ? coming.camp.kind : party.kind, counts = {};
+  if (coming) Object.assign(counts, SIEGES[raid.fought].roles);
+  else for (const { role } of raiders()) counts[role] = (counts[role] ?? 0) + 1;
+  refreshSiegeStrip(kind, siegeLevel(coming?.camp ?? party.camp), counts);
+  const left = coming ? Math.max(0, Math.ceil(coming.at - villageTime)) : raiders().length;
+  const title = coming ? `${campName(coming.camp)} siege` : party.leaving ? "They are leaving" : "Defend the village!";
+  const time = coming ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` : `${left} left`;
+  const home = Math.hypot(king.x - clearing.x, king.y - clearing.y) < RAID_KING_HOME;
+  // The advice shows with the news and again in the last minute, so that the card stays small in between.
+  const hint = !coming || left > 60 && villageTime - coming.since > SIEGE_HINT_SECONDS ? "" : `From the ${siegeSides(coming)}. ` + (!home ? "Bring your squad home." : combat.order === "defend" ? "Your squad is on guard." : !towers().length ? "Build a Tower, then tap Defend." : "Tap Defend at your campfire.");
+  const shown = [title, time, hint].join("|");
+  if (shown === siegeShown) return;
+  siegeShown = shown;
+  siegeCard.querySelector("strong").textContent = title;
+  siegeCard.querySelector("b").textContent = time;
+  siegeCard.querySelector("p").textContent = hint;
+  siegeCard.querySelector("p").hidden = !hint;
 }
 const canBeRaided = site => site.progress === 1 && site.kind !== "dock"; // the Dock stands in the river
 // Places around a building where a raider can stand and hit it.
@@ -5754,22 +5868,23 @@ function raidSpots(site) {
   }
   return spots.filter(([x, y]) => canStand(x, y, 13)).map(([x, y]) => ({ x, y }));
 }
-// What a raider does while no warrior keeps it busy: walk to the building its party picked and beat on it, or go home.
+// What a raider does while no warrior keeps it busy: walk to the building its band picked and beat on it, or go home.
 function updateRaider(enemy, dt) {
-  const party = enemy.site.raid, stats = ENEMY_KINDS[enemy.kind];
+  const { raid: party, band } = enemy.site, stats = ENEMY_KINDS[enemy.kind];
   const away = spot => Math.hypot(spot.x - enemy.x, spot.y - enemy.y);
   if (party.leaving) {
-    combatMove(enemy, party, dt, stats.chaseSpeed, 20);
-    if (away(party) < 60 || !isVisible(enemy) && villageTime - party.leftAt > 12 || villageTime - party.leftAt > 60) {
+    combatMove(enemy, band.start, dt, stats.chaseSpeed, 20);
+    if (away(band.start) < 60 || !isVisible(enemy) && villageTime - party.leftAt > 12 || villageTime - party.leftAt > 60) {
       combat.enemies.splice(combat.enemies.indexOf(enemy), 1);
       enemy.site.enemy = null;
     }
     return;
   }
-  if (!party.building || !canBeRaided(party.building)) {
-    party.building = constructionSites.filter(site => canBeRaided(site) && !party.avoid.has(site)).sort((a, b) => away(a) - away(b))[0] ?? null;
+  if (!band.building || !canBeRaided(band.building)) {
+    const taken = site => party.bands.some(other => other !== band && other.building === site);
+    band.building = constructionSites.filter(site => canBeRaided(site) && !band.avoid.has(site)).sort((a, b) => taken(a) - taken(b) || away(a) - away(b))[0] ?? null;
   }
-  const site = party.building;
+  const site = band.building;
   if (!site) { // nothing to break, so they make a nuisance of themselves at the campfire
     const angle = enemy.site.number * 1.7;
     combatMove(enemy, { x: clearing.x + Math.cos(angle) * 90, y: clearing.y + Math.sin(angle) * 45 }, dt, stats.chaseSpeed, 8);
@@ -5778,7 +5893,7 @@ function updateRaider(enemy, dt) {
   if (enemy.raidSite !== site) {
     const taken = raiders().filter(other => other !== enemy && other.raidSite === site).map(other => other.raidSpot);
     const spots = raidSpots(site).filter(spot => !taken.some(other => Math.hypot(other.x - spot.x, other.y - spot.y) < 20));
-    if (!spots.length) { party.avoid.add(site); party.building = null; return; }
+    if (!spots.length) { band.avoid.add(site); band.building = null; return; }
     enemy.raidSite = site;
     enemy.raidSpot = spots.sort((a, b) => away(a) - away(b))[0];
     enemy.combatPath = null;
@@ -5786,7 +5901,7 @@ function updateRaider(enemy, dt) {
   }
   if (away(enemy.raidSpot) > 6) {
     combatMove(enemy, enemy.raidSpot, dt, stats.chaseSpeed, 5);
-    if (villageTime < enemy.noWayUntil && villageTime - enemy.setOffAt > 4) { party.avoid.add(site); party.building = null; }
+    if (villageTime < enemy.noWayUntil && villageTime - enemy.setOffAt > 4) { band.avoid.add(site); band.building = null; }
     if (away(enemy.raidSpot) > 6) return;
   }
   enemy.step = 0;
@@ -5805,7 +5920,6 @@ function updateRaider(enemy, dt) {
 function breakBuilding(site, party) {
   Object.assign(site, { broken: true, repairPaid: false, progress: 0, claimed: null, blockedVersion: null });
   party.broken++;
-  party.building = null;
   if (site.kind === "cottage") resources.capacity -= COTTAGE_ROOM;
   for (const fox of workers) if (fox.task?.target === site) { releaseTask(fox); fox.retryAt = 0; }
   site.progress = 0;
@@ -9209,8 +9323,8 @@ function draw(now = 0) {
     ctx.drawImage(getPreviewSprite(placement, valid), -art.originX, -art.originY, art.artWidth, art.artHeight);
     ctx.restore();
   }
-  // The raider closest to home, or where they are about to appear.
-  const raidSpot = raid.coming?.start ?? (raid.party && raiders().reduce((best, enemy) =>
+  // The raider closest to home. In the last minute before a siege it leads the King home, and then to where they are about to appear.
+  const raidSpot = (raid.coming ? raid.coming.at - villageTime > 60 ? null : Math.hypot(king.x - clearing.x, king.y - clearing.y) > RAID_KING_HOME ? clearing : raid.coming.starts[0] : raid.party && raiders().reduce((best, enemy) =>
     !best || Math.hypot(enemy.x - clearing.x, enemy.y - clearing.y) < Math.hypot(best.x - clearing.x, best.y - clearing.y) ? enemy : best, null));
   const raidPointer = PLUS ? showPointer(RAID_SIGN, raidSpot, true) : undefined;
   // One of these at a time, so that it is always clear where to go: home, then a special event, then the goal. Only on the boat
@@ -10039,7 +10153,7 @@ function updateEvents(dt) {
   if (!openingProgress.wildcat) return;
   events.nextAt ??= villageTime + FIRST_EVENT;
   const besideCamp = settlements.some(camp => !camp.cleared && awayFrom(camp) < camp.radius + 250);
-  if (villageTime < events.nextAt || inFight() || besideCamp || boat.aboard || flight.airborne || placement ||
+  if (villageTime < events.nextAt || raid.dueAt !== null || raid.coming || raid.party || inFight() || besideCamp || boat.aboard || flight.airborne || placement ||
       villageDialog.open || !buildMenu.hidden || !help.hidden) return; // behind a menu, its news would be missed
   startNextEvent();
 }
@@ -10162,7 +10276,7 @@ function drawEventSigns() {
 }
 // Moves a sign out from under whatever covers the top of the screen, below or beside it, whichever is closer. The sign
 // reaches `half` to each side of its spot, `up` above it and `down` below it, in screen pixels.
-const coveringPanels = [statusPanel, openingGuide, eventCard, notice, ...document.querySelectorAll("#open-map, #help-toggle")];
+const coveringPanels = [statusPanel, openingGuide, siegeCard, eventCard, notice, ...document.querySelectorAll("#open-map, #help-toggle")];
 function clearOfPanels(x, y, half, up, down) {
   const unit = camera.width / canvas.clientWidth, view = canvas.getBoundingClientRect(), gap = 6;
   let left = (x - camera.x) / unit, top = (y - camera.y) / unit;
@@ -10745,7 +10859,7 @@ const wholeMinutes = seconds => Math.max(1, Math.round(seconds / 60));
 // The land is grown while the page loads, so the switch for New game plus loads it again.
 // The choice of a perk waits until the fight is over, the camp's banner has been read and no menu is open.
 const perkDialog = document.querySelector("#perk-dialog"), PERK_DELAY = 5;
-const perkDue = () => PLUS && owedPerk() && !inFight() && !raid.party && !raid.coming && !placement && buildMenu.hidden && help.hidden &&
+const perkDue = () => PLUS && owedPerk() && !inFight() && !raid.party && !(raid.coming?.at - villageTime < 20) && !placement && buildMenu.hidden && help.hidden &&
   !villageDialog.open && banner.hidden && villageTime - Math.max(...settlements.filter(camp => camp.cleared).map(camp => camp.foughtAt ?? -Infinity)) > PERK_DELAY;
 function perkCard(perk, tag) {
   const card = document.createElement(tag), icon = document.createElement("span"), words = document.createElement("span");
@@ -10880,8 +10994,8 @@ function describeVillage() {
     guard: bases.findIndex(base => base.fire === guardedFire),
     guardedRest: settlements.findIndex(camp => camp.rest?.fire === guardedFire),
     victorySeen: victory.seen,
-    // An attack under way starts over with a new warning.
-    raid: PLUS ? { nextAt: raid.coming || raid.party ? villageTime + 10 : raid.nextAt, hinted: raid.hinted, spent: raid.spent } : undefined,
+    // A siege under way starts over a minute ahead.
+    raid: PLUS ? { fought: raid.fought - (raid.party ? 1 : 0), resumed: raid.party ? 60 : raid.coming ? Math.max(30, raid.coming.at - villageTime) : raid.resumed } : undefined,
     perks: PLUS ? [...perks] : undefined,
     packs: wildPacks,
     settlements: Object.fromEntries(settlements.map(camp => [siteName(camp), { cleared: camp.cleared, spotted: camp.spotted, searched: camp.searched, foughtAt: camp.foughtAt, everHalved: camp.everHalved, torn: camp.torn }])),
@@ -11040,7 +11154,8 @@ function restoreVillage(save) {
   }
   setSquadOrder(save.order);
   guardedFire = bases[save.guard]?.fire ?? settlements[save.guardedRest]?.rest?.fire ?? clearing;
-  Object.assign(raid, save.raid);
+  // Villages saved before the sieges skip the one whose camps fell long ago.
+  Object.assign(raid, PLUS && save.raid?.fought === undefined ? { fought: mainCamps.filter(camp => camp.cleared).length > SIEGES[0].after ? 1 : 0 } : save.raid);
   for (const perk of save.perks ?? []) if (perk in PERKS) perks.add(perk);
   explored.restore(save.explored);
   terrainVersion++;
