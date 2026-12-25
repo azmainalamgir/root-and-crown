@@ -534,9 +534,13 @@ button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shad
 .tile-cell.unknown .tile-price { border-color: var(--line); background: var(--card); box-shadow: none; color: var(--muted); font-size: 14px; }
 .tile-line {
   position: absolute; left: 5px; right: 5px; top: calc(var(--tile) - 71px); display: flex; align-items: center; justify-content: space-between; height: 35px; padding: 0 5px 0 9px;
-  border: 1.4px solid var(--ink); border-radius: 11px; background: linear-gradient(var(--gold), var(--gold)) 0 / var(--done, 0%) no-repeat #f9f0d8;
+  border: 1.4px solid var(--ink); border-radius: 11px; background: #f9f0d8;
   color: var(--ink); font-size: 14px; font-weight: 850; white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: none;
 }
+/* The gold is moved, not resized: browsers round sizes to whole pixels, which makes a slow bar tick. */
+.tile-line i { position: absolute; inset: 0; overflow: hidden; border-radius: 9.6px; }
+.tile-line i::before { content: ""; position: absolute; inset: 0; background: var(--gold); transform: translateX(calc(var(--done, 0%) - 100%)); will-change: transform; }
+.tile-line span { position: relative; }
 .tile-line b, .tile-line small { display: block; color: inherit; line-height: 1.05; }
 .tile-line b { font-size: 16.5px; }
 .tile-line b.waiting { font-size: 14px; line-height: 1.2; }
