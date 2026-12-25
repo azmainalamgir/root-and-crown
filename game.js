@@ -271,7 +271,7 @@ function farmBlocker() {
 // The first job a player gives by hand. Wood comes first, since the village always needs more of it.
 function jobBlocker() {
   const job = ["wood", "stone", "food"].find(name => canTakeJob(name) && hasWork(name));
-  return job ? { text: "Tap + beside a job.", label: "Open Villagers", act: () => openVillageDialog(), path: guideTo("villagers", () => staffButton(job)) } : null;
+  return job ? { text: "Tap + beside a job.", label: "Open Village", act: () => openVillageDialog(), path: guideTo("villagers", () => staffButton(job)) } : null;
 }
 // What holds back an army of `size`, or of one kind: the player hasn't ordered that many yet, or they are still in line.
 function armyBlocker(size, kind = null) {
@@ -3530,7 +3530,7 @@ function showVillageTab(tab) {
   selectedFox = null;
   villagersPanel.hidden = barracks;
   barracksPanel.hidden = !barracks;
-  document.querySelector("#village-title").textContent = { villagers: "Villagers", train: "Train", upgrades: "Upgrades" }[tab];
+  document.querySelector("#village-title").textContent = { villagers: "Village", train: "Train", upgrades: "Upgrades" }[tab];
   document.querySelector("#village-homes").hidden = barracks;
   villageDialog.classList.toggle("slim", barracks);
   showFullTrain(false);
@@ -3574,7 +3574,7 @@ function refreshBarracks() {
   document.querySelector("#barracks-empty p").textContent = broken ? "Broken. Waiting for repairs."
     : isCamp() ? `Grow into a ${GROWTH[0].name} to build a barracks.` : barracksTab === "upgrades" ? "Build a barracks to unlock upgrades." : "Build a barracks to train warriors.";
   document.querySelector("#barracks-build").hidden = broken;
-  document.querySelector("#barracks-build").textContent = isCamp() ? "Open Villagers" : "Open Build";
+  document.querySelector("#barracks-build").textContent = isCamp() ? "Open Village" : "Open Build";
   document.querySelector("#barracks-ready").hidden = !selectedBarracks;
   refreshSpearmen();
   refreshHomeGuard();
@@ -7856,7 +7856,7 @@ function growBlocker() {
     return { ...buildingBlocker("Cottage", "cottage", Infinity), text };
   }
   const short = supplyBlocker(cost);
-  return short ?? { text: "Your people are ready.", label: "Open Villagers", act: () => openVillageDialog(), path: guideTo("villagers", () => growButton) };
+  return short ?? { text: "Your people are ready.", label: "Open Village", act: () => openVillageDialog(), path: guideTo("villagers", () => growButton) };
 }
 function growHall() {
   if (!nextStage()) return;
@@ -7935,7 +7935,7 @@ function refreshStaffing() {
     row.querySelector('[data-change="-1"]').disabled = count === 0;
     row.querySelector('[data-change="1"]').disabled = !canTakeJob(row.dataset.staff);
   }
-  document.querySelector("#farm-staffing").textContent = `${farmed} of ${farms.length} ${farms.length === 1 ? "farm" : "farms"}`;
+  document.querySelector("#farm-staffing").textContent = `${farmed}/${farms.length} ${farms.length === 1 ? "farm" : "farms"}`;
 }
 
 // Explain a job that has no work instead of sending a fox to stand around.
