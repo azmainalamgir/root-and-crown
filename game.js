@@ -7596,7 +7596,8 @@ const FIND_INSET = 45; // screen pixels
 // What the orange pointer leads to: a hidden place that he knows of and is close to, and lost villagers from as far as their calls
 // carry. Carts and ore deposits are left for him to come across.
 const FIND_NEAR = 1000, PLACE_NEAR = 600, CALL_CARRIES = 1000;
-let findAhead = null, findCheckAt = 0;
+const FIRST_FIND_AT = 10; // seconds into a new village, so that the game opens calmly
+let findAhead = null, findCheckAt = FIRST_FIND_AT;
 function updateFindAhead() {
   if (villageTime < findCheckAt) return;
   findCheckAt = villageTime + .5;
