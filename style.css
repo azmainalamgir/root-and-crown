@@ -151,7 +151,7 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 #squad-count .icon { width: 19px; height: 19px; }
 #squad-count:focus-visible { outline-offset: -4px; }
 .status-panel:has(#squad-count:not([hidden])) :is(.roles, .roles button) { border-radius: 0; }
-.roles .filling { background-image: linear-gradient(var(--gold) 0 0), linear-gradient(#43302a99 0 0); background-position: 0 100%; background-size: calc(var(--filled) * 100%) 5px, 100% 5px; background-repeat: no-repeat; }
+.filling { background-image: linear-gradient(var(--gold) 0 0), linear-gradient(#43302a99 0 0); background-position: 0 100%; background-size: calc(var(--filled) * 100%) 5px, 100% 5px; background-repeat: no-repeat; }
 .roles .caret { width: 7px; height: 7px; margin: -4px 1px 0 3px; border-width: 0 2.5px 2.5px 0; }
 .roles [aria-expanded="true"] > .caret { margin-top: 4px; }
 .roles button:focus-visible { outline-offset: -4px; }
@@ -166,6 +166,9 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 .supplies dt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .supplies dd { margin: 0; font-size: 19px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #capacity { opacity: .75; }
+.supplies small { margin-left: 3px; color: var(--gold); font-size: .85em; font-weight: 800; }
+/* Training waits for food. */
+.supplies > .short { align-self: stretch; margin-left: -5px; padding-left: 14px; border-radius: 9px 0 0; background: var(--red); }
 
 .note { position: relative; width: 290px; max-width: calc(100vw - var(--edge) * 2); border: var(--outline); border-radius: 12px; background: var(--parchment); }
 #opening-guide { width: fit-content; max-width: min(290px, calc(100vw - 130px)); }
@@ -483,37 +486,83 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 #spear-plan p { line-height: 1.25; }
 #spear-plan .button { grid-column: 1 / -1; }
 .gear-name .shared { color: var(--muted); font-size: 13px; }
-/* Swordsmen and archers side by side, spearmen under them. The rows keep their height, so nothing moves as numbers change. */
-#army-line { display: flex; flex: 1; align-items: center; justify-content: space-between; gap: 10px; color: var(--muted); font-size: 14px; font-weight: 700; line-height: 1.15; }
+#army-line { display: flex; flex: 1; align-items: center; justify-content: flex-end; gap: 10px; color: var(--muted); font-size: 14px; font-weight: 700; line-height: 1.15; }
 #army-line[hidden] { display: none; }
-.train-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
 .train-card { position: relative; display: grid; grid-template-columns: 24px 1fr auto; align-items: center; gap: 1px 5px; padding: 3px 7px 7px; overflow: hidden; border: 2px solid var(--line); border-radius: 11px; background: var(--card); }
 .train-card[hidden] { display: none; }
 .train-card canvas { width: 24px; height: 24px; }
 .train-card h3 { font-size: 15.5px; line-height: 1.2; }
-.army-time { min-width: 27px; font-size: 15px; font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; }
-.army-bar { position: absolute; left: 0; bottom: 0; height: 4px; background: #d99a1c; }
-.army-want { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; }
-/* Taps just above and below the buttons count too. */
-.army-want button::after { content: ""; position: absolute; inset: -6px -4px; }
-.army-want button { position: relative; display: grid; place-items: center; width: 50px; height: 36px; padding: 0 0 2px; border: var(--outline); border-radius: 11px; background: var(--green); color: #fffbea; font-size: 25px; font-weight: 800; line-height: 1; }
-@media (hover: hover) { .army-want button:hover:enabled { background: #48702f; } }
-.army-want button:disabled { background: none; color: var(--ink); opacity: .35; }
-.army-want output { min-width: 58px; font-size: 19px; font-weight: 800; text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.train-card.spear-part { grid-column: 1 / -1; grid-template-columns: 24px 1fr auto auto; min-height: 52px; padding-top: 5px; }
-.train-card.spear-part .army-want { grid-column: 4; gap: 6px; }
-.learn-note, .train-card [data-learn] { display: none; }
-.train-card.learn { border-color: var(--ink); background: #fff1bd; }
-.train-card:is(.learn, .unknown) :is(.army-time, .army-want) { display: none; }
-.train-card.learn [data-learn] { display: flex; grid-column: 3 / -1; gap: 12px; height: 36px; min-height: 0; padding: 0 12px; }
-.train-card.unknown { background: none; }
-.train-card.unknown canvas { filter: brightness(0); opacity: .5; }
-.train-card.unknown .learn-note { display: block; grid-column: 3 / -1; padding-right: 6px; color: var(--muted); font-size: 14px; font-weight: 700; }
 .train-card .new-tool { background: var(--gold); color: var(--ink); }
 #king-stats { grid-template-columns: 78px 1fr; gap: 0 8px; margin-top: 8px; }
 #king-stats canvas { grid-row: 1 / 3; width: 78px; height: 78px; }
 #king-stats .stats { grid-column: 2; display: flex; justify-content: start; }
 #king-stats .stats > div { flex-direction: row-reverse; align-items: baseline; gap: 4px; }
+/* The Train menu: what the line waits for, a card for each kind, then the line. Each row keeps its height, so nothing moves. */
+#army-status { display: flex; align-items: center; justify-content: center; gap: 7px; height: 30px; margin: 0 0 7px; border: 2px solid var(--line); border-radius: 10px; color: var(--muted); font-size: 15px; font-weight: 700; line-height: 1; white-space: nowrap; }
+#army-status .icon { width: 20px; height: 20px; }
+#army-status:is([data-need="food"], [data-need="room"]) { border-color: var(--ink); background: var(--red); color: #fffbea; font-weight: 800; }
+#army-status[data-need="villager"] { border-color: var(--ink); background: var(--gold); color: var(--ink); font-weight: 800; }
+.train-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+.train-cards .train-card { grid-template-columns: 28px 1fr auto; align-content: start; gap: 7px 4px; padding: 7px 8px 10px; }
+.train-cards h3 { grid-column: 1 / -1; font-size: 15.5px; }
+.train-cards canvas { width: 28px; height: 28px; }
+.train-cards output { font-size: 19px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.train-cards .button { position: relative; min-height: 0; height: 28px; padding: 0 8px; border-width: 2px; border-radius: 8px; font-size: 13.5px; }
+/* Taps just around the button count too. */
+.train-cards .button::after { content: ""; position: absolute; inset: -10px -8px -11px; }
+.learn-note, .train-cards [data-learn] { display: none; }
+.train-card:is(.learn, .unknown) :is(output, [data-order], .stats) { display: none !important; }
+.train-card.learn { border-color: var(--ink); background: #fff1bd; }
+.train-card.learn canvas { display: none; }
+.train-card.learn [data-learn] { display: flex; flex-direction: column; justify-content: center; grid-column: 1 / -1; gap: 0; height: 36px; margin: -2px 0 -6px; padding: 0 2px; font-size: 13px; line-height: 1.15; }
+.train-card.learn [data-learn] .cost { gap: 7px; font-size: 13px; }
+.train-card.learn [data-learn] .cost .icon { width: 15px; height: 15px; }
+.train-card.unknown { background: none; }
+.train-card.unknown canvas { filter: brightness(0); opacity: .5; }
+.train-card.unknown .learn-note { display: block; grid-column: 2 / -1; margin: 0; color: var(--muted); font-size: 13px; font-weight: 700; line-height: 1.15; }
+.train-cards .stats { display: none; }
+.full .train-cards .stats { display: block; grid-column: 1 / -1; margin-top: 3px; }
+.train-cards .stats > div { flex-direction: row; justify-content: space-between; line-height: 1.25; }
+.train-cards .stats dd { font-size: 14.5px; }
+.line-row { display: flex; align-items: center; gap: 6px; height: 42px; margin-top: 9px; }
+#training-empty { margin: 0; color: var(--muted); font-size: 14px; font-weight: 700; }
+#training-empty[hidden] { display: none; }
+.line { display: flex; flex: 1; gap: 5px; min-width: 0; height: 100%; }
+.line button { position: relative; display: flex; align-items: center; justify-content: center; gap: 2px; min-width: 0; padding: 0 5px 0 3px; overflow: hidden; border: 2px solid var(--line); border-radius: 10px; background: none; color: var(--ink); font-size: 14.5px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.line button[hidden] { display: none; }
+.line button::after { content: "×"; color: var(--muted); font-size: 15px; line-height: 1; }
+.line canvas { width: 23px; height: 23px; }
+#training-now { flex: none; width: 74px; border-color: var(--ink); background: var(--card); }
+#training-now small { flex: 1; font-size: 14.5px; text-align: center; }
+#training-now i { position: absolute; left: 0; bottom: 0; height: 4px; background: #d99a1c; }
+/* These are too small for the goal's flag, so the blue ring marks them alone. */
+.train-cards .button.goal-next { box-shadow: 0 0 0 2px #fffbf0, 0 0 0 4px var(--goal); }
+.train-cards .button.goal-next::after { inset: -10px -8px -11px; width: auto; height: auto; margin: 0; background: none; transform: none; translate: none; filter: none; }
+/* Opens the full version of a small menu. */
+.expand { display: flex; align-items: center; justify-content: center; gap: 7px; flex: none; height: 100%; margin-left: auto; padding: 0 10px; border: var(--outline); border-radius: 10px; background: var(--parchment); color: var(--ink); font-size: 14.5px; font-weight: 800; white-space: nowrap; }
+@media (hover: hover) { .expand:hover { background: #ffeec2; } }
+.expand .caret { margin: 5px 1px 0 0; transform: rotate(225deg); }
+.expand[aria-expanded="true"] .caret { margin-top: -5px; transform: rotate(45deg); }
+.tray-groups #tray-all { grid-area: 3 / 4; display: flex; gap: 5px; margin: 0; padding: 0 3px; background: var(--parchment); font-size: 14px; }
+.squad-split { margin-top: 9px; }
+.squad-split p { display: flex; align-items: baseline; justify-content: space-between; margin: 0 0 4px; color: var(--muted); font-size: 14px; font-weight: 700; line-height: 1.2; }
+.squad-split strong { color: var(--ink); font: 700 16px var(--title); }
+.split-bar { display: flex; height: 22px; border: var(--outline); border-radius: 10px; overflow: hidden; background: var(--line); }
+.split-bar span { flex: 1 1 0; min-width: 0; transition: flex-grow .25s; }
+.split-bar [hidden] { display: none; }
+.split-bar [data-split="swordsman"] { background: var(--red); }
+.split-bar [data-split="spearman"] { background: #4d86a8; }
+.split-bar [data-split="archer"] { background: var(--green); }
+.split-bar [data-split="free"] { background: repeating-linear-gradient(-45deg, #b9ad97 0 7px, #a99c85 7px 14px); }
+.split-bar span:not([hidden]) ~ span:not([hidden]) { box-shadow: inset 2px 0 var(--ink); }
+.squad-switch { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 7px; margin-top: 6px; }
+.kind { text-align: center; font-size: 14px; font-weight: 700; line-height: 1.3; }
+.kind[hidden] { display: none; }
+.kind .pill { display: flex; align-items: center; justify-content: space-between; height: 44px; border: 2px solid var(--line); border-radius: 99px; background: var(--card); }
+.kind output { font-size: 19px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.kind[data-kind="swordsman"] { color: var(--red); }
+.kind[data-kind="spearman"] { color: #235069; }
+.kind[data-kind="archer"] { color: #38591f; }
 .train-price { display: flex; align-items: center; gap: 4px; flex: none; color: var(--muted); font-size: 14px; font-weight: 700; }
 .train-price .icon { width: 19px; height: 19px; }
 /* Every next upgrade in a low tray, under the warrior it is for, with the game running above it. */
@@ -536,7 +585,6 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 [data-offer="archer-weapon"] { grid-area: 2 / 3; }
 [data-offer="archer-armor"] { grid-area: 3 / 3; }
 [data-offer="king-emblem"] { grid-area: 2 / 4; }
-.tray-groups #tray-all { grid-area: 3 / 4; display: block; border: 0; background: none; color: var(--green); font-weight: 800; text-decoration: underline; text-underline-offset: 3px; }
 .tray-groups .new-tool { background: var(--gold); }
 .tray-groups button:disabled { border-color: var(--line); background: none; }
 .tray-groups button:disabled canvas { opacity: .6; }
@@ -781,9 +829,6 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   .train-card { grid-template-columns: 32px 1fr auto; row-gap: 5px; padding: 5px 8px 9px; }
   .train-card canvas { width: 32px; height: 32px; }
   .train-card h3 { font-size: 16px; }
-  .army-want button { height: 42px; }
-  .train-card.spear-part { grid-template-columns: 32px 1fr auto auto; min-height: 66px; padding-top: 9px; }
-  .train-card.learn [data-learn] { height: 42px; }
   .slim #spear-plan canvas { width: 84px; height: 84px; }
   .slim #spear-plan { grid-template-columns: 84px 1fr auto; }
   .slim .warrior-tabs button { min-height: 34px; }
@@ -861,6 +906,10 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   .supplies:not(:has([hidden])) > div { padding: 0 1px; gap: 4px; }
   .supplies:not(:has([hidden])) .icon { width: 16px; height: 16px; }
   .supplies:not(:has([hidden])) dd { font-size: 13px; }
+  .supplies:not(:has([hidden])) > div:has(small:not([hidden])) { gap: 1px; letter-spacing: -.3px; }
+  .supplies small { margin-left: 2px; }
+  .supplies > .filling { align-self: stretch; }
+  .supplies > .short { margin-left: -2px; padding-left: 5px !important; }
   .roles { border-radius: 0 0 11px 11px; }
   .roles button { position: relative; min-height: 25px; padding: 0 5px; gap: 4px; font-size: 13px; }
   .roles button:first-child { border-radius: 0 0 0 11px; }
@@ -927,11 +976,24 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   .warrior-tabs button { padding: 0 3px; font-size: 13px; }
   .train-card { padding: 3px 5px 7px; }
   .train-card h3 { font-size: 15px; }
-  .train-cards > .train-card:not(.spear-part) { grid-template-columns: 1fr auto; }
-  .train-cards > .train-card:not(.spear-part) > canvas { display: none; }
-  .army-want button { width: 40px; }
-  .army-want output { min-width: 0; font-size: 16px; }
-  #army-line { font-size: 13px; }
+  #army-status { font-size: 13px; }
+  .train-cards .train-card { padding: 4px 4px 6px; }
+  .train-cards h3 { font-size: 13.5px; }
+  .train-cards canvas { width: 22px; height: 22px; }
+  .train-cards .train-card { grid-template-columns: 22px 1fr auto; gap: 3px 2px; }
+  .train-cards output { font-size: 16px; }
+  .train-cards .button { padding: 0 5px; font-size: 12.5px; }
+  .line button::after { display: none; }
+  .line { gap: 3px; }
+  .line canvas { width: 19px; height: 19px; }
+  #training-now { width: 54px; }
+  .expand { padding: 0 6px; gap: 5px; font-size: 13px; }
+  .tray-groups #tray-all { font-size: 13px; }
+  .tray-groups #tray-all .caret { display: none; }
+  .train-card.learn [data-learn] .cost { gap: 4px; font-size: 12px; }
+  .train-card.learn [data-learn] .cost .icon { width: 13px; height: 13px; }
+  .train-card.learn [data-learn] .cost-part { gap: 1px; }
+  .kind .pill button { width: 32px; }
   .tray-groups h3 { font-size: 12.5px; }
   .tray-groups h3 canvas { display: none; }
   .tray-groups small { font-size: 12px; }
@@ -939,8 +1001,6 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   .tray-groups .cost .icon { width: 14px; height: 14px; }
   .tray-groups button { grid-template-columns: 20px auto; gap: 1px 2px; padding: 3px 1px; }
   .tray-groups button canvas { width: 20px; height: 20px; }
-  .train-card.learn [data-learn] { gap: 8px; padding: 0 8px; font-size: 14px; }
-  .train-card [data-learn] .cost { gap: 5px; }
   .stats { gap: 0 9px; }
   .stats dt { font-size: 12px; }
   .tool-path li { width: 40px; height: 40px; }
@@ -1001,9 +1061,6 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   #home-guard { order: 1; }
   .slim > .sheet-header { flex-wrap: wrap; row-gap: 2px; }
   #army-line, #renown { order: 1; flex-basis: 100%; min-height: 20px; justify-content: flex-start; }
-  .train-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .train-card.spear-part { grid-column: auto; grid-template-columns: 24px 1fr auto; padding-top: 3px; }
-  .train-card.spear-part :is(.army-want, .learn-note), .train-card.learn [data-learn] { grid-column: 1 / -1; }
   .queue li:first-child canvas { display: none; }
   .queue li:first-child button { padding: 6px 2px 0 6px; }
   .queue small { font-size: 14px; }
@@ -1014,6 +1071,8 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
   .warrior-tabs canvas { display: none; }
   .gear-card { margin-top: 6px; padding: 5px 10px 8px; }
   :root { --menu: 167px; }
+  #train-full .caret { margin-top: -5px; transform: rotate(45deg); }
+  #train-full[aria-expanded="true"] .caret { margin-top: 5px; transform: rotate(225deg); }
   .slim #upgrade-view:not([hidden]) { grid-column: 1 / -1; }
   #upgrade-tray { width: 620px; }
   .tool-path { margin: 4px 0; }
