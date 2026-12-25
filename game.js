@@ -218,7 +218,8 @@ function refreshGoalPath() {
     const button = card.querySelector(".build-card"), label = button.getAttribute("aria-label").replace("Your goal: ", "");
     button.setAttribute("aria-label", chosen ? `Your goal: ${label}` : label);
   }
-  const marks = (villageTime < renown.pointUntil ? [renownMark()] : path ? [goalMark(), ...(path.short ?? []).map(name => document.getElementById(name).parentElement)] : []).filter(Boolean);
+  // One ring at a time, and the goal's comes first, so that it never points somewhere else than the goal says.
+  const marks = (path ? [goalMark(), ...(path.short ?? []).map(name => document.getElementById(name).parentElement)] : villageTime < renown.pointUntil ? [renownMark()] : []).filter(Boolean);
   for (const mark of goalMarks) if (!marks.includes(mark)) mark.classList.remove("goal-next");
   for (const mark of marks) mark.classList.add("goal-next");
   goalMarks = marks;
@@ -364,17 +365,24 @@ function campChoiceGoal(done) {
   if (beaten > (beatenBefore ?? beaten)) goalRest = { title: "", startedAt: villageTime, camp: true };
   beatenBefore = beaten;
   const choice = chosenCamp && CAMP_CHOICES.find(({ camp }) => camp === chosenCamp);
-  if (!choice) return { title: PLUS ? "Choose your next camp" : "Roam, or pick a camp", hint: PLUS ? "" : "Fight, explore and collect. The camps can wait.", choices: campChoices(), done };
+  if (!choice) return { title: PLUS ? "Choose your next camp" : "Roam, or pick a camp", hint: PLUS ? "" : "Explore and collect. Fight camps whenever you are ready.", choices: campChoices(), done };
   const gate = chosenCamp.everHalved ? `No towers guard its ${SIDE_NAMES[OPEN_GATE]} gate.` : "Look for the gate without towers.";
   return { ...campGoal(chosenCamp, `the ${choice.name}`, chosenCamp === mainCamps[4] ? gate : choice.hint), changes: true, done };
 }
 const campList = document.querySelector("#camp-choices"), changeCamp = document.querySelector("#change-camp");
 let goalSkips = "skippedDock"; // what the button marks when it passes over a goal that isn't a camp
 let listedCamps = "", choosing = false, beatenBefore = null;
-function showCampChoices(choices, changes) {
+// The list shows the next few camps, and the rest on tap.
+const CAMPS_LISTED = 3, moreCamps = document.querySelector("#more-camps");
+let allCamps = false;
+function showCampChoices(every, changes) {
+  if (!every) allCamps = false;
+  const choices = allCamps ? every : every?.slice(0, CAMPS_LISTED);
   const listed = (choices ?? []).map(({ name, camp }) => name + tooStrong(camp)).join("|");
   changeCamp.hidden = !changes;
-  changeCamp.textContent = chosenCamp ? "Other camps" : "Choose a camp";
+  changeCamp.textContent = chosenCamp ? "Other camps" : beatenChoices() ? "Choose a camp" : "Not now";
+  moreCamps.hidden = !choices || choices.length === every.length;
+  moreCamps.textContent = `More camps (${(every?.length ?? 0) - (choices?.length ?? 0)})`;
   campList.hidden = !choices;
   if (listed === listedCamps) return;
   listedCamps = listed;
@@ -395,6 +403,7 @@ function showCampChoices(choices, changes) {
   }));
 }
 changeCamp.addEventListener("click", () => { if (!chosenCamp) markOpeningProgress(goalSkips); chosenCamp = null; refreshOpeningGuide(); setOpeningDetails(true); needsDraw = true; });
+moreCamps.addEventListener("click", () => { allCamps = true; refreshOpeningGuide(); });
 const goalDanger = document.querySelector("#goal-danger");
 let openingAction = null;
 let openingWaypoint = null;
@@ -405,7 +414,10 @@ document.querySelector("#opening-action").addEventListener("click", () => {
 });
 // The camps after the second one are a long walk. Whoever has beaten one of them anyway doesn't need the advice.
 const spearGoal = () => ({ basic: true, title: learned.spearman ? "Train a spearman" : "Learn to train spearmen", blocker: spearmanBlocker, hint: "Strong against boars, bears and chieftains." });
-const quarryGoal = () => ({ title: "Build a quarry", blocker: () => buildingBlocker("Quarry", "quarry"), hint: "Its stone never runs out. Better gear and town halls need plenty." });
+const quarryGoal = () => ({ title: "Build a quarry", blocker: () => buildingBlocker("Quarry", "quarry"), hint: stoneGone ? "The stone near home is gone. A quarry never runs out." : "Its stone never runs out. Better gear and town halls need plenty." });
+// Once the rocks near home are gone, the quarry comes before any other goal, unless it comes too early to afford one.
+let stoneGone = false;
+const quarryFirst = done => stoneGone && !PLUS && (done.barracks || !tutorial) && !done.quarry && !done.skippedQuarry;
 const dockGoal = () => ({ title: "Build a Dock", waypoint: () => ({ x: riverX(DOCK_GOAL_Y), y: DOCK_GOAL_Y }), blocker: () => buildingBlocker("Dock", "dock"),
   hint: "Sail the rivers to reach far camps fast. Build it on the riverbank." });
 // Before the badgers there is time to roam. Nobody has to.
@@ -461,7 +473,7 @@ function refreshOpeningGuide() {
       hint: "Bring 4 healthy warriors. Win iron." },
     // From here on the player looks for the camps: a goal knows only roughly where its camp lies until the King has seen it.
     ...(PLUS ? campsInOrder() : [
-      { ...quarryGoal(), changes: true, skips: "skippedQuarry", done: done.quarry || done.skippedQuarry || Boolean(chosenCamp) || beatenChoices() > 1 },
+      { ...quarryGoal(), changes: true, skips: "skippedQuarry", done: done.quarry || done.skippedQuarry || !stoneGone && (Boolean(chosenCamp) || beatenChoices() > 1) },
       campChoiceGoal(beatenChoices() > 0),
       { ...spearGoal(), changes: true, skips: "skippedSpear", done: done.spearman || done.skippedSpear || !hasPlan("spearman") || Boolean(chosenCamp) || !campChoices().length },
       { ...dockGoal(), changes: true, done: Boolean(boat.dock) || done.skippedDock || beatenChoices() > 1 },
@@ -473,7 +485,7 @@ function refreshOpeningGuide() {
   // The game opens on the woods alone. In the tutorial, goals start once the first wood is home, or with the first step
   // beyond it.
   const started = !tutorial || done.deliveredWood || done.cottage || done.mill || passed >= 0;
-  const next = started ? steps.find((step, index) => index > passed && !step.done) : undefined;
+  const next = !started ? undefined : quarryFirst(done) ? steps.find(({ skips }) => skips === "skippedQuarry") : steps.find((step, index) => index > passed && !step.done);
   document.querySelector("#show-goals").hidden = !openingDismissed || started && !next;
   openingGuide.hidden = !ruler || openingDismissed || !next;
   refreshHealingGoal(tutorial && next?.fights);
@@ -481,7 +493,7 @@ function refreshOpeningGuide() {
   if (openingDismissed) { openingStep = step; goalRest = null; }
   if (openingStep && openingStep !== step && !goalRest) {
     const last = steps[openingStep - 1];
-    goalRest = { title: last.done && !last.choices && !last.camp ? `Done: ${last.title}` : "", startedAt: villageTime, camp: Boolean(last.camp && last.done) };
+    goalRest = { title: last.done && !last.choices && !last.camp && !done[last.skips ?? (last.changes && "skippedDock")] ? `Done: ${last.title}` : "", startedAt: villageTime, camp: Boolean(last.camp && last.done) };
   }
   // No rest while the menu that the next goal needs is already open.
   if (goalRest && next && shownMenu() && next.blocker?.()?.path?.menu === shownMenu()) goalRest = null;
@@ -535,7 +547,13 @@ function refreshOpeningGuide() {
   const row = document.querySelector("#opening-blocker"), button = document.querySelector("#opening-action");
   row.hidden = !blocker;
   row.classList.toggle("urgent", Boolean(blocker?.urgent));
-  document.querySelector("#opening-reason").textContent = blocker?.text ?? "";
+  // A lone + looks like the button it stands for.
+  document.querySelector("#opening-reason").replaceChildren(...(blocker?.text ?? "").split(/(?<= )(\+)(?= )/).map(part => {
+    if (part !== "+") return part;
+    const key = document.createElement("b");
+    key.className = "plus-key"; key.textContent = part;
+    return key;
+  }));
   button.hidden = !blocker?.act;
   button.textContent = blocker?.label ?? "";
 }
@@ -690,6 +708,7 @@ function updateAnnouncements() {
   if (!next || villageTime < Math.max(next.at, announceAt) || placement || villageDialog.open || !buildMenu.hidden || !help.hidden) return;
   if (!next.big && inFight()) return;
   announcements.shift();
+  if (next.still?.() === false) return;
   const { big, title, hint, loot, sign, then } = next, panel = big ? banner : popup;
   panel.querySelector("strong").textContent = title;
   panel.querySelector(".hint").replaceChildren(...(loot ? [lootChips(loot)] : []), hint);
@@ -730,6 +749,14 @@ let selectedFox = null;
 const recruitment = []; // villagers on their way, each with the time they arrive
 const emptyPlaces = []; // until when the place of each fallen warrior stays empty
 let fallenExplained = false; // the first loss says that a new villager will come
+// First-time cards that this village has seen, by name: "arrival", "hurt" and "ore".
+const explained = new Set();
+// Says something once, in a small card. `basic` ones belong to the tutorial. `still` tells whether it is still true when its turn comes.
+function explainOnce(name, title, hint, sign, { basic = false, still } = {}) {
+  if (explained.has(name) || basic && !tutorial) return;
+  explained.add(name);
+  announce({ big: false, title, hint, sign, still });
+}
 const combat = { order: "follow", enemies: [], discovered: new Set(), fightTarget: null, skirmish: null, searches: 0, lastBlowAt: -Infinity };
 const inFight = () => combat.order === "fight" || villageTime - combat.lastBlowAt < FIGHT_NOTICE_SECONDS;
 // Settlers resting in a tent or the keep are out of sight and out of reach until their camp is alarmed.
@@ -2933,6 +2960,20 @@ function bestWild(fox, resource) {
   return best;
 }
 
+// Told once, when the last rocks that villagers can reach are gone and no quarry stands. The quarry becomes the goal.
+function tellStoneGone() {
+  stoneGone = true;
+  showVillageAlert("Nearby stone is gone", "Build a quarry. It never runs out.");
+  refreshOpeningGuide();
+}
+let stoneCheckAt = 0;
+function noticeStoneGone() {
+  if (stoneGone || villageTime < stoneCheckAt || inFight()) return;
+  stoneCheckAt = villageTime + 2;
+  // One on the way or still at a rock counts as stone left.
+  if (constructionSites.some(site => site.kind === "quarry") || hasWork("stone") || workers.some(fox => fox.assignment === "stone" && (fox.task || fox.load))) return;
+  tellStoneGone();
+}
 // Whether a job has anything to do for one more villager.
 function hasWork(job) {
   if (job === "food") return completedFarms().some(farm => !staffOf(farm));
@@ -3243,6 +3284,7 @@ function updateWorkers(dt) {
       recruit.parking = campfireSpot(recruit);
       resources.population++;
       recruitment.splice(arriving, 1);
+      explainOnce("arrival", "A villager joined you!", "They come by themselves while homes have room. Cottages add more.", "fox", { basic: true });
       updateResourceHud();
       villageStatus.textContent = "New villager arrived"; // the count on the screen shows it
       needsDraw = true;
@@ -3309,10 +3351,11 @@ function updateWorkers(dt) {
       fox.idleReason = `No more ${things} to ${resource === "wood" ? "chop" : "mine"} within reach`;
     }
     villageStatus.textContent = `No ${things} within reach`;
-    showVillageAlert(resource === "wood" ? "Out of trees" : "Out of rocks", resource === "wood"
-      ? "Build a lumber camp by more trees." : "Build a quarry. It never runs out.");
+    if (resource === "wood") showVillageAlert("Out of trees", "Build a lumber camp by more trees.");
+    else tellStoneGone();
     needsDraw = true;
   }
+  noticeStoneGone();
   if (villageDialog.open && !villagersPanel.hidden) refreshArrivals(); // every frame, so that its bar fills smoothly
   if (villageDialog.open && villageTime >= nextStaffRefresh) {
     if (selectedFox) refreshFoxJobs();
@@ -6471,6 +6514,7 @@ function applyEnemyStrike(enemy, target, fighters, attack = enemy.attack) {
   floatEvent(target.x, target.y - 70, "−" + Math.round(damage), "#ffe3da");
   if (isWarrior(target)) {
     target.foughtAt = villageTime;
+    explainOnce("hurt", "Your warriors are hurt", "Bring them to a campfire to heal.", "fire", { basic: true, still: () => workers.some(fox => isWarrior(fox) && isHurt(fox)) });
     if (perks.has("thorns") && enemy.hp > 0 && !shootsFrom(enemy)) {
       enemy.hp -= THORNS; enemy.hurtUntil = villageTime + .18;
       floatEvent(enemy.x, enemy.y - liftOf(enemy) - 55, "−" + THORNS, "#cfe6a4");
@@ -6493,7 +6537,7 @@ function applyEnemyStrike(enemy, target, fighters, attack = enemy.attack) {
     emptyPlaces.push(villageTime + MOURNING_SECONDS);
     if (!fallenExplained) {
       fallenExplained = true;
-      showPopup("A new villager is coming", "They take your fallen warrior's place. Train them at the barracks.", "fox");
+      showPopup("You lost a warrior", "An untrained villager will move in soon. Train another warrior when you are ready.", "fox");
     }
     const camp = enemy.site.settlement;
     if (camp?.wall) camp.fallen = (camp.fallen ?? 0) + 1;
@@ -7097,7 +7141,8 @@ function update(dt) {
   }
   document.querySelector(".squad-actions").hidden = !counts.warriors;
   // Defend can be given near the town hall, and stays in view while it is the current order.
-  defendButton.hidden = combat.order !== "defend" && Math.hypot(king.x - nearestFire(king).x, king.y - nearestFire(king).y) > GUARD_RANGE;
+  // Nobody attacks the village in a normal game, and a squad at rest guards its campfire anyway, so it is for New game plus alone.
+  defendButton.hidden = !PLUS || combat.order !== "defend" && Math.hypot(king.x - nearestFire(king).x, king.y - nearestFire(king).y) > GUARD_RANGE;
 
   updateWorkers(dt);
   updateArmy();
@@ -7149,6 +7194,7 @@ function noticeEnemies() {
     oreVeins.find(vein => vein.seen && !vein.found && awayFrom(vein) < FIND_NEAR);
   if (!find) return;
   find.found = true; // its sign and its place on the map tell the rest
+  if (oreVeins.includes(find)) explainOnce("ore", "Ore deposit found!", `Beat the animals around it to win ${VEIN_IRON} iron for better gear.`, "iron", { still: () => !find.claimed });
 }
 const FIND_INSET = 45; // screen pixels
 // What the orange pointer leads to: a hidden place that he knows of and is close to, and lost villagers from as far as their calls
@@ -9326,14 +9372,8 @@ function drawOrderStatus(target, y) {
   }
   const previousActive = wildResource(target) && workers.some(fox => fox.task?.type === "extract" &&
     fox.task.target !== target && fox.task.readyAt !== null && wildResource(fox.task.target) === wildResource(target));
-  const label = previousActive && target.claimed ? "Queued" : target.claimed?.pendingOrder ? "Delivering first" : target.claimed ? "On the way" :
-    target.blockedVersion === terrainVersion ? "Route blocked" : "Queued";
-  const width = label === "Delivering first" ? 98 : label === "Route blocked" ? 88 : label === "On the way" ? 78 : 53;
-  block(ctx, target.x - width / 2, y, width, 18, 7, "#493524", null);
-  ctx.font = "600 11px Nunito, system-ui";
-  ctx.textAlign = "center";
-  ctx.fillStyle = "#fff1c7";
-  ctx.fillText(label, target.x, y + 13);
+  drawPill(target.x, y, previousActive && target.claimed ? "Queued" : target.claimed ? "On the way" :
+    target.blockedVersion === terrainVersion ? "Can't reach" : "Queued");
 }
 
 // Marks a villager who has nothing to do. The others show what they do by what they carry and hold.
@@ -9343,13 +9383,16 @@ function drawIdleMark(paint) {
   }
 }
 
-function drawPill(x, y, label, size = 11) {
-  ctx.font = `${size > 11 ? 800 : 600} ${size}px Nunito, system-ui`;
+// Labels in the world look like the goal's box, and are never smaller on the screen than LABEL_SIZE, however far the view is.
+const LABEL_SIZE = 13;
+function drawPill(x, y, label, size = LABEL_SIZE) {
+  size = Math.max(size, LABEL_SIZE * camera.width / canvas.clientWidth);
+  ctx.font = `600 ${size}px "Woodland Slab", Georgia, serif`;
   ctx.textAlign = "center";
-  const width = ctx.measureText(label).width + size * 1.27;
-  block(ctx, x - width / 2, y, width, size * 1.64, 7, "#493524", null);
-  ctx.fillStyle = "#fff1c7";
-  ctx.fillText(label, x, y + size * 1.18);
+  const width = ctx.measureText(label).width + size * 1.3;
+  block(ctx, x - width / 2, y, width, size * 1.65, size * .55, "#f3e2b8", ink, size * .11);
+  ctx.fillStyle = ink;
+  ctx.fillText(label, x, y + size * 1.17);
 }
 
 // The first cart says what to do with it, until one has been opened.
@@ -9357,14 +9400,15 @@ function drawCartTip() {
   const carts = finds.filter(find => find.kind === "cart"), cart = !carts.length || carts.some(find => find.claimed) ? null : nearestOf(carts, king);
   if (!cart || inFight() || !isVisible(cart)) return;
   const [title, text] = ["Abandoned cart found!", "Walk up to it for supplies."], y = cart.y + 24;
+  const small = LABEL_SIZE * camera.width / canvas.clientWidth, large = small * 1.2;
   ctx.textAlign = "center";
-  ctx.font = "600 14px Nunito, system-ui";
-  const width = ctx.measureText(text).width + 22;
-  block(ctx, cart.x - width / 2, y, width, 46, 9, "#493524", null);
-  ctx.fillStyle = "#fff1c7";
-  ctx.fillText(text, cart.x, y + 37);
-  ctx.font = "800 16px Nunito, system-ui";
-  ctx.fillText(title, cart.x, y + 19);
+  ctx.font = `600 ${small}px Nunito, system-ui`;
+  const width = ctx.measureText(text).width + small * 1.6;
+  block(ctx, cart.x - width / 2, y, width, small * 3.4, small * .65, "#f3e2b8", ink, small * .11);
+  ctx.fillStyle = ink;
+  ctx.fillText(text, cart.x, y + small * 2.7);
+  ctx.font = `600 ${large}px "Woodland Slab", Georgia, serif`;
+  ctx.fillText(title, cart.x, y + small * 1.4);
 }
 
 // Farms without a fox say so, unless there is plenty of food and they are empty on purpose. Staffed farms show their count when the King is close.
@@ -9373,7 +9417,7 @@ function drawFarmStaffing() {
     if (!isVisible(farm)) continue;
     const staffed = Boolean(staffOf(farm));
     if (staffed ? Math.hypot(king.x - farm.x, king.y - farm.y) > 170 : resources.food >= PLENTY.food) continue;
-    drawPill(farm.x, footprintBounds(farm, farm.footprint).bottom + 8, staffed ? "1/1 villager" : "0/1 · needs a villager");
+    drawPill(farm.x, footprintBounds(farm, farm.footprint).bottom + 8, staffed ? "1/1 villager" : "Needs a villager");
   }
 }
 
@@ -9381,7 +9425,7 @@ function drawStuckFoxes() {
   for (const fox of workers) {
     if (!["wood", "stone", "food"].includes(fox.assignment) || !isVisible(fox)) continue;
     if (fox.load ? fox.task && !fox.task.path : !fox.task && villageTime - (fox.stuckSince ?? villageTime) >= 1.5) {
-      drawPill(fox.x, fox.y - 90, fox.load ? "Route blocked" : "No work");
+      drawPill(fox.x, fox.y - 90, fox.load ? "Can't reach home" : "No work");
     }
   }
 }
@@ -11427,7 +11471,7 @@ function describeVillage() {
     king: pick(king, ["kind", "x", "y", "facing", "hp", "maxHp", "struckAt"]), kingHeading,
     workers: workers.map(fox => ({ ...pick(fox, WORKER_FIELDS), load: fox.load && cargo(fox.load),
       farm: farms.includes(fox.workplace) ? spotName(fox.workplace) : null, raft: fox.raft ? boat.rafts.indexOf(fox.raft) : null })),
-    recruitment, emptyPlaces, fallenExplained,
+    recruitment, emptyPlaces, fallenExplained, explained: [...explained], stoneGone,
     piles: supplyPiles.map(pile => ({ x: pile.x, y: pile.y, ...cargo(pile) })),
     orders: harvestOrders.map(spotName),
     calledOff: solidLandmarks.filter(item => item.cancelled).map(spotName),
@@ -11560,6 +11604,9 @@ function restoreVillage(save) {
   recruitment.push(...save.recruitment.map(({ readyAt }) => ({ readyAt: readyAt ?? villageTime + ARRIVAL_SECONDS })));
   emptyPlaces.push(...(save.emptyPlaces ?? []));
   fallenExplained = save.fallenExplained ?? false;
+  // Villages saved before there were first-time cards have been through these.
+  for (const name of save.explained ?? ["arrival", "hurt", ...(save.veins?.some(vein => vein.found || vein.claimed) ? ["ore"] : [])]) explained.add(name);
+  stoneGone = save.stoneGone ?? false;
   supplyPiles.push(...save.piles.map(pile => ({ x: pile.x, y: pile.y, reserved: 0, ...cargo(pile) })));
   for (const [job, parts] of Object.entries(save.upgrades)) {
     for (const [part, ladder] of Object.entries(parts)) if (upgrades[job]?.[part]) Object.assign(upgrades[job][part], ladder);
@@ -11615,7 +11662,7 @@ function restoreVillage(save) {
     // The earlier Golden-feather draft capped range at 1,400 pixels.
     Object.assign(flight, { airborne: true, perch, range: range === 1400 ? null : range, height, landing });
   }
-  setSquadOrder(save.order);
+  setSquadOrder(PLUS || save.order !== "defend" ? save.order : "follow"); // a normal game no longer has Defend
   guardedFire = bases[save.guard]?.fire ?? settlements[save.guardedRest]?.rest?.fire ?? clearing;
   // Villages saved before the sieges skip the one whose camps fell long ago.
   Object.assign(raid, PLUS && save.raid?.fought === undefined ? { fought: mainCamps.filter(camp => camp.cleared).length > SIEGES[0].after ? 1 : 0 } : save.raid);
