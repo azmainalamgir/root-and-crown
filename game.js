@@ -42,7 +42,7 @@ const VARIED_HOME = Boolean(TEST_MAP) || freshStart || !savedVillage || savedVil
 const MAP_TYPES = {
   valley: { name: "River valley" },
   lakes: { name: "Lake country", lakes: true, tint: [-4, 2, 6] },
-  plains: { name: "Open plains", lean: .14, woods: .44, gaps: [.63, .69], rocks: .06, streams: [0, 2], tint: [10, 6, 4] },
+  plains: { name: "Open plains", lean: .13, woods: .52, gaps: [.56, .62], rocks: .03, streams: [0, 2], tint: [10, 6, 4] },
   forest: { name: "Deep forest", spread: .5, woods: .66, gaps: [.49, .55], tint: [-14, -10, -6] },
 };
 const MAP_TYPE = (() => {
