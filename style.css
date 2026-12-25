@@ -23,6 +23,7 @@
   --cream: #fff3d6;
   --parchment: #f3e2b8;
   --card: #fff6de;
+  --pale: #f9f0d8; /* timers, and the − and + of the squad */
   --line: #d3b586;
   --muted: #705a44;
   --green: #527a3a;
@@ -435,7 +436,7 @@ button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shad
 #home-guard output { min-width: 18px; font-size: 17.5px; font-weight: 850; font-variant-numeric: tabular-nums; }
 #home-guard [data-marching="swordsman"] { color: var(--red); }
 #home-guard [data-marching="archer"] { color: #38591f; }
-#home-guard .pill { justify-content: space-between; gap: 0; height: 44px; border: 1.4px solid var(--line); border-radius: 99px; background: var(--card); }
+#home-guard .pill { justify-content: space-between; gap: 0; height: 44px; border: 1.4px solid var(--line); border-radius: 99px; background: var(--pale); }
 @media (max-width: 379px) { #home-guard .icon { display: none; } }
 .pill button { width: 40px; height: 40px; padding: 0 0 2px; border: 0; border-radius: 99px; background: none; color: var(--green); font-size: 23px; font-weight: 850; line-height: 1; }
 .pill button:disabled { color: var(--ink); opacity: .3; }
@@ -519,7 +520,7 @@ button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shad
 .tile-cell.unknown .tile-price { border-color: var(--line); background: var(--card); box-shadow: none; color: var(--muted); font-size: 14px; }
 .tile-line {
   position: absolute; left: 5px; right: 5px; top: calc(var(--tile) - 71px); display: flex; align-items: center; justify-content: space-between; height: 35px; padding: 0 5px 0 9px;
-  border: 1.4px solid var(--ink); border-radius: 11px; background: var(--card);
+  border: 1.4px solid var(--ink); border-radius: 11px; background: var(--pale);
   color: var(--ink); font-size: 14px; font-weight: 850; white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: none;
 }
 /* The gold is moved, not resized: browsers round sizes to whole pixels, which makes a slow bar tick. */
@@ -599,7 +600,7 @@ button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shad
 .squad-switch { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 7px; margin-top: 6px; }
 .kind { text-align: center; font-size: 14.5px; font-weight: 600; line-height: 1.3; }
 .kind[hidden] { display: none; }
-.kind .pill { display: flex; align-items: center; justify-content: space-between; height: 44px; border: 1.4px solid var(--line); border-radius: 99px; background: var(--card); }
+.kind .pill { display: flex; align-items: center; justify-content: space-between; height: 44px; border: 1.4px solid var(--line); border-radius: 99px; background: var(--pale); }
 .kind output { font-size: 19px; font-weight: 850; font-variant-numeric: tabular-nums; }
 .kind[data-kind="swordsman"] { color: var(--red); }
 .kind[data-kind="spearman"] { color: #235069; }
