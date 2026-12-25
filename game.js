@@ -264,7 +264,7 @@ function farmBlocker() {
 }
 function recruitBlocker() {
   if (recruitment.length) return { text: "On the way." };
-  return supplyBlocker({ food: RECRUIT_COST }) ?? { text: "Costs 10 food.", label: "Recruit", act: recruitFox, path: recruitPath };
+  return supplyBlocker({ food: RECRUIT_COST }) ?? { text: "Costs 10 food.", label: "Recruit", act: orderVillager, path: recruitPath };
 }
 // The first job a player gives by hand. Wood comes first, since the village always needs more of it.
 function jobBlocker() {
@@ -3644,8 +3644,12 @@ function buyUpgrade(job, part) {
 // Warriors the player ordered who haven't started yet, first come, first served. They cost nothing until there is food and a villager
 // for them. The village then trains them, and recruits when nobody can be spared. A few villagers always stay at work.
 const trainingOrders = [];
+// Villagers the player asked for who aren't paid for yet. They wait for food, room and a free town hall in the same way. The village
+// never grows its workforce by itself, so food only goes to what the player asked for.
+let recruitOrders = 0;
+const RECRUITS_MOST = 20, villagersComing = () => recruitment.length + recruitOrders;
 const LINE_MOST = 40, WORKERS_KEPT = [4, 8], LINE_AT_ONCE = 2, RECRUIT_PAUSE = 60, ROOM_NOTICE_EVERY = 180;
-const army = { nextCheck: 0, recruitAt: 0, roomNoticeAt: 0 };
+const army = { nextCheck: 0, recruitAt: 0, roomNoticeAt: 0, paidLast: null };
 const finishedBarracks = () => constructionSites.filter(site => site.kind === "barracks" && site.progress === 1);
 const hasBarracks = () => finishedBarracks().length > 0;
 const countOf = job => workers.filter(fox => fox.assignment === job).length;
@@ -3705,16 +3709,23 @@ function cancelOrder(job) {
 function updateArmy() {
   if (villageTime < army.nextCheck) return;
   army.nextCheck = villageTime + 1;
-  if (hasBarracks()) {
-    if (trainingOrders.length && canSpareVillager() && trainWarrior(trainingOrders[0])) trainingOrders.shift();
-    // Warriors in line come first, so a villager is only called for them when nobody can be spared. Otherwise a village with an army
-    // keeps growing its workforce by itself.
-    const waiting = trainingOrders.length > 0, wanted = waiting ? !canSpareVillager() : workers.some(isWarrior);
-    if (wanted && hasRoom() && recruitment.length < halls().length && resources.food >= RECRUIT_COST && villageTime >= army.recruitAt) recruitFox();
-    if (waiting && armyStatus().need === "room" && !inFight() && villageTime >= army.roomNoticeAt) {
-      army.roomNoticeAt = villageTime + ROOM_NOTICE_EVERY;
-      showNotice("No room for more warriors. Build a cottage.");
-    }
+  const canCall = () => hasRoom() && recruitment.length < halls().length;
+  const canTrain = () => trainingOrders.length > 0 && canSpareVillager() && finishedBarracks().some(site => (site.trainingQueue?.length ?? 0) < LINE_AT_ONCE);
+  // With both kinds in line, warriors and villagers are paid for in turn, or the cheaper villagers would take all the food.
+  if (canTrain() && !(recruitOrders && canCall() && army.paidLast === "warrior") && trainWarrior(trainingOrders[0])) {
+    trainingOrders.shift();
+    army.paidLast = "warrior";
+  }
+  // Someone is also called for the warriors in line when nobody can be spared.
+  const called = hasBarracks() && trainingOrders.length > 0 && !canSpareVillager() && villageTime >= army.recruitAt;
+  if ((recruitOrders || called) && canCall() && !(canTrain() && army.paidLast !== "warrior") && recruitFox()) {
+    if (recruitOrders) recruitOrders--;
+    army.paidLast = "villager";
+  }
+  const forWarriors = trainingOrders.length > 0 && armyStatus().need === "room";
+  if ((forWarriors || recruitOrders && !hasRoom()) && !inFight() && villageTime >= army.roomNoticeAt) {
+    army.roomNoticeAt = villageTime + ROOM_NOTICE_EVERY;
+    showNotice(`No room for more ${forWarriors ? "warriors" : "villagers"}. Build a cottage.`);
   }
   document.querySelector("#food").parentElement.classList.toggle("short", armyStatus().need === "food");
 }
@@ -7086,7 +7097,7 @@ function update(dt) {
   refreshResourceAction();
   refreshHallAction();
   refreshBarracksAction();
-  const counts = { workers: 0, warriors: 0, idle: 0, training: 0, recruits: recruitment.length };
+  const counts = { workers: 0, warriors: 0, idle: 0, training: 0, recruits: villagersComing() };
   for (const fox of workers) {
     if (isWarrior(fox)) counts.warriors++;
     else if (fox.assignment === "training") counts.training++;
@@ -7408,23 +7419,29 @@ function villageRoom() {
 }
 function refreshRecruitment() {
   const full = resources.population + recruitment.length >= resources.capacity;
-  const short = !full && missingSupplies({ food: RECRUIT_COST }).length > 0;
-  const label = full ? "No room" : "Recruit", text = recruitButton.querySelector(".recruit-label");
-  if (text.textContent !== label) text.textContent = label;
-  recruitButton.disabled = full || short;
-  recruitButton.classList.toggle("short", full || short);
-  showCost(recruitButton.querySelector(".cost"), full ? {} : { food: RECRUIT_COST });
-  const homes = document.querySelector("#village-homes"), room = full ? "No room. Build a cottage" : villageRoom();
-  homes.classList.toggle("short", full);
+  const missing = Math.ceil(RECRUIT_COST - resources.food), waits = !full && recruitOrders > 0 && missing > 0;
+  // A tap always adds one to the line, so the button only stops at the longest line.
+  recruitButton.disabled = villagersComing() >= RECRUITS_MOST;
+  recruitButton.classList.toggle("short", full || missing > 0);
+  showCost(recruitButton.querySelector(".cost"), { food: RECRUIT_COST });
+  const homes = document.querySelector("#village-homes"), room = full ? "No room. Build a cottage" : waits ? `Need ${missing} more food` : villageRoom();
+  homes.classList.toggle("short", full || waits);
   if (homes.textContent !== room) homes.textContent = room;
   refreshRecruitQueue();
 }
 // How far along the next villager is, from 0 to 1. One who has nowhere to stand yet waits at 1.
 const recruitProgress = () => clamp(1 - (nextRecruitAt() - villageTime) / RECRUIT_SECONDS, 0, 1);
 function refreshRecruitQueue() {
-  const count = recruitment.length;
-  showLine(document.querySelector("#cancel-recruit"), count, count ? Math.max(0, nextRecruitAt() - villageTime) : null,
-    count ? recruitProgress() : 0, `${count === 1 ? "villager" : "villagers"} on the way`);
+  const count = villagersComing();
+  showLine(document.querySelector("#cancel-recruit"), count, recruitment.length ? Math.max(0, nextRecruitAt() - villageTime) : null,
+    recruitment.length ? recruitProgress() : 0, `${count === 1 ? "villager" : "villagers"} on the way`);
+}
+// The last one to join leaves first, and food already paid comes back.
+function cancelVillager() {
+  if (!recruitOrders) { cancelRecruit(recruitment.at(-1)); return; }
+  recruitOrders--;
+  villageStatus.textContent = "Recruiting canceled";
+  refreshRecruitment(); needsDraw = true;
 }
 function cancelRecruit(recruit) {
   if (!recruitment.includes(recruit)) return;
@@ -7550,17 +7567,23 @@ function refreshFoxJobs() {
   }
 }
 
+// The Recruit buttons add one villager to the line, whether or not there is food and room for them yet.
+function orderVillager() {
+  if (villagersComing() >= RECRUITS_MOST) return;
+  recruitOrders++;
+  army.nextCheck = 0;
+  updateArmy();
+  const wait = !recruitOrders ? null : !hasRoom() ? "No room yet. Build a cottage." : resources.food < RECRUIT_COST ? `In line. Need ${Math.ceil(RECRUIT_COST - resources.food)} more food.` : null;
+  if (wait && !villageDialog.open) showNotice(wait);
+  villageStatus.textContent = wait ?? `${villagersComing()} in line`;
+  updateResourceHud(); refreshRecruitment(); needsDraw = true;
+}
 function recruitFox() {
-  if (resources.population + recruitment.length >= resources.capacity || resources.food < RECRUIT_COST) {
-    villageStatus.textContent = resources.population + recruitment.length >= resources.capacity ? "No more room. Build a cottage." : "Need 10 food";
-    showNotice(villageStatus.textContent);
-    return false;
-  }
+  if (!hasRoom() || resources.food < RECRUIT_COST) return false;
   recruitment.push({ readyAt: null });
   startRecruits();
   resources.food -= RECRUIT_COST;
   updateResourceHud();
-  villageStatus.textContent = "Villager queued · " + recruitment.length;
   needsDraw = true;
   return true;
 }
@@ -9459,7 +9482,7 @@ function drawRecruitmentIndicator(hall) {
   ctx.font = "bold 13px Nunito, system-ui";
   ctx.textAlign = "center";
   ctx.fillStyle = "#fff1c7";
-  ctx.fillText(String(recruitment.length), x + 27, y - 13);
+  ctx.fillText(String(villagersComing()), x + 27, y - 13);
 }
 
 function trainingQueueGroups(queue) {
@@ -9955,13 +9978,12 @@ document.querySelector("#upgrades-shortcut").addEventListener("click", () => {
 });
 document.querySelector("#barracks-build").addEventListener("click", toggleBuild);
 hallButton.addEventListener("click", () => {
-  if (nearTownHall()) recruitFox();
+  if (nearTownHall()) orderVillager();
 });
 orderButton.addEventListener("click", () => orderHarvest());
-recruitButton.addEventListener("click", recruitFox);
+recruitButton.addEventListener("click", orderVillager);
 drawPortrait(recruitButton.querySelector("canvas"), "fox", "idle");
-// The last one to join leaves first.
-document.querySelector("#cancel-recruit").addEventListener("click", () => cancelRecruit(recruitment.at(-1)));
+document.querySelector("#cancel-recruit").addEventListener("click", cancelVillager);
 barracksButton.addEventListener("click", () => openBarracks());
 
 for (const button of document.querySelectorAll("[data-upgrade]")) {
@@ -10222,7 +10244,7 @@ window.addEventListener("keydown", event => {
   if (event.repeat) return;
   if (key === "e") {
     const action = primarySettlementAction();
-    if (action === hallButton) recruitFox();
+    if (action === hallButton) orderVillager();
     else if (action === barracksButton) openBarracks();
   }
   if (key === "f") {
@@ -11488,7 +11510,7 @@ function describeVillage() {
     king: pick(king, ["kind", "x", "y", "facing", "hp", "maxHp", "struckAt"]), kingHeading,
     workers: workers.map(fox => ({ ...pick(fox, WORKER_FIELDS), load: fox.load && cargo(fox.load),
       farm: farms.includes(fox.workplace) ? spotName(fox.workplace) : null, raft: fox.raft ? boat.rafts.indexOf(fox.raft) : null })),
-    recruitment,
+    recruitment, recruitOrders,
     piles: supplyPiles.map(pile => ({ x: pile.x, y: pile.y, ...cargo(pile) })),
     orders: harvestOrders.map(spotName),
     calledOff: solidLandmarks.filter(item => item.cancelled).map(spotName),
@@ -11618,6 +11640,7 @@ function restoreVillage(save) {
   // Villages saved while the army had a planned size order the warriors it was still short of.
   trainingOrders.push(...(save.trainingOrders ?? WARRIOR_JOBS.flatMap(job => Array(Math.max(0, (save.armyPlan?.[job] ?? 0) - countOf(job) - inLine(job))).fill(job))));
   recruitment.push(...save.recruitment);
+  recruitOrders = save.recruitOrders ?? 0;
   supplyPiles.push(...save.piles.map(pile => ({ x: pile.x, y: pile.y, reserved: 0, ...cargo(pile) })));
   for (const [job, parts] of Object.entries(save.upgrades)) {
     for (const [part, ladder] of Object.entries(parts)) if (upgrades[job]?.[part]) Object.assign(upgrades[job][part], ladder);
