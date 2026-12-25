@@ -148,11 +148,12 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 .roles button + button { border-left: 2px solid #43302a66; }
 .roles b { font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .roles small { color: var(--gold); font-weight: 800; }
-/* The warriors, one colored badge for each kind, with the weapon it carries. */
-.roles #warriors-role { flex: 1 1 auto; justify-content: flex-start; }
+/* The warriors, one colored badge for each kind, with the weapon it carries. Together they fill the row. */
+.roles #warriors-role { flex: 1 1 auto; }
+#squad-count { flex: 1 1 auto; justify-content: center; }
 #squad-count, #squad-count span { display: flex; align-items: center; gap: 5px; }
 #no-squad[hidden], #squad-count[hidden], #squad-count [hidden] { display: none; }
-#squad-count span { gap: 3px; height: 30px; padding: 0 9px 0 5px; border: 2px solid var(--ink); border-radius: 99px; color: #fffbea; }
+#squad-count span { flex: 1 1 0; justify-content: center; min-width: fit-content; max-width: 96px; gap: 3px; height: 30px; padding: 0 9px 0 5px; border: 2px solid var(--ink); border-radius: 99px; color: #fffbea; }
 #squad-count canvas { width: 21px; height: 21px; }
 #squad-count .icon { width: 19px; height: 19px; }
 #squad-count [data-part="swordsman"] { background: var(--red); }
@@ -164,11 +165,12 @@ kbd { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font
 .roles [aria-expanded="true"] > .caret { margin-top: 4px; }
 .roles button:focus-visible { outline-offset: -4px; }
 @media (hover: hover) { .roles button:hover:enabled { background-color: #966c4e; } }
-/* Idle only shows, in gold, while a villager could be given a job. */
+/* Idle turns gold whenever a villager could be given a job. */
 .roles #idle-role:enabled { background: var(--gold); color: var(--ink); }
 .roles #idle-role:focus-visible { outline-color: var(--green); }
-/* Its place stays free, so that nothing in the row moves when a villager turns idle. */
-.roles #idle-role:disabled { visibility: hidden; }
+/* It keeps its place, so that nothing in the row moves when a villager turns idle. */
+.roles #idle-role:disabled { opacity: .6; }
+.roles #idle-role:disabled .caret { visibility: hidden; }
 .supplies > div { display: flex; align-items: center; gap: 5px; padding: 0 9px; }
 .supplies dt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .supplies dd { margin: 0; font-size: 19px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
