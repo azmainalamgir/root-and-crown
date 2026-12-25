@@ -478,7 +478,7 @@ button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shad
 .warrior-tabs .unknown canvas, #spear-plan.unknown canvas { filter: brightness(0); opacity: .55; }
 .tool-path .unknown canvas { filter: brightness(0); opacity: .5; }
 #spear-plan { display: grid; grid-template-columns: 104px 1fr; align-items: center; gap: 4px 12px; }
-#spear-plan[hidden], .unlearned [data-ladder] { display: none; }
+#spear-plan[hidden], #upgrade-view.unlearned [data-ladder] { display: none; }
 #spear-plan canvas { width: 104px; height: 104px; }
 #spear-plan h3 { font-size: 18px; line-height: 1.2; }
 #spear-plan p { line-height: 1.25; }
@@ -617,7 +617,9 @@ button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shad
 .tray-groups .unknown canvas { filter: brightness(0); opacity: .5; }
 .main-nav #upgrades-shortcut { position: relative; }
 #upgrades-ready { position: absolute; top: -7px; right: -5px; display: grid; place-items: center; min-width: 22px; height: 22px; padding: 0 4px; border: 2px solid var(--ink); border-radius: 11px; background: var(--gold); color: var(--ink); font: 800 13px/1 Nunito, system-ui, sans-serif; }
-#upgrades-ready[hidden] { display: none; }
+#upgrades-ready[hidden], [data-tab-ready][hidden] { display: none; }
+.lock:has(+ [data-tab-ready]:not([hidden])) { display: none; }
+[data-tab-ready] { position: absolute; top: -8px; right: -4px; min-width: 19px; padding: 0 4px; border: 2px solid var(--ink); border-radius: 10px; background: var(--gold); color: var(--ink); font: 800 12px/15px Nunito, sans-serif; text-align: center; }
 .stats { display: flex; flex-wrap: wrap; gap: 0 14px; margin: 0; }
 .stats > div { display: flex; flex-direction: row-reverse; align-items: baseline; gap: 4px; }
 .stats dt { color: var(--muted); font-size: 13px; }
@@ -651,6 +653,7 @@ button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shad
 .gear-card .cost:empty { display: none; }
 .iron-note { margin-top: 6px; color: var(--muted); font-size: 13px; text-align: center; }
 .tool-path .pips { top: calc(100% + 5px); display: flex; gap: 3px; }
+.slim [data-ladder="emblem"] .tool-path small { top: calc(100% + 1px); }
 .pips i { width: 10px; height: 10px; border: 2px solid var(--ink); border-radius: 50%; }
 .pips i.on { background: var(--gold); }
 .ahead .pips { opacity: .4; }
@@ -690,7 +693,6 @@ button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shad
 .slim #king-stats .stats { grid-column: 1 / -1; justify-content: space-between; gap: 0 6px; }
 .slim #king-stats dd { font-size: 14.5px; }
 .slim #king-stats dt { font-size: 12.5px; }
-#perk-list { grid-column: 1 / -1; }
 @media (max-width: 379px) {
   .slim .warrior-tabs button { font-size: 13px; }
   .slim .gear-card { padding-inline: 5px; }
@@ -736,10 +738,13 @@ button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shad
 .perk strong { display: block; font-family: var(--title); font-size: 18px; }
 .perk small { font-size: 15px; font-weight: 600; }
 @media (hover: hover) { button.perk:hover { background: var(--gold); } }
-#perk-list { display: grid; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
-#perk-list[hidden] { display: none; }
-#perk-list .perk { padding: 7px 10px; border: 2px solid var(--line); }
-#perk-list .icon { width: 30px; height: 30px; }
+#perks-owned { position: relative; flex: none; height: 28px; padding: 0 9px; border: 2px solid var(--ink); border-radius: 9px; background: var(--card); color: var(--ink); font: 700 14px var(--title); }
+#perks-owned::after { content: ""; position: absolute; inset: -8px -4px; } /* easier to tap */
+#perks-owned[hidden] { display: none; }
+#perk-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+#perk-list .perk { padding: 8px 11px; border: 2px solid var(--line); }
+#perk-list .icon { width: 36px; height: 36px; }
+#perk-list strong { font-size: 17px; }
 .option-switch { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; margin-top: 10px; padding: 8px 12px; border: 2px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink); text-align: left; line-height: 1.25; }
 .option-switch[hidden] { display: none; }
 .option-switch strong { display: block; font-family: var(--title); font-size: 17px; }
@@ -820,15 +825,24 @@ button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shad
   .train-card canvas { width: 32px; height: 32px; }
   .train-card h3 { font-size: 16px; }
   .slim #spear-plan canvas { width: 84px; height: 84px; }
-  .slim #spear-plan { grid-template-columns: 84px 1fr auto; }
+  .slim #spear-plan { grid-template-columns: 84px 1fr; }
   .slim .warrior-tabs button { min-height: 34px; }
-  .slim .gear-card { min-height: 118px; padding: 3px 8px 6px; }
-  .slim .gear-name strong { font-size: 15.5px; }
-  .slim .tool-path { margin: 4px 0 5px; padding-bottom: 13px; }
-  .slim .tool-path li { width: 30px; height: 32px; }
-  .slim .tool-path canvas { width: 25px; height: 25px; }
-  .slim .gear-card .button { min-height: 42px; font-size: 14px; }
-  .slim .gear-card .button small { font-size: 12.5px; }
+  /* One ladder above the other, each as wide as the menu, with its button at the end. */
+  .slim #upgrade-view:not([hidden]) { grid-template: 34px 94px 94px / minmax(0, 1fr); gap: 7px; }
+  .slim #spear-plan { grid-row: 2 / 4; align-content: space-evenly; }
+  .slim #spear-plan .button { grid-column: 1 / -1; width: 100%; }
+  .slim [data-ladder]:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) 122px; gap: 0 12px; padding: 7px 8px 7px 11px; }
+  .slim .gear-name strong { font-size: 16.5px; }
+  .slim .tool-path { margin: 4px 0 0; padding-bottom: 14px; }
+  .slim .tool-path li { width: 40px; height: 40px; }
+  .slim .tool-path canvas { width: 33px; height: 33px; }
+  .slim .tool-path .lock { width: 15px; height: 15px; }
+  .slim .tool-path .pips { gap: 3px; }
+  .slim .tool-path .pips i { width: 9px; height: 9px; }
+  .slim [data-ladder] .button { grid-area: 1 / 2 / 3; flex-direction: column; justify-content: center; gap: 3px; padding: 0 4px 4px; font-size: 14.5px; text-align: center; }
+  .slim .gear-card .button small { font-size: 13px; }
+  .slim [data-ladder] .cost { flex-direction: row; gap: 8px; font-size: 16px; }
+  .slim .gear-card .cost .icon { width: 17px; height: 17px; }
   .slim #king-effect { font-size: 14px; }
   .slim #king-stats { grid-template-columns: 58px 1fr; align-content: space-evenly; }
   .slim #king-stats canvas { width: 58px; height: 58px; }
@@ -838,10 +852,14 @@ button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shad
   .tray-groups button { grid-template-columns: 34px auto; gap: 2px 4px; }
 }
 @media (max-width: 379px) and (min-height: 471px) {
-  .slim .tool-path li { width: 24px; height: 27px; }
-  .slim .tool-path canvas { width: 20px; height: 20px; }
-  .slim .gear-card .button { padding: 0 4px; font-size: 12px; }
-  .slim .gear-card .button small { font-size: 11.5px; }
+  .slim [data-ladder]:not([hidden]) { grid-template-columns: minmax(0, 1fr) 104px; gap: 0 8px; padding: 6px 6px 6px 8px; }
+  .slim .tool-path li { width: 30px; height: 32px; }
+  .slim .tool-path canvas { width: 25px; height: 25px; }
+  .slim .tool-path .pips { gap: 1px; }
+  .slim .tool-path .pips i { width: 7px; height: 7px; }
+  .slim [data-ladder] .button { font-size: 13px; }
+  .slim .gear-card .button small { font-size: 12px; }
+  #renown .pips { display: none; }
   .slim #king-stats { grid-template-columns: 44px 1fr; }
   .slim #king-stats canvas { width: 44px; height: 44px; }
   .slim #king-effect { font-size: 13px; }
@@ -927,8 +945,9 @@ button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shad
   .game-notice { max-width: calc(100vw - var(--edge) * 2 - 44px); padding: 2px 4px; font-size: 15px; }
   .banner, #unlock-card { top: 160px; }
   /* The buttons sit on a wooden shelf along the bottom edge. */
-  :root { --nav-height: 44px; --above-nav: calc(var(--nav-height) + 16px + env(safe-area-inset-bottom)); }
-  .main-nav { left: 0; right: 0; bottom: 0; gap: 5px; padding: 6px var(--right) calc(7px + env(safe-area-inset-bottom)) var(--left); border-width: 3px 0 0; border-radius: 0; }
+  /* A phone without a home button reserves more room at the bottom than the line there needs. */
+  :root { --nav-foot: calc(7px + max(0px, env(safe-area-inset-bottom) - 22px)); --nav-height: 44px; --above-nav: calc(var(--nav-height) + 9px + var(--nav-foot)); }
+  .main-nav { left: 0; right: 0; bottom: 0; gap: 5px; padding: 6px var(--right) var(--nav-foot) var(--left); border-width: 3px 0 0; border-radius: 0; }
   .main-nav button { position: relative; flex: 1; gap: 1px; min-width: 0; width: auto; padding-bottom: 1px; font-size: 13px; }
   .main-nav .icon { width: 18px; height: 18px; }
   /* A tap just outside a button still counts. */
@@ -1035,7 +1054,6 @@ button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shad
   #perk-dialog { width: min(760px, calc(100% - 24px)); }
   #perk-choices { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
   #perk-choices .perk { flex-direction: column; align-items: flex-start; gap: 6px; }
-  #perk-list { grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; }
   .king-options { margin-top: 8px; }
   .option-switch { min-height: 44px; margin-top: 8px; padding: 5px 12px; }
   .switch-row { display: flex; gap: 8px; }
@@ -1048,7 +1066,11 @@ button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shad
   #train-view > * { grid-column: 1 / -1; }
   #home-guard { order: 1; }
   .slim > .sheet-header { flex-wrap: wrap; row-gap: 2px; }
-  #army-line, #renown { order: 1; flex-basis: 100%; min-height: 20px; justify-content: flex-start; }
+  #army-line { order: 1; flex-basis: 100%; min-height: 20px; justify-content: flex-start; }
+  .slim > .sheet-header:has(#perks-owned:not([hidden]), #renown:not([hidden]))::after { content: ""; order: 1; flex-basis: 100%; }
+  #perks-owned, #renown { order: 2; min-height: 20px; justify-content: flex-start; }
+  #perks-owned { height: 24px; }
+  [data-tab-ready] { top: 50%; right: 6px; translate: 0 -50%; }
   .warrior-tabs { grid-column: 1 / -1; }
   .warrior-tabs { margin-top: 0; }
   .warrior-tabs .lock { top: 2px; right: 2px; }

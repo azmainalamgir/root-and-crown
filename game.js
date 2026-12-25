@@ -3255,7 +3255,7 @@ function showVillageTab(tab) {
   document.querySelector("#village-homes").hidden = barracks;
   villageDialog.classList.toggle("slim", barracks);
   showFullTrain(false);
-  document.querySelector("#army-line").hidden = document.querySelector("#renown").hidden = true;
+  document.querySelector("#army-line").hidden = document.querySelector("#renown").hidden = document.querySelector("#perks-owned").hidden = true;
   document.querySelector("#recruit-panel").hidden = false;
   document.querySelector("#village-details").hidden = true;
   document.querySelector("#fox-jobs").hidden = true;
@@ -3459,6 +3459,13 @@ function refreshRenown() {
 function refreshUpgrades() {
   refreshRenown();
   const setText = (element, text) => { if (element.textContent !== text) element.textContent = text; };
+  // Each tab says how many upgrades the village can pay for there. A shield that swordsmen and spearmen share counts on both.
+  for (const badge of barracksPanel.querySelectorAll("[data-tab-ready]")) {
+    const kind = badge.dataset.tabReady, parts = kind === "king" ? ["emblem"] : kind === "spearman" && !learned.spearman ? ["weapon"] : ["weapon", "armor"];
+    const ready = parts.filter(part => trayOffer(kind, part, "").open).length;
+    badge.hidden = !ready;
+    setText(badge, String(ready));
+  }
   const job = shownWarrior;
   const gear = job + king.kind + hasPlan("steel") + Object.values(upgrades).flatMap(ladders => Object.values(ladders).map(ladder => ladder.tool)).join();
   if (barracksPanel.dataset.gear !== gear) {
@@ -9857,7 +9864,7 @@ document.querySelector("#help-close").addEventListener("click", () => setHelp(fa
 
 window.addEventListener("keydown", event => {
   if (!ruler || kingPicker.open || event.metaKey || event.ctrlKey || event.altKey) return;
-  if (document.querySelector("#building-info-dialog").open || tradeDialog.open || perkDialog.open || victory.dialog.open) return;
+  if (document.querySelector("#building-info-dialog").open || document.querySelector("#perks-dialog").open || tradeDialog.open || perkDialog.open || victory.dialog.open) return;
   const key = event.key.toLowerCase();
   if (mapDialog.open) { if (key === "m" && !event.repeat) mapDialog.close(); return; }
   // Beside a menu, WASD still walks. The arrow keys move between its buttons.
@@ -11082,6 +11089,7 @@ const wholeMinutes = seconds => Math.max(1, Math.round(seconds / 60));
 const perkDialog = document.querySelector("#perk-dialog"), PERK_DELAY = 5;
 const perkDue = () => PLUS && owedPerk() && !inFight() && !raid.party && !(raid.coming?.at - villageTime < 20) && !placement && buildMenu.hidden && help.hidden &&
   !villageDialog.open && banner.hidden && villageTime - Math.max(...settlements.filter(camp => camp.cleared).map(camp => camp.foughtAt ?? -Infinity)) > PERK_DELAY;
+document.querySelector("#perks-owned").addEventListener("click", () => document.querySelector("#perks-dialog").showModal());
 function perkCard(perk, tag) {
   const card = document.createElement(tag), icon = document.createElement("span"), words = document.createElement("span");
   const name = document.createElement("strong"), text = document.createElement("small");
@@ -11118,9 +11126,12 @@ function openPerks(chosen = null) {
 perkDialog.addEventListener("cancel", event => event.preventDefault());
 perkDialog.addEventListener("close", () => { needsDraw = true; });
 function refreshPerks() {
-  const list = document.querySelector("#perk-list");
-  list.hidden = !perks.size;
-  if (list.childElementCount !== perks.size) list.replaceChildren(...[...perks].map(perk => perkCard(perk, "li")));
+  // A small button in the title row opens the list, so that perks take no room from the upgrades.
+  const owned = document.querySelector("#perks-owned"), list = document.querySelector("#perk-list");
+  owned.hidden = !perks.size || shownTab() !== "upgrades" || !selectedBarracks;
+  if (list.childElementCount === perks.size) return;
+  owned.querySelector("b").textContent = perks.size;
+  list.replaceChildren(...[...perks].map(perk => perkCard(perk, "li")));
 }
 
 let tutorialChoice = null;

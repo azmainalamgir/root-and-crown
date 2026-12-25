@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#6b4a35">
   <link rel="icon" href="data:,">
   <title>Root and Crown</title>
-  <link rel="stylesheet" href="style.css?v=7a4951a3">
-  <script src="game.js?v=30d1c907" defer></script>
+  <link rel="stylesheet" href="style.css?v=8b902eee">
+  <script src="game.js?v=8f2fb06e" defer></script>
 </head>
 <body>
   <main class="game" aria-label="Root and Crown">
@@ -189,7 +189,7 @@
     </section>
 
     <dialog id="village-dialog" class="sheet" aria-labelledby="village-title">
-      <div class="sheet-header"><h2 id="village-title">Villagers</h2><span id="village-homes"></span><div id="army-line"><p id="army-status" role="status" hidden></p><button id="train-full" class="expand" type="button" aria-expanded="false" aria-controls="train-more"><span>Full menu</span><i class="caret" aria-hidden="true"></i></button></div><div id="renown" hidden><strong>Renown</strong><span class="pips" aria-hidden="true"></span><small></small><output aria-label="Renown toward the next rank"></output></div><form method="dialog"><button class="close-button" type="submit" aria-label="Close menu">×</button></form></div>
+      <div class="sheet-header"><h2 id="village-title">Villagers</h2><span id="village-homes"></span><div id="army-line"><p id="army-status" role="status" hidden></p><button id="train-full" class="expand" type="button" aria-expanded="false" aria-controls="train-more"><span>Full menu</span><i class="caret" aria-hidden="true"></i></button></div><button id="perks-owned" type="button" aria-haspopup="dialog" hidden>Perks <b></b></button><div id="renown" hidden><strong>Renown</strong><span class="pips" aria-hidden="true"></span><small></small><output aria-label="Renown toward the next rank"></output></div><form method="dialog"><button class="close-button" type="submit" aria-label="Close menu">×</button></form></div>
       <p id="village-notice" class="village-notice" role="status" hidden><span></span></p>
       <div id="villagers-panel">
         <p id="village-details" hidden></p>
@@ -256,10 +256,10 @@
           </div>
           <div id="upgrade-view" hidden>
           <div class="warrior-tabs" role="group" aria-label="Whose gear">
-            <button type="button" data-warrior-tab="swordsman" aria-pressed="true"><canvas data-warrior-face="swordsman" aria-hidden="true"></canvas>Swordsmen</button>
-            <button type="button" data-warrior-tab="archer" aria-pressed="false"><canvas data-warrior-face="archer" aria-hidden="true"></canvas>Archers</button>
-            <button type="button" data-warrior-tab="spearman" aria-pressed="false"><canvas data-warrior-face="spearman" aria-hidden="true"></canvas>Spearmen<span class="icon lock" aria-hidden="true"></span></button>
-            <button type="button" data-warrior-tab="king" aria-pressed="false"><canvas data-warrior-face="king" aria-hidden="true"></canvas>King</button>
+            <button type="button" data-warrior-tab="swordsman" aria-pressed="true"><canvas data-warrior-face="swordsman" aria-hidden="true"></canvas>Swordsmen<b data-tab-ready="swordsman" hidden></b></button>
+            <button type="button" data-warrior-tab="archer" aria-pressed="false"><canvas data-warrior-face="archer" aria-hidden="true"></canvas>Archers<b data-tab-ready="archer" hidden></b></button>
+            <button type="button" data-warrior-tab="spearman" aria-pressed="false"><canvas data-warrior-face="spearman" aria-hidden="true"></canvas>Spearmen<span class="icon lock" aria-hidden="true"></span><b data-tab-ready="spearman" hidden></b></button>
+            <button type="button" data-warrior-tab="king" aria-pressed="false"><canvas data-warrior-face="king" aria-hidden="true"></canvas>King<b data-tab-ready="king" hidden></b></button>
           </div>
           <div id="spear-plan" class="gear-card" hidden>
             <canvas data-warrior-face="spearman" aria-hidden="true"></canvas>
@@ -291,7 +291,6 @@
             <ol class="tool-path" aria-hidden="true"></ol>
             <button class="button go" type="button" data-upgrade="emblem"><span><b></b><small></small></span><span class="cost"></span></button>
           </div>
-          <ul id="perk-list" aria-label="Your perks" hidden></ul>
           </div>
           <p id="training-status" class="sr-only" role="status"></p>
         </div>
@@ -314,6 +313,10 @@
     <div class="sheet-header"><h2 id="trade-title">Traveling trader</h2><form method="dialog"><button class="close-button" type="submit" aria-label="Close trader">×</button></form></div>
     <div class="trade-intro"><canvas id="trader-face" width="192" height="168" aria-hidden="true"></canvas><p>“Take one, or both.”</p></div>
     <div id="trade-offers"></div>
+  </dialog>
+  <dialog id="perks-dialog" class="popup" aria-labelledby="perks-title">
+    <div class="sheet-header"><h2 id="perks-title">Your perks</h2><form method="dialog"><button class="close-button" type="submit" aria-label="Close your perks">×</button></form></div>
+    <ul id="perk-list"></ul>
   </dialog>
   <dialog id="perk-dialog" class="popup" aria-labelledby="perk-title">
     <h2 id="perk-title">Choose a perk</h2>
