@@ -218,7 +218,8 @@ function refreshGoalPath() {
     const button = card.querySelector(".build-card"), label = button.getAttribute("aria-label").replace("Your goal: ", "");
     button.setAttribute("aria-label", chosen ? `Your goal: ${label}` : label);
   }
-  const marks = (villageTime < renown.pointUntil ? [renownMark()] : path ? [goalMark(), ...(path.short ?? []).map(name => document.getElementById(name).parentElement)] : []).filter(Boolean);
+  // One ring at a time, and the goal's comes first, so that it never points somewhere else than the goal says.
+  const marks = (path ? [goalMark(), ...(path.short ?? []).map(name => document.getElementById(name).parentElement)] : villageTime < renown.pointUntil ? [renownMark()] : []).filter(Boolean);
   for (const mark of goalMarks) if (!marks.includes(mark)) mark.classList.remove("goal-next");
   for (const mark of marks) mark.classList.add("goal-next");
   goalMarks = marks;
@@ -364,17 +365,24 @@ function campChoiceGoal(done) {
   if (beaten > (beatenBefore ?? beaten)) goalRest = { title: "", startedAt: villageTime, camp: true };
   beatenBefore = beaten;
   const choice = chosenCamp && CAMP_CHOICES.find(({ camp }) => camp === chosenCamp);
-  if (!choice) return { title: PLUS ? "Choose your next camp" : "Roam, or pick a camp", hint: PLUS ? "" : "Fight, explore and collect. The camps can wait.", choices: campChoices(), done };
+  if (!choice) return { title: PLUS ? "Choose your next camp" : "Roam, or pick a camp", hint: PLUS ? "" : "Explore and collect. Fight camps whenever you are ready.", choices: campChoices(), done };
   const gate = chosenCamp.everHalved ? `No towers guard its ${SIDE_NAMES[OPEN_GATE]} gate.` : "Look for the gate without towers.";
   return { ...campGoal(chosenCamp, `the ${choice.name}`, chosenCamp === mainCamps[4] ? gate : choice.hint), changes: true, done };
 }
 const campList = document.querySelector("#camp-choices"), changeCamp = document.querySelector("#change-camp");
 let goalSkips = "skippedDock"; // what the button marks when it passes over a goal that isn't a camp
 let listedCamps = "", choosing = false, beatenBefore = null;
-function showCampChoices(choices, changes) {
+// The list shows the next few camps, and the rest on tap.
+const CAMPS_LISTED = 3, moreCamps = document.querySelector("#more-camps");
+let allCamps = false;
+function showCampChoices(every, changes) {
+  if (!every) allCamps = false;
+  const choices = allCamps ? every : every?.slice(0, CAMPS_LISTED);
   const listed = (choices ?? []).map(({ name, camp }) => name + tooStrong(camp)).join("|");
   changeCamp.hidden = !changes;
-  changeCamp.textContent = chosenCamp ? "Other camps" : "Choose a camp";
+  changeCamp.textContent = chosenCamp ? "Other camps" : beatenChoices() ? "Choose a camp" : "Not now";
+  moreCamps.hidden = !choices || choices.length === every.length;
+  moreCamps.textContent = `More camps (${(every?.length ?? 0) - (choices?.length ?? 0)})`;
   campList.hidden = !choices;
   if (listed === listedCamps) return;
   listedCamps = listed;
@@ -395,6 +403,7 @@ function showCampChoices(choices, changes) {
   }));
 }
 changeCamp.addEventListener("click", () => { if (!chosenCamp) markOpeningProgress(goalSkips); chosenCamp = null; refreshOpeningGuide(); setOpeningDetails(true); needsDraw = true; });
+moreCamps.addEventListener("click", () => { allCamps = true; refreshOpeningGuide(); });
 const goalDanger = document.querySelector("#goal-danger");
 let openingAction = null;
 let openingWaypoint = null;
@@ -405,7 +414,10 @@ document.querySelector("#opening-action").addEventListener("click", () => {
 });
 // The camps after the second one are a long walk. Whoever has beaten one of them anyway doesn't need the advice.
 const spearGoal = () => ({ basic: true, title: learned.spearman ? "Train a spearman" : "Learn to train spearmen", blocker: spearmanBlocker, hint: "Strong against boars, bears and chieftains." });
-const quarryGoal = () => ({ title: "Build a quarry", blocker: () => buildingBlocker("Quarry", "quarry"), hint: "Its stone never runs out. Better gear and town halls need plenty." });
+const quarryGoal = () => ({ title: "Build a quarry", blocker: () => buildingBlocker("Quarry", "quarry"), hint: stoneGone ? "The stone near home is gone. A quarry never runs out." : "Its stone never runs out. Better gear and town halls need plenty." });
+// Once the rocks near home are gone, the quarry comes before any other goal, unless it comes too early to afford one.
+let stoneGone = false;
+const quarryFirst = done => stoneGone && !PLUS && (done.barracks || !tutorial) && !done.quarry && !done.skippedQuarry;
 const dockGoal = () => ({ title: "Build a Dock", waypoint: () => ({ x: riverX(DOCK_GOAL_Y), y: DOCK_GOAL_Y }), blocker: () => buildingBlocker("Dock", "dock"),
   hint: "Sail the rivers to reach far camps fast. Build it on the riverbank." });
 // Before the badgers there is time to roam. Nobody has to.
@@ -461,7 +473,7 @@ function refreshOpeningGuide() {
       hint: "Bring 4 healthy warriors. Win iron." },
     // From here on the player looks for the camps: a goal knows only roughly where its camp lies until the King has seen it.
     ...(PLUS ? campsInOrder() : [
-      { ...quarryGoal(), changes: true, skips: "skippedQuarry", done: done.quarry || done.skippedQuarry || Boolean(chosenCamp) || beatenChoices() > 1 },
+      { ...quarryGoal(), changes: true, skips: "skippedQuarry", done: done.quarry || done.skippedQuarry || !stoneGone && (Boolean(chosenCamp) || beatenChoices() > 1) },
       campChoiceGoal(beatenChoices() > 0),
       { ...spearGoal(), changes: true, skips: "skippedSpear", done: done.spearman || done.skippedSpear || !hasPlan("spearman") || Boolean(chosenCamp) || !campChoices().length },
       { ...dockGoal(), changes: true, done: Boolean(boat.dock) || done.skippedDock || beatenChoices() > 1 },
@@ -473,7 +485,7 @@ function refreshOpeningGuide() {
   // The game opens on the woods alone. In the tutorial, goals start once the first wood is home, or with the first step
   // beyond it.
   const started = !tutorial || done.deliveredWood || done.cottage || done.mill || passed >= 0;
-  const next = started ? steps.find((step, index) => index > passed && !step.done) : undefined;
+  const next = !started ? undefined : quarryFirst(done) ? steps.find(({ skips }) => skips === "skippedQuarry") : steps.find((step, index) => index > passed && !step.done);
   document.querySelector("#show-goals").hidden = !openingDismissed || started && !next;
   openingGuide.hidden = !ruler || openingDismissed || !next;
   refreshHealingGoal(tutorial && next?.fights);
@@ -481,7 +493,7 @@ function refreshOpeningGuide() {
   if (openingDismissed) { openingStep = step; goalRest = null; }
   if (openingStep && openingStep !== step && !goalRest) {
     const last = steps[openingStep - 1];
-    goalRest = { title: last.done && !last.choices && !last.camp ? `Done: ${last.title}` : "", startedAt: villageTime, camp: Boolean(last.camp && last.done) };
+    goalRest = { title: last.done && !last.choices && !last.camp && !done[last.skips ?? (last.changes && "skippedDock")] ? `Done: ${last.title}` : "", startedAt: villageTime, camp: Boolean(last.camp && last.done) };
   }
   // No rest while the menu that the next goal needs is already open.
   if (goalRest && next && shownMenu() && next.blocker?.()?.path?.menu === shownMenu()) goalRest = null;
@@ -535,7 +547,13 @@ function refreshOpeningGuide() {
   const row = document.querySelector("#opening-blocker"), button = document.querySelector("#opening-action");
   row.hidden = !blocker;
   row.classList.toggle("urgent", Boolean(blocker?.urgent));
-  document.querySelector("#opening-reason").textContent = blocker?.text ?? "";
+  // A lone + looks like the button it stands for.
+  document.querySelector("#opening-reason").replaceChildren(...(blocker?.text ?? "").split(/(?<= )(\+)(?= )/).map(part => {
+    if (part !== "+") return part;
+    const key = document.createElement("b");
+    key.className = "plus-key"; key.textContent = part;
+    return key;
+  }));
   button.hidden = !blocker?.act;
   button.textContent = blocker?.label ?? "";
 }
@@ -688,9 +706,11 @@ function updateAnnouncements() {
   if (!next || villageTime < Math.max(next.at, announceAt) || placement || villageDialog.open || !buildMenu.hidden || !help.hidden) return;
   if (!next.big && inFight()) return;
   announcements.shift();
+  if (next.still?.() === false) return;
   const { big, title, hint, loot, sign, then } = next, panel = big ? banner : popup;
-  panel.querySelector("strong").textContent = title;
-  panel.querySelector(".hint").replaceChildren(...(loot ? [lootChips(loot)] : []), hint);
+  const words = text => typeof text === "function" ? text() : text; // some depend on what happened while they waited
+  panel.querySelector("strong").textContent = words(title);
+  panel.querySelector(".hint").replaceChildren(...(loot ? [lootChips(loot)] : []), words(hint));
   if (!big) panel.querySelector(".icon").className = `icon ${sign}`;
   panel.hidden = false;
   void panel.offsetWidth; // so that it fades in
@@ -728,6 +748,14 @@ let selectedFox = null;
 const recruitment = []; // villagers on their way, each with the time they arrive
 const emptyPlaces = []; // until when the place of each fallen warrior stays empty
 let fallenExplained = false; // the first loss says that a new villager will come
+// First-time cards that this village has seen, by name: "arrival", "hurt" and "ore".
+const explained = new Set();
+// Says something once, in a small card. `basic` ones belong to the tutorial. `still` tells whether it is still true when its turn comes.
+function explainOnce(name, title, hint, sign, { basic = false, still } = {}) {
+  if (explained.has(name) || basic && !tutorial) return;
+  explained.add(name);
+  announce({ big: false, title, hint, sign, still });
+}
 const combat = { order: "follow", enemies: [], discovered: new Set(), fightTarget: null, skirmish: null, searches: 0, lastBlowAt: -Infinity };
 const inFight = () => combat.order === "fight" || villageTime - combat.lastBlowAt < FIGHT_NOTICE_SECONDS;
 // Settlers resting in a tent or the keep are out of sight and out of reach until their camp is alarmed.
@@ -1692,7 +1720,7 @@ const solidLandmarks = landmarks.filter(item => item.radius > 0 || item.footprin
 // Things are also filed by the map square they stand in, so a question about one spot never has to look through the
 // whole map. Keep each index in step with its list: add and remove through these functions.
 const SQUARE = 256;
-function makeIndex(items) {
+function makeIndex(items, changed = () => {}) {
   const squares = new Map();
   let reach = 0; // how far the largest thing extends from its own position
   const keyAt = (x, y) => Math.floor(y / SQUARE) * 65536 + Math.floor(x / SQUARE);
@@ -1703,10 +1731,12 @@ function makeIndex(items) {
       squares.get(key).push(item);
       const size = item.size || 1;
       reach = Math.max(reach, item.radius || 0, ...(item.footprint || []).map(([x, y]) => Math.hypot(x, y) * size));
+      changed(item);
     },
     remove(item) {
       const square = squares.get(keyAt(item.x, item.y));
       square.splice(square.indexOf(item), 1);
+      changed(item);
     },
     // Everything positioned inside these bounds, and some things just outside them.
     within(left, top, right, bottom) {
@@ -1736,7 +1766,8 @@ function makeIndex(items) {
   items.forEach(index.add);
   return index;
 }
-const solidIndex = makeIndex(solidLandmarks);
+const knownSteps = new Map(); // which steps between route cells are clear, see stepClear()
+const solidIndex = makeIndex(solidLandmarks, forgetSteps);
 
 function overlapsFootprint(x, y, radius, corners) {
   let inside = true;
@@ -2501,8 +2532,14 @@ function tipKind() {
   return !openingProgress.tappedRock && openingProgress.deliveredWood ? "rock" : null;
 }
 function updateHarvestTip() {
-  const kind = tipKind(), due = villageTime >= harvestTip.checkAt, view = camera.width / canvas.clientWidth;
-  if (kind && due) {
+  const kind = tipKind();
+  if (!kind) {
+    if (harvestTip.target) needsDraw = true;
+    harvestTip.target = null;
+    return;
+  }
+  const due = villageTime >= harvestTip.checkAt, view = camera.width / canvas.clientWidth;
+  if (due) {
     harvestTip.checkAt = villageTime + .5;
     const { left, top } = canvas.getBoundingClientRect();
     harvestTip.boxes = [...coveringPanels, menuBar, actionStack].map(panel => panel.getBoundingClientRect()).filter(box => box.height)
@@ -2518,7 +2555,7 @@ function updateHarvestTip() {
   const { target } = harvestTip;
   if (target) needsDraw = true;
   if (target && !(fits(target) && solidIndex.around(target.x, target.y, 1).includes(target))) harvestTip.target = null;
-  if (!kind || harvestTip.target || !due) return;
+  if (harvestTip.target || !due) return;
   const away = item => Math.hypot(item.x - king.x, item.y - king.y);
   harvestTip.target = solidIndex.around(king.x, king.y, 420).filter(fits).sort((a, b) => away(a) - away(b))[0] ?? null;
 }
@@ -2658,10 +2695,10 @@ function findFoxPath(fox, goal) {
       for (let cell = id; cell !== -1; cell = parent[cell]) path.push(point(cell));
       return path.reverse();
     }
-    for (const [next, length] of neighborCells(id)) {
+    for (const [next, length, way] of neighborCells(id)) {
       const steps = cost[id] + length;
       if (seen[next] === search && cost[next] <= steps + .001) continue;
-      if (clearSegment(from, point(next), radius)) visit(next, id, steps);
+      if (stepClear(id, next, way, radius)) visit(next, id, steps);
     }
   }
   return null;
@@ -2669,13 +2706,42 @@ function findFoxPath(fox, goal) {
 
 const ROUTE_LIMIT = 90000; // cells tried before giving up
 
-// The eight cells around a cell, each with the length of the step there.
+// Whether someone this large can walk from a cell to the one beside it. Testing the ground is by far the slowest part of a search,
+// and villagers and warriors cross the same ground again and again, so each answer is kept until something there changes.
+function stepClear(id, next, way, radius) {
+  let steps = knownSteps.get(radius);
+  if (!steps) knownSteps.set(radius, steps = { known: new Uint8Array(routes.seen.length), clear: new Uint8Array(routes.seen.length) });
+  const bit = 1 << way;
+  if (!(steps.known[id] & bit)) {
+    steps.known[id] |= bit;
+    if (clearSegment(routePoint(id), routePoint(next), radius)) steps.clear[id] |= bit;
+    else steps.clear[id] &= ~bit;
+  }
+  return Boolean(steps.clear[id] & bit);
+}
+// Something solid came or went, so the steps around it have to be tested again.
+function forgetSteps(item) {
+  if (!knownSteps.size) return;
+  const { spacing, columns, rows } = routes, size = item.size || 1;
+  const reach = Math.max(item.radius || 0, ...(item.footprint || []).map(([x, y]) => Math.hypot(x, y) * size));
+  for (const [radius, { known }] of knownSteps) {
+    const far = reach + radius + spacing * 2;
+    const left = Math.max(0, Math.floor((item.x - far - WORLD.left) / spacing)), right = Math.min(columns - 1, Math.floor((item.x + far - WORLD.left) / spacing));
+    const top = Math.max(0, Math.floor((item.y - far - WORLD.top) / spacing)), bottom = Math.min(rows - 1, Math.floor((item.y + far - WORLD.top) / spacing));
+    for (let row = top; row <= bottom; row++) known.fill(0, row * columns + left, row * columns + right + 1);
+  }
+}
+
+// The eight cells around a cell, each with the length of the step there and a number for its direction.
 function neighborCells(id) {
   const { columns, rows } = routes, x = id % columns, y = Math.floor(id / columns), found = [];
+  let way = -1;
   for (let down = -1; down <= 1; down++) {
     for (let across = -1; across <= 1; across++) {
-      if (!across && !down || x + across < 0 || x + across >= columns || y + down < 0 || y + down >= rows) continue;
-      found.push([id + down * columns + across, across && down ? Math.SQRT2 : 1]);
+      if (!across && !down) continue;
+      way++;
+      if (x + across < 0 || x + across >= columns || y + down < 0 || y + down >= rows) continue;
+      found.push([id + down * columns + across, across && down ? Math.SQRT2 : 1, way]);
     }
   }
   return found;
@@ -2700,7 +2766,7 @@ function walledIn([x, y], radius) {
   }
   for (const id of pocket) { // cells added on the way are visited too
     if (pocket.size > 400) return false;
-    for (const [next] of neighborCells(id)) if (!pocket.has(next) && clearSegment(routePoint(id), routePoint(next), radius)) pocket.add(next);
+    for (const [next, , way] of neighborCells(id)) if (!pocket.has(next) && stepClear(id, next, way, radius)) pocket.add(next);
   }
   return true;
 }
@@ -2931,6 +2997,20 @@ function bestWild(fox, resource) {
   return best;
 }
 
+// Told once, when the last rocks that villagers can reach are gone and no quarry stands. The quarry becomes the goal.
+function tellStoneGone() {
+  stoneGone = true;
+  showVillageAlert("Nearby stone is gone", "Build a quarry. It never runs out.");
+  refreshOpeningGuide();
+}
+let stoneCheckAt = 0;
+function noticeStoneGone() {
+  if (stoneGone || villageTime < stoneCheckAt || inFight()) return;
+  stoneCheckAt = villageTime + 2;
+  // One on the way or still at a rock counts as stone left.
+  if (constructionSites.some(site => site.kind === "quarry") || hasWork("stone") || workers.some(fox => fox.assignment === "stone" && (fox.task || fox.load))) return;
+  tellStoneGone();
+}
 // Whether a job has anything to do for one more villager.
 function hasWork(job) {
   if (job === "food") return completedFarms().some(farm => !staffOf(farm));
@@ -3241,6 +3321,7 @@ function updateWorkers(dt) {
       recruit.parking = campfireSpot(recruit);
       resources.population++;
       recruitment.splice(arriving, 1);
+      explainOnce("arrival", "A villager joined you!", "They come by themselves while homes have room. Cottages add more.", "fox", { basic: true });
       updateResourceHud();
       villageStatus.textContent = "New villager arrived"; // the count on the screen shows it
       needsDraw = true;
@@ -3307,10 +3388,11 @@ function updateWorkers(dt) {
       fox.idleReason = `No more ${things} to ${resource === "wood" ? "chop" : "mine"} within reach`;
     }
     villageStatus.textContent = `No ${things} within reach`;
-    showVillageAlert(resource === "wood" ? "Out of trees" : "Out of rocks", resource === "wood"
-      ? "Build a lumber camp by more trees." : "Build a quarry. It never runs out.");
+    if (resource === "wood") showVillageAlert("Out of trees", "Build a lumber camp by more trees.");
+    else tellStoneGone();
     needsDraw = true;
   }
+  noticeStoneGone();
   if (villageDialog.open && !villagersPanel.hidden) refreshArrivals(); // every frame, so that its bar fills smoothly
   if (villageDialog.open && villageTime >= nextStaffRefresh) {
     if (selectedFox) refreshFoxJobs();
@@ -5150,7 +5232,17 @@ for (const surface of [enemyArtCanvas, enemyOutlineCanvas, brightCanvas]) {
 const enemyArtContext = enemyArtCanvas.getContext("2d");
 const enemyOutlineContext = enemyOutlineCanvas.getContext("2d");
 const brightContext = brightCanvas.getContext("2d");
-// Draw a character brighter than usual. A filter is slow on every shape, so the shapes are drawn first and brightened once.
+const GLOW_COLOR = "255, 250, 235";
+// Draw a character brighter than usual. Its layers are tinted one by one. A canvas of its own is slow when a whole army heals
+// at once, so only a character with a part that is drawn anew on each frame needs one.
+function drawGlowing(paint, brightness, animal, drawBody) {
+  const redrawn = paint !== ctx || animal.role === "slinger" || animal === king && flight.height > 0 ||
+    (animal.assignment === "archer" || shootsFrom(animal)) && animal.attackUntil > villageTime;
+  if (redrawn) { drawBrightened(paint, brightness, drawBody); return; }
+  glow = (brightness - 1) * .5;
+  drawBody(paint);
+  glow = 0;
+}
 function drawBrightened(paint, brightness, drawBody) {
   const { width, height, x, y, density } = enemyArtSize;
   brightContext.setTransform(1, 0, 0, 1, 0, 0);
@@ -5159,7 +5251,7 @@ function drawBrightened(paint, brightness, drawBody) {
   drawBody(brightContext);
   // A pale tint. A canvas filter does the same but is slow with many fighters, and Safari has none.
   brightContext.globalCompositeOperation = "source-atop";
-  brightContext.fillStyle = `rgba(255, 250, 235, ${(brightness - 1) * .5})`;
+  brightContext.fillStyle = `rgba(${GLOW_COLOR}, ${(brightness - 1) * .5})`;
   brightContext.fillRect(-x, -y, width, height);
   brightContext.globalCompositeOperation = "source-over";
   paint.drawImage(brightCanvas, -x, -y, width, height);
@@ -5268,7 +5360,7 @@ const enemyArt = { beast: drawBeast, weasel: drawWeasel, porcupine: drawPorcupin
 // Settlers share the villagers' build. Their gear follows their own level, not the player's upgrades.
 function drawSettler(paint, enemy) {
   if (enemy.hurtUntil > villageTime) {
-    drawBrightened(paint, 1.45, surface => drawSettler(surface, { ...enemy, hurtUntil: 0 }));
+    drawGlowing(paint, 1.45, enemy, surface => drawSettler(surface, { ...enemy, hurtUntil: 0 }));
     return;
   }
   paint.save();
@@ -5779,15 +5871,16 @@ function updateCombat(dt) {
   if (boar.site.raid) targets.push(...militia().filter(fox => fox.hp > 0));
   // Only the camp it fled chases a squad that is falling back, or the hurt ones would never reach the campfire.
   const inReach = unit => dist(unit, guarded) <= chaseRange(boar) && !(fallingBack && !alarmed(boar.site.settlement));
-  // While a warrior is anywhere near, enemies leave the King alone.
-  const defender = targets.includes(king) ? fighters.filter(unit => dist(unit, boar) < KING_GUARD_RANGE && inReach(unit))
+  // While a warrior is anywhere near, enemies leave the King alone. Most enemies are far away and busy with nothing, which needs no answer.
+  const aware = boar.target || boar.windup || boar.site.raid || alarmed(boar.site.settlement) || dist(boar, king) < 1500;
+  const defender = aware && targets.includes(king) ? fighters.filter(unit => dist(unit, boar) < KING_GUARD_RANGE && inReach(unit))
     .sort((a, b) => dist(a, boar) - dist(b, boar))[0] : null;
   if (boar.target === king && defender) boar.target = defender;
   if (boar.target && (!targets.includes(boar.target) || !inReach(boar.target))) boar.target = null;
   if (!boar.target && !boar.site.raid?.leaving) {
     // The King doesn't fight, so enemies go for him only when no warrior is close.
     const notices = alarmed(boar.site.settlement) ? Infinity : dist(boar, king) < 1500 ? noticeRange(boar) : 0;
-    boar.target = targets.filter(t => dist(t,boar)<notices && inReach(t)).sort((a,b)=>(a===king)-(b===king)||dist(a,boar)-dist(b,boar))[0] || null;
+    boar.target = !notices ? null : targets.filter(t => dist(t,boar)<notices && inReach(t)).sort((a,b)=>(a===king)-(b===king)||dist(a,boar)-dist(b,boar))[0] || null;
     if (boar.target === king && defender) boar.target = defender;
     if (boar.target) {
       danger.checkAt = 0; // so that a warning comes the moment it notices
@@ -6496,6 +6589,7 @@ function applyEnemyStrike(enemy, target, fighters, attack = enemy.attack) {
   floatEvent(target.x, target.y - 70, "−" + Math.round(damage), "#ffe3da");
   if (isWarrior(target)) {
     target.foughtAt = villageTime;
+    explainOnce("hurt", "Your warriors are hurt", "Bring them to a campfire to heal.", "fire", { basic: true, still: () => workers.some(fox => isWarrior(fox) && isHurt(fox)) });
     if (perks.has("thorns") && enemy.hp > 0 && !shootsFrom(enemy)) {
       enemy.hp -= THORNS; enemy.hurtUntil = villageTime + .18;
       floatEvent(enemy.x, enemy.y - liftOf(enemy) - 55, "−" + THORNS, "#cfe6a4");
@@ -6518,7 +6612,7 @@ function applyEnemyStrike(enemy, target, fighters, attack = enemy.attack) {
     emptyPlaces.push(villageTime + MOURNING_SECONDS);
     if (!fallenExplained) {
       fallenExplained = true;
-      showPopup("A new villager is coming", selfTraining.on ? "They take your fallen warrior's place and train by themselves." : "They take your fallen warrior's place. Train them at the barracks.", "fox");
+      showPopup("You lost a warrior", selfTraining.on ? "A new villager will move in soon and train by themselves." : "An untrained villager will move in soon. Train another warrior when you are ready.", "fox");
     }
     const camp = enemy.site.settlement;
     if (camp?.wall) camp.fallen = (camp.fallen ?? 0) + 1;
@@ -7097,7 +7191,8 @@ function update(dt) {
   }
   document.querySelector(".squad-actions").hidden = !counts.warriors;
   // Defend can be given near the town hall, and stays in view while it is the current order.
-  defendButton.hidden = combat.order !== "defend" && Math.hypot(king.x - nearestFire(king).x, king.y - nearestFire(king).y) > GUARD_RANGE;
+  // Nobody attacks the village in a normal game, and a squad at rest guards its campfire anyway, so it is for New game plus alone.
+  defendButton.hidden = !PLUS || combat.order !== "defend" && Math.hypot(king.x - nearestFire(king).x, king.y - nearestFire(king).y) > GUARD_RANGE;
 
   updateWorkers(dt);
   updateArmy();
@@ -7149,6 +7244,12 @@ function noticeEnemies() {
     oreVeins.find(vein => vein.seen && !vein.found && awayFrom(vein) < FIND_NEAR);
   if (!find) return;
   find.found = true; // its sign and its place on the map tell the rest
+  if (oreVeins.includes(find)) explainOre(find);
+}
+// The guards often attack at first sight, so the card may only get its turn once the deposit is won. It then says so.
+function explainOre(vein) {
+  explainOnce("ore", () => vein.claimed ? "You won an ore deposit!" : "Ore deposit found!",
+    () => vein.claimed ? `Each one holds ${VEIN_IRON} iron for better gear. Look for more.` : `Beat the animals around it to win ${VEIN_IRON} iron for better gear.`, "iron");
 }
 const FIND_INSET = 45; // screen pixels
 // What the orange pointer leads to: a hidden place that he knows of and is close to, and lost villagers from as far as their calls
@@ -8284,6 +8385,7 @@ function leapOffset({ leap, x, y }) {
 // Heads and tails never change shape, so each is drawn once and reused by every fox.
 const cachedArt = new Map();
 function drawCachedArt(paint, key, drawPart, kind) {
+  if (paintingLayer) { drawPart(paint, kind); return; } // the layer itself is kept
   const left = 42, top = 68, size = 76, density = 3;
   let art = cachedArt.get(key);
   if (!art) {
@@ -8296,6 +8398,66 @@ function drawCachedArt(paint, key, drawPart, kind) {
     cachedArt.set(key, art);
   }
   paint.drawImage(art, -left, -top, size, size);
+}
+// On the map, everything about a character that keeps its shape is painted once and then copied, because a big army has far too
+// many curves to draw again on every frame. What moves, such as a leg or a sword, is a layer of its own that is moved around.
+// The key names all that the picture depends on. Menus and other canvases are drawn directly, as they may be much larger.
+const LAYER_DENSITY = 3, LAYERS_KEPT = 120;
+const BODY_BOX = { left: 58, top: 92, width: 104, height: 112 }, LEG_BOX = { left: 3, top: 3, width: 13, height: 15 };
+const artLayers = new Map();
+let paintingLayer = false;
+let glow = 0; // how much of a pale tint the character being drawn gets, from 0 to 1
+function drawLayer(paint, key, { left, top, width, height }, drawPart) {
+  if (paint !== ctx) { drawPart(paint); return; }
+  let layer = artLayers.get(key);
+  if (!layer) {
+    if (artLayers.size >= LAYERS_KEPT) artLayers.clear(); // old gear, mostly
+    artLayers.set(key, layer = paintLayer(left, top, width, height, drawPart));
+  }
+  paint.drawImage(layer.art, layer.x, layer.y, layer.width, layer.height);
+  if (!glow) return;
+  if (!layer.pale) {
+    layer.pale = layerCanvas(layer.width, layer.height);
+    const part = layer.pale.getContext("2d");
+    part.drawImage(layer.art, 0, 0);
+    part.globalCompositeOperation = "source-in";
+    part.fillStyle = `rgb(${GLOW_COLOR})`;
+    part.fillRect(0, 0, layer.pale.width, layer.pale.height);
+  }
+  const alpha = paint.globalAlpha;
+  paint.globalAlpha = alpha * glow;
+  paint.drawImage(layer.pale, layer.x, layer.y, layer.width, layer.height);
+  paint.globalAlpha = alpha;
+}
+// Most of a box is empty, and copying empty space takes time too, so only the painted part is kept.
+function paintLayer(left, top, width, height, drawPart) {
+  const box = layerCanvas(width, height), part = box.getContext("2d", { willReadFrequently: true });
+  part.scale(LAYER_DENSITY, LAYER_DENSITY);
+  part.translate(left, top);
+  paintingLayer = true;
+  drawPart(part);
+  paintingLayer = false;
+  const pixels = new Uint32Array(part.getImageData(0, 0, box.width, box.height).data.buffer), step = LAYER_DENSITY;
+  let fromX = width, fromY = height, toX = 0, toY = 0;
+  pixels.forEach((pixel, i) => {
+    if (!pixel) return;
+    const x = Math.floor(i % box.width / step), y = Math.floor(i / box.width / step);
+    fromX = Math.min(fromX, x); toX = Math.max(toX, x + 1);
+    fromY = Math.min(fromY, y); toY = Math.max(toY, y + 1);
+  });
+  // An empty edge all around keeps the outline smooth.
+  fromX = Math.max(0, fromX - 1); fromY = Math.max(0, fromY - 1); toX = Math.min(width, toX + 1); toY = Math.min(height, toY + 1);
+  if (toX <= fromX || toY <= fromY) fromX = fromY = 0, toX = toY = 1; // nothing painted
+  const layer = { x: fromX - left, y: fromY - top, width: toX - fromX, height: toY - fromY, pale: null };
+  layer.art = layerCanvas(layer.width, layer.height);
+  layer.art.getContext("2d").drawImage(box, -fromX * step, -fromY * step);
+  return layer;
+}
+function layerCanvas(width, height) {
+  const art = document.createElement("canvas");
+  art.width = width * LAYER_DENSITY;
+  art.height = height * LAYER_DENSITY;
+  return art;
 }
 // Enemy settlers: rats near home, raccoons farther out, badgers farthest.
 const settlerLooks = {
@@ -8647,21 +8809,27 @@ function drawCampWeapon(paint, animal) {
   if (animal.kind === "rat") {
     paint.translate(9 + strike * 12 - pull * 9, -15);
     paint.rotate(1.32);
-    smoothLine(paint, ink, 5.4, "M0 17 L0 -19"); smoothLine(paint, "#a5713f", 2.4, "M0 17 L0 -19");
-    const tines = "M-5.4 -31 L-5.4 -21 C-5 -17.6 5 -17.6 5.4 -21 L5.4 -31 M0 -19 L0 -32";
-    smoothLine(paint, ink, 5.4, tines); smoothLine(paint, metal, 2.4, tines);
+    drawLayer(paint, `rat fork ${tool}`, BODY_BOX, paint => {
+      smoothLine(paint, ink, 5.4, "M0 17 L0 -19"); smoothLine(paint, "#a5713f", 2.4, "M0 17 L0 -19");
+      const tines = "M-5.4 -31 L-5.4 -21 C-5 -17.6 5 -17.6 5.4 -21 L5.4 -31 M0 -19 L0 -32";
+      smoothLine(paint, ink, 5.4, tines); smoothLine(paint, metal, 2.4, tines);
+    });
   } else if (animal.kind === "raccoon") {
     paint.translate(11, -14);
     paint.rotate(.85 - pull * 1.8 + strike * 1.05);
-    smoothOutlined(paint, "#a5713f", "M-2.4 6 L-2.6 -8 C-6 -16 -7 -26 -3 -30 C0 -32 5 -31 6.4 -27 C8 -20 5 -13 2.6 -8 L2.4 6 Z", 2);
-    for (const [x, y] of [[-6, -23], [7.4, -20], [6, -28.6], [-4.4, -30]]) { ellipse(paint, x, y, 3, 3, ink); ellipse(paint, x, y, 1.7, 1.7, metal); }
+    drawLayer(paint, `raccoon club ${tool}`, BODY_BOX, paint => {
+      smoothOutlined(paint, "#a5713f", "M-2.4 6 L-2.6 -8 C-6 -16 -7 -26 -3 -30 C0 -32 5 -31 6.4 -27 C8 -20 5 -13 2.6 -8 L2.4 6 Z", 2);
+      for (const [x, y] of [[-6, -23], [7.4, -20], [6, -28.6], [-4.4, -30]]) { ellipse(paint, x, y, 3, 3, ink); ellipse(paint, x, y, 1.7, 1.7, metal); }
+    });
   } else {
     paint.translate(13, -13);
     paint.rotate(.62 - pull * 1.45 + strike * 1);
-    smoothLine(paint, ink, 6.4, "M0 14 L0 -34"); smoothLine(paint, "#7d5230", 3, "M0 14 L0 -34");
-    smoothOutlined(paint, metal, "M-2 -35 C6 -37 13 -41 17 -44 C21 -36 21 -25 16 -17 C12 -21 6 -23.4 -2 -24 Z", 2.1);
-    smoothLine(paint, shade, 1.6, "M13.6 -38.6 C16 -33 16 -27 13.4 -22");
-    smoothOutlined(paint, metal, "M-2 -33 L-9 -36 L-9 -23 L-2 -26 Z", 1.9);
+    drawLayer(paint, `badger axe ${tool}`, BODY_BOX, paint => {
+      smoothLine(paint, ink, 6.4, "M0 14 L0 -34"); smoothLine(paint, "#7d5230", 3, "M0 14 L0 -34");
+      smoothOutlined(paint, metal, "M-2 -35 C6 -37 13 -41 17 -44 C21 -36 21 -25 16 -17 C12 -21 6 -23.4 -2 -24 Z", 2.1);
+      smoothLine(paint, shade, 1.6, "M13.6 -38.6 C16 -33 16 -27 13.4 -22");
+      smoothOutlined(paint, metal, "M-2 -33 L-9 -36 L-9 -23 L-2 -26 Z", 1.9);
+    });
   }
   paint.restore();
 }
@@ -8698,11 +8866,13 @@ function drawTallShield(paint, animal) {
   const push = animal.attackUntil > villageTime ? Math.sin(Math.PI * (animal.attackUntil - villageTime) / SWING_SECONDS) * 3 : 0;
   paint.save();
   paint.translate(push, 0);
-  smoothOutlined(paint, "#aebac0", "M6 -28 C13 -30.6 27 -30.6 34 -28 C35.4 -14 31 -3 20 3 C9 -3 4.6 -14 6 -28 Z", 2.4);
-  smoothFill(paint, "#a5713f", "M10 -24.6 C16 -26.4 24 -26.4 30 -24.6 C30.6 -14 27.6 -6 20 -1.6 C12.4 -6 9.4 -14 10 -24.6 Z");
-  smoothLine(paint, "#7d5230", 1.8, "M16 -25 L16 -5 M24 -25 L24 -5");
-  ellipse(paint, 20, -15, 6, 6.2, ink);
-  ellipse(paint, 20, -15, 4.1, 4.3, "#dfe6e8");
+  drawLayer(paint, "tall shield", BODY_BOX, paint => {
+    smoothOutlined(paint, "#aebac0", "M6 -28 C13 -30.6 27 -30.6 34 -28 C35.4 -14 31 -3 20 3 C9 -3 4.6 -14 6 -28 Z", 2.4);
+    smoothFill(paint, "#a5713f", "M10 -24.6 C16 -26.4 24 -26.4 30 -24.6 C30.6 -14 27.6 -6 20 -1.6 C12.4 -6 9.4 -14 10 -24.6 Z");
+    smoothLine(paint, "#7d5230", 1.8, "M16 -25 L16 -5 M24 -25 L24 -5");
+    ellipse(paint, 20, -15, 6, 6.2, ink);
+    ellipse(paint, 20, -15, 4.1, 4.3, "#dfe6e8");
+  });
   paint.restore();
 }
 // A loop of rope pegged to the ground. It draws tight around whoever steps in.
@@ -8744,19 +8914,28 @@ function drawBrimmedHat(paint, tool) {
   smoothOutlined(paint, color, "M-24 -36 C-18 -44 -8 -46 0 -46 C8 -46 15 -44.6 19 -39 C8 -42.6 -10 -41.6 -24 -36 Z", 2.1);
   if (tool === STEEL) smoothLine(paint, GOLD, 2, "M-13 -44.6 C-5 -48 4 -48 10 -46");
 }
-// A scarf, a chest plate and a long spear, which levels toward the enemy as it thrusts.
-function drawSpearman(paint, animal) {
-  const { weapon, armor } = animal.gear ?? upgrades.spearman;
-  const swing = animal.attackUntil > villageTime ? 1 - (animal.attackUntil - villageTime) / SWING_SECONDS : 0, thrust = Math.sin(Math.PI * swing ** .6);
+// Spearmen wear a scarf and a chest plate.
+function drawScarf(paint, armor) {
   smoothOutlined(paint, "#3b6a88", "M-13 -26 C-5 -23 4 -23 12 -26 L12 -20 C4 -16.6 -5 -16.6 -13 -20 Z", 1.8);
-  if (armor.tool) block(paint, -9, -19, 18, 10, 3, SHIELD_COLORS[armor.tool], ink, 1.9);
+  if (armor) block(paint, -9, -19, 18, 10, 3, SHIELD_COLORS[armor], ink, 1.9);
+}
+// Their long spear levels toward the enemy as it thrusts.
+function drawHeldSpear(paint, animal) {
+  const { tool } = (animal.gear ?? upgrades.spearman).weapon;
+  const swing = animal.attackUntil > villageTime ? 1 - (animal.attackUntil - villageTime) / SWING_SECONDS : 0, thrust = Math.sin(Math.PI * swing ** .6);
   paint.save();
   paint.translate(9 + thrust * 14, -16);
   paint.rotate(swing ? 1.42 : .32);
-  drawSpear(paint, weapon.tool);
+  drawLayer(paint, "spear " + tool, SPEAR_BOX, paint => drawSpear(paint, tool));
   paint.restore();
-  ellipse(paint, 9.6 + thrust * 14, -15.6, 4.6, 4.4, ink); ellipse(paint, 9.6 + thrust * 14, -15.6, 2.8, 2.6, "#e9843f");
+  paint.save();
+  paint.translate(9.6 + thrust * 14, -15.6);
+  drawLayer(paint, "paw", PAW_BOX, paint => { ellipse(paint, 0, 0, 4.6, 4.4, ink); ellipse(paint, 0, 0, 2.8, 2.6, "#e9843f"); });
+  paint.restore();
 }
+const SPEAR_BOX = { left: 12, top: 56, width: 24, height: 86 }, PAW_BOX = { left: 6, top: 6, width: 12, height: 12 };
+// The see-through shadow under a glowing character is tinted along with it.
+const mixed = (color, alpha) => `rgba(${color.map((part, i) => part + (GLOW_COLOR.split(", ")[i] - part) * glow).join(", ")}, ${alpha})`;
 function drawAnimal(paint, animal) {
   const flying = animal === king && flight.height > 0;
   const motion = isWarrior(animal) ? warriorMotion(animal) : null;
@@ -8764,7 +8943,7 @@ function drawAnimal(paint, animal) {
   const settler = settlerLooks[animal.kind]; // drawEnemy paints a settler's shadow
   paint.save();
   if (motion) paint.translate(motion.x, motion.y);
-  if (!flying && !settler && !isAboard(animal)) ellipse(paint, 0, 0, 18, 6, "#4f773d80");
+  if (!flying && !settler && !isAboard(animal)) ellipse(paint, 0, 0, 18, 6, glow ? mixed([79, 119, 61], .5) : "#4f773d80");
   if (motion) paint.translate(0, -motion.lift);
   paint.scale(animal.facing, 1);
   if (motion) paint.scale(1 + motion.squash, 1 - motion.squash);
@@ -8787,52 +8966,61 @@ function drawAnimal(paint, animal) {
   const royal = stag || owl || wolf;
   const tunic = settler ? settler.tunic : animal.kind === "otter" ? traderLook.tunic : stag ? "#c84f3b" : owl ? "#795895" : wolf ? "#48759c" : animal.assignment === "archer" ? "#638f46" : animal.assignment === "spearman" ? "#4d86a8" : "#e3b83e";
 
-  if (wolf) drawBanner(paint, tier);
-  if (animal.role === "chieftain") smoothOutlined(paint, "#9c3a33", "M-8 -30 C-18 -26 -24 -12 -27 -2 C-20 1 -8 1 0 -3 L6 -28 Z", 2.2);
-  // The best armor comes with a cape.
-  if (!settler && isWarrior(animal) && (animal.gear ?? upgrades[animal.assignment]).armor.tool === 4)
-    smoothOutlined(paint, animal.assignment === "archer" ? HOOD_COLORS[4] : "#7a2f38", "M-6 -30 C-16 -27 -22 -14 -25 -2 C-18 0 -10 0 -4 -3 L5 -28 Z", 2.1);
-  if (!stag && !owl) drawCachedArt(paint, animal.kind + " tail", drawTail, animal.kind);
-  if (animal.role === "trapper") drawRopeCoil(paint);
-  if (animal.assignment === "archer" && animal.role !== "slinger") {
-    // A quiver on the back, with feathered arrow ends showing over the shoulder.
-    paint.save();
-    paint.translate(-14, -17);
-    paint.rotate(-.5);
-    for (const [x, y] of [[-3, -17], [3, -18.5]]) {
-      line(paint, ink, 1.8, [[x, -8], [x, y]]);
-      smoothOutlined(paint, "#f6ead0", `M${x} ${y + 7} L${x - 2.6} ${y + 4} L${x - 2.6} ${y - 2} L${x} ${y + .6} L${x + 2.6} ${y - 2} L${x + 2.6} ${y + 4} Z`, 1.5);
-    }
-    block(paint, -6, -10, 12, 20, 4, "#8a5636", ink, 2);
-    line(paint, "#e3bc7a", 2, [[-4.6, -6], [4.6, -6]]);
-    paint.restore();
-  }
-  block(paint, -9 + sway, -8, 7, 9, 3, "#684736");
-  block(paint, 4 - sway, -8, 7, 9, 3, "#684736");
-  if (animal.kind === "raccoon" && animal.role !== "chieftain") smoothOutlined(paint, "#7b3f46", "M-4 -29 C-14 -27 -20 -16 -24 -3 C-17 -4 -12 -1 -7 -4 L4 -27 Z", 2);
-  block(paint, -14, -29, 27, 25, 9, tunic);
-  if (animal.kind === "rat") {
-    smoothFill(paint, "#8d7a5c", "M-12.6 -12 L11.6 -12 L11.6 -8.4 L-12.6 -8.4 Z");
-    smoothOutlined(paint, "#b5533f", "M-12 -25 C-4 -21 6 -21 12 -25 L12 -20.6 C6 -17 -4 -17 -12 -20.6 Z M-9 -20 L-14 -11 L-8.6 -12.4 L-5 -18.6 Z", 1.7);
-  } else if (animal.kind === "badger") {
-    smoothFill(paint, "#2f2622", "M-12.6 -13 L11.6 -13 L11.6 -9 L-12.6 -9 Z");
-    block(paint, -4, -14, 7, 6, 2, "#d9a94a", ink, 1.6);
-    for (const x of [-15, 8]) smoothOutlined(paint, "#7d8b93", `M${x - 2} -19 C${x - 3} -28 ${x + 10} -28 ${x + 9} -19 Z`, 1.9);
-  }
-
-  if (owl && !flying) drawFoldedWing(paint, tier);
-  if (stag) for (const side of [-1, 1]) {
-    paint.save();
-    paint.translate(side < 0 ? -9 : 10, -43);
-    paint.scale(side, 1);
-    drawAntler(paint, tier);
-    paint.restore();
-  }
-  drawCachedArt(paint, animal.kind + " head", drawHead, animal.kind);
   const armor = isWarrior(animal) ? (animal.gear ?? upgrades[animal.assignment]).armor.tool : 0;
-  if (animal.assignment === "archer" && animal.kind !== "rat" && (settler || armor)) drawHood(paint, animal.kind, armor);
-  if (animal.assignment === "swordsman" && !settler && armor) drawHelmet(paint, armor);
-  if (animal.assignment === "spearman") { drawBrimmedHat(paint, armor); drawSpearman(paint, animal); }
+  const look = [animal.kind, isWarrior(animal) ? animal.assignment : "", animal.role, armor, royal ? tier : 0, flying].join(" ");
+  drawLayer(paint, "back " + look, BODY_BOX, paint => {
+    if (wolf) drawBanner(paint, tier);
+    if (animal.role === "chieftain") smoothOutlined(paint, "#9c3a33", "M-8 -30 C-18 -26 -24 -12 -27 -2 C-20 1 -8 1 0 -3 L6 -28 Z", 2.2);
+    // The best armor comes with a cape.
+    if (!settler && armor === 4)
+      smoothOutlined(paint, animal.assignment === "archer" ? HOOD_COLORS[4] : "#7a2f38", "M-6 -30 C-16 -27 -22 -14 -25 -2 C-18 0 -10 0 -4 -3 L5 -28 Z", 2.1);
+    if (!stag && !owl) drawCachedArt(paint, animal.kind + " tail", drawTail, animal.kind);
+    if (animal.role === "trapper") drawRopeCoil(paint);
+    if (animal.assignment === "archer" && animal.role !== "slinger") {
+      // A quiver on the back, with feathered arrow ends showing over the shoulder.
+      paint.save();
+      paint.translate(-14, -17);
+      paint.rotate(-.5);
+      for (const [x, y] of [[-3, -17], [3, -18.5]]) {
+        line(paint, ink, 1.8, [[x, -8], [x, y]]);
+        smoothOutlined(paint, "#f6ead0", `M${x} ${y + 7} L${x - 2.6} ${y + 4} L${x - 2.6} ${y - 2} L${x} ${y + .6} L${x + 2.6} ${y - 2} L${x + 2.6} ${y + 4} Z`, 1.5);
+      }
+      block(paint, -6, -10, 12, 20, 4, "#8a5636", ink, 2);
+      line(paint, "#e3bc7a", 2, [[-4.6, -6], [4.6, -6]]);
+      paint.restore();
+    }
+  });
+  for (const x of [-9 + sway, 4 - sway]) {
+    paint.translate(x, -8);
+    drawLayer(paint, "leg", LEG_BOX, paint => block(paint, 0, 0, 7, 9, 3, "#684736"));
+    paint.translate(-x, 8);
+  }
+  drawLayer(paint, "body " + look, BODY_BOX, paint => {
+    if (animal.kind === "raccoon" && animal.role !== "chieftain") smoothOutlined(paint, "#7b3f46", "M-4 -29 C-14 -27 -20 -16 -24 -3 C-17 -4 -12 -1 -7 -4 L4 -27 Z", 2);
+    block(paint, -14, -29, 27, 25, 9, tunic);
+    if (animal.kind === "rat") {
+      smoothFill(paint, "#8d7a5c", "M-12.6 -12 L11.6 -12 L11.6 -8.4 L-12.6 -8.4 Z");
+      smoothOutlined(paint, "#b5533f", "M-12 -25 C-4 -21 6 -21 12 -25 L12 -20.6 C6 -17 -4 -17 -12 -20.6 Z M-9 -20 L-14 -11 L-8.6 -12.4 L-5 -18.6 Z", 1.7);
+    } else if (animal.kind === "badger") {
+      smoothFill(paint, "#2f2622", "M-12.6 -13 L11.6 -13 L11.6 -9 L-12.6 -9 Z");
+      block(paint, -4, -14, 7, 6, 2, "#d9a94a", ink, 1.6);
+      for (const x of [-15, 8]) smoothOutlined(paint, "#7d8b93", `M${x - 2} -19 C${x - 3} -28 ${x + 10} -28 ${x + 9} -19 Z`, 1.9);
+    }
+
+    if (owl && !flying) drawFoldedWing(paint, tier);
+    if (stag) for (const side of [-1, 1]) {
+      paint.save();
+      paint.translate(side < 0 ? -9 : 10, -43);
+      paint.scale(side, 1);
+      drawAntler(paint, tier);
+      paint.restore();
+    }
+    drawCachedArt(paint, animal.kind + " head", drawHead, animal.kind);
+    if (animal.assignment === "archer" && animal.kind !== "rat" && (settler || armor)) drawHood(paint, animal.kind, armor);
+    if (animal.assignment === "swordsman" && !settler && armor) drawHelmet(paint, armor);
+    if (animal.assignment === "spearman") { drawBrimmedHat(paint, armor); drawScarf(paint, armor); }
+  });
+  if (animal.assignment === "spearman") drawHeldSpear(paint, animal);
   if (animal.role === "slinger") drawSling(paint, animal);
   else if (settler && animal.assignment === "swordsman" && animal.role !== "shieldbearer") drawCampWeapon(paint, animal);
   else if (animal.assignment === "swordsman") {
@@ -8844,29 +9032,31 @@ function drawAnimal(paint, animal) {
       const pull = windupProgress(animal);
       paint.translate(-5*pull, 0); paint.rotate(-.22*pull);
     }
-    block(paint, -13, -26, 25, 20, 5, settler?.tunic ?? "#a64d37");
     const { weapon: sword, armor: shield } = animal.gear ?? upgrades.swordsman;
-    paint.save();
-    paint.translate(12, -15);
-    paint.rotate(1);
-    const length = [25, 27, 30, 31.5, 33][sword.tool], width = [2.7, 3, 3.3, 3.5, 3.7][sword.tool];
-    smoothOutlined(paint, SWORD_COLORS[sword.tool], `M${-width} -3 L${-width} ${7 - length} L0 ${-length} L${width} ${7 - length} L${width} -3 Z`, 1.9);
-    line(paint, SWORD_SHADES[sword.tool], 1.2, [[0, -5], [0, 7 - length]]);
-    smoothLine(paint, ink, 5.4, "M0 -2 L0 5");
-    smoothLine(paint, "#72513b", 2.4, "M0 -2 L0 5");
-    smoothLine(paint, ink, 5.6, "M-5.4 -3 L5.4 -3");
-    smoothLine(paint, HILT_COLORS[sword.tool], 2.6, "M-5.4 -3 L5.4 -3");
-    paint.restore();
-    if (!["shieldbearer", "trapper"].includes(animal.role)) {
+    drawLayer(paint, `arms ${settler ? animal.kind : ""} ${animal.role} ${sword.tool} ${shield.tool}`, BODY_BOX, paint => {
+      block(paint, -13, -26, 25, 20, 5, settler?.tunic ?? "#a64d37");
       paint.save();
-      if (!settler) {
-        const size = 1.05 + shield.tool * .07; // a better shield is a bigger one
-        paint.translate(-7, -17); paint.scale(size, size); paint.translate(7, 17);
-      }
-      smoothOutlined(paint, SHIELD_COLORS[shield.tool], "M-14 -26 C-10 -28 -4 -28 0 -26 C1.6 -19 0 -12 -7 -8 C-14 -12 -15.6 -19 -14 -26 Z", 1.9);
-      drawShieldMark(paint, shield.tool);
+      paint.translate(12, -15);
+      paint.rotate(1);
+      const length = [25, 27, 30, 31.5, 33][sword.tool], width = [2.7, 3, 3.3, 3.5, 3.7][sword.tool];
+      smoothOutlined(paint, SWORD_COLORS[sword.tool], `M${-width} -3 L${-width} ${7 - length} L0 ${-length} L${width} ${7 - length} L${width} -3 Z`, 1.9);
+      line(paint, SWORD_SHADES[sword.tool], 1.2, [[0, -5], [0, 7 - length]]);
+      smoothLine(paint, ink, 5.4, "M0 -2 L0 5");
+      smoothLine(paint, "#72513b", 2.4, "M0 -2 L0 5");
+      smoothLine(paint, ink, 5.6, "M-5.4 -3 L5.4 -3");
+      smoothLine(paint, HILT_COLORS[sword.tool], 2.6, "M-5.4 -3 L5.4 -3");
       paint.restore();
-    }
+      if (!["shieldbearer", "trapper"].includes(animal.role)) {
+        paint.save();
+        if (!settler) {
+          const size = 1.05 + shield.tool * .07; // a better shield is a bigger one
+          paint.translate(-7, -17); paint.scale(size, size); paint.translate(7, 17);
+        }
+        smoothOutlined(paint, SHIELD_COLORS[shield.tool], "M-14 -26 C-10 -28 -4 -28 0 -26 C1.6 -19 0 -12 -7 -8 C-14 -12 -15.6 -19 -14 -26 Z", 1.9);
+        drawShieldMark(paint, shield.tool);
+        paint.restore();
+      }
+    });
     paint.restore();
     if (animal.role === "shieldbearer") drawTallShield(paint, animal);
   } else if (animal.assignment === "archer") {
@@ -8874,17 +9064,21 @@ function drawAnimal(paint, animal) {
     const draw = animal.attackUntil > villageTime ? Math.sin(Math.PI*(animal.attackUntil-villageTime)/SWING_SECONDS) : 0;
     paint.translate(-3*draw, 0);
     const { weapon: bow, armor: jerkin } = animal.gear ?? upgrades.archer;
-    if (jerkin.tool) block(paint, -11, -23, 21, 12, 4, ARMOR_COLORS[jerkin.tool], ink, 2);
     const tip = settler ? 0 : bow.tool * 1.6; // a better bow is a longer one, and the last two curl at the tips
-    const thick = 3.4 + Math.min(bow.tool, 2) * .8, limb = `M13 ${-28 - tip} C${22 + tip * .4} ${-25 - tip * .5} ${23 + tip * .4} ${-13 + tip * .5} 13 ${-9 + tip}`;
-    smoothLine(paint, ink, thick + 3, limb);
-    smoothLine(paint, BOW_COLORS[bow.tool], thick, limb);
-    if (tip > 4) {
-      const tips = `M13 ${-28 - tip} L17 ${-31.6 - tip} M13 ${-9 + tip} L17 ${-5.4 + tip}`;
-      smoothLine(paint, ink, 5.6, tips);
-      smoothLine(paint, bow.tool === 4 ? GOLD : BOW_COLORS[3], 2.6, tips);
-    }
-    line(paint, "#f3dfaa", 1.5, [[13,-28-tip],[11-5*draw,-19],[13,-9+tip]]);
+    const string = paint => line(paint, "#f3dfaa", 1.5, [[13,-28-tip],[11-5*draw,-19],[13,-9+tip]]);
+    drawLayer(paint, `bow ${tip} ${bow.tool} ${jerkin.tool} ${Boolean(draw)}`, BODY_BOX, paint => {
+      if (jerkin.tool) block(paint, -11, -23, 21, 12, 4, ARMOR_COLORS[jerkin.tool], ink, 2);
+      const thick = 3.4 + Math.min(bow.tool, 2) * .8, limb = `M13 ${-28 - tip} C${22 + tip * .4} ${-25 - tip * .5} ${23 + tip * .4} ${-13 + tip * .5} 13 ${-9 + tip}`;
+      smoothLine(paint, ink, thick + 3, limb);
+      smoothLine(paint, BOW_COLORS[bow.tool], thick, limb);
+      if (tip > 4) {
+        const tips = `M13 ${-28 - tip} L17 ${-31.6 - tip} M13 ${-9 + tip} L17 ${-5.4 + tip}`;
+        smoothLine(paint, ink, 5.6, tips);
+        smoothLine(paint, bow.tool === 4 ? GOLD : BOW_COLORS[3], 2.6, tips);
+      }
+      if (!draw) string(paint);
+    });
+    if (draw) string(paint);
     if (draw) {
       line(paint, "#efe0ba", 1.8, [[11 - 5 * draw, -19], [24 - 5 * draw, -19]]);
       smoothOutlined(paint, ARROW_COLORS[bow.tool], `M${(23 - 5 * draw).toFixed(1)} -21.6 L${(29 - 5 * draw).toFixed(1)} -19 L${(23 - 5 * draw).toFixed(1)} -16.4 Z`, 1.3);
@@ -8895,32 +9089,37 @@ function drawAnimal(paint, animal) {
     const jab = animal.attackUntil > villageTime ? Math.sin(Math.PI * (animal.attackUntil - villageTime) / SWING_SECONDS) : 0;
     paint.save();
     paint.translate(12 + 9 * jab, -14); paint.rotate(1.05);
-    for (const [color, width] of [[ink, 5.6], ["#b98352", 2.6]]) smoothLine(paint, color, width, "M0 14 L0 -17");
-    for (const [color, width] of [[ink, 5], ["#c3cecb", 2.2]]) smoothLine(paint, color, width, "M-6 -27 L-6 -19 C-6 -16 6 -16 6 -19 L6 -27 M0 -17 L0 -28");
+    drawLayer(paint, "pitchfork", BODY_BOX, paint => {
+      for (const [color, width] of [[ink, 5.6], ["#b98352", 2.6]]) smoothLine(paint, color, width, "M0 14 L0 -17");
+      for (const [color, width] of [[ink, 5], ["#c3cecb", 2.2]]) smoothLine(paint, color, width, "M-6 -27 L-6 -19 C-6 -16 6 -16 6 -19 L6 -27 M0 -17 L0 -28");
+    });
     paint.restore();
   }
-  if (animal.role === "chieftain") drawChieftainHelm(paint, animal.kind);
-  if (royal) {
-    smoothOutlined(paint, "#f8cf56", "M-8.6 -48 L-11 -57 C-11 -58.6 -9.6 -58.6 -8.8 -57.6 L-4.4 -54.4 L-1 -61 C-.4 -62.4 1 -62.4 1.6 -61 L5.2 -55.4 L10.6 -58.8 C11.8 -59.4 12.6 -58.6 12.2 -57.4 L10 -48 Z", 1.9);
-  } else if (animal.militia) { // both paws are on the pitchfork
-  } else if (animal.load?.resource === "food" || (!animal.load && animal.assignment === "food")) {
-    block(paint, 7, -17, 17, 12, 5, "#ba7e42");
-    if (animal.load) ellipse(paint, 16, -18, 4, 3, "#e5814f");
-  } else if (animal.load?.resource === "wood") {
-    block(paint, 3, -15, 22, 9, 4, "#ba7e42");
-    ellipse(paint, 21, -10, 3, 3, "#e2b174");
-  } else if (animal.load?.resource === "stone") {
-    paint.save();
-    paint.translate(15, -11);
-    drawRock(paint, .45);
-    paint.restore();
-  }
+  if (animal.role === "chieftain") drawLayer(paint, "chieftain helm " + animal.kind, BODY_BOX, paint => drawChieftainHelm(paint, animal.kind));
+  const carries = royal || animal.militia ? null : animal.load?.resource ?? (animal.assignment === "food" ? "basket" : null); // a pitchfork takes both paws
+  if (royal) drawLayer(paint, "crown", BODY_BOX, paint =>
+    smoothOutlined(paint, "#f8cf56", "M-8.6 -48 L-11 -57 C-11 -58.6 -9.6 -58.6 -8.8 -57.6 L-4.4 -54.4 L-1 -61 C-.4 -62.4 1 -62.4 1.6 -61 L5.2 -55.4 L10.6 -58.8 C11.8 -59.4 12.6 -58.6 12.2 -57.4 L10 -48 Z", 1.9));
+  else if (carries) drawLayer(paint, "carries " + carries, BODY_BOX, paint => {
+    if (carries === "food" || carries === "basket") {
+      block(paint, 7, -17, 17, 12, 5, "#ba7e42");
+      if (carries === "food") ellipse(paint, 16, -18, 4, 3, "#e5814f");
+    } else if (carries === "wood") {
+      block(paint, 3, -15, 22, 9, 4, "#ba7e42");
+      ellipse(paint, 21, -10, 3, 3, "#e2b174");
+    } else if (carries === "stone") {
+      paint.translate(15, -11);
+      drawRock(paint, .45);
+    }
+  });
   if (isTimedWork(animal.task)) {
     paint.save();
     paint.translate(15, -19);
     paint.rotate(Math.sin(villageTime * 15) * .85);
-    line(paint, "#794a31", 4, [[0, 8], [0, -22]]);
-    block(paint, -5, -24, 13, 8, 2, animal.task.type === "build" ? "#d0a075" : "#aab6ba", ink, 2);
+    const builds = animal.task.type === "build";
+    drawLayer(paint, builds ? "hammer" : "pick", BODY_BOX, paint => {
+      line(paint, "#794a31", 4, [[0, 8], [0, -22]]);
+      block(paint, -5, -24, 13, 8, 2, builds ? "#d0a075" : "#aab6ba", ink, 2);
+    });
     paint.restore();
   }
   paint.restore();
@@ -9326,14 +9525,8 @@ function drawOrderStatus(target, y) {
   }
   const previousActive = wildResource(target) && workers.some(fox => fox.task?.type === "extract" &&
     fox.task.target !== target && fox.task.readyAt !== null && wildResource(fox.task.target) === wildResource(target));
-  const label = previousActive && target.claimed ? "Queued" : target.claimed?.pendingOrder ? "Delivering first" : target.claimed ? "On the way" :
-    target.blockedVersion === terrainVersion ? "Route blocked" : "Queued";
-  const width = label === "Delivering first" ? 98 : label === "Route blocked" ? 88 : label === "On the way" ? 78 : 53;
-  block(ctx, target.x - width / 2, y, width, 18, 7, "#493524", null);
-  ctx.font = "600 11px Nunito, system-ui";
-  ctx.textAlign = "center";
-  ctx.fillStyle = "#fff1c7";
-  ctx.fillText(label, target.x, y + 13);
+  drawPill(target.x, y, previousActive && target.claimed ? "Queued" : target.claimed ? "On the way" :
+    target.blockedVersion === terrainVersion ? "Can't reach" : "Queued");
 }
 
 // Marks a villager who has nothing to do. The others show what they do by what they carry and hold.
@@ -9343,13 +9536,16 @@ function drawIdleMark(paint) {
   }
 }
 
-function drawPill(x, y, label, size = 11) {
-  ctx.font = `${size > 11 ? 800 : 600} ${size}px Nunito, system-ui`;
+// Labels in the world look like the goal's box, and are never smaller on the screen than LABEL_SIZE, however far the view is.
+const LABEL_SIZE = 13;
+function drawPill(x, y, label, size = LABEL_SIZE) {
+  size = Math.max(size, LABEL_SIZE * camera.width / canvas.clientWidth);
+  ctx.font = `600 ${size}px "Woodland Slab", Georgia, serif`;
   ctx.textAlign = "center";
-  const width = ctx.measureText(label).width + size * 1.27;
-  block(ctx, x - width / 2, y, width, size * 1.64, 7, "#493524", null);
-  ctx.fillStyle = "#fff1c7";
-  ctx.fillText(label, x, y + size * 1.18);
+  const width = ctx.measureText(label).width + size * 1.3;
+  block(ctx, x - width / 2, y, width, size * 1.65, size * .55, "#f3e2b8", ink, size * .11);
+  ctx.fillStyle = ink;
+  ctx.fillText(label, x, y + size * 1.17);
 }
 
 // The first cart says what to do with it, until one has been opened.
@@ -9357,14 +9553,15 @@ function drawCartTip() {
   const carts = finds.filter(find => find.kind === "cart"), cart = !carts.length || carts.some(find => find.claimed) ? null : nearestOf(carts, king);
   if (!cart || inFight() || !isVisible(cart)) return;
   const [title, text] = ["Abandoned cart found!", "Walk up to it for supplies."], y = cart.y + 24;
+  const small = LABEL_SIZE * camera.width / canvas.clientWidth, large = small * 1.2;
   ctx.textAlign = "center";
-  ctx.font = "600 14px Nunito, system-ui";
-  const width = ctx.measureText(text).width + 22;
-  block(ctx, cart.x - width / 2, y, width, 46, 9, "#493524", null);
-  ctx.fillStyle = "#fff1c7";
-  ctx.fillText(text, cart.x, y + 37);
-  ctx.font = "800 16px Nunito, system-ui";
-  ctx.fillText(title, cart.x, y + 19);
+  ctx.font = `600 ${small}px Nunito, system-ui`;
+  const width = ctx.measureText(text).width + small * 1.6;
+  block(ctx, cart.x - width / 2, y, width, small * 3.4, small * .65, "#f3e2b8", ink, small * .11);
+  ctx.fillStyle = ink;
+  ctx.fillText(text, cart.x, y + small * 2.7);
+  ctx.font = `600 ${large}px "Woodland Slab", Georgia, serif`;
+  ctx.fillText(title, cart.x, y + small * 1.4);
 }
 
 // Farms without a fox say so, unless there is plenty of food and they are empty on purpose. Staffed farms show their count when the King is close.
@@ -9373,7 +9570,7 @@ function drawFarmStaffing() {
     if (!isVisible(farm)) continue;
     const staffed = Boolean(staffOf(farm));
     if (staffed ? Math.hypot(king.x - farm.x, king.y - farm.y) > 170 : resources.food >= PLENTY.food) continue;
-    drawPill(farm.x, footprintBounds(farm, farm.footprint).bottom + 8, staffed ? "1/1 villager" : "0/1 · needs a villager");
+    drawPill(farm.x, footprintBounds(farm, farm.footprint).bottom + 8, staffed ? "1/1 villager" : "Needs a villager");
   }
 }
 
@@ -9381,7 +9578,7 @@ function drawStuckFoxes() {
   for (const fox of workers) {
     if (!["wood", "stone", "food"].includes(fox.assignment) || !isVisible(fox)) continue;
     if (fox.load ? fox.task && !fox.task.path : !fox.task && villageTime - (fox.stuckSince ?? villageTime) >= 1.5) {
-      drawPill(fox.x, fox.y - 90, fox.load ? "Route blocked" : "No work");
+      drawPill(fox.x, fox.y - 90, fox.load ? "Can't reach home" : "No work");
     }
   }
 }
@@ -9685,7 +9882,7 @@ function draw(now = 0) {
       else {
         const leap = leapOffset(item);
         ctx.translate(leap.x, leap.y);
-        if (item.healing) drawBrightened(ctx, 1.25 + .55 * (1 + Math.sin(villageTime * 3)) / 2, paint => drawAnimal(paint, item));
+        if (item.healing) drawGlowing(ctx, 1.25 + .55 * (1 + Math.sin(villageTime * 3)) / 2, item, paint => drawAnimal(paint, item));
         else drawAnimal(ctx, item);
       }
       if (showsHealth(item)) drawCombatHealth(ctx, item);
@@ -10538,6 +10735,7 @@ function guardDefeated(enemy) {
   if (oreVeins.includes(guarded)) {
     guarded.claimed = true;
     guarded.rocks.skin = "mined vein";
+    explainOre(guarded);
     const loot = { iron: VEIN_IRON };
     win(loot, guarded);
     return { message: "The Ore Deposit is yours!", loot };
@@ -11427,7 +11625,7 @@ function describeVillage() {
     king: pick(king, ["kind", "x", "y", "facing", "hp", "maxHp", "struckAt"]), kingHeading,
     workers: workers.map(fox => ({ ...pick(fox, WORKER_FIELDS), load: fox.load && cargo(fox.load),
       farm: farms.includes(fox.workplace) ? spotName(fox.workplace) : null, raft: fox.raft ? boat.rafts.indexOf(fox.raft) : null })),
-    recruitment, emptyPlaces, fallenExplained,
+    recruitment, emptyPlaces, fallenExplained, explained: [...explained], stoneGone,
     piles: supplyPiles.map(pile => ({ x: pile.x, y: pile.y, ...cargo(pile) })),
     orders: harvestOrders.map(spotName),
     calledOff: solidLandmarks.filter(item => item.cancelled).map(spotName),
@@ -11561,6 +11759,9 @@ function restoreVillage(save) {
   emptyPlaces.push(...(save.emptyPlaces ?? []));
   fallenExplained = save.fallenExplained ?? false;
   if (save.selfTraining) { selfTraining.on = save.selfTraining.on; Object.assign(selfTraining.mix, save.selfTraining.mix); }
+  // Villages saved before there were first-time cards have been through these.
+  for (const name of save.explained ?? ["arrival", "hurt", ...(save.veins?.some(vein => vein.found || vein.claimed) ? ["ore"] : [])]) explained.add(name);
+  stoneGone = save.stoneGone ?? false;
   supplyPiles.push(...save.piles.map(pile => ({ x: pile.x, y: pile.y, reserved: 0, ...cargo(pile) })));
   for (const [job, parts] of Object.entries(save.upgrades)) {
     for (const [part, ladder] of Object.entries(parts)) if (upgrades[job]?.[part]) Object.assign(upgrades[job][part], ladder);
@@ -11616,7 +11817,7 @@ function restoreVillage(save) {
     // The earlier Golden-feather draft capped range at 1,400 pixels.
     Object.assign(flight, { airborne: true, perch, range: range === 1400 ? null : range, height, landing });
   }
-  setSquadOrder(save.order);
+  setSquadOrder(PLUS || save.order !== "defend" ? save.order : "follow"); // a normal game no longer has Defend
   guardedFire = bases[save.guard]?.fire ?? settlements[save.guardedRest]?.rest?.fire ?? clearing;
   // Villages saved before the sieges skip the one whose camps fell long ago.
   Object.assign(raid, PLUS && save.raid?.fought === undefined ? { fought: mainCamps.filter(camp => camp.cleared).length > SIEGES[0].after ? 1 : 0 } : save.raid);
