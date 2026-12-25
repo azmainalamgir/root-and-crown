@@ -6191,8 +6191,9 @@ function updateCombat(dt) {
 // The last to fall drops the band's supplies. Only badgers give Renown, and each of their bands is larger than the last, up to a limit.
 // Numbers are guesses, to tune in play.
 // Beside a clearing, small groups of rats already wander at the edge of the near woods once there are warriors to meet them.
-const FIRST_BANDS_AT = 3, FIRST_BANDS = 2;
+const FIRST_BANDS_AT = 3, FIRST_BANDS = 2, FIRST_BANDS_WITHIN = 2600;
 const firstBands = () => ROOMY && !settlements[0].cleared && workers.filter(isWarrior).length >= FIRST_BANDS_AT;
+const bandMayGo = (x, y) => !firstBands() || beyondHall(x, y) < FIRST_BANDS_WITHIN;
 const BANDS = {
   rat: { open: () => settlements[0].cleared || firstBands(), get size() { return firstBands() ? [2, 4] : [3, 5]; }, get threat() { return firstBands() ? 1 : 2; }, level: () => firstBands() ? 1 : 2,
     roles: [undefined, "slinger"], fromHome: ROOMY ? 1450 : 1400, crosses: true, loot: { food: 20, wood: 30 } },
@@ -6216,7 +6217,7 @@ function warbandWay(from, { fromHome, threat, crosses }) {
     !settlements.some(camp => !camp.cleared && Math.hypot(px - camp.x, py - camp.y) < camp.radius + 330);
   // The small bands often wander toward where the King is, so that he keeps meeting them. They don't hunt him.
   const crossing = crosses && Math.hypot(king.x - from.x, king.y - from.y) < BAND_CROSSES && Math.random() < .6;
-  const goal = someSpot(crossing ? king : from, ...(crossing ? [100, 700] : WARBAND_STRETCH), (x, y) => threatAt(x, y) >= threat && threatAt(x, y) <= threat + 1 && clear(x, y));
+  const goal = someSpot(crossing ? king : from, ...(crossing ? [100, 700] : WARBAND_STRETCH), (x, y) => threatAt(x, y) >= threat && threatAt(x, y) <= threat + 1 && bandMayGo(x, y) && clear(x, y));
   const way = goal && findFoxPath({ x: from.x, y: from.y, radius: 14 }, [goal.x, goal.y]);
   if (!way?.length) return null;
   // Every part of it counts, not only the end.
@@ -6233,7 +6234,7 @@ function raiseWarband() {
   if (!plan) return;
   const points = kind === "badger" ? [] : campWays.flatMap(({ way }) => way).filter(({ x, y }) => threatAt(x, y) === plan.threat), near = points.filter(({ x, y }) => Math.hypot(x - king.x, y - king.y) < BAND_CROSSES);
   const from = kind === "badger" ? pickOne([...warCampsLeft(), stronghold]) : pickOne(near.length ? near : points);
-  const spot = from && someSpot(from, (from.radius ?? 0) + 350, (from.radius ?? 0) + 700, (x, y) => threatAt(x, y) >= plan.threat && awayFromVillageAndView({ x, y }) && Math.hypot(x - king.x, y - king.y) >= 1000 &&
+  const spot = from && someSpot(from, (from.radius ?? 0) + 350, (from.radius ?? 0) + 700, (x, y) => threatAt(x, y) >= plan.threat && bandMayGo(x, y) && awayFromVillageAndView({ x, y }) && Math.hypot(x - king.x, y - king.y) >= 1000 &&
     Math.hypot(x - townHall.x, y - townHall.y) > plan.fromHome && !warbands.out.some(band => Math.hypot(band.x - x, band.y - y) < BAND_SPACING));
   const way = spot && warbandWay(spot, plan);
   if (!way) return;

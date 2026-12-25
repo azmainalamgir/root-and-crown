@@ -102,6 +102,8 @@ The map is 10,080 by 6,880 pixels and ends in woods too thick to pass. The town 
 
 Each kind of enemy colors the land around its camps (`COUNTRIES`, `countryShares`): deep green for rats, dry gold for raccoons and cold blue-gray for badgers, with autumn versions in New game plus. The colors follow the camps wherever a game puts them, blend over about 900 pixels, and leave the land around the town hall alone. Scenery that should wear them, or stand in their shade, is listed in `COUNTRY_ART`.
 
+New normal villages start in a clearing (`ROOMY`, saved as `layout: "clearing"`) on an 11,080 × 7,540 map, with the river about 5 seconds' walk from the town hall. `HOME_GROUPS` places small groups of trees near the town hall, and woods and stone around the edge of the clearing. Danger grows with distance: boars, a cart and two lost villagers without guards come first, then a wildcat, weasels and small groups of rats (`WILD_RINGS`, `firstBands`), the first rat camp about 10 seconds away, and the bear past it. The side facing the map's corner stays calm. Villages saved with `layout: "corner"` keep the older land, where the first camp and the bear are close to home.
+
 A chopped tree, a mined rock and a beaten enemy fade for a third of a second, and a finished building settles in a little dust (`fadeAway` and `raiseDust`). These happen constantly, so keep them quiet: no bouncing, spinning or shaking.
 
 Three narrower rivers join the main one, two on the way to the far corner and one from the near side (`streams` in `game.js`). Nobody can walk through a river. Bridges join the five lands between them: four across the main river, and one about every 1,300 pixels along each of the others (`STREAM_BRIDGE_GAP`).
