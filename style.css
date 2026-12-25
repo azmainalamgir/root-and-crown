@@ -535,6 +535,9 @@ summary { min-height: 44px; padding: 11px 4px 0; color: var(--muted); font-weigh
 #training-now { flex: none; width: 74px; border-color: var(--ink); background: var(--card); }
 #training-now small { flex: 1; font-size: 14.5px; text-align: center; }
 #training-now i { position: absolute; left: 0; bottom: 0; height: 4px; background: #d99a1c; }
+/* These are too small for the goal's flag, so the blue ring marks them alone. */
+.train-cards .button.goal-next { box-shadow: 0 0 0 2px #fffbf0, 0 0 0 4px var(--goal); }
+.train-cards .button.goal-next::after { inset: -10px -8px -11px; width: auto; height: auto; margin: 0; background: none; transform: none; translate: none; filter: none; }
 /* Opens the full version of a small menu. */
 .expand { display: flex; align-items: center; justify-content: center; gap: 7px; flex: none; height: 100%; margin-left: auto; padding: 0 10px; border: var(--outline); border-radius: 10px; background: var(--parchment); color: var(--ink); font-size: 14.5px; font-weight: 800; white-space: nowrap; }
 @media (hover: hover) { .expand:hover { background: #ffeec2; } }
