@@ -710,8 +710,9 @@ function updateAnnouncements() {
   announcements.shift();
   if (next.still?.() === false) return;
   const { big, title, hint, loot, sign, then } = next, panel = big ? banner : popup;
-  panel.querySelector("strong").textContent = title;
-  panel.querySelector(".hint").replaceChildren(...(loot ? [lootChips(loot)] : []), hint);
+  const words = text => typeof text === "function" ? text() : text; // some depend on what happened while they waited
+  panel.querySelector("strong").textContent = words(title);
+  panel.querySelector(".hint").replaceChildren(...(loot ? [lootChips(loot)] : []), words(hint));
   if (!big) panel.querySelector(".icon").className = `icon ${sign}`;
   panel.hidden = false;
   void panel.offsetWidth; // so that it fades in
@@ -7194,7 +7195,12 @@ function noticeEnemies() {
     oreVeins.find(vein => vein.seen && !vein.found && awayFrom(vein) < FIND_NEAR);
   if (!find) return;
   find.found = true; // its sign and its place on the map tell the rest
-  if (oreVeins.includes(find)) explainOnce("ore", "Ore deposit found!", `Beat the animals around it to win ${VEIN_IRON} iron for better gear.`, "iron", { still: () => !find.claimed });
+  if (oreVeins.includes(find)) explainOre(find);
+}
+// The guards often attack at first sight, so the card may only get its turn once the deposit is won. It then says so.
+function explainOre(vein) {
+  explainOnce("ore", () => vein.claimed ? "You won an ore deposit!" : "Ore deposit found!",
+    () => vein.claimed ? `Each one holds ${VEIN_IRON} iron for better gear. Look for more.` : `Beat the animals around it to win ${VEIN_IRON} iron for better gear.`, "iron");
 }
 const FIND_INSET = 45; // screen pixels
 // What the orange pointer leads to: a hidden place that he knows of and is close to, and lost villagers from as far as their calls
@@ -10582,6 +10588,7 @@ function guardDefeated(enemy) {
   if (oreVeins.includes(guarded)) {
     guarded.claimed = true;
     guarded.rocks.skin = "mined vein";
+    explainOre(guarded);
     const loot = { iron: VEIN_IRON };
     win(loot, guarded);
     return { message: "The Ore Deposit is yours!", loot };
