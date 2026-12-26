@@ -1549,6 +1549,10 @@ const raccoonVillage = (spot, outside, trappers, inside, archersInside, iron, ca
 // More guards wait in the stronghold's tents, a step farther out than the others, or behind the doors of the town.
 const TOWN_DOORS = TOWN_BUILDINGS.filter(([kind]) => kind !== "forge");
 const townGuards = (role, across) => Array.from({ length: 7 }, (_, i) => [TOWN_DOORS[i][1] + across, TOWN_DOORS[i][2] + 40, i % 2 ? undefined : role, "tent"]);
+// Most of the town's strength waits in the keep itself: some come out once the squad is inside the inner wall, the rest for the chieftain.
+const KEEP_GUARDS = 8, CHIEFTAIN_GUARDS = 10;
+const keepGuards = (count, y, shelter) => Array.from({ length: count }, (_, i) =>
+  [Math.round((i - (count - 1) / 2) * 20), y, [undefined, "shieldbearer", "archer"][i % 3], shelter]);
 const moreGuards = (role, down) => Array.from({ length: 7 }, (_, i) => {
   const [x, y] = BADGER_TENTS[i % BADGER_TENTS.length];
   return [x + (Math.floor(i / BADGER_TENTS.length) - .5) * 18, y + down, i < 4 ? role : undefined, "tent"];
@@ -1565,9 +1569,10 @@ const settlements = [
   raccoonVillage([.42, .84], 6, 2, 15 + plusOnly(3), 5, 100, 4),
   { name: "badger stronghold", kind: "badger", spot: [.87, .81], level: 4, radius: BADGER_TOWN ? 880 : 530,
     defenders: [[...CHIEFTAIN_POST, "chieftain"], ...patrol(6, { wall: STRONGHOLD_WALL }, "shieldbearer", 3), ...inTents(BADGER_TENTS, 14, PLUS ? 4 : 3),
-      ...[-60, -36, 36, 60].map(x => [x, -22, Math.abs(x) === 36 ? "shieldbearer" : undefined, "reserve"]),
+      ...(BADGER_TOWN ? [...keepGuards(KEEP_GUARDS, 4, "keep"), ...keepGuards(CHIEFTAIN_GUARDS, -22, "reserve")]
+        : [-60, -36, 36, 60].map(x => [x, -22, Math.abs(x) === 36 ? "shieldbearer" : undefined, "reserve"])),
       ...towerSpots(STRONGHOLD_WALL).map(([x, y]) => [x, y + 9, "archer", undefined, true]),
-      ...(BADGER_TOWN ? [...townGuards("shieldbearer", -16), ...townGuards("archer", 16), ...townGuards(undefined, 0).slice(1)] : WAR_LAND ? [...moreGuards("shieldbearer", 48), ...moreGuards("archer", 62)] : [])],
+      ...(BADGER_TOWN ? [...townGuards("shieldbearer", -16), ...townGuards("archer", 16)] : WAR_LAND ? [...moreGuards("shieldbearer", 48), ...moreGuards("archer", 62)] : [])],
     hall: { kind: "keep", y: -60, size: 1, footprint: [[-160, -56], [160, -56], [160, 14], [-160, 14]] },
     wall: STRONGHOLD_WALL, ...(BADGER_TOWN && { innerWall: { ...BADGER_WALL, towers: false }, buildings: TOWN_BUILDINGS, roads: TOWN_ROADS }), tents: BADGER_TENTS, chieftainLevel: 5, loot: { food: 120, wood: 350, stone: 180, iron: 60 } },
   // Two small camps lie on the way to the harder ones: raccoons before the smaller village, and badgers before the stronghold. `stop`
@@ -5065,16 +5070,17 @@ function drawDangerSigns() {
   }
 }
 // In the badgers' town, those behind the inner wall leave the town to the others. They join once someone comes near that wall or
-// strikes one of them, so the last fight is around the keep. Fighting them in two parts is easier, so the town has six guards more than the small stronghold.
+// strikes one of them, and nobody can be drawn out of the keep before that.
 const holdsKeep = ({ site: { settlement: camp, x, y } }) => Boolean(camp?.innerWall) && Math.abs(x - camp.x) < camp.innerWall.half && y > camp.y + camp.innerWall.top && y < camp.y + camp.innerWall.bottom;
 const waitsAtKeep = enemy => holdsKeep(enemy) && !enemy.site.settlement.breached;
-const BREACH_REACH = 60;
+const BREACH_REACH = 60, INNER_REACH = 20; // from outside the inner wall, and well inside it
 function updateBreach(camp, group) {
   if (!camp.innerWall) return;
-  const { half, top, bottom } = camp.innerWall;
   camp.breached = alarmed(camp) && (camp.breached || group.some(enemy => holdsKeep(enemy) && enemy.hp < enemy.maxHp) ||
-    [king, ...workers.filter(isWarrior)].some(({ x, y }) => Math.abs(x - camp.x) < half + BREACH_REACH && y > camp.y + top - BREACH_REACH && y < camp.y + bottom + BREACH_REACH));
+    someoneWithin(camp, BREACH_REACH));
 }
+const someoneWithin = (camp, reach) => [king, ...workers.filter(isWarrior)].some(({ x, y }) => Math.abs(x - camp.x) < camp.innerWall.half + reach &&
+  y > camp.y + camp.innerWall.top - reach && y < camp.y + camp.innerWall.bottom + reach);
 function leaveShelter(enemy) {
   Object.assign(enemy, { ...enemy.home, inside: false, emergeAt: null, combatPath: null, along: undefined });
   enemy.target = groupOf(enemy).find(ally => ally.target)?.target ?? null;
@@ -5086,15 +5092,18 @@ function updateShelters(camp) {
   const group = combat.enemies.filter(enemy => enemy.site.settlement === camp), outside = group.filter(enemy => !enemy.inside);
   const callOut = shelter => group.filter(enemy => enemy.inside && enemy.site.inside === shelter && !enemy.emergeAt && !waitsAtKeep(enemy))
     .forEach((enemy, index) => {
-      const reserve = shelter === "reserve";
-      enemy.emergeAt = villageTime + (reserve ? .8 + index * .65 : .3 + index * .25);
+      enemy.emergeAt = villageTime + (shelter === "reserve" ? .8 + index * (BADGER_TOWN ? .3 : .65) : .3 + index * .25);
     });
   if (outside.some(enemy => enemy.target)) camp.alarmedAt = villageTime;
   updateBreach(camp, group);
   if (alarmed(camp)) {
     callOut("tent");
+    if (camp.breached && group.some(enemy => enemy.inside && enemy.site.inside === "keep" && !enemy.emergeAt) && someoneWithin(camp, -INNER_REACH)) {
+      callOut("keep");
+      showNotice("More badgers are coming out of the keep!");
+    }
     const chieftain = outside.find(enemy => enemy.role === "chieftain");
-    if (group.some(enemy => enemy.inside && enemy.site.inside === "reserve" && !enemy.emergeAt) &&
+    if (group.some(enemy => enemy.inside && enemy.site.inside === "reserve" && !enemy.emergeAt && !waitsAtKeep(enemy)) &&
         (!chieftain || chieftain.hp <= chieftain.maxHp / 2)) {
       callOut("reserve");
       showNotice("The chieftain's guard is coming!");
