@@ -348,8 +348,8 @@ const CAMP_CHOICES = [
   { camp: () => mainCamps[2], name: "smaller raccoon village", get prize() { return hasPlan("steel") ? "Town hall and 50 iron" : "Steel gear, 50 iron"; }, hint: "Beat the chieftain's guards first." },
   { camp: () => mainCamps[3], name: "larger raccoon village", get prize() { return hasPlan("steel") ? "Town hall and 100 iron" : "Steel gear, 100 iron"; }, hint: "Beat the chieftain's guards first." },
   { camp: () => settlements.find(({ stop }) => stop?.before === 4), name: "badger lookout", prize: "Healing fire, 30 iron", hint: "Its campfire heals you afterward." },
-  { camp: () => settlements.find(({ name }) => name === WAR_CAMPS[0]), name: WAR_CAMPS[0], prize: "Healing fire, 50 iron", hint: "Shields stop arrows. Use swords." },
-  { camp: () => settlements.find(({ name }) => name === WAR_CAMPS[1]), name: WAR_CAMPS[1], prize: "3 villagers, 50 iron", hint: "Its archers shoot from afar." },
+  { camp: () => settlements.find(({ name }) => name === WAR_CAMPS[0]), name: WAR_CAMPS[0], prize: "Better gear, 50 iron", hint: "Shields stop arrows. Use swords." },
+  { camp: () => settlements.find(({ name }) => name === WAR_CAMPS[1]), name: WAR_CAMPS[1], prize: "6 archers, 50 iron", hint: "Its archers shoot from afar." },
   { camp: () => mainCamps[4], name: "badger stronghold", prize: "Win the game", hint: "" },
 ].map(choice => Object.defineProperty(choice, "camp", { get: choice.camp }));
 let chosenCamp = null; // the camp the player picked from the list
@@ -464,7 +464,7 @@ function refreshOpeningGuide() {
       hint: "They stay warriors for good." },
     { basic: true, done: done.boar, fights: true, waypoint: () => huntWaypoint("boar"), passes: true, title: "Defeat the boar", blocker: () => squadBlocker(2),
       hint: TOUCH ? "Walk up to it. Your warriors attack by themselves." : "Walk up to it, then press Fight." },
-    { ...HEAL_GOAL, basic: true, done: done.healed, blocker: () => squadBlocker(1) },
+    { ...HEAL_GOAL, basic: true, done: done.healed },
     { basic: true, done: done.wildcat, fights: true, waypoint: () => huntWaypoint("wildcat"), passes: true, title: "Defeat the wildcat", blocker: () => squadBlocker(2),
       hint: "If it goes badly, tap Retreat." },
     { basic: true, done: done.newWeapon, title: "Make a better weapon", blocker: weaponBlocker,
@@ -789,7 +789,7 @@ const ENEMY_KINDS = {
   weasel: { health: 115, attack: 15, defense: 0, radius: 12, facing: 1, windup: .21, interval: .71, roamSpeed: 70, chaseSpeed: 150, respawn: [240, 360], food: 10, restPerSecond: 6 },
   porcupine: { health: 750, attack: 18, defense: 2, radius: 20, facing: 1, windup: .38, interval: 1.13, roamSpeed: 30, chaseSpeed: 52, respawn: [240, 360], food: 40, restPerSecond: 10,
     slam: { radius: 100, push: 45, slam: 26, warning: 1.6, first: .8, every: 4.13, notice: "Flying quills! Tap Dodge." } },
-  hawk: { health: 190, attack: 36, defense: 0, radius: 16, facing: 1, windup: .56, interval: 1.35, roamSpeed: 90, chaseSpeed: 170, respawn: [240, 360], food: 25, restPerSecond: 8 },
+  hawk: { health: 190, attack: 16, defense: 0, radius: 16, facing: 1, windup: .56, interval: 1.35, roamSpeed: 90, chaseSpeed: 170, respawn: [240, 360], food: 25, restPerSecond: 8 },
   rat: { health: 106, attack: 20, defense: 0, radius: 11, facing: 1, windup: .26, interval: .83, roamSpeed: 48, chaseSpeed: 95, respawn: Infinity, food: 0, restPerSecond: 8 },
   raccoon: { health: 156, attack: 25, defense: 0, radius: 11, facing: 1, windup: .26, interval: .83, roamSpeed: 48, chaseSpeed: 95, respawn: Infinity, food: 0, restPerSecond: 8 },
   badger: { health: 200, attack: 24, defense: 0, radius: 12, facing: 1, windup: .3, interval: .9, roamSpeed: 44, chaseSpeed: 88, respawn: Infinity, food: 0, restPerSecond: 8 },
@@ -1496,10 +1496,10 @@ const settlements = [
     { name: WAR_CAMPS[0], kind: "badger", stop: { war: true }, level: 4, radius: 420, restful: true,
       defenders: [...patrol(6, { wall: ARMORY_WALL }, "shieldbearer", 3), ...inTents(RACCOON_TENTS, 22, 7, "shieldbearer"), [-60, 70, "archer"], [60, 70, "archer"]],
       hall: { kind: "forge", y: -70, size: 1, footprint: [[-58, -30], [58, -30], [58, 4], [-58, 4]] },
-      wall: ARMORY_WALL, tents: RACCOON_TENTS, loot: { food: 200, wood: 100, stone: 100, iron: 50 } },
+      wall: ARMORY_WALL, tents: RACCOON_TENTS, gear: true, loot: { food: 200, wood: 100, stone: 100, iron: 50 } },
     { name: WAR_CAMPS[1], kind: "badger", stop: { war: true }, level: 4, radius: 240, restful: true,
       defenders: [...patrol(6, { radius: 240 }, "shieldbearer", 2), ...inTents(RANGE_TENTS, 22, 11)],
-      tents: RANGE_TENTS, loot: { food: 200, wood: 100, stone: 60, iron: 50 }, captives: 3 },
+      tents: RANGE_TENTS, loot: { food: 200, wood: 100, stone: 60, iron: 50 }, archers: 6 },
   ] : []),
 ].map(camp => ({ ...camp, cleared: false, foughtAt: -Infinity }));
 const mainCamps = settlements.filter(camp => !camp.stop);
@@ -1649,6 +1649,23 @@ function placeSettlements() {
     }
   }
 }
+// The first rat camp lies outside HOME, a short march from the town hall and on a different side from game to game. With no room it
+// stays at its old place south of the town hall. New game plus keeps it there.
+const FIRST_CAMP_AWAY = [1150, 1450], BEAR_CLEAR = 700;
+function placeFirstCamp() {
+  if (PLUS || OLD_LAYOUT || loadedVillage) return;
+  const camp = mainCamps[0], { x: oldX, y: oldY } = camp, room = camp.radius + CAMP_EDGE;
+  camp.x = undefined;
+  for (let attempt = 0; attempt < 3000 && camp.x === undefined; attempt++) {
+    const angle = chance(attempt, 0, 140) * Math.PI * 2, away = FIRST_CAMP_AWAY[0] + chance(attempt, 1, 140) * (FIRST_CAMP_AWAY[1] - FIRST_CAMP_AWAY[0]);
+    const x = Math.round(townHall.x + Math.cos(angle) * away), y = Math.round(townHall.y + Math.sin(angle) * away);
+    if (x < WORLD.left + room || x > WORLD.right - room || y < WORLD.top + room || y > WORLD.bottom - room || !campFits(x, y, camp.radius)) continue;
+    // The way there leads well past the bear, which a first squad can't beat.
+    const way = wayOverBridges(clearing, { x, y });
+    if (way.length && way.length * WAY_STEP < FIRST_CAMP_AWAY[1] * 1.25 && way.every(point => Math.hypot(point.x - bearDen.x, point.y - bearDen.y) > BEAR_CLEAR)) Object.assign(camp, { x, y });
+  }
+  if (camp.x === undefined) Object.assign(camp, { x: oldX, y: oldY });
+}
 // The war camps lie in open country off the ways to the stronghold, well apart, so that going there is a trip of its own. With no room
 // they settle closer.
 function placeWarCamps() {
@@ -1670,6 +1687,7 @@ function placeWarCamps() {
   }
 }
 placeSettlements();
+placeFirstCamp();
 placeStops();
 placeWarCamps();
 const COMPASS = ["east", "southeast", "south", "southwest", "west", "northwest", "north", "northeast"];
@@ -1953,7 +1971,7 @@ function artworkPoints(item) {
   return art.points.map(([x, y]) => [x * size, y * size]);
 }
 // The strip of grass kept free around the campfire clearing and the town hall.
-const CENTER_GAP = 20;
+const CENTER_GAP = 10;
 // The small fires of outposts and beaten camps need less room, but no roof may touch them either.
 const SMALL_FIRE_GAP = 8;
 // How far buildings stay from the edge of a camp that isn't beaten yet, so that none traps its defenders or blocks the way in.
@@ -4436,7 +4454,7 @@ const enemySites = [
     allows: (x, y) => x + 34 < riverX(y) - RIVER_HALF_WIDTH },
   { kind: "bear", x: bearDen.x, y: bearDen.y + 75, reach: 200, step: 20, respawnAt: 0 },
   ...settlements.flatMap(camp => camp.defenders.map(([x, y, role, inside, perch]) =>
-    ({ kind: camp.kind, role, inside, perch, level: (role === "chieftain" && camp.chieftainLevel) || camp.level, x: camp.x + x, y: camp.y + y, reach: 120, step: 20, respawnAt: 0, settlement: camp }))),
+    ({ kind: camp.kind, role, inside, perch, level: (role === "chieftain" && camp.chieftainLevel) || camp.level || 1, x: camp.x + x, y: camp.y + y, reach: 120, step: 20, respawnAt: 0, settlement: camp }))),
   ...oreVeins.flatMap((vein, number) => guardSites(vein, VEINS[number].guards, vein.claimed ? Infinity : 0)),
   ...finds.filter(find => find.guards).flatMap(find => guardSites(find, find.guards, find.claimed ? Infinity : 0)),
   ...wildPacks.flatMap(packSites),
@@ -4953,6 +4971,30 @@ function updateFreed() {
     if (job) takeJob(fox, job);
   }
 }
+// The armory's prize: every weapon and armor of the warriors gains a small level, or the next tool after the last one, free of charge.
+function improveGear() {
+  let improved = false;
+  for (const [job, part] of [["swordsman", "weapon"], ["swordsman", "armor"], ["spearman", "weapon"], ["archer", "weapon"], ["archer", "armor"]]) {
+    const ladder = upgrades[job][part], next = nextUpgrade(job, part);
+    if (!next || next.locked) continue;
+    if (ladder.level < (ladder.levels ?? UPGRADE_LEVELS)) ladder.level++;
+    else { ladder.tool++; ladder.level = 0; }
+    improved = true;
+  }
+  if (improved && !villageDialog.open) refreshBarracks();
+  return improved ? "All your warriors' gear is one level better." : "";
+}
+// The archery camp's prize: archers who were held there join the squad, even if the village is full.
+function freeArchers(camp) {
+  for (let i = 0; i < camp.archers; i++) {
+    const fox = createWorker(camp.x + (i - (camp.archers - 1) / 2) * 26, camp.y + 45, "archer");
+    fox.maxHp = fox.hp = healthOf("archer"); fox.attackAt = 0; fox.combatPath = null;
+  }
+  resources.population += camp.archers;
+  resources.capacity += camp.archers;
+  updateResourceHud();
+  return `${camp.archers} archers join you.`;
+}
 function settlerDefeated(enemy) {
   const camp = enemy.site.settlement;
   if (enemy.site.pack?.warband) return warbandDefeated(enemy);
@@ -4965,6 +5007,7 @@ function settlerDefeated(enemy) {
   camp.spoils = { until: villageTime + SPOILS_WAIT, parts: shareOut(camp.loot, camp.tents.length) };
   const { captives = 0 } = camp;
   welcomeVillagers(Array.from({ length: captives }, (_, i) => ({ x: camp.x + (i - (captives - 1) / 2) * 26, y: camp.y + 45 })), camp);
+  const won = camp.gear ? improveGear() : camp.archers ? freeArchers(camp) : "";
   lightRestFire(camp);
   if (camp === settlements[0]) markOpeningProgress("ratCamp");
   if (camp === stronghold) flyOwnColors();
@@ -4977,7 +5020,7 @@ function settlerDefeated(enemy) {
   if (ranked) renown.announced++;
   if (first) { renown.explained = true; renown.pointUntil = villageTime + RENOWN_POINTS_FOR; }
   showBanner(`${camp.name[0].toUpperCase()}${camp.name.slice(1)} cleared!`,
-    rank || "", camp.loot); // the freed villagers and the finds on the map speak for themselves
+    [won, rank].filter(Boolean).join(" "), camp.loot); // the freed villagers and the finds on the map speak for themselves
   if (events.nextAt !== null) events.nextAt = Math.max(events.nextAt, villageTime + EVENT_AFTER_CAMP);
   if (plan) showUnlock(plan);
   return `The ${camp.name} is cleared! You win ${lootLabel(camp.loot)}.` + (captives ? ` The ${captives} villagers held there ${camp.base ? `will work here if you build ${BASES[camp.base].article} ${BASES[camp.base].label}` : "are on their way to your village"}.` : "");
@@ -6062,11 +6105,11 @@ function updateCombat(dt) {
 // The last to fall drops the band's supplies. Only badgers give Renown, and each of their bands is larger than the last, up to a limit.
 // Numbers are guesses, to tune in play.
 const BANDS = {
-  rat: { open: () => settlements[0].cleared && !villageBeaten(), size: [3, 5], threat: 2, level: () => 2, roles: [undefined, "slinger"], fromHome: 1400, loot: { food: 20, wood: 30 } },
-  raccoon: { open: () => settlements[0].cleared && beatenChoices() > 0, size: [5, 8], threat: 3, level: () => 3, roles: [undefined, undefined, "archer"], fromHome: 1700, loot: { food: 30, wood: 30, stone: 20 } },
+  rat: { open: () => settlements[0].cleared, size: [3, 5], threat: 2, level: () => 2, roles: [undefined, "slinger"], fromHome: 1400, crosses: true, loot: { food: 20, wood: 30 } },
+  raccoon: { open: () => settlements[0].cleared && beatenChoices() > 0, size: [5, 8], threat: 3, level: () => 3, roles: [undefined, undefined, "archer"], fromHome: 1700, crosses: true, loot: { food: 30, wood: 30, stone: 20 } },
   badger: { open: () => villageBeaten(), size: [12, 22], threat: 3, level: () => warbands.beaten ? 4 : 3, roles: [undefined, "shieldbearer", undefined, "archer"], fromHome: 1900, loot: { food: 60, stone: 20, iron: 5 } },
 };
-const BANDS_AT_ONCE = 3, BAND_EVERY = 40, BAND_SPACING = 1300, WARBAND_SPEED = 58, WARBAND_STRETCH = [700, 2400], WARBAND_REST = 6;
+const BANDS_AT_ONCE = 5, BADGERS_AT_ONCE = 2, BAND_EVERY = 25, BAND_SPACING = 1000, BAND_CROSSES = 2600, WARBAND_SPEED = 58, WARBAND_STRETCH = [700, 2400], WARBAND_REST = 6;
 const warbands = { out: [], beaten: 0, dueAt: null };
 // Open ground between two distances from a spot, or null after a few tries.
 function someSpot(from, near, far, fits) {
@@ -6078,10 +6121,12 @@ function someSpot(from, near, far, fits) {
   return null;
 }
 // Somewhere a band can walk to from a spot: far from home, clear of the player's halls and of camps. It looks for one way at a time, as that takes a while.
-function warbandWay(from, { fromHome, threat }) {
+function warbandWay(from, { fromHome, threat, crosses }) {
   const clear = (px, py) => Math.hypot(px - townHall.x, py - townHall.y) > fromHome && !finishedBases().some(base => Math.hypot(px - base.x, py - base.y) < 600) &&
     !settlements.some(camp => !camp.cleared && Math.hypot(px - camp.x, py - camp.y) < camp.radius + 330);
-  const goal = someSpot(from, ...WARBAND_STRETCH, (x, y) => threatAt(x, y) >= threat && threatAt(x, y) <= threat + 1 && clear(x, y));
+  // The small bands often wander toward where the King is, so that he keeps meeting them. They don't hunt him.
+  const crossing = crosses && Math.hypot(king.x - from.x, king.y - from.y) < BAND_CROSSES && Math.random() < .6;
+  const goal = someSpot(crossing ? king : from, ...(crossing ? [100, 700] : WARBAND_STRETCH), (x, y) => threatAt(x, y) >= threat && threatAt(x, y) <= threat + 1 && clear(x, y));
   const way = goal && findFoxPath({ x: from.x, y: from.y, radius: 14 }, [goal.x, goal.y]);
   if (!way?.length) return null;
   // Every part of it counts, not only the end.
@@ -6094,9 +6139,10 @@ function warbandWay(from, { fromHome, threat }) {
 function raiseWarband() {
   // The kind with the fewest bands out goes next, so that the player meets them all.
   const outOf = kind => warbands.out.filter(band => band.kind === kind).length;
-  const kind = Object.keys(BANDS).filter(kind => BANDS[kind].open()).sort((a, b) => outOf(a) - outOf(b) || Math.random() - .5)[0], plan = BANDS[kind];
+  const kind = Object.keys(BANDS).filter(kind => BANDS[kind].open() && (kind !== "badger" || outOf(kind) < BADGERS_AT_ONCE)).sort((a, b) => outOf(a) - outOf(b) || Math.random() - .5)[0], plan = BANDS[kind];
   if (!plan) return;
-  const from = kind === "badger" ? pickOne([...warCampsLeft(), stronghold]) : pickOne(campWays.flatMap(({ way }) => way).filter(({ x, y }) => threatAt(x, y) === plan.threat));
+  const points = kind === "badger" ? [] : campWays.flatMap(({ way }) => way).filter(({ x, y }) => threatAt(x, y) === plan.threat), near = points.filter(({ x, y }) => Math.hypot(x - king.x, y - king.y) < BAND_CROSSES);
+  const from = kind === "badger" ? pickOne([...warCampsLeft(), stronghold]) : pickOne(near.length ? near : points);
   const spot = from && someSpot(from, (from.radius ?? 0) + 350, (from.radius ?? 0) + 700, (x, y) => threatAt(x, y) >= plan.threat && awayFromVillageAndView({ x, y }) && Math.hypot(x - king.x, y - king.y) >= 1000 &&
     Math.hypot(x - townHall.x, y - townHall.y) > plan.fromHome && !warbands.out.some(band => Math.hypot(band.x - x, band.y - y) < BAND_SPACING));
   const way = spot && warbandWay(spot, plan);
@@ -6712,7 +6758,7 @@ function healWarriorsAtTownHall(dt) {
     for (const fox of eligible) if (isWarrior(fox)) fox.healing = true;
   }
   if (villageTime - healingDisplay.completedAt < 3) needsDraw = true;
-  if (openingProgress.boar && workers.some(isWarrior) && !inFight() && ![king, ...workers.filter(isWarrior)].some(isHurt)) markOpeningProgress("healed");
+  if (openingProgress.boar && !inFight() && ![king, ...workers.filter(isWarrior)].some(isHurt)) markOpeningProgress("healed");
 }
 
 function landingSpot() {
@@ -9999,6 +10045,8 @@ function draw(now = 0) {
   // A find shows beside the goal, so that nobody walks past it.
   const findPointed = showPointer(FIND_SIGN, findAhead, open && !goalHeals && !(toEvent && events.active), goalPointed ?? eventPointer ?? homePointer);
   if (findPointed && FIND_SIGN.target.kind === "lost") drawCall(findPointed);
+  updateMapPin();
+  showPointer(PIN_SIGN, mapPin, open, findPointed ?? goalPointed ?? eventPointer ?? homePointer);
   drawDangerSigns();
 
 }
@@ -10986,6 +11034,17 @@ function drawFindSign({ x, y, art }) {
   FIND_SIGN.paint(ctx);
   ctx.restore();
 }
+// The place the player pinned on the full map: a star on teal. It is gone once the King gets there.
+const PIN_SIGN = { strength: 0, drawnAt: 0, back: "#22767d", front: "#fffbf0", paint(target) {
+  smoothFill(target, this.front, "M0 -11 L3.2 -4 L10.6 -3.3 L5 1.7 L6.7 9 L0 5.1 L-6.7 9 L-5 1.7 L-10.6 -3.3 L-3.2 -4 Z");
+} };
+const PIN_REACHED = 170;
+let mapPin = null;
+function updateMapPin() {
+  if (!mapPin || Math.hypot(mapPin.x - king.x, mapPin.y - king.y) >= PIN_REACHED) return;
+  mapPin = null;
+  needsDraw = true;
+}
 // A beaten camp where something can be built: a hammer on green.
 const BUILD_SIGN = { back: "#527a3a", front: "#fffbf0", paint(target) {
   smoothLine(target, this.front, 3.6, "M-1 -2 L7 9");
@@ -11286,6 +11345,7 @@ function drawMap(target, left, top, scale, mark, icon) {
   } else pin(area, GOAL_SIGN);
   if (goal && !goal.search) pin(goal, GOAL_SIGN);
   if (events.active) pin(events.active, EVENT_SIGN);
+  if (mapPin) pin(mapPin, PIN_SIGN);
   for (const camp of openCamps()) {
     const x = sx(camp.x), y = sy(camp.y);
     if (x > 0 && x < target.width && y > 0 && y < target.height) pin(camp, BUILD_SIGN);
@@ -11345,6 +11405,7 @@ function showMapKey(density) {
       paint.setLineDash([4, 3]); paint.lineWidth = 2; paint.strokeStyle = GOAL_SIGN.back; paint.stroke();
     }] : [openingWaypoint?.(), "Your goal", pin(GOAL_SIGN)],
     [events.active, "Special event", pin(EVENT_SIGN)],
+    [mapPin, "Your pin", pin(PIN_SIGN)],
     [!stronghold.cleared, "Badger stronghold", paint => drawTowerMark(paint, 0, 2, 1)],
     [activeEnemies().some(enemy => enemy.hp > 0 && combat.discovered.has(enemy.site)), "Enemy", dot("#e0241b", 3.4)],
     [oreVeins.some(vein => (vein.found || vein.marked) && !vein.claimed), "Ore Deposit", diamond("#f08a3c")],
@@ -11384,9 +11445,23 @@ function openMap() {
   const mapGoal = document.querySelector("#map-goal");
   mapGoal.hidden = !openingWaypoint;
   mapGoal.querySelector("strong").textContent = document.querySelector("#opening-title").textContent;
+  drawFullMap();
+}
+function drawFullMap() {
+  const density = Math.min(window.devicePixelRatio || 1, 2);
   drawMap(fullMap, WORLD.left, WORLD.top, fullMap.width / WORLD.width, density * 1.3, density * 1.15);
+  document.querySelector("#map-pin").textContent = mapPin ? "Tap your pin to remove it." : "Tap the map to pin a place.";
   showMapKey(density);
 }
+// A tap on the full map pins that place, and a tap on the pin takes it away. Its picture stands above its place, so both count.
+fullMap.addEventListener("click", event => {
+  const box = fullMap.getBoundingClientRect(), scale = box.width / WORLD.width;
+  const x = WORLD.left + (event.clientX - box.left) / scale, y = WORLD.top + (event.clientY - box.top) / scale;
+  const onPin = mapPin && Math.abs(x - mapPin.x) * scale < 16 && (y - mapPin.y) * scale < 10 && (y - mapPin.y) * scale > -30;
+  mapPin = onPin ? null : { x: clamp(Math.round(x), WORLD.left, WORLD.right), y: clamp(Math.round(y), WORLD.top, WORLD.bottom) };
+  needsDraw = true;
+  drawFullMap();
+});
 document.querySelector("#open-map").addEventListener("click", openMap);
 let lastMapDraw = -Infinity;
 let lastFrame = performance.now();
@@ -11420,7 +11495,7 @@ function frame(now) {
   if (needsDraw || ((riverVisible || streamVisible) && now - lastDraw >= 30)) {
     draw(now);
     lastDraw = now;
-    needsDraw = Boolean(HOME_SIGN.fading || GOAL_SIGN.fading || EVENT_SIGN.fading || RAID_SIGN.fading);
+    needsDraw = Boolean(HOME_SIGN.fading || GOAL_SIGN.fading || EVENT_SIGN.fading || RAID_SIGN.fading || PIN_SIGN.fading);
   }
   prepareGround();
   requestAnimationFrame(frame);
@@ -11664,6 +11739,7 @@ function describeVillage() {
     flight: flight.airborne ? pick(flight, ["perch", "range", "height", "landing"]) : null,
     flyReadyAt: king.kind === "owl" ? flight.readyAt : undefined,
     explored: explored.save(),
+    mapPin: mapPin ?? undefined,
   };
 }
 
@@ -11824,6 +11900,7 @@ function restoreVillage(save) {
   Object.assign(warbands, save.warbands);
   for (const perk of save.perks ?? []) if (perk in PERKS) perks.add(perk);
   explored.restore(save.explored);
+  mapPin = save.mapPin ?? null;
   terrainVersion++;
   freeEnemies(); // some villages were saved with a building right beside a camp
   for (const fox of workers) if (fox.load) startDelivery(fox, fox.load.resource, fox.load.amount);

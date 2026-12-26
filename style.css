@@ -317,6 +317,7 @@ kbd { padding: 0 5px; border: 1.05px solid currentColor; border-radius: 5px; fon
 .minimap-frame { position: absolute; z-index: 2; padding: 0; top: var(--top); right: var(--right); width: 150px; height: 102px; overflow: hidden; border: var(--outline); border-radius: 12px; background: #a4c878; }
 #minimap { display: block; width: 100%; height: 100%; }
 #map-dialog { width: min(860px, calc(100% - 24px), max(300px, calc((100dvh - 225px) * 1.465))); }
+#map-pin { margin: 8px 0 0; font-size: 14.5px; font-weight: 600; text-align: center; }
 #map-goal { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
 #map-goal[hidden] { display: none; }
 #map-goal .icon { width: 30px; height: 34px; }
