@@ -122,7 +122,7 @@ Three narrower rivers join the main one, two on the way to the far corner and on
 A **Dock** (120 wood, 30 stone) goes on the bank of the main river or of a narrower one (`riverBank`, `streamBank`) and comes with a boat. On a narrower river the Dock faces up or down the screen (`facing`, `drawStreamDock`). A settlement has one Dock. The King steers the boat with the usual controls, at 2.5 times walking speed, along the river, under the bridges, and up the narrower rivers. Warriors within 260 pixels board with him and ride on rafts of four. Nobody can fight or be attacked on the water.
 
 - **Board boat** or **Back to boat** (`C`) shows beside the boat, and anywhere while the boat isn't at its Dock. It walks the King to the boat, with his warriors, and boards after waiting a moment for them. Warriors who come later climb aboard while the boat is near them. Those told to Defend stay ashore until the order is Follow. Steering the King stops the walk.
-- While the King is aboard, the brown house pointer leads to the nearest town hall, next to the goal's or event's pointer.
+- The brown house pointer leads to the nearest town hall whenever it is out of view, on foot and aboard, next to the goal's or event's pointer. On foot it hides in fights and behind menus.
 - **Step off** (`C`) lands everyone on the closest bank, preferring the direction the King is heading. The boat stays there.
 - **Dock at village** (`X`) sails back to the Dock and steps off. Steering takes over again.
 
@@ -142,7 +142,7 @@ First-time cards (`explainOnce`) appear once per village: the first villager to 
 
 The goals marked `basic` are the tutorial: everything up to a better weapon, the quarry and learning spearmen. With the tutorial off they are left out, along with the healing goal, the glowing tree and rock, and the jobs villagers call out. The camps, the Dock and the hidden places always stay. The switch is on the start screen and in Help. It starts on, and off for a player who has won before (`setTutorial`). New game plus never has it.
 
-Every goal shows how it is done with a ring in the goal's blue, also while the goal is folded. A goal's `blocker` has a `path`: the menu it needs and the button in that menu. The ring is on the menu's button first, then on the button in it (`goalMark`). While supplies are short, it is on the missing ones in the resource bar instead. On the map it lies around the animal to beat or the campfire to rest at (`drawGoalRing`). New goals should come with a path.
+Every goal shows how it is done with a ring in a brighter blue than the goal's flag, used only in menus, also while the goal is folded. A goal's `blocker` has a `path`: the menu it needs and the button in that menu. The ring is on the menu's button first, then on the button in it (`goalMark`). While supplies are short, the missing ones are marked in red in the resource bar instead. On the map it lies around the animal to beat or the campfire to rest at (`drawGoalRing`). New goals should come with a path.
 
 After the first rat camp the player finds the camps. Until the King has seen one (`camp.spotted`), its goal leads only to a wide circle around it (`searchArea`, `SEARCH_RADIUS`), drawn on both maps. The pointer goes away inside the circle, and after a minute of looking around there the circle shrinks (`SEARCH_NARROW`). The stronghold keeps its pointer, because its tower is on the map from the start. A goal never says what squad or gear a camp takes. The Danger sign warns when the squad in view would probably lose.
 

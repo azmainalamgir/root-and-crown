@@ -89,7 +89,7 @@ kbd { padding: 0 5px; border: 1.05px solid currentColor; border-radius: 5px; fon
 .icon.dodge { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cellipse cx='16' cy='17' rx='13' ry='9' fill='%23e0523f88' stroke='%23c8362b' stroke-width='3'/%3E%3C/svg%3E"); }
 .icon.star { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 3l4 9 9 1-7 6 2 10-8-5-8 5 2-10-7-6 9-1z' fill='%23f7cf57' stroke='%2343302a' stroke-width='1.82' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E"); }
 .icon.boat { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 4v16' stroke='%2343302a' stroke-width='1.82' stroke-linejoin='round' stroke-linecap='round'/%3E%3Cpath d='M18 5l8 12h-8z' fill='%23fff6de' stroke='%2343302a' stroke-width='1.82' stroke-linejoin='round' stroke-linecap='round'/%3E%3Cpath d='M3 20h26l-4 8H7z' fill='%23c48148' stroke='%2343302a' stroke-width='1.82' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E"); }
-.icon.goal { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-24 -24 48 57'%3E%3Cpath transform='rotate(90)' d='M30 0L14-14.5C5-22-9-21-16-12.5-22-5-22 5-16 12.5-9 21 5 22 14 14.5Z' fill='%231774e6' stroke='%2343302a' stroke-width='2.38' stroke-linejoin='round'/%3E%3Cg transform='translate(0 -2)'%3E%3Cpath d='M-7-11V12' fill='none' stroke='%23fffbf0' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M-7-11.500C-2-14 2-8.500 9-11V1C2 3.500-2-2-7 .5Z' fill='%23fffbf0'/%3E%3C/g%3E%3C/svg%3E"); }
+.icon.goal { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-24 -24 48 57'%3E%3Cpath transform='rotate(90)' d='M30 0L14-14.5C5-22-9-21-16-12.5-22-5-22 5-16 12.5-9 21 5 22 14 14.5Z' fill='%233b76ad' stroke='%2343302a' stroke-width='2.38' stroke-linejoin='round'/%3E%3Cg transform='translate(0 -2)'%3E%3Cpath d='M-7-11V12' fill='none' stroke='%23fffbf0' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M-7-11.500C-2-14 2-8.500 9-11V1C2 3.500-2-2-7 .5Z' fill='%23fffbf0'/%3E%3C/g%3E%3C/svg%3E"); }
 .icon.event { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-24 -24 48 57'%3E%3Cpath transform='rotate(90)' d='M30 0L14-14.5C5-22-9-21-16-12.5-22-5-22 5-16 12.5-9 21 5 22 14 14.5Z' fill='%23e27a2c' stroke='%2343302a' stroke-width='2.38' stroke-linejoin='round'/%3E%3Cpath d='M0-11V-.5M0 6.4v.1' fill='none' stroke='%23fffbf0' stroke-width='4.6' stroke-linecap='round'/%3E%3C/svg%3E"); }
 .icon.siege { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-24 -24 48 57'%3E%3Cpath transform='rotate(90)' d='M30 0L14-14.5C5-22-9-21-16-12.5-22-5-22 5-16 12.5-9 21 5 22 14 14.5Z' fill='%237d5296' stroke='%2343302a' stroke-width='2.38' stroke-linejoin='round'/%3E%3Cpath d='M-7.5-10.500L7 4.500M7.500-10.500L-7 4.500M2.600 6.400L8.600 .6M-2.600 6.400L-8.600 .6' fill='none' stroke='%23fffbf0' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E"); }
 .icon.lock { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M10 15v-4a6 6 0 0 1 12 0v4' fill='none' stroke='%2343302a' stroke-width='2.8'/%3E%3Crect x='6' y='14' width='20' height='14' rx='3' fill='%23f7cf57' stroke='%2343302a' stroke-width='2.1'/%3E%3C/svg%3E"); }
@@ -372,11 +372,18 @@ kbd { padding: 0 5px; border: 1.05px solid currentColor; border-radius: 5px; fon
 .fight-slot #fight-boar { background: var(--parchment); }
 .fight-slot #fight-boar.primary-action { background: var(--red); color: #fffbea; }
 .context-actions #fall-back { background: var(--gold); }
-.fight-slot #fight-boar.primary-action.dodge {
-  background: linear-gradient(to right, #79401c var(--dodge-time-left, 100%), #edba3c 0) left bottom / 100% 5px no-repeat, #f6cf4b;
+.fight-slot #fight-boar.dodge {
+  position: relative;
+  min-height: 66px;
+  padding-bottom: 22px;
+  background: #f6cf4b;
   color: #3b2a20;
-  min-height: 60px;
   font-size: 20px;
+}
+/* The time left to dodge, draining to the left. */
+.fight-slot #fight-boar.dodge::after {
+  content: ""; position: absolute; left: 9px; right: 9px; bottom: 9px; height: 13px; border: 1.4px solid var(--ink); border-radius: 7px;
+  background: linear-gradient(to right, #c62f24 var(--dodge-time-left, 100%), #fffbea 0);
 }
 .squad-actions { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
 .squad-actions .button { background: var(--wood); color: var(--cream); padding: 0 8px; border-radius: 12px 0 0 12px; }
@@ -418,17 +425,17 @@ kbd { padding: 0 5px; border: 1.05px solid currentColor; border-radius: 5px; fon
 .build-description { color: var(--muted); font-size: 13px; }
 .build-card .cost { gap: 6px; margin-top: auto; padding-top: 5px; font-size: 14.5px; }
 .build-card .cost .icon { width: 18px; height: 18px; }
-/* The next step toward the goal, in the blue of its flag: a menu's button, a button in it, or a supply that is short. It
-   pulses a few times when it appears and then stays still. */
+/* The next step toward the goal: a menu's button or a button in it, in a brighter blue than the flag, which only menus use. It
+   pulses a few times when it appears and then stays still. A supply that is short is marked in red. */
 .goal-next { --goal: #1774e6; --goal-ring: 0 0 0 2px #fffbf0, 0 0 0 6px var(--goal), 0 0 13px 7px #62b4ffc0; }
 .main-nav button.goal-next { background: #1c5fae; color: #fffbf0; }
 button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shadow: var(--goal-ring); animation: goal-next .8s ease-in-out 6 alternate; }
 .button.goal-next { position: relative; animation: none; }
-.supplies > .goal-next { border-radius: 9px; background: #c3e0ff; color: var(--ink); box-shadow: 0 0 0 1.5px #fffbf0, 0 0 0 5px var(--goal); }
+.supplies > .goal-next { border-radius: 9px; background: #ffd9cf; color: #8c1a10; text-shadow: none; box-shadow: 0 0 0 1.5px #fffbf0, 0 0 0 5px #d2301f; }
 .goal-next > .build-card { background: #cfe5ff; }
 .main-nav button.goal-next::after, .button.goal-next::after, #building-options > .goal-next::before {
   content: ""; position: absolute; z-index: 1; left: -9px; top: -13px; width: 28px; height: 32px; pointer-events: none;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-24 -24 48 57'%3E%3Cpath transform='rotate(90)' d='M30 0L14-14.5C5-22-9-21-16-12.5-22-5-22 5-16 12.5-9 21 5 22 14 14.5Z' fill='%231774e6' stroke='%2343302a' stroke-width='2.38' stroke-linejoin='round'/%3E%3Cg transform='translate(0 -2)'%3E%3Cpath d='M-7-11V12' fill='none' stroke='%23fffbf0' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M-7-11.500C-2-14 2-8.500 9-11V1C2 3.500-2-2-7 .5Z' fill='%23fffbf0'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-24 -24 48 57'%3E%3Cpath transform='rotate(90)' d='M30 0L14-14.5C5-22-9-21-16-12.5-22-5-22 5-16 12.5-9 21 5 22 14 14.5Z' fill='%233b76ad' stroke='%2343302a' stroke-width='2.38' stroke-linejoin='round'/%3E%3Cg transform='translate(0 -2)'%3E%3Cpath d='M-7-11V12' fill='none' stroke='%23fffbf0' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M-7-11.500C-2-14 2-8.500 9-11V1C2 3.500-2-2-7 .5Z' fill='%23fffbf0'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
 }
 @keyframes goal-next { to { box-shadow: 0 0 0 2px #fffbf0, 0 0 0 8px var(--goal), 0 0 18px 13px #62b4ffd0; } }
 .build-info-button { position: absolute; top: -4px; right: -4px; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; background: none; }
@@ -650,7 +657,7 @@ button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shad
 .tray-groups button:disabled canvas { opacity: .6; }
 .tray-groups .unknown canvas { filter: brightness(0); opacity: .5; }
 .main-nav #upgrades-shortcut { position: relative; }
-#upgrades-ready { position: absolute; top: -5px; right: -3px; width: 16px; height: 16px; border: 1.4px solid var(--ink); border-radius: 50%; background: var(--gold); }
+#upgrades-ready { position: absolute; top: -7px; right: -5px; display: grid; place-items: center; min-width: 22px; height: 22px; padding: 0 4px; border: 1.4px solid var(--ink); border-radius: 11px; background: var(--gold); color: var(--ink); font: 850 13.5px/1 Nunito, system-ui, sans-serif; }
 #upgrades-ready[hidden], [data-tab-ready][hidden] { display: none; }
 .lock:has(+ [data-tab-ready]:not([hidden])) { display: none; }
 [data-tab-ready] { position: absolute; top: -8px; right: -4px; min-width: 19px; padding: 0 4px; border: 1.4px solid var(--ink); border-radius: 10px; background: var(--gold); color: var(--ink); font: 850 12.5px/15px Nunito, sans-serif; text-align: center; }
@@ -1066,6 +1073,13 @@ button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shad
   /* Little height to spare, so the resource bar moves into the open menu's header. */
   .game:has(#build-menu:not([hidden]), #village-dialog[open]) .hud { z-index: 6; top: calc(var(--top) + 8px); left: calc(var(--left) + 124px); }
   .game:has(#build-menu:not([hidden]), #village-dialog[open]) .roles { display: none; }
+  /* In Build it makes room for "Move a building", which stands beside the close button. */
+  .game:has(#build-menu:not([hidden])) .hud { left: calc(var(--left) + 80px); }
+  .game:has(#build-menu:not([hidden])) .supplies > div { padding: 0 5px !important; gap: 3px; }
+  .game:has(#build-menu:not([hidden])) .supplies dd { font-size: 15px !important; }
+  .game:has(#build-menu:not([hidden])) .supplies .icon { width: 20px; height: 20px; }
+  #move-building { margin-left: auto; }
+  #move-building + .close-button { margin-left: 0; }
   .game:has(#build-menu:not([hidden])) .game-notice { display: none; }
   #village-homes { display: none; }
   .action-stack { width: 200px; }
