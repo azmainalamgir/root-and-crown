@@ -43,6 +43,8 @@ const AWAY = { x: chance(0, 0, 80) < .5 ? 1 : -1, y: chance(1, 0, 80) < .5 ? 1 :
 // New normal villages stand in an open clearing with the river, the wildlife and the first camps farther off, on a map about a tenth
 // larger. Villages saved with the "corner" layout keep the land they grew on. See "The clearing" below.
 const ROOMY = !PLUS && !OLD_LAYOUT && (freshStart || !savedVillage || savedVillage.layout === "clearing");
+// There the stronghold is a whole badger town (`TOWN_WALL`). A village saved before that keeps the small one.
+const BADGER_TOWN = ROOMY && (freshStart || !savedVillage || Boolean(savedVillage.badgerTown));
 const RIVER_SHIFT = ROOMY ? -530 : 0;
 // Land between HOME and the two near edges. Rows of the squares that routes are searched on have to stay in line with the home
 // bridge, so heights and margins up and down change in steps of 60.
@@ -1523,6 +1525,13 @@ const RACCOON_WALL = { kind: "fence", half: 288, top: -200, bottom: 180, back: 0
 // The keep would hide a gate in the middle of the back wall, so it is to one side.
 const BADGER_WALL = { kind: "rampart", half: 402, top: -246, bottom: 228, back: 296, towers: true };
 const GATE_HALF = 92, BACK_GATE_HALF = 76, sideGateOf = ({ bottom }) => [bottom - 176, bottom - 30];
+// The badgers' town lies around their keep, behind a wall of its own with the towers on it. Its barracks, forge and houses are there
+// for the look, and guards wait behind their doors. [kind, x, y, side]
+const TOWN_WALL = { kind: "rampart", half: 720, top: -480, bottom: 500, back: 0, towers: true };
+const TOWN_BUILDINGS = [["badger barracks", -555, 345], ["badger barracks", 555, 345], ["forge", -560, -40], ["badger house", -575, -270], ["badger house", -245, -350],
+  ["badger house", 135, -350], ["badger house", 575, -270], ["badger house", 565, -70]];
+const TOWN_ROADS = [[[0, 700], [0, 90]], [[-560, 402], [560, 402]]];
+const STRONGHOLD_WALL = BADGER_TOWN ? TOWN_WALL : BADGER_WALL;
 // The badgers' chieftain keeps to one side of the keep, a different one from game to game, and the gate across from him has no
 // towers. The other three have two each. Sides go front, right, back, left, which is also how the map lies.
 const HELD_SIDE = Math.floor(chance(0, 0, 97) * 4), OPEN_GATE = (HELD_SIDE + 2) % 4, SIDE_NAMES = ["south", "east", "north", "west"];
@@ -1537,7 +1546,9 @@ const raccoonVillage = (spot, outside, trappers, inside, archersInside, iron, ca
     ...inTents(RACCOON_TENTS, inside, archersInside)],
   hall: { kind: "lodge", y: -46, size: 1, footprint: [[-76, -31], [76, -31], [76, 14], [-76, 14]] },
   wall: RACCOON_WALL, tents: RACCOON_TENTS, snared: true, restful: true, loot: { food: 120, wood: 200, stone: 100, iron }, captives });
-// More guards wait in the stronghold's tents, a step farther out than the others.
+// More guards wait in the stronghold's tents, a step farther out than the others, or behind the doors of the town.
+const TOWN_DOORS = TOWN_BUILDINGS.filter(([kind]) => kind !== "forge");
+const townGuards = (role, across) => Array.from({ length: 7 }, (_, i) => [TOWN_DOORS[i][1] + across, TOWN_DOORS[i][2] + 40, i % 2 ? undefined : role, "tent"]);
 const moreGuards = (role, down) => Array.from({ length: 7 }, (_, i) => {
   const [x, y] = BADGER_TENTS[i % BADGER_TENTS.length];
   return [x + (Math.floor(i / BADGER_TENTS.length) - .5) * 18, y + down, i < 4 ? role : undefined, "tent"];
@@ -1552,13 +1563,13 @@ const settlements = [
     tents: RAT_TENTS, loot: { food: 80, wood: 120, stone: 60, iron: 25 }, captives: 2 },
   raccoonVillage([.58, .13], 4, 1, 6 + plusOnly(2), 1, 50, 3),
   raccoonVillage([.42, .84], 6, 2, 15 + plusOnly(3), 5, 100, 4),
-  { name: "badger stronghold", kind: "badger", spot: [.87, .81], level: 4, radius: 530,
-    defenders: [[...CHIEFTAIN_POST, "chieftain"], ...patrol(6, { wall: BADGER_WALL }, "shieldbearer", 3), ...inTents(BADGER_TENTS, 14, PLUS ? 4 : 3),
+  { name: "badger stronghold", kind: "badger", spot: [.87, .81], level: 4, radius: BADGER_TOWN ? 880 : 530,
+    defenders: [[...CHIEFTAIN_POST, "chieftain"], ...patrol(6, { wall: STRONGHOLD_WALL }, "shieldbearer", 3), ...inTents(BADGER_TENTS, 14, PLUS ? 4 : 3),
       ...[-60, -36, 36, 60].map(x => [x, -22, Math.abs(x) === 36 ? "shieldbearer" : undefined, "reserve"]),
-      ...towerSpots(BADGER_WALL).map(([x, y]) => [x, y + 9, "archer", undefined, true]),
-      ...(WAR_LAND ? [...moreGuards("shieldbearer", 48), ...moreGuards("archer", 62)] : [])],
+      ...towerSpots(STRONGHOLD_WALL).map(([x, y]) => [x, y + 9, "archer", undefined, true]),
+      ...(BADGER_TOWN ? [...townGuards("shieldbearer", -16), ...townGuards("archer", 16), ...townGuards(undefined, 0).slice(1)] : WAR_LAND ? [...moreGuards("shieldbearer", 48), ...moreGuards("archer", 62)] : [])],
     hall: { kind: "keep", y: -60, size: 1, footprint: [[-160, -56], [160, -56], [160, 14], [-160, 14]] },
-    wall: BADGER_WALL, tents: BADGER_TENTS, chieftainLevel: 5, loot: { food: 120, wood: 350, stone: 180, iron: 60 } },
+    wall: STRONGHOLD_WALL, ...(BADGER_TOWN && { innerWall: { ...BADGER_WALL, towers: false }, buildings: TOWN_BUILDINGS, roads: TOWN_ROADS }), tents: BADGER_TENTS, chieftainLevel: 5, loot: { food: 120, wood: 350, stone: 180, iron: 60 } },
   // Two small camps lie on the way to the harder ones: raccoons before the smaller village, and badgers before the stronghold. `stop`
   // says which camp they come before, and how near and far from it they may lie. New game plus has less iron elsewhere, so they hold 40 there.
   { name: "raccoon camp", kind: "raccoon", prize: PLUS ? undefined : "map", stop: { before: 2, near: 1250, far: 2300 }, level: 3, radius: 150, defenders: [...patrol(3, { radius: 150 }, "trapper", 1), ...inTents(RAT_TENTS, 4, 1)],
@@ -1696,6 +1707,15 @@ function placeStops() {
     else if (loadedVillage && (loadedVillage.stops || loadedVillage.settlements?.[siteName(before)]?.cleared) || !placeStop(camp)) settlements.splice(settlements.indexOf(camp), 1);
   }
 }
+// A town is wider than it is high, so it needs dry ground in its own shape instead of a circle.
+function townFits(x, y, { half, top, bottom }) {
+  if (!campFits(x, y, bottom)) return false;
+  const room = RIVER_BANK_WIDTH + 70;
+  for (let across = -half; across <= half; across += half / 12) for (let down = top; down <= bottom; down += (bottom - top) / 14) {
+    if (Math.abs(x + across - riverX(y + down)) < RIVER_HALF_WIDTH + room || inStream(x + across, y + down, room)) return false;
+  }
+  return true;
+}
 const SECOND_CAMP_AWAY = 2400; // no camp but the first lies nearer to a clearing than this
 // Each camp goes near its spot, a little off it in a new way each game and farther off until it fits. Farther camps are
 // larger and harder to fit, so they choose first.
@@ -1715,12 +1735,13 @@ function placeSettlements() {
     for (let attempt = 0; attempt < 5000 && camp.x === undefined; attempt++) {
       const wander = .1 + attempt * .0002;
       const [across, down] = farCorner(...camp.spot.map((share, i) => share + (chance(number, attempt, 51 + i) - .5) * wander));
-      const x = Math.round(townHall.x + across), y = Math.round(townHall.y + down), room = camp.radius + CAMP_EDGE;
-      if (x < WORLD.left + room || x > WORLD.right - room || y < WORLD.top + room || y > WORLD.bottom - room) continue;
+      const x = Math.round(townHall.x + across), y = Math.round(townHall.y + down), room = (camp.innerWall ? camp.wall.half : camp.radius) + CAMP_EDGE, high = camp.innerWall ? camp.wall.bottom + CAMP_EDGE : room;
+      if (x < WORLD.left + room || x > WORLD.right - room || y < WORLD.top + high || y > WORLD.bottom - high) continue;
       if (!OLD_LAYOUT && attempt < 2500 && threatAt(x, y) !== camp.level) continue;
       if (!PLUS && attempt < 4000 && camps.some(other => other.x !== undefined &&
         Math.hypot(other.x - x, other.y - y) < (other.wall?.kind === "rampart" ? STRONGHOLD_SPACING : FAR_CAMP_SPACING))) continue;
-      if (!campFits(x, y, camp.radius) || ROOMY && beyondHall(x, y) < SECOND_CAMP_AWAY) continue;
+      if (camp.innerWall ? !townFits(x, y, camp.wall) : !campFits(x, y, camp.radius)) continue;
+      if (ROOMY && beyondHall(x, y) < SECOND_CAMP_AWAY) continue;
       // Bridges can make the nearer village the longer walk.
       if (!PLUS && attempt < 4000 && camp === one && wayOverBridges(clearing, { x, y }).length >= wayOverBridges(clearing, other).length) continue;
       Object.assign(camp, { x, y });
@@ -1790,9 +1811,15 @@ const COMPASS = ["east", "southeast", "south", "southwest", "west", "northwest",
 const compassFromHall = ({ x, y }) => COMPASS[Math.round(Math.atan2(y - townHall.y, x - townHall.x) / (Math.PI / 4)) + 8 & 7];
 for (const camp of settlements) {
   for (let i = landmarks.length - 1; i >= 0; i--) {
-    if (["tree", "rock"].includes(landmarks[i].kind) && Math.hypot(landmarks[i].x - camp.x, landmarks[i].y - camp.y) < camp.radius) landmarks.splice(i, 1);
+    if (["tree", "rock"].includes(landmarks[i].kind) && (Math.hypot(landmarks[i].x - camp.x, landmarks[i].y - camp.y) < camp.radius ||
+      camp.innerWall && Math.abs(landmarks[i].x - camp.x) < camp.wall.half + 110 && landmarks[i].y > camp.y + camp.wall.top - 110 && landmarks[i].y < camp.y + camp.wall.bottom + 110)) landmarks.splice(i, 1);
   }
   if (camp.wall) landmarks.push(...wallPieces(camp));
+  if (camp.innerWall) landmarks.push(...wallPieces({ ...camp, wall: camp.innerWall }));
+  for (const [kind, x, y] of camp.buildings ?? []) {
+    const half = kind === "badger barracks" ? 76 : 60;
+    landmarks.push({ kind, x: camp.x + x, y: camp.y + y, size: 1.15, footprint: [[-half, -31], [half, -31], [half, 18], [-half, 18]] });
+  }
   if (camp.hall) landmarks.push({ ...camp.hall, x: camp.x, y: camp.y + camp.hall.y });
   for (const [x, y] of camp.tents) landmarks.push({ kind: "tent", x: camp.x + x, y: camp.y + y, size: 1, footprint: [[-30, -22], [30, -22], [30, 4], [-30, 4]] });
 }
@@ -4226,7 +4253,9 @@ function refreshCombatPath(unit, target) {
       unit.combatPath = findFoxPath(unit, goal);
     } else unit.combatPath = goal && [goal];
     if (!unit.combatPath) unit.noWayUntil = villageTime + .6;
-    unit.pathGoal = {x:target.x,y:target.y}; unit.repathAt=villageTime+.5; unit.pathVersion=terrainVersion;
+    unit.pathGoal = {x:target.x,y:target.y}; unit.pathVersion=terrainVersion;
+    // Around a town's walls the way is long and hardly changes with each step of the target, and only one fighter searches at a time.
+    unit.repathAt = villageTime + .5 + (isSettler(unit) && unit.combatPath ? Math.min(2, unit.combatPath.length * .04) : 0);
   }
 }
 // Go straight to the farthest of the next few points on a route that is in plain view, instead of zigzagging between cells.
@@ -5035,6 +5064,17 @@ function drawDangerSigns() {
     ctx.restore();
   }
 }
+// In the badgers' town, those behind the inner wall leave the town to the others. They join once someone comes near that wall or
+// strikes one of them, so the last fight is around the keep. Fighting them in two parts is easier, so the town has six guards more than the small stronghold.
+const holdsKeep = ({ site: { settlement: camp, x, y } }) => Boolean(camp?.innerWall) && Math.abs(x - camp.x) < camp.innerWall.half && y > camp.y + camp.innerWall.top && y < camp.y + camp.innerWall.bottom;
+const waitsAtKeep = enemy => holdsKeep(enemy) && !enemy.site.settlement.breached;
+const BREACH_REACH = 60;
+function updateBreach(camp, group) {
+  if (!camp.innerWall) return;
+  const { half, top, bottom } = camp.innerWall;
+  camp.breached = alarmed(camp) && (camp.breached || group.some(enemy => holdsKeep(enemy) && enemy.hp < enemy.maxHp) ||
+    [king, ...workers.filter(isWarrior)].some(({ x, y }) => Math.abs(x - camp.x) < half + BREACH_REACH && y > camp.y + top - BREACH_REACH && y < camp.y + bottom + BREACH_REACH));
+}
 function leaveShelter(enemy) {
   Object.assign(enemy, { ...enemy.home, inside: false, emergeAt: null, combatPath: null, along: undefined });
   enemy.target = groupOf(enemy).find(ally => ally.target)?.target ?? null;
@@ -5044,12 +5084,13 @@ function leaveShelter(enemy) {
 // waiting in the keep come too. Once things are quiet, they all go back inside.
 function updateShelters(camp) {
   const group = combat.enemies.filter(enemy => enemy.site.settlement === camp), outside = group.filter(enemy => !enemy.inside);
-  const callOut = shelter => group.filter(enemy => enemy.inside && enemy.site.inside === shelter && !enemy.emergeAt)
+  const callOut = shelter => group.filter(enemy => enemy.inside && enemy.site.inside === shelter && !enemy.emergeAt && !waitsAtKeep(enemy))
     .forEach((enemy, index) => {
       const reserve = shelter === "reserve";
       enemy.emergeAt = villageTime + (reserve ? .8 + index * .65 : .3 + index * .25);
     });
   if (outside.some(enemy => enemy.target)) camp.alarmedAt = villageTime;
+  updateBreach(camp, group);
   if (alarmed(camp)) {
     callOut("tent");
     const chieftain = outside.find(enemy => enemy.role === "chieftain");
@@ -6217,7 +6258,8 @@ function updateCombat(dt) {
     .sort((a, b) => dist(a, boar) - dist(b, boar))[0] : null;
   if (boar.target === king && defender) boar.target = defender;
   if (boar.target && (!targets.includes(boar.target) || !inReach(boar.target))) boar.target = null;
-  if (!boar.target && !boar.site.raid?.leaving) {
+  if (waitsAtKeep(boar)) boar.target = null;
+  else if (!boar.target && !boar.site.raid?.leaving) {
     // The King doesn't fight, so enemies go for him only when no warrior is close.
     const notices = alarmed(boar.site.settlement) ? Infinity : dist(boar, king) < 1500 ? noticeRange(boar) : 0;
     boar.target = !notices ? null : targets.filter(t => dist(t,boar)<notices && inReach(t)).sort((a,b)=>(a===king)-(b===king)||dist(a,boar)-dist(b,boar))[0] || null;
@@ -8208,7 +8250,8 @@ function paintGroundPiece(column, row) {
   }
 
   const fires = [...bases, ...restFires()].map(({ fire }) => fire).filter(({ x, y, rx, ry }) => x + rx > left && x - rx < right && y + ry > top && y - ry < bottom);
-  if (fires.length || right > DIRT.left && left < DIRT.right && bottom > DIRT.top && top < DIRT.bottom) {
+  const roads = settlements.filter(camp => camp.roads && Math.abs(camp.x - (left + right) / 2) < camp.radius + side && Math.abs(camp.y - (top + bottom) / 2) < camp.radius + side);
+  if (fires.length || roads.length || right > DIRT.left && left < DIRT.right && bottom > DIRT.top && top < DIRT.bottom) {
     // Draw both dirt shapes into one layer so the soil treatment is identical across them.
     const dirt = document.createElement("canvas");
     dirt.width = dirt.height = side;
@@ -8216,6 +8259,10 @@ function paintGroundPiece(column, row) {
     soil.translate(-left, -top);
     line(soil, "#e2bd7a", 42, [[230 + RIVER_SHIFT, 850], [bridges[0].left - 30, BRIDGE.y], [bridges[0].right + 30, BRIDGE.y],
       [905, BRIDGE.y], [1035, BRIDGE.y], [1115, 765]]);
+    for (const camp of roads) {
+      for (const road of camp.roads) line(soil, "#e2bd7a", 58, road.map(([x, y]) => [camp.x + x, camp.y + y]));
+      ellipse(soil, camp.x, camp.y + 45, 190, 66, "#e2bd7a");
+    }
     for (const { x, y, rx, ry } of fires) ellipse(soil, x, y, rx, ry, "#e2bd7a");
     // Source-atop clips all soil marks to the path and the clearing, including their joined edge.
     soil.globalCompositeOperation = "source-atop";
@@ -9696,6 +9743,38 @@ function drawRampart(paint, part) {
     smoothOutlined(paint, "#ffb13d", "M-5 -44 L-5 -56 L0 -64 L5 -56 L5 -44 Z", 2.5);
   }
 }
+// A house in the badgers' town, or their barracks, in the keep's stone, dark red roofs, horns and lit windows.
+function drawBadgerBuilding(paint, barracks) {
+  const width = barracks ? 144 : 112, left = -width / 2, top = barracks ? -89 : -76, bone = "#efe6d2", stone = "#6b676d", shade = "#4d4a52";
+  ellipse(paint, 0, 14, width / 2 + 12, 9, "#28222c55");
+  if (!barracks) { panel(paint, 26, -96, 16, 34, 2, stone); panel(paint, 23, -99, 22, 8, 2, "#8b878e"); }
+  panel(paint, left, -29, width, 48, 3, "#8d7b69");
+  // Timbers over the plaster, on a foot of stone.
+  for (const x of [left + 5, -23, 23, width / 2 - 5]) line(paint, "#4b3a31", 5, [[x, -26], [x, 8]]);
+  panel(paint, left - 2, 6, width + 4, 13, 2, stone);
+  for (let x = left + 12; x < width / 2 - 8; x += 22) line(paint, shade, 2.2, [[x, 12], [x + 9, 12]]);
+  drawRoof(paint, -left + 7, top, -26, "#7a2f2c", "#561f20");
+  for (const side of [-1, 1]) {
+    const x = side * (width / 2 - 12);
+    smoothOutlined(paint, bone, `M${x - side * 7} ${top + 5} C${x + side * 9} ${top + 5} ${x + side * 17} ${top - 6} ${x + side * 12} ${top - 20} C${x + side * 7} ${top - 9} ${x} ${top - 7} ${x - side * 9} ${top - 6} Z`, 2.4);
+    panel(paint, side * width / 3 - 7, -17, 14, 17, 2, "#ffb13d");
+    line(paint, ink, 2.2, [[side * width / 3, -16], [side * width / 3, -1]]);
+  }
+  if (barracks) {
+    outlined(paint, "#8d7b69", [[-30, -22], [-30, -49], [0, -73], [30, -49], [30, -22]]);
+    line(paint, ink, 11, [[-34, -46], [0, -74], [34, -46]]); line(paint, "#7a2f2c", 6, [[-34, -46], [0, -74], [34, -46]]);
+    // Crossed axes over the door, and a banner on each side.
+    for (const side of [-1, 1]) {
+      line(paint, ink, 5, [[side * -11, -31], [side * 9, -51]]); line(paint, "#8a5f3c", 2.4, [[side * -11, -31], [side * 9, -51]]);
+      smoothOutlined(paint, "#93a4b3", `M${side * 4} -52 C${side * 9} -60 ${side * 18} -56 ${side * 17} -45 C${side * 14} -47 ${side * 11} -46 ${side * 9} -44 Z`, 2);
+      panel(paint, side * 37 - 6, -30, 12, 25, 1, "#a3302c");
+      line(paint, bone, 2.4, [[side * 37, -27], [side * 37, -11]]);
+    }
+  }
+  panel(paint, -12, -21, 24, 40, 5, "#3a2c28");
+  line(paint, shade, 2, [[0, -17], [0, 16]]);
+  ellipse(paint, 6, 1, 2, 2, "#ffb13d");
+}
 // The badgers' keep, the hardest place on the map: black towers with spiked roofs around a great hall, whose gate is
 // the open mouth of a badger's skull.
 function drawKeep(paint, taken = false) {
@@ -9834,6 +9913,7 @@ function paintScenery(paint, item) {
     case "den": drawDen(paint); break;
     case "tent": drawTent(paint); break;
     case "lodge": drawLodge(paint); break;
+    case "badger house": case "badger barracks": drawBadgerBuilding(paint, item.kind === "badger barracks"); break;
     case "keep": case "taken keep": drawKeep(paint, item.kind === "taken keep"); break;
     case "fence across": case "fence down": case "fence post": drawFence(paint, item.kind.slice(6)); break;
     case "rampart across": case "rampart down": case "rampart post": case "rampart tower": drawRampart(paint, item.kind.slice(8)); break;
@@ -12153,6 +12233,7 @@ function describeVillage() {
     enemies: Object.fromEntries(enemySites.filter(site => !site.pack?.warband).map(site => [siteName(site), { respawnAt: site.respawnAt, home: site.home,
       discovered: combat.discovered.has(site), beaten: site.beaten, fellAt: site.enemy ? undefined : site.fellAt, alive: site.enemy && site.enemy.hp > 0 ? pick(site.enemy, ["x", "y", "hp"]) : null }])),
     camps: mainCamps.map(camp => pick(camp, ["x", "y"])),
+    ...(BADGER_TOWN && { badgerTown: true }),
     ...(ROOMY && { wild: ringSites.map(site => pick(site, ["kind", "x", "y"])), bear: bearDen.x === Infinity ? undefined : pick(bearDen, ["x", "y"]) }),
     stops: Object.fromEntries(settlements.filter(camp => camp.stop).map(camp => [camp.name, pick(camp, ["x", "y"])])),
     bases: bases.slice(1).map(({ camp, progress }) => ({ camp: settlements.indexOf(camp), progress })),
