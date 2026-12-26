@@ -803,20 +803,20 @@ const hitDamage = (attack, defense) => Math.max(MIN_DAMAGE, attack - defense);
 // The numbers are for a level 1 enemy. Each further level adds LEVEL_POINTS attack and defense, as a full warrior tool does.
 const LEVEL_POINTS = 5;
 const ENEMY_KINDS = {
-  boar: { health: 180, attack: 17, defense: 0, radius: 22, facing: 1, windup: .32, interval: .75, roamSpeed: 52, chaseSpeed: 90, respawn: [180, 300], food: 15 },
-  wildcat: { health: 220, attack: 20, defense: 2, radius: 25, facing: 1, windup: .26, interval: .64, roamSpeed: 72, chaseSpeed: 135, respawn: [180, 300], food: 20 },
-  bear: { health: 550, attack: 45, defense: 10, radius: 30, facing: -1, windup: .45, interval: 1.05, roamSpeed: 52, chaseSpeed: 105, respawn: Infinity, food: 60, restPerSecond: 15 },
-  beast: { health: 900, attack: 36, defense: 4, radius: 38, facing: 1, windup: .41, interval: .98, roamSpeed: 40, chaseSpeed: 92, respawn: Infinity, food: 0,
+  boar: { health: 180, attack: 17, defense: 0, radius: 22, facing: 1, windup: .32, interval: .75, roamSpeed: 52, chaseSpeed: 90, respawn: [180, 300], meat: true },
+  wildcat: { health: 220, attack: 20, defense: 2, radius: 25, facing: 1, windup: .26, interval: .64, roamSpeed: 72, chaseSpeed: 135, respawn: [180, 300], meat: true },
+  bear: { health: 550, attack: 45, defense: 10, radius: 30, facing: -1, windup: .45, interval: 1.05, roamSpeed: 52, chaseSpeed: 105, respawn: Infinity, meat: true, restPerSecond: 15 },
+  beast: { health: 900, attack: 36, defense: 4, radius: 38, facing: 1, windup: .41, interval: .98, roamSpeed: 40, chaseSpeed: 92, respawn: Infinity,
     slam: { radius: 125, push: 90, slam: 42, warning: 1.7, first: 1.5, every: 4.5, opening: { slam: 8, warning: 2 }, angry: { every: 3.75 } } },
   // A weasel is weak, but the pack goes straight for the archers. A porcupine is slow and throws its quills all around.
   // A hawk stays in the air, where only arrows reach it, and dives at one spot.
-  weasel: { health: 115, attack: 15, defense: 0, radius: 12, facing: 1, windup: .21, interval: .71, roamSpeed: 70, chaseSpeed: 150, respawn: [240, 360], food: 10, restPerSecond: 6 },
-  porcupine: { health: 750, attack: 18, defense: 2, radius: 20, facing: 1, windup: .38, interval: 1.13, roamSpeed: 30, chaseSpeed: 52, respawn: [240, 360], food: 40, restPerSecond: 10,
+  weasel: { health: 115, attack: 15, defense: 0, radius: 12, facing: 1, windup: .21, interval: .71, roamSpeed: 70, chaseSpeed: 150, respawn: [240, 360], meat: true, restPerSecond: 6 },
+  porcupine: { health: 750, attack: 18, defense: 2, radius: 20, facing: 1, windup: .38, interval: 1.13, roamSpeed: 30, chaseSpeed: 52, respawn: [240, 360], meat: true, restPerSecond: 10,
     slam: { radius: 100, push: 45, slam: 26, warning: 1.6, first: .8, every: 4.13, notice: "Flying quills! Tap Dodge." } },
-  hawk: { health: 190, attack: 16, defense: 0, radius: 16, facing: 1, windup: .56, interval: 1.35, roamSpeed: 90, chaseSpeed: 170, respawn: [240, 360], food: 25, restPerSecond: 8 },
-  rat: { health: 106, attack: 20, defense: 0, radius: 11, facing: 1, windup: .26, interval: .83, roamSpeed: 48, chaseSpeed: 95, respawn: Infinity, food: 0, restPerSecond: 8 },
-  raccoon: { health: 156, attack: 25, defense: 0, radius: 11, facing: 1, windup: .26, interval: .83, roamSpeed: 48, chaseSpeed: 95, respawn: Infinity, food: 0, restPerSecond: 8 },
-  badger: { health: 200, attack: 24, defense: 0, radius: 12, facing: 1, windup: .3, interval: .9, roamSpeed: 44, chaseSpeed: 88, respawn: Infinity, food: 0, restPerSecond: 8 },
+  hawk: { health: 190, attack: 16, defense: 0, radius: 16, facing: 1, windup: .56, interval: 1.35, roamSpeed: 90, chaseSpeed: 170, respawn: [240, 360], meat: true, restPerSecond: 8 },
+  rat: { health: 106, attack: 20, defense: 0, radius: 11, facing: 1, windup: .26, interval: .83, roamSpeed: 48, chaseSpeed: 95, respawn: Infinity, restPerSecond: 8 },
+  raccoon: { health: 156, attack: 25, defense: 0, radius: 11, facing: 1, windup: .26, interval: .83, roamSpeed: 48, chaseSpeed: 95, respawn: Infinity, restPerSecond: 8 },
+  badger: { health: 200, attack: 24, defense: 0, radius: 12, facing: 1, windup: .3, interval: .9, roamSpeed: 44, chaseSpeed: 88, respawn: Infinity, restPerSecond: 8 },
 };
 // New game plus: more health for all three, and extra attack that grows toward the stronghold.
 if (PLUS) for (const [kind, attack] of [["rat", 2], ["raccoon", 4], ["badger", 6]]) {
@@ -1062,9 +1062,16 @@ const supplyPiles = [];
 // Meat that a beaten animal drops. It is only for show, as its food counts at once: it falls, lies there for a moment and
 // then flies to the King.
 const meatDrops = [];
+// Meat goes by an animal's full health, so a bear feeds far more people than a rabbit. A bigger catch drops more and larger steaks.
+const HEALTH_PER_FOOD = 8, FOOD_PER_STEAK = 25, STEAKS_MOST = 5;
+const meatOf = health => Math.max(1, Math.round(health / HEALTH_PER_FOOD));
 const MEAT_FALL = .4, MEAT_LIES = 2, MEAT_FLIES = .5;
-function dropMeat(animal) {
-  meatDrops.push({ x: animal.x, y: animal.y, from: liftOf(animal), at: villageTime });
+function dropMeat(animal, food) {
+  const steaks = clamp(Math.ceil(food / FOOD_PER_STEAK), 1, STEAKS_MOST), size = clamp(.5 + food / 50, .6, 1.1);
+  for (let index = 0; index < steaks; index++) {
+    const angle = Math.PI * (.5 + 2 * index / steaks), apart = steaks > 1 ? 24 : 0;
+    meatDrops.push({ x: animal.x + Math.cos(angle) * apart, y: animal.y + Math.sin(angle) * apart * .6, size, from: liftOf(animal), at: villageTime });
+  }
 }
 function updateMeatDrops() {
   if (!meatDrops.length) return;
@@ -1081,17 +1088,18 @@ function drawMeat() {
   ctx.filter = "none";
   ctx.textBaseline = "alphabetic";
 }
-function drawMeatDrop({ x, y, from, at }) {
+function drawMeatDrop({ x, y, size, from, at }) {
   const age = villageTime - at, fall = clamp(age / MEAT_FALL, 0, 1), fly = clamp((age - MEAT_FALL - MEAT_LIES) / MEAT_FLIES, 0, 1);
   // Too far from the King, it fades where it lies.
   const near = Math.hypot(king.x - x, king.y - y) < 700, pull = near ? fly * fly : 0;
   const lift = (1 - fall) * from + Math.sin(Math.PI * fall) * 34;
   ctx.save();
   ctx.translate(x + (king.x - x) * pull, y + (king.y - 34 - y) * pull);
-  if (!fly) ellipse(ctx, 0, 7, 17, 6, "#3c382b77");
+  if (!fly) ellipse(ctx, 0, 7 * size, 17 * size, 6 * size, "#3c382b77");
   ctx.globalAlpha = near ? 1 - Math.max(0, fly - .75) * 4 : 1 - fly;
   ctx.translate(0, -lift);
-  if (near) ctx.scale(1 - fly * .5, 1 - fly * .5);
+  const scale = size * (near ? 1 - fly * .5 : 1);
+  ctx.scale(scale, scale);
   drawMeat();
   ctx.restore();
 }
@@ -4845,8 +4853,8 @@ const lastingPower = units => {
 // All numbers are guesses, to tune in play.
 const HUNTING = ROOMY, HUNT_REACH = 26, HUNT_READY = 260, HUNTER_SHARE = .5, HUNTER_ARMOR = 4;
 const PREY = {
-  rabbit: { count: 6, blows: 1, food: 6, radius: 9, alert: 125, dash: 310, dashSeconds: .42, tired: 1.7, hop: 55, scale: 1.15 },
-  turkey: { count: 3, blows: 2, food: 14, radius: 12, alert: 110, dash: 250, dashSeconds: .45, tired: 1.9, hop: 35, scale: 1.2 },
+  rabbit: { count: 6, blows: 1, health: 40, radius: 9, alert: 125, dash: 310, dashSeconds: .42, tired: 1.7, hop: 55, scale: 1.15 },
+  turkey: { count: 3, blows: 2, health: 80, radius: 12, alert: 110, dash: 250, dashSeconds: .45, tired: 1.9, hop: 35, scale: 1.2 },
 };
 const PREY_NEAR = 340, PREY_FAR = 850, PREY_BACK = [150, 250];
 const prey = [];
@@ -4914,7 +4922,9 @@ function startPreyMove(animal, speed, seconds, angle, dart = false) {
   }
   if (dart) animal.tiredUntil = villageTime + PREY[animal.kind].tired; // cornered
 }
-function updateHunt() {
+// He fights with the same steps, lunges and swings as his warriors.
+function updateHunt(dt) {
+  updateHop(king, king.armedUntil > villageTime && kingHunts(), dt);
   if (!kingHunts()) return;
   const away = target => Math.hypot(target.x - king.x, target.y - king.y);
   const targets = [...prey.filter(animal => animal.placed && !animal.backAt), ...combat.enemies.filter(huntable)].filter(target => away(target) < HUNT_READY).sort((a, b) => away(a) - away(b));
@@ -4924,6 +4934,8 @@ function updateHunt() {
   if (away(target) > target.radius + king.radius + HUNT_REACH || villageTime < (king.attackAt ?? 0)) return;
   king.attackAt = villageTime + ATTACK_SECONDS;
   king.attackUntil = villageTime + SWING_SECONDS;
+  const distance = away(target) || 1;
+  king.aim = { x: (target.x - king.x) / distance, y: (target.y - king.y) / distance };
   if (Math.abs(target.x - king.x) > 2) king.facing = target.x > king.x ? 1 : -1;
   needsDraw = true;
   if (!(target.kind in PREY)) {
@@ -4935,9 +4947,9 @@ function updateHunt() {
   target.hurtUntil = villageTime + .18;
   knockBack(target, king, 3);
   if (target.blows > 0) { target.tiredUntil = 0; return; }
-  const { food } = PREY[target.kind], apart = away(target) || 1;
+  const food = meatOf(PREY[target.kind].health), apart = away(target) || 1;
   resources.food += food;
-  dropMeat(target);
+  dropMeat(target, food);
   floatLoot(target.x, target.y - 60, "food", food);
   fadeAway(target, { enemy: { ...target }, away: { x: (target.x - king.x) / apart * 14, y: (target.y - king.y) / apart * 14 } });
   Object.assign(target, { backAt: villageTime + PREY_BACK[0] + Math.random() * (PREY_BACK[1] - PREY_BACK[0]), moves: null, tiredUntil: 0 });
@@ -6288,12 +6300,12 @@ function updateCombat(dt) {
     if (isSettler(boar) && !finds.includes(band)) message = settlerDefeated(boar);
     else if (boar.site.settlement) ({ message, loot } = guardDefeated(boar));
     else {
-      const { food } = ENEMY_KINDS[boar.kind];
+      const food = ENEMY_KINDS[boar.kind].meat ? meatOf(boar.maxHp) : 0;
       message = enemyName(boar) + " defeated.";
       loot = { food };
       // The squad brings the food back itself, as from a camp, so that no villager has to walk out for it.
       resources.food += food;
-      dropMeat(boar);
+      if (food) dropMeat(boar, food);
       floatLoot(boar.x, boar.y - 80, "food", food); // clear of the meat
       updateResourceHud();
       if (boar.kind in openingProgress) markOpeningProgress(boar.kind);
@@ -7672,7 +7684,7 @@ function update(dt) {
   healWarriorsAtTownHall(dt);
   updateCombat(dt);
   updatePrey(dt);
-  updateHunt();
+  updateHunt(dt);
   updateEvents(dt);
   updateFinds();
   updatePickups();
@@ -9530,7 +9542,7 @@ function drawSword(paint, sword) {
 }
 function drawAnimal(paint, animal) {
   const flying = animal === king && flight.height > 0;
-  const motion = isWarrior(animal) ? warriorMotion(animal) : null;
+  const motion = isWarrior(animal) || animal === king && !flying ? warriorMotion(animal) : null;
   const { tool: tier } = upgrades.king.emblem;
   const settler = settlerLooks[animal.kind]; // drawEnemy paints a settler's shadow
   paint.save();
@@ -9682,7 +9694,10 @@ function drawAnimal(paint, animal) {
     const lunge = animal.attackUntil > villageTime ? Math.sin(Math.PI * (animal.attackUntil - villageTime) / SWING_SECONDS) : 0, { weapon } = upgrades.swordsman;
     paint.save();
     paint.translate(7 * lunge, -2 * lunge); paint.rotate(-.4 * lunge);
-    drawLayer(paint, "royal sword " + weapon.tool, BODY_BOX, paint => drawSword(paint, weapon));
+    drawLayer(paint, `royal arms ${animal.kind} ${weapon.tool}`, BODY_BOX, paint => {
+      block(paint, -13, -26, 25, 20, 5, tunic);
+      drawSword(paint, weapon);
+    });
     paint.restore();
   }
   if (animal.role === "chieftain") drawLayer(paint, "chieftain helm " + animal.kind, BODY_BOX, paint => drawChieftainHelm(paint, animal.kind));
