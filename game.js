@@ -1550,7 +1550,7 @@ const raccoonVillage = (spot, outside, trappers, inside, archersInside, iron, ca
 const TOWN_DOORS = TOWN_BUILDINGS.filter(([kind]) => kind !== "forge");
 const townGuards = (role, across) => Array.from({ length: 7 }, (_, i) => [TOWN_DOORS[i][1] + across, TOWN_DOORS[i][2] + 40, i % 2 ? undefined : role, "tent"]);
 // Most of the town's strength waits in the keep itself: some come out once the squad is inside the inner wall, the rest for the chieftain.
-const KEEP_GUARDS = 8, CHIEFTAIN_GUARDS = 10;
+const KEEP_GUARDS = 8, CHIEFTAIN_GUARDS = 7;
 const keepGuards = (count, y, shelter) => Array.from({ length: count }, (_, i) =>
   [Math.round((i - (count - 1) / 2) * 20), y, [undefined, "shieldbearer", "archer"][i % 3], shelter]);
 const moreGuards = (role, down) => Array.from({ length: 7 }, (_, i) => {
@@ -5094,7 +5094,9 @@ function updateShelters(camp) {
     .forEach((enemy, index) => {
       enemy.emergeAt = villageTime + (shelter === "reserve" ? .8 + index * (BADGER_TOWN ? .3 : .65) : .3 + index * .25);
     });
-  if (outside.some(enemy => enemy.target)) camp.alarmedAt = villageTime;
+  // With nobody left outdoors to raise the alarm, whoever walks in does, or the last ones would never come out.
+  const found = !outside.length && group.length && [king, ...workers.filter(isWarrior)].some(({ x, y }) => Math.hypot(x - camp.x, y - camp.y) < camp.radius);
+  if (found || outside.some(enemy => enemy.target)) camp.alarmedAt = villageTime;
   updateBreach(camp, group);
   if (alarmed(camp)) {
     callOut("tent");
