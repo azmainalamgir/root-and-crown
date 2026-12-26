@@ -2966,6 +2966,7 @@ function walkTo(fox, [x, y], dt) {
 }
 
 function workTargets(target) {
+  if (target.kind === "berries") return [[target.x, target.y]];
   if (target.footprint) {
     const bounds = footprintBounds(target, target.footprint);
     return [
@@ -3067,6 +3068,42 @@ function completedFarms() {
     .concat(constructionSites.filter(site => site.kind === "garden" && site.progress === 1));
 }
 
+// Berry bushes stand in pairs around the town hall and never run out. Villagers who picked their own job go there once there is
+// enough wood. The land places them, so they aren't saved. They block nothing. When something is built over one, the next
+// place on the list, a little farther out, gets a bush instead.
+const BERRY_BUSHES = 14, BERRY_RINGS = [[270, 430], [400, 560], [560, 700], [700, 840], [840, 980]], BERRY_PAIRS = 7, BERRY_TRIP = 3, PICK_SECONDS = 30; // about 4 food a minute each, a third of a farm
+const BERRY_SPOTS = [[-36, 1], [36, 1], [0, 19]]; // where the pickers stand
+const berryBushes = [];
+function growBerries() {
+  const fits = (x, y) => !inWater(x, y) && canStand(x, y, 45) && Math.hypot(x - clearing.x, y - clearing.y) > 235 &&
+    !allBridges.some(({ left, right, top, bottom }) => x > left - 70 && x < right + 70 && y > top - 60 && y < bottom + 60) &&
+    !settlements.some(camp => Math.hypot(camp.x - x, camp.y - y) < camp.radius + 300) && ![...landmarks, ...berryBushes].some(item => Math.hypot(item.x - x, item.y - y) < (item.radius ? 62 : 130));
+  for (let pair = 0; pair < BERRY_PAIRS * BERRY_RINGS.length; pair++) {
+    const [near, far] = BERRY_RINGS[Math.floor(pair / BERRY_PAIRS)];
+    for (let attempt = 0; attempt < 40; attempt++) {
+      const angle = (pair + chance(attempt, pair, 160)) / BERRY_PAIRS * Math.PI * 2, away = near + chance(attempt, pair, 161) * (far - near);
+      const x = townHall.x + Math.cos(angle) * away, y = townHall.y + 40 + Math.sin(angle) * away, lower = chance(attempt, pair, 162) * 36 - 18;
+      if (!fits(x, y) || !fits(x + 84, y + lower)) continue;
+      for (const [left, top] of [[x, y], [x + 84, y + lower]]) berryBushes.push({ kind: "berries", x: left, y: top, radius: 24 });
+      break;
+    }
+  }
+  for (const bush of berryBushes) bush.spots = BERRY_SPOTS.map(([x, y]) => ({ kind: "berries", bush, x: bush.x + x, y: bush.y + y }));
+}
+growBerries();
+let berryVersion = null, shownBerries = [];
+function openBerries() {
+  if (berryVersion !== terrainVersion) {
+    berryVersion = terrainVersion;
+    const sites = [...landmarks, ...constructionSites].filter(site => site.footprint).map(site => footprintBounds(site, site.footprint));
+    shownBerries = berryBushes.filter(bush => !sites.some(bounds => circleOverlaps(bounds, bush, 26))).slice(0, BERRY_BUSHES);
+    for (const bush of berryBushes) bush.hidden = !shownBerries.includes(bush);
+  }
+  return shownBerries;
+}
+const berrySpots = () => openBerries().flatMap(({ spots }) => spots).filter(isUntouched);
+const picksBerries = fox => fox.assignment === "food" && !fox.workplace;
+
 const finishedQuarries = () => constructionSites.filter(site => site.kind === "quarry" && site.progress === 1);
 // Each farm and quarry keeps one villager, so two never compete for the same harvest.
 const staffOf = site => workers.find(fox => fox.workplace === site);
@@ -3083,7 +3120,10 @@ function assignRecurringTask(fox, assignment = fox.assignment) {
   if (assignment !== "wood") {
     const site = claimWorkplace(fox, assignment === "food" ? completedFarms() : finishedQuarries());
     if (site) return !site.broken && !site.moved && isUntouched(site) && startNearestTask(fox, "work", [site]);
-    if (assignment === "food") return false;
+    if (assignment === "food") {
+      const away = ({ x, y }) => Math.hypot(x - fox.x, y - fox.y) + Math.hypot(x - townHall.x, y - townHall.y);
+      return startNearestTask(fox, "work", berrySpots().sort((a, b) => away(a) - away(b)));
+    }
   }
   return startNearestTask(fox, "extract", bestWild(fox, assignment));
 }
@@ -3154,7 +3194,7 @@ function noticeStoneGone() {
 }
 // Whether a job has anything to do for one more villager.
 function hasWork(job) {
-  if (job === "food") return completedFarms().some(farm => !staffOf(farm));
+  if (job === "food") return completedFarms().some(farm => !staffOf(farm)) || berrySpots().length > 0;
   if (job === "stone" && finishedQuarries().some(site => !staffOf(site))) return true;
   return wildInReach(job).some(item => !item.cancelled && item.blockedVersion !== terrainVersion && item.haul?.length !== Infinity) ||
     supplyPiles.some(pile => pile.resource === job);
@@ -3174,19 +3214,29 @@ const supplyLevel = job => (resources[job] + 40 * workers.filter(fox => fox.assi
 const SCARCE_WOOD = 150; // enough for a cottage or a quarry
 const FARMERS_ENOUGH = 3;
 const needsWoodcutter = (least, others = workers) => resources.wood < SCARCE_WOOD && (resources.food >= least || countOf("food") >= FARMERS_ENOUGH) && hasWork("wood") && !others.some(fox => fox.assignment === "wood");
+// Villagers who picked their own job chop only until the village can afford what comes next, with a little to spare. Then they
+// pick berries. Between WOOD_ENOUGH and the point where they stop, nobody changes jobs, so that they don't run back and forth.
+const WOOD_SPARE = 100, WOOD_ENOUGH = 1.2;
+const woodGoal = () => WOOD_SPARE + Math.max(400, cottage.cost.wood, nextStage()?.cost.wood ?? 0); // 400 for the King's dearest emblem
+// Even then only about half of the village chops, so that food keeps coming in while it saves for something big.
+const WOOD_SHARE = .5;
+const wantsWood = () => resources.wood < woodGoal() && countOf("wood") < WOOD_SHARE * workers.filter(fox => !isWarrior(fox)).length && hasWork("wood");
 function pickJob(fox) {
-  const open = ["food", "stone", "wood"].filter(job => hasWork(job) && !(fox.avoid?.job === job && villageTime < fox.avoid.until));
+  const open = ["food", "stone", "wood"].filter(job => (job === "wood" ? wantsWood() : hasWork(job)) && !(fox.avoid?.job === job && villageTime < fox.avoid.until));
   if (open.includes("wood") && needsWoodcutter(3 * TRAIN_COST.food)) return "wood";
-  if (open.includes("food") && resources.food < PLENTY.food) return "food";
+  if (open.includes("food") && resources.food < PLENTY.food && completedFarms().some(farm => !staffOf(farm))) return "food";
   if (open.includes("wood") && open.includes("stone")) {
     const spare = finishedQuarries().some(site => !staffOf(site));
     const stone = supplyLevel("stone"), wood = supplyLevel("wood");
     return resources.stone < PLENTY.stone && (stone < wood || spare && stone < 2 * wood) ? "stone" : "wood";
   }
-  return open.find(job => job !== "food") ?? open[0] ?? (fox.avoid && hasWork(fox.avoid.job) ? fox.avoid.job : null);
+  if (open.includes("wood")) return "wood";
+  if (open.includes("stone") && supplyLevel("stone") < PLENTY.stone * TOO_MUCH) return "stone";
+  return open.find(job => job !== "stone") ?? ["wood", "stone", "food"].filter(hasWork).sort((a, b) => supplyLevel(a) - supplyLevel(b))[0] ?? null; // nobody stands idle while there is anything to gather
 }
 function takeJob(fox, job) {
   const { avoid } = fox;
+  if (fox.assignment === job) assignWorker(fox, "idle"); // from the berries to a farm
   assignWorker(fox, job);
   Object.assign(fox, { auto: true, avoid });
 }
@@ -3214,7 +3264,7 @@ function updateJobs() {
     const job = pickJob(fox);
     if (!job) continue;
     takeJob(fox, job);
-    if (tutorial && !openingProgress.sawJobs && !openingProgress.twoWarriors && isVisible(fox)) floatEvent(fox.x, fox.y - 70, { food: "Off to farm", wood: "Off to chop", stone: "Off to mine" }[job], "#fff5d7", NEWS_SECONDS);
+    if (tutorial && !openingProgress.sawJobs && !openingProgress.twoWarriors && isVisible(fox)) floatEvent(fox.x, fox.y - 70, { food: fox.workplace ? "Off to farm" : "Off to pick berries", wood: "Off to chop", stone: "Off to mine" }[job], "#fff5d7", NEWS_SECONDS);
   }
   // At most one villager a second changes from a job they picked.
   const picked = workers.filter(fox => fox.auto && settled(fox));
@@ -3226,30 +3276,33 @@ function updateJobs() {
     return;
   }
   const on = job => picked.filter(fox => fox.assignment === job && !(fox.workplace && job === "stone"));
-  const gatherers = () => [...on("wood"), ...on("stone")];
+  const pickers = picked.filter(picksBerries), gatherers = () => [...on("wood"), ...on("stone")];
   const move = (list, job, { x, y } = townHall) => {
     const fox = list.filter(fox => !(fox.avoid?.job === job && villageTime < fox.avoid.until))
       .sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
     if (fox) takeJob(fox, job);
     return Boolean(fox);
   };
-  if (needsWoodcutter(3 * TRAIN_COST.food) && move(picked.filter(fox => fox.assignment === "food"), "wood")) return;
+  if (needsWoodcutter(3 * TRAIN_COST.food) && move(pickers.length ? pickers : on("food"), "wood")) return;
   const lastWoodcutter = fox => fox.assignment === "wood" && needsWoodcutter(TRAIN_COST.food, workers.filter(other => other !== fox));
   const farm = resources.food < PLENTY.food && completedFarms().find(farm => !staffOf(farm));
-  if (farm && move(gatherers().filter(fox => !lastWoodcutter(fox)), "food", farm)) return;
-  const stone = supplyLevel("stone"), wood = supplyLevel("wood"), chop = hasWork("wood");
+  if (farm && (move(pickers, "food", farm) || move(gatherers().filter(fox => !lastWoodcutter(fox)), "food", farm))) return;
+  const stone = supplyLevel("stone"), wood = supplyLevel("wood"), chop = wantsWood();
   const quarry = resources.stone < PLENTY.stone && stone < 2 * wood && finishedQuarries().find(site => !staffOf(site));
-  if (quarry && move(on("wood"), "stone", quarry)) return;
+  if (quarry && move([...on("wood"), ...pickers], "stone", quarry)) return;
+  if (chop && move(pickers, "wood")) return;
   if (resources.food > PLENTY.food * TOO_MUCH && chop && move(picked.filter(fox => fox.assignment === "food"), "wood")) return;
   if (chop && (resources.stone > PLENTY.stone * TOO_MUCH || stone > 2 * wood + 60) &&
       move(picked.filter(fox => fox.assignment === "stone"), "wood")) return;
   if (chop && stone > 2 * wood + 40 && move(on("stone"), "wood")) return;
-  if (resources.stone < PLENTY.stone && wood > 2 * stone + 40 && hasWork("stone")) move(on("wood"), "stone");
+  if (resources.stone < PLENTY.stone && wood > 2 * stone + 40 && hasWork("stone") && move([...on("wood"), ...pickers], "stone")) return;
+  if (berrySpots().length && (resources.wood > woodGoal() * WOOD_ENOUGH && move(on("wood"), "food") ||
+      !chop && resources.stone > PLENTY.stone * TOO_MUCH)) move(picked.filter(fox => fox.assignment === "stone"), "food");
 }
 // Everyone free for a new job or training, best choice first: those with least to put down, and farmers and builders last.
 function freeVillagers({ x, y } = townHall) {
   const bother = ({ assignment, workplace, load, pendingOrder, task, waitsAt }) =>
-    waitsAt !== undefined ? 3 : task?.type === "build" || pendingOrder?.type === "build" ? 6 : assignment === "food" ? 5 : pendingOrder || task?.type === "extract" && task.target.queued ? 4
+    waitsAt !== undefined ? 3 : task?.type === "build" || pendingOrder?.type === "build" ? 6 : assignment === "food" && workplace ? 5 : pendingOrder || task?.type === "extract" && task.target.queued ? 4
     : load ? 3 : workplace ? 2 : assignment !== "idle" || task && task.type !== "leave" ? 1 : 0;
   return workers.filter(isFree).sort((a, b) => bother(a) - bother(b) || Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y));
 }
@@ -3281,7 +3334,7 @@ function dispatchWorkOrders(targets, type) {
     });
     // Villagers without a job go first, then those free to change, unless they are much farther away.
     const away = fox => Math.hypot(fox.x - target.x, fox.y - target.y);
-    const effort = new Map(available.map(fox => [fox, away(fox) + (fox.assignment === "idle" ? 0 : fox.assignment === "food" ? 600 : fox.auto ? 200 : 400)]));
+    const effort = new Map(available.map(fox => [fox, away(fox) + (fox.assignment === "idle" ? 0 : fox.assignment === "food" && fox.workplace ? 600 : fox.auto ? 200 : 400)]));
     available.sort((a, b) => effort.get(a) - effort.get(b));
     // Someone close by who is about to finish a tree beats a walk from another settlement.
     if (available.length && away(available[0]) > 900 && workers.some(fox => fox.task?.type === "extract" && fox.task.readyAt !== null &&
@@ -3435,6 +3488,10 @@ function updateWorkerTask(fox, dt) {
       villageStatus.textContent = task.target.kind === "tree" ? "Tree chopped" : "Rock mined";
     }
     releaseTask(fox);
+  } else if (task.target.kind === "berries") {
+    fox.facing = Math.sign(task.target.bush.x - fox.x) || 1;
+    task.readyAt ??= villageTime + PICK_SECONDS / rulerBoost("gathering");
+    if (villageTime >= task.readyAt) startDelivery(fox, "food", BERRY_TRIP);
   } else if (villageTime >= (task.target.nextHarvestAt ?? 0)) {
     const { resource, interval } = task.target.production;
     task.target.nextHarvestAt = villageTime + interval / rulerBoost("gathering");
@@ -3504,7 +3561,7 @@ function updateWorkers(dt) {
       continue;
     }
     // Villagers without a job, and gatherers who picked their own, bring in supplies of any kind.
-    const haulsAll = isFree(fox) && fox.assignment !== "food" && !fox.workplace;
+    const haulsAll = isFree(fox) && !fox.workplace;
     const piles = supplyPiles.filter(pile => pile.amount > pile.reserved &&
       pile.blockedVersion !== terrainVersion && (haulsAll || fox.assignment === pile.resource) && !leftToOthers(fox, pile));
     piles.sort((a, b) => Math.hypot(a.x - fox.x, a.y - fox.y) - Math.hypot(b.x - fox.x, b.y - fox.y));
@@ -7971,7 +8028,7 @@ const assignmentNames = { wood: "Wood", stone: "Stone", food: "Food", idle: "Idl
 function noWorkReason(fox) {
   if (villageTime - (fox.stuckSince ?? villageTime) < 1.5) return "Looking for work";
   if (fox.assignment === "stone") return "No rocks in reach";
-  if (fox.assignment === "food" && !fox.workplace) return "No free farm";
+  if (fox.assignment === "food" && !fox.workplace) return "No free farm or berries";
   return "No work in reach";
 }
 
@@ -7994,7 +8051,7 @@ function workerActivity(fox) {
       return "Delivering " + fox.load.amount + " " + fox.load.resource + next;
     }
     case "leave": return "Returning to the town hall";
-    default: return "Gathering " + fox.assignment;
+    default: return task.target.kind === "berries" ? "Picking berries" : "Gathering " + fox.assignment;
   }
 }
 
@@ -8018,7 +8075,7 @@ function refreshStaffing() {
 // Explain a job that has no work instead of sending a fox to stand around.
 function canAssign(job) {
   if (job === "idle" || hasWork(job)) return true;
-  showNotice(job === "food" ? "Every farm has a villager. Build another."
+  showNotice(job === "food" ? "Every farm and berry bush is taken. Build another farm."
     : job === "wood" ? "No trees in reach. Build a lumber camp."
     : "No rocks in reach. Build a quarry.");
   return false;
@@ -8455,6 +8512,18 @@ function drawTree(paint, [leaf, light, lightest] = ["#56a34d", "#6cb851", "#82bf
   smoothFill(paint, light, "M-23 -43 C-27 -54 -20 -63 -11 -64 C-4 -70 9 -69 13 -62 C8 -60 6 -53 -2 -52 C-10 -53 -13 -44 -23 -43 Z");
   smoothFill(paint, lightest, "M10 -57 C11 -61 14 -63 17 -61 C20 -59 19 -55 16 -54 C13 -53 9 -54 10 -57 Z " +
     "M-18 -34 C-17 -38 -11 -39 -9 -36 C-8 -33 -12 -31 -15 -31 C-17 -31 -19 -32 -18 -34 Z M15 -38 C16 -41 20 -41 21 -39 C21 -36 18 -35 16 -36 C15 -36 14 -37 15 -38 Z");
+}
+
+// A low, round bush with ripe berries, much smaller than a tree and without a trunk.
+function drawBerryBush(paint) {
+  ellipse(paint, 0, 3, 31, 8, groundShade);
+  smoothOutlined(paint, "#3f8a50", "M-28 -7 C-34 -18 -27 -29 -17 -29 C-13 -39 9 -41 14 -31 C26 -32 33 -19 28 -8 C27 4 13 5 6 3 C-2 7 -12 6 -15 3 C-22 4 -28 0 -28 -7 Z", 2.8);
+  smoothFill(paint, "#5aa55f", "M-24 -16 C-24 -24 -17 -26 -13 -25 C-10 -34 5 -35 10 -28 C6 -27 3 -22 -2 -23 C-8 -24 -12 -15 -24 -16 Z");
+  for (const [x, y] of [[-18, -10], [-9, -18], [-6, -4], [3, -12], [9, -23], [13, -5], [21, -15]]) {
+    ellipse(paint, x, y, 4.6, 4.6, ink);
+    ellipse(paint, x, y, 3.3, 3.3, "#d8415f");
+    ellipse(paint, x - 1, y - 1.2, 1, 1, "#ffc2cb");
+  }
 }
 
 // Broken stone keeps its angles and facets, with only the sharpest corners taken off. The outline keeps its thickness
@@ -9904,6 +9973,7 @@ function paintScenery(paint, item) {
     case "hall": if (item.grown) drawVillageHall(paint, item.grown > 1); else drawBuilding(paint, "hall"); break;
     case "outpost": drawOutpost(paint); break;
     case "cottage": drawBuilding(paint, "cottage"); break;
+    case "berries": drawBerryBush(paint); break;
     case "garden": drawGarden(paint); break;
     case "tower": drawTower(paint); break;
     case "mill": drawLumberCamp(paint); break;
@@ -10039,7 +10109,7 @@ function drawResourceHighlight(paint, kind, x, y, size = 1) {
   paint.drawImage(outline, x - 104 * size, y - 152 * size, 208 * size, 184 * size);
   paint.restore();
 }
-const scenery = landmarks.map(item => item.kind === "rock" ? item : ({ ...item, source: item, ...getScenerySprite(item) }));
+const scenery = [...landmarks, ...berryBushes].map(item => item.kind === "rock" ? item : ({ ...item, source: item, ...getScenerySprite(item) }));
 const sceneryIndex = makeIndex(scenery);
 const previewSprites = new Map();
 
@@ -10371,7 +10441,8 @@ function draw(now = 0) {
   if (campFade) needsDraw = true; else fadingCamp.items = [];
   for (let i = leaving.length - 1; i >= 0; i--) if (villageTime >= leaving[i].started + leaving[i].seconds) leaving.splice(i, 1);
   if (leaving.length) needsDraw = true;
-  const visible = [...inView(sceneryIndex), ...fadingCamp.items, ...leaving, ...animals.filter(unit => !isAboard(unit)), ...prey.filter(animal => animal.placed && !animal.backAt && isVisible(animal)),
+  openBerries(); // hides the bushes with something built over them
+  const visible = [...inView(sceneryIndex).filter(item => !item.source?.hidden), ...fadingCamp.items, ...leaving, ...animals.filter(unit => !isAboard(unit)), ...prey.filter(animal => animal.placed && !animal.backAt && isVisible(animal)),
     ...vessels.filter(vessel => !passing.includes(vessel)), ...litBases().map(({ kind, fire }) => ({ kind: "campfire", small: kind === "outpost", x: fire.x, y: fire.y })), ...restFires().map(({ x, y }) => ({ kind: "campfire", small: true, x, y })), ...campFires(), ...activeEnemies(), ...eventFolk()].filter(isVisible)
     .sort((a, b) => inTheAir(a) - inTheAir(b) || a.y - b.y);
   for (const item of visible) {
@@ -12064,7 +12135,7 @@ function paintVictoryScene() {
     return { kind, assignment, x: x + across, y: y + down, facing: across < 0 ? 1 : -1, step: 0 };
   });
   const cast = [{ kind: king.kind, x, y, facing: 1, step: 0 }, ...squad];
-  const props = sceneryIndex.within(left - KEEP_REACH, above - KEEP_REACH, right + KEEP_REACH, below + KEEP_REACH);
+  const props = sceneryIndex.within(left - KEEP_REACH, above - KEEP_REACH, right + KEEP_REACH, below + KEEP_REACH).filter(item => !item.source?.hidden);
   for (const item of [...props, ...cast].sort((a, b) => a.y - b.y)) {
     const source = item.source ?? item, size = item.size || 1;
     paint.save();
