@@ -4328,14 +4328,15 @@ function beastLeg(paint, x, y, height, width, color, claws = false) {
 }
 function drawBoar(paint, boar) {
   paint.save(); paint.scale((boar.facing || 1) * BOAR_SCALE, BOAR_SCALE);
-  const stride = Math.sin(boar.step || 0) * 4;
+  // At a gallop the front pair of legs and the back pair each move together, and reach much farther.
+  const stride = Math.sin(boar.step || 0) * (boar.gallops ? 10 : 4), far = boar.gallops ? -.75 : 1;
   const bite = boar.biteUntil > villageTime ? 6 * Math.sin(Math.PI * (boar.biteUntil-villageTime)/.272) : 0;
   const windup = windupProgress(boar);
   const coat = boar.hurtUntil > villageTime ? "#e3b298" : boar.coat ?? "#9b704b", dark = boar.mane ?? "#624735", hoof = "#513b2c";
   const tail = "M-28 -20 C-34 -22 -36 -26 -35 -30";
   smoothLine(paint, ink, 6, tail); smoothLine(paint, dark, 2.6, tail);
-  beastLeg(paint, -14 - stride, 0, 13, 7.5, hoof);
-  beastLeg(paint, 14 + stride, 0, 13, 7.5, hoof);
+  beastLeg(paint, -14 - stride * far, 0, 13, 7.5, hoof);
+  beastLeg(paint, 14 + stride * far, 0, 13, 7.5, hoof);
   smoothOutlined(paint, coat, "M-32 -19 C-33 -31 -24 -36 -12 -36.5 C0 -38 14 -37 20 -28 C25 -18 18 -8 4 -6.5 C-10 -5 -30 -5 -32 -19 Z", 2);
   beastLeg(paint, -21 + stride, 0, 14, 8.6, dark);
   beastLeg(paint, 9 - stride, 0, 14, 8.6, dark);
@@ -5950,7 +5951,14 @@ function updateHop(fox, engaged, dt, hops = true) {
   fox.hopPhase = (fox.hopPhase || 0) + dt * 14;
   needsDraw = true;
 }
+// The practice fights give each fighter a `pose` instead of one short lunge for all: `pull` draws the arm back and `hit` drives it
+// forward, both from 0 to 1. `ready` and `turn` swing a blade from behind the shoulder (-1) through the target (0) and past it.
+// `tilt` points the weapon up or down the screen, at whoever is struck.
 function warriorMotion(fox) {
+  if (fox.pose) {
+    const motion = knockOffset(fox), { pull, hit, lunge = 6 } = fox.pose, along = hit * lunge - pull * 3;
+    return { x: motion.x + fox.aim.x * along, y: motion.y + fox.aim.y * along, lift: 0, squash: 0 };
+  }
   const motion = knockOffset(fox), hop = Math.abs(Math.sin(fox.hopPhase || 0)), height = fox.hopHeight || 0;
   motion.lift = height * hop;
   motion.squash = .012 * height * (1 - 2 * hop); // wide on landing, tall in the air
@@ -9434,14 +9442,18 @@ function drawShieldMark(paint, tool) {
   if (tool === 3) smoothLine(paint, "#dfe6e8", 2.4, "M-7 -24.6 L-7 -12 M-12 -20 L-2 -20");
   if (tool === 4) smoothFill(paint, GOLD, "M-11.6 -15.4 L-12 -22 L-9.2 -19.6 L-7 -23.6 L-4.8 -19.6 L-2 -22 L-2.4 -15.4 Z");
 }
+// How far a blade is turned in a pose, when it points at the target `level` radians from where it rests.
+const bladeTurn = ({ ready, turn, tilt }, level) => ready * (level + tilt + turn * (turn < 0 ? 2.1 : 1.3));
 // Rats jab with a fork, raccoons swing a club from the side, and badgers bring a great axe down from overhead.
 function drawCampWeapon(paint, animal) {
   const tool = animal.gear.weapon.tool, metal = SWORD_COLORS[tool], shade = SWORD_SHADES[tool];
   const swing = animal.attackUntil > villageTime ? 1 - (animal.attackUntil - villageTime) / SWING_SECONDS : 0;
-  const strike = Math.sin(Math.PI * swing ** .6), pull = animal.windup ? windupProgress(animal) : 0;
+  const { pose } = animal;
+  const strike = pose ? pose.hit : Math.sin(Math.PI * swing ** .6), pull = pose ? pose.pull : animal.windup ? windupProgress(animal) : 0;
   paint.save();
   if (animal.kind === "rat") {
-    paint.translate(9 + strike * 12 - pull * 9, -15);
+    if (pose) { paint.translate(9, -15); paint.rotate(pose.tilt * pose.ready); paint.translate(strike * 15 - pull * 9, 0); }
+    else paint.translate(9 + strike * 12 - pull * 9, -15);
     paint.rotate(1.32);
     drawLayer(paint, `rat fork ${tool}`, BODY_BOX, paint => {
       smoothLine(paint, ink, 5.4, "M0 17 L0 -19"); smoothLine(paint, "#a5713f", 2.4, "M0 17 L0 -19");
@@ -9450,14 +9462,14 @@ function drawCampWeapon(paint, animal) {
     });
   } else if (animal.kind === "raccoon") {
     paint.translate(11, -14);
-    paint.rotate(.85 - pull * 1.8 + strike * 1.05);
+    paint.rotate(pose ? .85 + bladeTurn(pose, .7) : .85 - pull * 1.8 + strike * 1.05);
     drawLayer(paint, `raccoon club ${tool}`, BODY_BOX, paint => {
       smoothOutlined(paint, "#a5713f", "M-2.4 6 L-2.6 -8 C-6 -16 -7 -26 -3 -30 C0 -32 5 -31 6.4 -27 C8 -20 5 -13 2.6 -8 L2.4 6 Z", 2);
       for (const [x, y] of [[-6, -23], [7.4, -20], [6, -28.6], [-4.4, -30]]) { ellipse(paint, x, y, 3, 3, ink); ellipse(paint, x, y, 1.7, 1.7, metal); }
     });
   } else {
     paint.translate(13, -13);
-    paint.rotate(.62 - pull * 1.45 + strike * 1);
+    paint.rotate(pose ? .62 + bladeTurn(pose, .8) : .62 - pull * 1.45 + strike * 1);
     drawLayer(paint, `badger axe ${tool}`, BODY_BOX, paint => {
       smoothLine(paint, ink, 6.4, "M0 14 L0 -34"); smoothLine(paint, "#7d5230", 3, "M0 14 L0 -34");
       smoothOutlined(paint, metal, "M-2 -35 C6 -37 13 -41 17 -44 C21 -36 21 -25 16 -17 C12 -21 6 -23.4 -2 -24 Z", 2.1);
@@ -9469,13 +9481,14 @@ function drawCampWeapon(paint, animal) {
 }
 // A slinger's stone goes round and round before it flies, with more stones in a pouch at the belt.
 function drawSling(paint, animal) {
-  const swing = animal.attackUntil > villageTime ? Math.sin(Math.PI * (animal.attackUntil - villageTime) / SWING_SECONDS) : 0;
+  const { pose } = animal;
+  const swing = pose ? pose.hit : animal.attackUntil > villageTime ? Math.sin(Math.PI * (animal.attackUntil - villageTime) / SWING_SECONDS) : 0;
   smoothOutlined(paint, "#b98a54", "M-13 -15 C-13 -18 -4 -18 -4 -15 C-3 -9 -5 -6 -8.5 -6 C-12 -6 -14 -9 -13 -15 Z", 1.8);
   for (const [x, y] of [[-10.6, -17], [-6.4, -17.4]]) { ellipse(paint, x, y, 3.2, 2.9, ink); ellipse(paint, x, y, 1.9, 1.7, "#b9bfbd"); }
   const hand = [15 + swing * 5, -23 + swing * 3];
   smoothLine(paint, ink, 7, `M9 -18 L${hand[0]} ${hand[1]}`);
   smoothLine(paint, "#8a7769", 3.4, `M9 -18 L${hand[0]} ${hand[1]}`);
-  const turn = swing ? .3 : animal.windup ? -2.2 + windupProgress(animal) * Math.PI * 2 : 1.35;
+  const turn = swing ? .3 + (pose?.tilt ?? 0) : pose ? 1.35 + pose.pull * Math.PI * 4 : animal.windup ? -2.2 + windupProgress(animal) * Math.PI * 2 : 1.35;
   const x = hand[0] + Math.cos(turn) * 15, y = hand[1] + Math.sin(turn) * 15;
   smoothLine(paint, ink, 3.6, `M${hand[0]} ${hand[1]} L${x} ${y}`);
   smoothLine(paint, "#e3bc7a", 1.5, `M${hand[0]} ${hand[1]} L${x} ${y}`);
@@ -9497,7 +9510,7 @@ function drawRopeCoil(paint) {
 }
 // A broad plank shield with an iron rim, held out in front.
 function drawTallShield(paint, animal) {
-  const push = animal.attackUntil > villageTime ? Math.sin(Math.PI * (animal.attackUntil - villageTime) / SWING_SECONDS) * 3 : 0;
+  const push = animal.pose ? animal.pose.hit * 9 - animal.pose.pull * 5 : animal.attackUntil > villageTime ? Math.sin(Math.PI * (animal.attackUntil - villageTime) / SWING_SECONDS) * 3 : 0;
   paint.save();
   paint.translate(push, 0);
   drawLayer(paint, "tall shield", BODY_BOX, paint => {
@@ -9555,7 +9568,22 @@ function drawScarf(paint, armor) {
 }
 // Their long spear levels toward the enemy as it thrusts.
 function drawHeldSpear(paint, animal) {
-  const { tool } = (animal.gear ?? upgrades.spearman).weapon;
+  const { tool } = (animal.gear ?? upgrades.spearman).weapon, { pose } = animal;
+  if (pose) { // drawn far back, then the whole length of it straight at the target
+    const along = pose.hit * 24 - pose.pull * 13;
+    paint.save();
+    paint.translate(9, -16);
+    paint.rotate(pose.tilt * pose.ready);
+    paint.save();
+    paint.translate(along, 0);
+    paint.rotate(.32 + 1.25 * pose.ready);
+    drawLayer(paint, "spear " + tool, SPEAR_BOX, paint => drawSpear(paint, tool));
+    paint.restore();
+    paint.translate(along * .6, 0);
+    drawLayer(paint, "paw", PAW_BOX, paint => { ellipse(paint, 0, 0, 4.6, 4.4, ink); ellipse(paint, 0, 0, 2.8, 2.6, "#e9843f"); });
+    paint.restore();
+    return;
+  }
   const swing = animal.attackUntil > villageTime ? 1 - (animal.attackUntil - villageTime) / SWING_SECONDS : 0, thrust = Math.sin(Math.PI * swing ** .6);
   paint.save();
   paint.translate(9 + thrust * 14, -16);
@@ -9679,7 +9707,8 @@ function drawAnimal(paint, animal) {
   else if (settler && animal.assignment === "swordsman" && animal.role !== "shieldbearer") drawCampWeapon(paint, animal);
   else if (animal.assignment === "swordsman") {
     paint.save();
-    if (animal.attackUntil > villageTime) {
+    const { pose } = animal;
+    if (!pose && animal.attackUntil > villageTime) {
       const lunge=Math.sin(Math.PI*(animal.attackUntil-villageTime)/SWING_SECONDS);
       paint.translate(7*lunge,-2*lunge); paint.rotate(-.4*lunge);
     } else if (animal.windup) {
@@ -9687,9 +9716,9 @@ function drawAnimal(paint, animal) {
       paint.translate(-5*pull, 0); paint.rotate(-.22*pull);
     }
     const { weapon: sword, armor: shield } = animal.gear ?? upgrades.swordsman;
-    drawLayer(paint, `arms ${settler ? animal.kind : ""} ${animal.role} ${sword.tool} ${shield.tool}`, BODY_BOX, paint => {
+    drawLayer(paint, `arms ${settler ? animal.kind : ""} ${animal.role} ${sword.tool} ${shield.tool} ${Boolean(pose)}`, BODY_BOX, paint => {
       block(paint, -13, -26, 25, 20, 5, settler?.tunic ?? "#a64d37");
-      drawSword(paint, sword);
+      if (!pose) drawSword(paint, sword);
       if (!["shieldbearer", "trapper"].includes(animal.role)) {
         paint.save();
         if (!settler) {
@@ -9701,12 +9730,18 @@ function drawAnimal(paint, animal) {
         paint.restore();
       }
     });
+    if (pose) {
+      paint.translate(12, -15); paint.rotate(bladeTurn(pose, .57)); paint.translate(-12, 15);
+      drawLayer(paint, "sword " + sword.tool, BODY_BOX, paint => drawSword(paint, sword));
+    }
     paint.restore();
     if (animal.role === "shieldbearer") drawTallShield(paint, animal);
   } else if (animal.assignment === "archer") {
     paint.save();
-    const draw = animal.attackUntil > villageTime ? Math.sin(Math.PI*(animal.attackUntil-villageTime)/SWING_SECONDS) : 0;
-    paint.translate(-3*draw, 0);
+    const { pose } = animal;
+    const draw = pose ? pose.pull * 1.7 : animal.attackUntil > villageTime ? Math.sin(Math.PI*(animal.attackUntil-villageTime)/SWING_SECONDS) : 0;
+    if (pose) { paint.translate(6, -19); paint.rotate(pose.tilt * pose.ready); paint.translate(-6 + pose.hit * 2, 19); }
+    else paint.translate(-3*draw, 0);
     const { weapon: bow, armor: jerkin } = animal.gear ?? upgrades.archer;
     const tip = settler ? 0 : bow.tool * 1.6; // a better bow is a longer one, and the last two curl at the tips
     const string = paint => line(paint, "#f3dfaa", 1.5, [[13,-28-tip],[11-5*draw,-19],[13,-9+tip]]);

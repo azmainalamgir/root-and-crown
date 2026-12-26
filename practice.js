@@ -3,19 +3,19 @@
 (() => {
   const SQUAD = 12, SAVE = "root-and-crown-practice", SPEED = 208;
   const TROOPS = {
-    swordsman: { name: "Swordsmen", one: "swordsman", job: "Hold the line. Hit three at once.", color: "#e3b83e" },
-    spearman: { name: "Spearmen", one: "spearman", job: "Stop a charge. Reach over the front row.", color: "#6fa6c6" },
-    archer: { name: "Archers", one: "archer", job: "Shoot from the back. Shields stop arrows.", color: "#86b567" },
-    cavalry: { name: "Cavalry", one: "rider", job: "Ride around to the back. Weak in a crowd.", color: "#c987a8" },
+    swordsman: { name: "Swordsmen", one: "swordsman", job: "Tough. Each swing hits up to three. Best against rats.", color: "#e3b83e" },
+    spearman: { name: "Spearmen", one: "spearman", job: "Stop charges and reach past a friend. Best against chargers.", color: "#6fa6c6" },
+    archer: { name: "Archers", one: "archer", job: "Shoot from afar. Best against axes, poor against shields.", color: "#86b567" },
+    cavalry: { name: "Cavalry", one: "rider", job: "Gallop around to slingers and archers, strike and ride out.", color: "#c987a8" },
   };
   const FOES = {
-    rat: { name: "rats", job: "Come from all sides", look: { kind: "rat" } },
-    ratSlinger: { name: "slingers", job: "Throw over your front row", look: { kind: "rat", role: "slinger" } },
-    charger: { name: "chargers", job: "Run through your line at whoever is behind it", look: { kind: "raccoon" } },
-    slinger: { name: "slingers", job: "Throw over your front row", look: { kind: "raccoon", role: "slinger" } },
-    shield: { name: "shield bearers", job: "Stop arrows from the front", look: { kind: "badger", role: "shieldbearer" } },
-    axe: { name: "axes", job: "Slow. Break shields and hit several at once", look: { kind: "badger" } },
-    bowman: { name: "archers", job: "Shoot farther than yours", look: { kind: "badger", role: "archer" } },
+    rat: { name: "rats", job: "Many and weak", look: { kind: "rat" } },
+    ratSlinger: { name: "slingers", job: "Throw stones, and are easy to beat up close", look: { kind: "rat", role: "slinger" } },
+    charger: { name: "chargers", job: "Run at someone and knock others aside", look: { kind: "raccoon" } },
+    slinger: { name: "slingers", job: "Throw stones, and are easy to beat up close", look: { kind: "raccoon", role: "slinger" } },
+    shield: { name: "shield bearers", job: "Tough. Arrows do little from the front", look: { kind: "badger", role: "shieldbearer" } },
+    axe: { name: "axes", job: "Slow, but hit hard, swordsmen most of all", look: { kind: "badger" } },
+    bowman: { name: "archers", job: "Stand behind the shields", look: { kind: "badger", role: "archer" } },
   };
   const CAMPS = { rats: "Rat swarm", raccoons: "Raccoon charge", badgers: "Badger wall" };
   const LEVELS = { rat: 1, raccoon: 2, badger: 3 };
@@ -49,22 +49,57 @@
   const pad = $(".practice-pad"), pick = $(".practice-pick"), result = $(".practice-result"), hint = $(".practice-hint"), topBar = $(".practice-top"), orders = $(".practice-orders");
   $(".practice-field").append(canvas);
 
+  // Where an arm and its weapon are at this moment of a blow. The rules land it at `lands`, and so does the picture.
+  function poseOf({ act, stats }) {
+    if (!act) return null;
+    const { started, lands, ends } = act, before = (villageTime - started) / Math.max(.01, lands - started), after = clamp((villageTime - lands) / (ends - lands), 0, 1);
+    const x = Math.cos(act.angle), y = Math.sin(act.angle), tilt = clamp(Math.atan2(y, Math.abs(x)), -1.25, 1.25), ease = part => part * part * (3 - 2 * part);
+    if (stats.shoots) return before < 1 ? { pull: ease(clamp(before * 1.15, 0, 1)), hit: 0, ready: ease(clamp(before * 3, 0, 1)), turn: 0, tilt, lunge: 0 }
+      : { pull: 0, hit: 1 - after, ready: 1 - ease(after), turn: 0, tilt, lunge: -3 };
+    if (before < .62) { const back = ease(clamp(before / .5, 0, 1)); return { pull: back, hit: 0, ready: back, turn: -1, tilt }; }
+    if (before < 1) { const go = (before - .62) / .38; return { pull: 1 - go, hit: go, ready: 1, turn: go - 1, tilt }; }
+    const rest = ease(clamp((after - .35) / .65, 0, 1));
+    return { pull: 0, hit: 1 - rest, ready: 1 - rest, turn: Math.min(1, after / .35), tilt };
+  }
+  // The path of a blade through the air, for blows that hit several.
+  function drawSweep(unit) {
+    const { act, stats } = unit, since = act ? villageTime - act.lands : -1;
+    if (!act || !stats.clips || since < -.05 || since > .16) return;
+    const share = (since + .05) / .21, flip = Math.cos(act.angle) < 0 ? -1 : 1, reach = stats.reach * (unit.type === "axe" ? 1.15 : 1.1);
+    ctx.save();
+    ctx.translate(unit.x, unit.y - 14); ctx.rotate(act.angle); ctx.scale(1, flip);
+    ctx.globalAlpha = (1 - share) * .8;
+    ctx.strokeStyle = unit.side === "squad" ? "#fffbe6" : "#ffb59c"; ctx.lineWidth = 8 * (1 - share * .5); ctx.lineCap = "round";
+    ctx.beginPath(); ctx.arc(0, 0, reach, -1.25, -1.25 + 2.5 * Math.min(1, share * 1.8)); ctx.stroke();
+    ctx.restore();
+  }
   function drawRider(paint, unit) {
+    const { pose, gallop = 0, step } = unit, phase = step * .28;
+    // The boar bounds: front up, then back up, with all four feet off the ground in between.
+    const bound = Math.max(0, Math.sin(phase * 2)) * 7 * gallop, rock = Math.sin(phase * 2 + .8) * .12 * gallop;
+    paint.save();
+    paint.translate(0, -bound);
+    paint.rotate((rock - (pose ? pose.hit * .06 : 0)) * unit.facing);
     paint.save();
     paint.scale(.66, .66);
-    drawBoar(paint, { facing: unit.facing, step: unit.step * 1.1, coat: "#8d6a4e", mane: "#54402f", biteUntil: 0, hurtUntil: 0 });
+    drawBoar(paint, { facing: unit.facing, step: gallop > .3 ? phase * 2 : step * 1.1, gallops: gallop > .3, coat: "#8d6a4e", mane: "#54402f", biteUntil: 0, hurtUntil: 0 });
     paint.restore();
-    const lean = unit.attackUntil > villageTime ? Math.sin(Math.PI * (unit.attackUntil - villageTime) / .22) : 0;
-    paint.save();
-    paint.translate(-3 * unit.facing + lean * 5 * unit.facing, -25);
+    const hit = pose?.hit ?? 0, pull = pose?.pull ?? 0;
+    paint.translate((-3 + hit * 5 - pull * 3 + gallop * 3) * unit.facing, -25 - bound * .25);
+    paint.rotate(gallop * .13 * unit.facing); // the rider leans into it
     paint.scale(.86, .86);
-    drawAnimal(paint, { ...unit, step: 0, knock: null });
-    // A short lance, held level.
+    drawAnimal(paint, { ...unit, step: 0, knock: null, pose: null });
+    // The lance is carried upright and comes down for the charge.
     paint.scale(unit.facing, 1);
-    smoothLine(paint, ink, 5.4, `M-8 -12 L${34 + lean * 12} -17`);
-    smoothLine(paint, "#b98352", 2.4, `M-8 -12 L${34 + lean * 12} -17`);
-    smoothOutlined(paint, "#dfe6e8", `M${33 + lean * 12} -21 L${45 + lean * 12} -18.4 L${33 + lean * 12} -13 Z`, 1.6);
-    ellipse(paint, 11, -15, 4.4, 4.2, ink); ellipse(paint, 11, -15, 2.7, 2.5, "#e9843f");
+    const low = Math.max(gallop, pose?.ready ?? 0), along = hit * 16 - pull * 9;
+    paint.translate(11, -15);
+    paint.rotate(-1.05 * (1 - low) + (pose ? pose.tilt * .8 * pose.ready : (unit.aimTilt ?? 0) * .8 * gallop));
+    paint.translate(along, 0);
+    smoothLine(paint, ink, 5.4, "M-20 0 L31 0");
+    smoothLine(paint, "#b98352", 2.4, "M-20 0 L31 0");
+    smoothOutlined(paint, "#dfe6e8", "M29 -4.4 L43 0 L29 4.4 Z", 1.6);
+    paint.translate(-along * .5, 0);
+    ellipse(paint, 0, 0, 4.4, 4.2, ink); ellipse(paint, 0, 0, 2.7, 2.5, "#e9843f");
     paint.restore();
   }
   const drawFoe = (paint, unit) => drawSettler(paint, { level: LEVELS[unit.kind], step: 0, facing: 1, hp: 1, maxHp: 1, ...unit });
@@ -136,11 +171,11 @@
     go.textContent = full ? "Fight" : `Pick ${SQUAD - total()} more`;
   }
 
-  let battle = null, fading = [], says = [], endedAt = 0, seen = "";
+  let battle = null, fading = [], says = [], puffs = [], endedAt = 0, seen = "";
   const view = { x: 0, y: 0, width: 1, height: 1, zoom: 1 };
   function startFight() {
     battle = Battle.create(mix, campName, Math.floor(Math.random() * 1e9));
-    fading = []; says = []; endedAt = 0; seen = "";
+    fading = []; says = []; puffs = []; endedAt = 0; seen = "";
     pick.hidden = result.hidden = true;
     topBar.hidden = hint.hidden = orders.hidden = false;
     $("[data-do=order]").textContent = "Retreat";
@@ -156,13 +191,13 @@
     if (!worst) return "Nobody fell. That squad suits this camp.";
     if (outcome === "won" && Battle.JOBS.reduce((sum, job) => sum + tally[job].fell, 0) < 5) return "That squad suits this camp.";
     const tips = {
-      rat: has("swordsman") < 6 ? "The rats got around your line. More swordsmen would hit several with each swing." : "The rats wore you down while the slingers threw. Someone has to reach the slingers.",
-      ratSlinger: "The slingers threw over your front row. Archers or cavalry can reach them.",
-      charger: has("spearman") < 4 ? "Charges broke through your line. Spearmen stop them." : "Your spears stopped charges, but there were too many left. Hit chargers while they rest.",
-      slinger: "The slingers stood safely at the back. Cavalry can ride around to them.",
-      shield: "Your squad wore itself out on the shields. Strike them from behind.",
-      axe: has("archer") + has("cavalry") < 5 ? "The axes hit everyone standing close together. Get them from afar or from behind." : "The axes reached your line. A few fighters in front keep them away from your archers.",
-      bowman: has("cavalry") < 2 ? "Their archers shot from behind the wall. Cavalry can ride around to them." : "Their archers did the most harm. Swordsmen in front catch arrows.",
+      rat: has("swordsman") + has("cavalry") < 6 ? "The rats wore you down. More swordsmen would hit several with each swing." : "It was close. A few more swordsmen would help against so many.",
+      ratSlinger: "The slingers did the most harm. Cavalry gets to them first.",
+      charger: has("spearman") < 5 ? "Chargers did the most harm. Spearmen stop them and hit them hardest." : "Your spears did their part. A few swordsmen beside them would take more of the blows.",
+      slinger: "The slingers did the most harm. Cavalry gets to them first.",
+      shield: "Your squad wore itself out on the shields. Swordsmen or cavalry get past them sooner.",
+      axe: has("archer") < 5 ? "The axes did the most harm. Archers hurt them most, before they arrive." : "The axes reached your archers. A few fighters in front would keep them busy.",
+      bowman: has("cavalry") < 3 ? "Their archers did the most harm. Cavalry can ride around to them." : "Their archers did the most harm. Swordsmen in front take arrows better.",
     };
     return (outcome === "won" ? "To lose fewer: " : "") + tips[worst];
   }
@@ -267,12 +302,15 @@
     ctx.translate(unit.x, unit.y);
     ctx.scale(.86, .86); // a little smaller than in the village, so that the rows stay apart on a phone
     if (unit === battle.king) { ellipse(ctx, 0, 2, 23, 9, "#ffe28d"); drawAnimal(ctx, unit); ctx.restore(); return; }
-    const ours = unit.side === "squad", { x, y } = knockOffset(unit);
-    if (ours) ellipse(ctx, 0, 2, unit.type === "cavalry" ? 27 : 18, unit.type === "cavalry" ? 9 : 7, TROOPS[unit.type].color);
-    if (ours) {
-      ctx.translate(x, y);
-      if (unit.type === "cavalry") drawRider(ctx, unit); else drawAnimal(ctx, { ...unit, knock: null, gear: TIER });
-    } else drawFoe(ctx, unit);
+    const ours = unit.side === "squad", { x, y } = knockOffset(unit), pose = poseOf(unit), rides = unit.type === "cavalry";
+    // Yours stand on their troop's color with a light rim, and theirs on dark red.
+    const wide = rides ? 27 : 18, high = rides ? 9 : 7;
+    ellipse(ctx, 0, 2, wide + 2.5, high + 2, ours ? "#fff8dc" : "#7d1f1a");
+    ellipse(ctx, 0, 2, wide, high, ours ? TROOPS[unit.type].color : "#d2493a");
+    if (unit.dash) ctx.rotate(.16 * unit.facing);
+    if (rides) { ctx.translate(x, y); drawRider(ctx, { ...unit, pose }); }
+    else if (ours) drawAnimal(ctx, { ...unit, pose, gear: TIER });
+    else drawFoe(ctx, { ...unit, pose });
     if (unit.stunnedUntil > villageTime || unit.tiredUntil > villageTime) {
       ctx.font = "800 17px Nunito, system-ui, sans-serif"; ctx.textAlign = "center"; ctx.lineWidth = 4; ctx.strokeStyle = ink;
       ctx.fillStyle = unit.stunnedUntil > villageTime ? "#f7cf57" : "#f6ead0";
@@ -301,7 +339,10 @@
     ctx.setTransform(canvas.width / view.width, 0, 0, canvas.height / view.height, 0, 0);
     ctx.translate(-left, -top);
     ground(left, top, left + view.width, top + view.height);
-    for (const { windup, stats, x, y } of battle.units) {
+    puffs = puffs.filter(({ at }) => villageTime < at + .45);
+    for (const { x, y, at, size } of puffs) { const age = (villageTime - at) / .45; ctx.globalAlpha = (1 - age) * .8; ellipse(ctx, x, y - age * 6, size * (.6 + age), size * .55 * (.6 + age), "#e9dcb4"); ctx.globalAlpha = 1; }
+    for (const { windup: ready, act, type, stats, x, y } of battle.units) {
+      const windup = ready ?? (type === "axe" && act && !act.landed ? { started: act.started, ends: act.lands } : null);
       if (!windup) continue;
       const share = clamp((villageTime - windup.started) / (windup.ends - windup.started), 0, 1);
       if (stats.charge) { // the way a charger is about to run
@@ -318,6 +359,7 @@
       if (item.faded) { ctx.globalAlpha = Math.max(0, 1 - (villageTime - item.at) / .5); drawUnit(item.faded); ctx.globalAlpha = 1; }
       else if (item.side || item === king) drawUnit(item); else drawScenery(item);
     }
+    for (const unit of battle.units) drawSweep(unit);
     for (const shot of battle.shots) {
       if (shot.stone) { drawSlingStone(ctx, shot.x, shot.y - 24 - Math.sin(Math.PI * Math.min(1, Math.hypot(shot.target.x - shot.x, shot.target.y - shot.y) / shot.reach)) * STONE_ARC); continue; }
       ctx.save(); ctx.translate(shot.x, shot.y - 20); ctx.rotate(Math.atan2(shot.target.y - shot.y, shot.target.x - shot.x));
@@ -363,9 +405,18 @@
       if (!battle.result) { walkKing(dt); Battle.step(battle, dt); }
       else battle.time += dt; // the last ones fade
       villageTime = battle.time;
+      for (const unit of battle.units) {
+        if (unit.type === "cavalry") {
+          unit.gallop = clamp((unit.gallop || 0) + (unit.galloping ? 6 : -5) * dt, 0, 1);
+          if (unit.target) { const dx = unit.target.x - unit.x, dy = unit.target.y - unit.y; unit.aimTilt = clamp(Math.atan2(dy, Math.abs(dx)), -1.1, 1.1); }
+        }
+        // Dust behind whoever gallops or charges.
+        if ((unit.galloping || unit.dash) && battle.time > (unit.dustAt || 0)) { unit.dustAt = battle.time + .09; puffs.push({ x: unit.x - Math.cos(unit.look) * 16, y: unit.y - Math.sin(unit.look) * 8 + 2, at: battle.time, size: 9 }); }
+      }
       for (const event of battle.events.splice(0)) {
         if (event.kind === "say") says.push({ ...event, at: battle.time });
         if (event.kind === "fell") fading.push({ unit: event.unit, at: battle.time });
+        if (event.kind === "hit") for (let i = 0; i < 4; i++) puffs.push({ x: event.x + Math.cos(i * 1.6) * 14, y: event.y + Math.sin(i * 1.6) * 7, at: battle.time, size: 8 });
         if (event.kind === "engaged") hint.hidden = true;
       }
       if (battle.result && !endedAt) endedAt = battle.time;
@@ -378,7 +429,7 @@
     if (battle && !document.hidden) { advance(result.hidden ? seconds : 0); if (battle) { refreshTop(); drawBattle(seconds); } }
     requestAnimationFrame(show);
   }
-  window.practice = { start: startFight, pick: showPick, get battle() { return battle; }, set mix(value) { mix = value; refreshPick(); }, set camp(value) { campName = value; showPick(); }, advance };
+  window.practice = { start: startFight, pick: showPick, get battle() { return battle; }, set mix(value) { mix = value; refreshPick(); }, set camp(value) { campName = value; showPick(); }, advance, view, draw: drawBattle };
   showPick();
   requestAnimationFrame(show);
 })();
