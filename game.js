@@ -258,9 +258,15 @@ function supplyBlocker(cost) {
   }
   return { text: `${text} Tap ${resource === "wood" ? "trees" : "rocks"} farther away.`, urgent: true, path: { short } };
 }
+// Work starts once a villager gets there, so until then the goal says the same as the label on the site.
+function siteProgress(sites) {
+  const open = sites.filter(site => site.progress < 1);
+  if (!open.length || open.some(site => isTimedWork(site.claimed?.task))) return "Being built.";
+  return open.some(site => site.claimed) ? "A villager is on the way to build it." : "Waiting for a villager to build it.";
+}
 function buildingBlocker(name, kind, count = 1) {
   const sites = constructionSites.filter(site => site.kind === kind);
-  if (sites.length >= count) return { text: "Being built." };
+  if (sites.length >= count) return { text: siteProgress(sites) };
   const short = supplyBlocker(buildings.find(building => building.name === name).cost);
   if (short) return { ...short, path: { ...short.path, menu: "build", building: name } };
   return { text: "You can build it now.", label: "Open Build", path: { menu: "build", building: name, target: () => null }, act: () => { if (buildMenu.hidden) toggleBuild(); } };
@@ -4068,7 +4074,7 @@ function trainWarrior(job) {
   return true;
 }
 // "Show less" in the Upgrades menu opens a low tray over the running game, with the next upgrade of every kind of gear under the warrior it is
-// for, each always in the same place. The shield lies under swordsmen and spearmen, who share it. A tap buys it and shows the one after. The button carries a dot while the village can pay for any of them. The full ladders
+// for, each always in the same place. The shield lies under swordsmen and spearmen, who share it. A tap buys it and shows the one after. The button counts those the village can pay for. The full ladders
 // are behind "Full menu".
 const upgradeTray = document.querySelector("#upgrade-tray"), traySpots = [["swordsman", "weapon", "Sword"], ["swordsman", "armor", "Shield"],
   ["archer", "weapon", "Bow"], ["archer", "armor", "Archer armor"], ["spearman", "weapon", "Spear"], ["king", "emblem", "King"]];
@@ -4120,8 +4126,10 @@ function refreshUpgradeTray() {
     const missing = missingSupplies(cost);
     tile.setAttribute("aria-label", `${title}, ${gain}` + (Object.keys(cost).length ? `, ${costLabel(cost)}` : "") + (missing.length ? `. Needs ${missing.join(", ")}` : ""));
   });
-  // Only a dot: a count of the kinds of gear stayed the same after most purchases, as the next level could be paid for as well.
-  document.querySelector("#upgrades-ready").hidden = !ready || !hasBarracks();
+  // How many kinds of gear can be improved now. It can stay the same after a purchase, when the next level can be paid for as well.
+  const badge = document.querySelector("#upgrades-ready"), count = hasBarracks() ? ready : 0;
+  badge.hidden = !count;
+  if (badge.textContent !== String(count)) badge.textContent = count;
 }
 function openUpgradeTray() {
   if (!hasBarracks()) { openBarracks("upgrades"); return; }
@@ -10663,21 +10671,25 @@ function draw(now = 0) {
   const raidSpot = (raid.coming ? raid.coming.at - villageTime > 60 ? null : Math.hypot(king.x - clearing.x, king.y - clearing.y) > RAID_KING_HOME ? clearing : raid.coming.starts[0] : raid.party && raiders().reduce((best, enemy) =>
     !best || Math.hypot(enemy.x - clearing.x, enemy.y - clearing.y) < Math.hypot(best.x - clearing.x, best.y - clearing.y) ? enemy : best, null));
   const raidPointer = PLUS ? showPointer(RAID_SIGN, raidSpot, true) : undefined;
-  // One of these at a time, so that it is always clear where to go: home, then a special event, then the goal. Only on the boat
-  // does the way to a town hall show beside the others, as the rivers wind and the land slides by quickly.
+  // One of these at a time, so that it is always clear where to go: a campfire for a hurt squad, then a special event, then the goal.
+  // The way to the nearest town hall shows beside the others whenever that hall is out of view.
   // A goal to heal leads to the same campfire as the way home, so it takes that sign's place.
   const fire = goalHeals && goalPointer ? null : wayHome;
   const calm = !raidSpot && !fire && !inFight(), goalPlace = goalPointer ? openingWaypoint?.() : null,
     goalSpot = goalPlace?.search && Math.hypot(king.x - goalPlace.x, king.y - goalPlace.y) < goalPlace.radius ? null : goalPlace, toEvent = !(goalHeals && goalSpot) && (eventLeads() || !goalSpot);
-  const homePointer = showPointer(HOME_SIGN, fire ?? hallFromBoat(), !raidSpot, raidPointer);
-  const eventPointer = showPointer(EVENT_SIGN, events.active, calm && toEvent, raidPointer ?? homePointer);
   const open = calm && !placement && buildMenu.hidden && help.hidden && !villageDialog.open;
-  const goalPointed = showPointer(GOAL_SIGN, goalSpot, open && !toEvent, eventPointer ?? homePointer);
+  const taken = [raidPointer]; // where pointers stand already, so that the next ones keep clear of them
+  const point = (sign, target, wanted) => { const spot = showPointer(sign, target, wanted, taken); taken.push(spot); return spot; };
+  // A hurt squad's campfire is often at a town hall too, so one of the two signs is enough.
+  const hall = goalHeals && goalSpot ? null : nearestOf(halls(), king).fire;
+  point(HOME_SIGN, fire ?? hall, !raidSpot && (Boolean(fire) || boat.aboard || open));
+  point(EVENT_SIGN, events.active, calm && toEvent);
+  point(GOAL_SIGN, goalSpot, open && !toEvent);
   // A find shows beside the goal, so that nobody walks past it.
-  const findPointed = showPointer(FIND_SIGN, findAhead, open && !goalHeals && !(toEvent && events.active), goalPointed ?? eventPointer ?? homePointer);
+  const findPointed = point(FIND_SIGN, findAhead, open && !goalHeals && !(toEvent && events.active));
   if (findPointed && FIND_SIGN.target.kind === "lost") drawCall(findPointed);
   updateMapPin();
-  showPointer(PIN_SIGN, mapPin, open, findPointed ?? goalPointed ?? eventPointer ?? homePointer);
+  point(PIN_SIGN, mapPin, open);
   drawDangerSigns();
 
 }
@@ -10697,7 +10709,7 @@ function drawGoalRing() {
   const place = openingWaypoint?.();
   if (!place || inFight() || place.search || !(goalHeals || place.hp > 0) || !isVisible(place)) return;
   const rx = goalHeals ? place.rx : place.radius + 20, ry = goalHeals ? place.ry : rx * .5;
-  for (const [width, color] of [[11, "#fffbf0"], [7, GOAL_SIGN.back]]) {
+  for (const [width, color] of [[7, "#fffbf0"], [4, GOAL_SIGN.back]]) {
     ctx.beginPath(); ctx.ellipse(place.x, place.y, rx, ry, 0, 0, Math.PI * 2);
     ctx.lineWidth = width; ctx.strokeStyle = color; ctx.stroke();
   }
@@ -11644,7 +11656,7 @@ function clearOfLowerBars(x, y, half) {
 }
 // What marks the current goal and a special event, on the ground, on the maps and (as pictures in style.css) in their boxes: a back color, a front color and an icon
 // around the origin, about 24 wide. Every goal has the same flag, so that nothing gives away what waits there.
-const GOAL_SIGN = { strength: 0, drawnAt: 0, back: "#1774e6", front: "#fffbf0", paint(target) {
+const GOAL_SIGN = { strength: 0, drawnAt: 0, back: "#3b76ad", front: "#fffbf0", paint(target) {
   smoothLine(target, this.front, 3, "M-7 -11 L-7 12");
   smoothFill(target, this.front, "M-7 -11.5 C-2 -14 2 -8.5 9 -11 L9 1 C2 3.5 -2 -2 -7 .5 Z");
 } };
@@ -11656,7 +11668,7 @@ const RAID_SIGN = { strength: 0, drawnAt: 0, back: "#7d5296", front: "#fffbf0", 
 const EVENT_SIGN = { strength: 0, drawnAt: 0, back: "#e27a2c", front: "#fffbf0", paint(target) {
   smoothLine(target, this.front, 4.6, "M0 -9 L0 1.5 M0 8.4 L0 8.5");
 } };
-// The way to the nearest campfire, for a squad that has had enough: a house on brown.
+// The way to the nearest town hall, or to the nearest campfire for a squad that has had enough: a house on brown.
 const HOME_SIGN = { strength: 0, drawnAt: 0, back: "#6b4a35", front: "#fffbf0", paint(target) {
   smoothFill(target, this.front, "M0 -11 L11 -1.5 L7.5 -1.5 L7.5 9 L2.4 9 L2.4 2.5 L-2.4 2.5 L-2.4 9 L-7.5 9 L-7.5 -1.5 L-11 -1.5 Z");
 } };
@@ -11708,7 +11720,6 @@ function updateWayHome() {
   if (fire !== wayHome) needsDraw = true;
   wayHome = fire;
 }
-const hallFromBoat = () => boat.aboard ? nearestOf(halls(), king).fire : null;
 // A special event leads the way while its box is open, and for as long as it lasts once the player has tapped it. Tapping the
 // goal's box gives the pointer back to the goal.
 const eventLeads = () => Boolean(events.active) && Boolean(events.followed);
@@ -11717,7 +11728,7 @@ function pointerStrength(target) {
   const { x, y } = pointerSpot(target), away = Math.hypot(target.x - x, target.y - y) * canvas.clientWidth / camera.width;
   return clamp((away - POINTER_GONE) / (POINTER_FULL - POINTER_GONE), 0, 1);
 }
-function showPointer(sign, target, wanted, avoid) {
+function showPointer(sign, target, wanted, avoid = []) {
   const now = performance.now(), step = Math.min((now - sign.drawnAt) / 1000, .1) / POINTER_FADE;
   sign.drawnAt = now;
   if (target) sign.target = target;
@@ -11743,12 +11754,11 @@ function pointerSpot(target) {
 function drawPointer(target, sign, avoid) {
   const unit = camera.width / canvas.clientWidth, { right, bottom, sideways, ...spot } = pointerSpot(target);
   let { x, y } = spot;
-  if (avoid && Math.hypot(avoid[0] - x, avoid[1] - y) < 48 * unit) {
-    if (sideways) {
-      y = avoid[1] + (avoid[1] + 48 * unit <= bottom ? 48 : -48) * unit;
-    } else {
-      x = avoid[0] + (avoid[0] + 48 * unit <= right ? 48 : -48) * unit;
-    }
+  // Steps along the edge of the screen until it is clear of the pointers there, away from the end it started closer to.
+  const step = 48 * unit, back = sideways ? y + step * 2 > bottom : x + step * 2 > right;
+  for (let tries = 0; tries < avoid.length && avoid.some(spot => spot && Math.hypot(spot[0] - x, spot[1] - y) < step * .98); tries++) {
+    if (sideways) y += back ? -step : step;
+    else x += back ? -step : step;
   }
   [x, y] = clearOfLowerBars(x, y, 20);
   const heading = Math.atan2(target.y - y, target.x - x);
@@ -12125,7 +12135,7 @@ function frame(now) {
   if (now - lastMapDraw >= 250) {
     drawMinimap();
     lastMapDraw = now;
-    if (events.active || openingWaypoint || wayHome) needsDraw = true; // a pointer may have to come or go while all stands still
+    if (ruler) needsDraw = true; // a pointer may have to come or go while all stands still
   }
   if ([...bases, ...restFires()].some(({ fire }) => isVisible(fire))) needsDraw = true;
   const riverVisible = [0, .25, .5, .75, 1].some(part =>
@@ -12135,7 +12145,7 @@ function frame(now) {
   if (needsDraw || ((riverVisible || streamVisible) && now - lastDraw >= 30)) {
     draw(now);
     lastDraw = now;
-    needsDraw = Boolean(HOME_SIGN.fading || GOAL_SIGN.fading || EVENT_SIGN.fading || RAID_SIGN.fading || PIN_SIGN.fading);
+    needsDraw = Boolean(HOME_SIGN.fading || GOAL_SIGN.fading || EVENT_SIGN.fading || FIND_SIGN.fading || RAID_SIGN.fading || PIN_SIGN.fading);
   }
   prepareGround();
   requestAnimationFrame(frame);
