@@ -623,14 +623,10 @@ button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shad
 [data-offer="swordsman-armor"] { grid-area: 3 / 1 / auto / 3; }
 [data-offer="archer-weapon"] { grid-area: 2 / 3; }
 [data-offer="archer-armor"] { grid-area: 3 / 3; }
-[data-offer="king-emblem"] { grid-area: 2 / 4; }
-[data-offer="king-farm"] { grid-area: 3 / 4; }
-/* Prices of the kingdom run to four digits. */
-.tray-groups [data-offer^="king"] { grid-template-columns: 24px auto; column-gap: 3px; }
-.tray-groups [data-offer^="king"] canvas { width: 26px; height: 26px; }
-.tray-groups [data-offer^="king"] .cost { font-size: 14.5px; }
-.tray-groups [data-offer^="king"] small { font-size: 13.5px; white-space: nowrap; }
-.tray-groups [data-offer^="king"] .cost > * { gap: 3px; }
+/* The King has one upgrade, so his button is tall, with everything stacked. */
+[data-offer="king-emblem"] { grid-area: 2 / 4 / 4; }
+.tray-groups [data-offer="king-emblem"] { grid-template-columns: auto; justify-items: center; row-gap: 5px; }
+.tray-groups [data-offer="king-emblem"] canvas { width: 44px; height: 44px; }
 .tray-groups .new-tool { background: var(--gold); }
 .tray-groups button:disabled { border-color: var(--line); background: none; }
 .tray-groups button:disabled canvas { opacity: .6; }
@@ -1097,6 +1093,8 @@ button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shad
   .tray-groups button { grid-template-columns: 24px auto auto; gap: 4px; }
   .tray-groups button canvas { width: 24px; height: 24px; }
   .tray-groups small { grid-column: auto; font-size: 13px; white-space: nowrap; }
+  .tray-groups [data-offer="king-emblem"] { row-gap: 2px; }
+  .tray-groups [data-offer="king-emblem"] canvas { width: 34px; height: 34px; }
   .tool-path { margin: 4px 0; }
   .tool-path li { width: 40px; height: 40px; }
   .tool-path canvas { width: 33px; height: 33px; }
