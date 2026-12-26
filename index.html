@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#432a1c">
   <link rel="icon" href="data:,">
   <title>Root and Crown</title>
-  <link rel="stylesheet" href="style.css?v=8ed3f077">
-  <script src="game.js?v=00f7060b" defer></script>
+  <link rel="stylesheet" href="style.css?v=e7d438e1">
+  <script src="game.js?v=52c2a0be" defer></script>
 </head>
 <body>
   <main class="game" aria-label="Root and Crown">
@@ -92,7 +92,9 @@
         <section class="help-section"><h3>Village</h3><ul>
           <li><span class="icon wood" aria-hidden="true"></span><span><strong>Tap</strong> a tree or rock to gather it.</span></li>
           <li><span class="icon fox" aria-hidden="true"></span><span>Villagers find work by themselves. <strong>Tap one</strong> to change their job.</span></li>
-          <li><span class="icon food" aria-hidden="true"></span><span>Each farm needs one villager.</span></li>
+          <li><span class="icon food" aria-hidden="true"></span><span>Each farm needs one villager. Once there is enough wood, others <strong>pick berries</strong>.</span></li>
+          <li id="grow-help" hidden><span class="icon fox" aria-hidden="true"></span><span><strong>Tap your town hall</strong> to grow into a Village, then a Town. Each opens new things.</span></li>
+          <li id="hunt-help" hidden><span class="icon crown" aria-hidden="true"></span><span><strong>Walk up to</strong> rabbits, turkeys and boars. Your King hunts them for food.</span></li>
           <li><span class="icon build" aria-hidden="true"></span><span>Build lumber camps by trees, far from the town hall.</span></li>
         </ul></section>
         <section class="help-section"><h3>Fighting</h3><ul>
@@ -120,7 +122,7 @@
         <p class="help-saved">Your village saves itself in this browser. To start over, reload and choose <strong>New village</strong>.</p>
         <section class="help-section keyboard-help"><h3>Keyboard shortcuts</h3>
           <p><kbd>E</kbd> opens a nearby barracks. <kbd>F</kbd> fights or gathers nearby. <kbd>Q</kbd> makes the Owl King fly or land. <kbd>C</kbd> boards or leaves the boat; <kbd>X</kbd> sails it home.</p>
-          <p><kbd>V</kbd> opens Villagers, <kbd>G</kbd> opens Train, <kbd>U</kbd> opens Upgrades and <kbd>B</kbd> opens Build. In a menu, use <kbd>↑</kbd> / <kbd>↓</kbd> to move between buttons and <kbd>Enter</kbd> to use one.</p>
+          <p><kbd>V</kbd> opens Village, <kbd>G</kbd> opens Train, <kbd>U</kbd> opens Upgrades and <kbd>B</kbd> opens Build. In a menu, use <kbd>↑</kbd> / <kbd>↓</kbd> to move between buttons and <kbd>Enter</kbd> to use one.</p>
           <p><kbd>H</kbd> toggles Help; <kbd>Esc</kbd> closes any menu.</p>
         </section>
       </div>
@@ -179,10 +181,11 @@
     </section>
 
     <dialog id="village-dialog" class="sheet" aria-labelledby="village-title">
-      <div class="sheet-header"><h2 id="village-title">Villagers</h2><span id="village-homes"></span><div id="army-line"><button id="self-train" type="button" role="switch" aria-checked="false" aria-label="The village trains warriors by itself until half of it are warriors">Auto<i aria-hidden="true"></i></button><p id="army-status" role="status"></p><button id="train-full" class="expand" type="button" aria-expanded="false" aria-controls="train-more"><span>Full menu</span><i class="caret" aria-hidden="true"></i></button></div><button id="perks-owned" type="button" aria-haspopup="dialog" hidden><span>Perks</span> <b></b></button><button id="upgrades-less" class="expand" type="button" aria-expanded="true" hidden><span>Show less</span><i class="caret" aria-hidden="true"></i></button><form method="dialog"><button class="close-button" type="submit" aria-label="Close menu">×</button></form></div>
+      <div class="sheet-header"><h2 id="village-title">Village</h2><span id="village-homes"></span><div id="army-line"><button id="self-train" type="button" role="switch" aria-checked="false" aria-label="The village trains warriors by itself until half of it are warriors">Auto<i aria-hidden="true"></i></button><p id="army-status" role="status"></p><button id="train-full" class="expand" type="button" aria-expanded="false" aria-controls="train-more"><span>Full menu</span><i class="caret" aria-hidden="true"></i></button></div><button id="perks-owned" type="button" aria-haspopup="dialog" hidden><span>Perks</span> <b></b></button><button id="upgrades-less" class="expand" type="button" aria-expanded="true" hidden><span>Show less</span><i class="caret" aria-hidden="true"></i></button><form method="dialog"><button class="close-button" type="submit" aria-label="Close menu">×</button></form></div>
       <p id="village-notice" class="village-notice" role="status" hidden><span></span></p>
       <div id="villagers-panel">
         <p id="village-details" hidden></p>
+        <button id="grow-hall" class="button go" type="button" hidden><span><b></b><small></small></span><span class="cost"></span></button>
         <div id="recruit-panel">
           <div class="tile-cell">
             <button id="more-homes" class="tile" type="button" aria-label="Build a cottage for four more villagers"><strong>+4 villagers</strong><canvas width="312" height="225" aria-hidden="true"></canvas><span class="tile-price"><span class="cost"></span></span></button>
@@ -290,7 +293,7 @@
 
     <nav class="main-nav" aria-label="Menus">
       <button id="build-toggle" type="button" aria-controls="build-menu" aria-expanded="false"><span class="icon build" aria-hidden="true"></span>Build</button>
-      <button id="village-shortcut" type="button" aria-controls="village-dialog" aria-expanded="false"><span class="icon fox" aria-hidden="true"></span>Villagers</button>
+      <button id="village-shortcut" type="button" aria-controls="village-dialog" aria-expanded="false"><span class="icon fox" aria-hidden="true"></span>Village</button>
       <button id="warriors-shortcut" type="button" aria-controls="village-dialog" aria-expanded="false"><span class="icon army" aria-hidden="true"></span>Train</button>
       <button id="upgrades-shortcut" type="button" aria-controls="village-dialog" aria-expanded="false"><span class="icon upgrade" aria-hidden="true"></span>Upgrades<i id="upgrades-ready" hidden></i></button>
     </nav>
