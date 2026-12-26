@@ -9567,6 +9567,11 @@ function drawHeldSpear(paint, animal) {
   drawLayer(paint, "paw", PAW_BOX, paint => { ellipse(paint, 0, 0, 4.6, 4.4, ink); ellipse(paint, 0, 0, 2.8, 2.6, "#e9843f"); });
   paint.restore();
 }
+// Riders, so far only in the practice fights: a cap with a long feather.
+function drawRidingCap(paint) {
+  smoothOutlined(paint, "#f6ead0", "M-10 -48 C-16 -56 -25 -59 -33 -56 C-29 -50 -21 -45 -12 -43 Z", 1.7);
+  smoothOutlined(paint, "#7f3a5c", "M-17 -39 C-17 -50 -8 -54 0 -53 C8 -52 13 -47 13 -40 C4 -43 -7 -42.6 -17 -39 Z", 2.1);
+}
 const SPEAR_BOX = { left: 12, top: 56, width: 24, height: 86 }, PAW_BOX = { left: 6, top: 6, width: 12, height: 12 };
 // The see-through shadow under a glowing character is tinted along with it.
 const mixed = (color, alpha) => `rgba(${color.map((part, i) => part + (GLOW_COLOR.split(", ")[i] - part) * glow).join(", ")}, ${alpha})`;
@@ -9612,10 +9617,10 @@ function drawAnimal(paint, animal) {
   const owl = animal.kind === "owl";
   const wolf = animal.kind === "wolf";
   const royal = stag || owl || wolf;
-  const tunic = settler ? settler.tunic : animal.kind === "otter" ? traderLook.tunic : stag ? "#c84f3b" : owl ? "#795895" : wolf ? "#48759c" : animal.assignment === "archer" ? "#638f46" : animal.assignment === "spearman" ? "#4d86a8" : "#e3b83e";
+  const tunic = settler ? settler.tunic : animal.kind === "otter" ? traderLook.tunic : stag ? "#c84f3b" : owl ? "#795895" : wolf ? "#48759c" : animal.assignment === "archer" ? "#638f46" : animal.assignment === "spearman" ? "#4d86a8" : animal.assignment === "cavalry" ? "#a9527c" : "#e3b83e";
 
   const armor = isWarrior(animal) ? (animal.gear ?? upgrades[animal.assignment]).armor.tool : 0;
-  const look = [animal.kind, isWarrior(animal) ? animal.assignment : "", animal.role, armor, royal ? tier : 0, flying].join(" ");
+  const look = [animal.kind, isWarrior(animal) || animal.assignment === "cavalry" ? animal.assignment : "", animal.role, armor, royal ? tier : 0, flying].join(" ");
   drawLayer(paint, "back " + look, BODY_BOX, paint => {
     if (wolf) drawBanner(paint, tier);
     if (animal.role === "chieftain") smoothOutlined(paint, "#9c3a33", "M-8 -30 C-18 -26 -24 -12 -27 -2 C-20 1 -8 1 0 -3 L6 -28 Z", 2.2);
@@ -9667,6 +9672,7 @@ function drawAnimal(paint, animal) {
     if (animal.assignment === "archer" && animal.kind !== "rat" && (settler || armor)) drawHood(paint, animal.kind, armor);
     if (animal.assignment === "swordsman" && !settler && armor) drawHelmet(paint, armor);
     if (animal.assignment === "spearman") { drawBrimmedHat(paint, armor); drawScarf(paint, armor); }
+    if (animal.assignment === "cavalry") drawRidingCap(paint);
   });
   if (animal.assignment === "spearman") drawHeldSpear(paint, animal);
   if (animal.role === "slinger") drawSling(paint, animal);
@@ -12625,7 +12631,10 @@ document.querySelector("#continue-village").addEventListener("click", continueVi
 document.querySelector("#new-village").addEventListener("click", () => reloadFor("new"));
 document.querySelector("#keep-village").addEventListener("click", () => location.reload());
 
-resize();
-welcomePlayer();
-updateCamera();
-requestAnimationFrame(frame);
+// The page of the practice fights (practice.js) sets data-practice, and shows them in place of the village.
+if (!document.documentElement.hasAttribute("data-practice")) {
+  resize();
+  welcomePlayer();
+  updateCamera();
+  requestAnimationFrame(frame);
+}
