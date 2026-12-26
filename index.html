@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#432a1c">
   <link rel="icon" href="data:,">
   <title>Root and Crown</title>
-  <link rel="stylesheet" href="style.css?v=2a4374e9">
-  <script src="game.js?v=2432a909" defer></script>
+  <link rel="stylesheet" href="style.css?v=00e3a40f">
+  <script src="game.js?v=41630098" defer></script>
 </head>
 <body>
   <main class="game" aria-label="Root and Crown">
@@ -54,6 +54,7 @@
         <div id="opening-details">
           <p id="opening-hint"></p>
           <div id="camp-choices" hidden></div>
+          <button id="more-camps" class="button" type="button" hidden></button>
           <button id="show-the-way" type="button" role="switch" aria-checked="true" hidden><span class="switch" aria-hidden="true"></span>Show the way</button>
           <button id="change-camp" class="button" type="button" hidden>Other camps</button>
           <button id="dismiss-opening-guide" type="button">Hide goals</button>
@@ -101,6 +102,8 @@
           <li><span class="icon wood" aria-hidden="true"></span><span><strong>Tap</strong> a tree or rock to gather it.</span></li>
           <li><span class="icon fox" aria-hidden="true"></span><span>Villagers find work by themselves. <strong>Tap one</strong> to change their job.</span></li>
           <li><span class="icon food" aria-hidden="true"></span><span>Each farm needs one villager.</span></li>
+          <li id="grow-help" hidden><span class="icon fox" aria-hidden="true"></span><span><strong>Tap your town hall</strong> to grow into a Village, then a Town. Each opens new things.</span></li>
+          <li id="hunt-help" hidden><span class="icon crown" aria-hidden="true"></span><span><strong>Walk up to</strong> rabbits, turkeys and boars. Your King hunts them for food.</span></li>
           <li><span class="icon build" aria-hidden="true"></span><span>Build lumber camps by trees, far from the town hall.</span></li>
         </ul></section>
         <section class="help-section"><h3>Fighting</h3><ul>
@@ -108,7 +111,7 @@
           <li><span class="icon danger" aria-hidden="true"></span><span><strong>Danger:</strong> you would probably lose. Train or upgrade first.</span></li>
           <li><span class="icon upgrade" aria-hidden="true"></span><span>Under <strong>Train</strong>, tap once for each warrior. They wait in line for food and a villager. The full menu balances your squad.</span></li>
           <li><span class="icon fox" aria-hidden="true"></span><span>A new villager takes a <strong>fallen warrior's</strong> place after about a minute. Train them again.</span></li>
-          <li><span class="icon retreat" aria-hidden="true"></span><span><strong>Retreat</strong> runs. <strong>Defend</strong> leaves warriors on guard.</span></li>
+          <li><span class="icon retreat" aria-hidden="true"></span><span><strong>Retreat</strong> runs from a fight.</span></li>
           <li><span class="icon dodge" aria-hidden="true"></span><span>Red circle on the ground? Tap <strong>Dodge</strong>.</span></li>
           <li><span class="icon fire" aria-hidden="true"></span><span>Stand by a <strong>campfire</strong> to heal. A sign leads to the nearest when you are hurt.</span></li>
         </ul></section>
@@ -128,7 +131,7 @@
         <p class="help-saved">Your village saves itself in this browser. To start over, reload and choose <strong>New village</strong>.</p>
         <section class="help-section keyboard-help"><h3>Keyboard shortcuts</h3>
           <p><kbd>E</kbd> opens a nearby barracks. <kbd>F</kbd> fights or gathers nearby. <kbd>Q</kbd> makes the Owl King fly or land. <kbd>C</kbd> boards or leaves the boat; <kbd>X</kbd> sails it home.</p>
-          <p><kbd>V</kbd> opens Villagers, <kbd>G</kbd> opens Train, <kbd>U</kbd> opens Upgrades and <kbd>B</kbd> opens Build. In a menu, use <kbd>↑</kbd> / <kbd>↓</kbd> to move between buttons and <kbd>Enter</kbd> to use one.</p>
+          <p><kbd>V</kbd> opens Village, <kbd>G</kbd> opens Train, <kbd>U</kbd> opens Upgrades and <kbd>B</kbd> opens Build. In a menu, use <kbd>↑</kbd> / <kbd>↓</kbd> to move between buttons and <kbd>Enter</kbd> to use one.</p>
           <p><kbd>H</kbd> toggles Help; <kbd>Esc</kbd> closes any menu.</p>
         </section>
       </div>
@@ -187,10 +190,11 @@
     </section>
 
     <dialog id="village-dialog" class="sheet" aria-labelledby="village-title">
-      <div class="sheet-header"><h2 id="village-title">Villagers</h2><span id="village-homes"></span><div id="army-line"><p id="army-status" role="status"></p><button id="train-full" class="expand" type="button" aria-expanded="false" aria-controls="train-more"><span>Full menu</span><i class="caret" aria-hidden="true"></i></button></div><button id="perks-owned" type="button" aria-haspopup="dialog" hidden><span>Perks</span> <b></b></button><button id="upgrades-less" class="expand" type="button" aria-expanded="true" hidden><span>Show less</span><i class="caret" aria-hidden="true"></i></button><form method="dialog"><button class="close-button" type="submit" aria-label="Close menu">×</button></form></div>
+      <div class="sheet-header"><h2 id="village-title">Village</h2><span id="village-homes"></span><div id="army-line"><p id="army-status" role="status"></p><button id="train-full" class="expand" type="button" aria-expanded="false" aria-controls="train-more"><span>Full menu</span><i class="caret" aria-hidden="true"></i></button></div><button id="perks-owned" type="button" aria-haspopup="dialog" hidden><span>Perks</span> <b></b></button><button id="upgrades-less" class="expand" type="button" aria-expanded="true" hidden><span>Show less</span><i class="caret" aria-hidden="true"></i></button><form method="dialog"><button class="close-button" type="submit" aria-label="Close menu">×</button></form></div>
       <p id="village-notice" class="village-notice" role="status" hidden><span></span></p>
       <div id="villagers-panel">
         <p id="village-details" hidden></p>
+        <button id="grow-hall" class="button go" type="button" hidden><span><b></b><small></small></span><span class="cost"></span></button>
         <div id="recruit-panel">
           <div class="tile-cell">
             <button id="more-homes" class="tile" type="button" aria-label="Build a cottage for four more villagers"><strong>+4 villagers</strong><canvas width="312" height="225" aria-hidden="true"></canvas><span class="tile-price"><span class="cost"></span></span></button>
@@ -298,7 +302,7 @@
 
     <nav class="main-nav" aria-label="Menus">
       <button id="build-toggle" type="button" aria-controls="build-menu" aria-expanded="false"><span class="icon build" aria-hidden="true"></span>Build</button>
-      <button id="village-shortcut" type="button" aria-controls="village-dialog" aria-expanded="false"><span class="icon fox" aria-hidden="true"></span>Villagers</button>
+      <button id="village-shortcut" type="button" aria-controls="village-dialog" aria-expanded="false"><span class="icon fox" aria-hidden="true"></span>Village</button>
       <button id="warriors-shortcut" type="button" aria-controls="village-dialog" aria-expanded="false"><span class="icon army" aria-hidden="true"></span>Train</button>
       <button id="upgrades-shortcut" type="button" aria-controls="village-dialog" aria-expanded="false"><span class="icon upgrade" aria-hidden="true"></span>Upgrades<b id="upgrades-ready" hidden></b></button>
     </nav>
@@ -326,6 +330,7 @@
   <dialog id="map-dialog" class="popup" aria-labelledby="map-title">
     <div class="sheet-header"><h2 id="map-title">Map</h2><form method="dialog"><button class="close-button" type="submit" aria-label="Close map">×</button></form></div>
     <canvas id="full-map" role="img" aria-label="The land your King has explored, with north at the top"></canvas>
+    <p id="map-pin"></p>
     <p id="map-goal" hidden><span class="icon goal" aria-hidden="true"></span><strong></strong></p>
     <ul id="map-key" aria-label="What the marks mean"></ul>
   </dialog>

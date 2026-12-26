@@ -58,6 +58,8 @@ body {
   background: #8cc555;
   color: var(--ink);
   font: 600 15.5px/1.35 Nunito, system-ui, sans-serif;
+  /* A long press in play would otherwise select the words on screen. */
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
 }
 h2, h3, p { margin: 0; }
 h2, h3, .button, .main-nav, .staff-label, .build-card-info strong, .king-card strong, .note strong { font-family: var(--title); font-weight: 600; }
@@ -202,18 +204,20 @@ kbd { padding: 0 5px; border: 1.05px solid currentColor; border-radius: 5px; fon
 #goal-danger, .danger-tag { flex: none; padding: 3px 8px; border: 1.4px solid var(--ink); border-radius: 8px; background: #c62f24; color: #fff6e0; font-size: 13.5px; font-weight: 850; }
 #goal-danger[hidden], .done #goal-danger { display: none; }
 /* The camps the player can pick from. */
-#opening-hint:empty, #camp-choices[hidden], #change-camp[hidden] { display: none; }
+#opening-hint:empty, #camp-choices[hidden], #change-camp[hidden], #more-camps[hidden] { display: none; }
 #camp-choices { display: grid; gap: 6px; padding: 4px 0; }
 #camp-choices button { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 8px; min-height: 46px; padding: 5px 9px; border: 1.4px solid var(--ink); border-radius: 9px; background: #fffbea; text-align: left; line-height: 1.2; }
 #camp-choices strong { font-size: 14.5px; }
 #camp-choices span { grid-row: 2; font-size: 13px; font-weight: 600; color: var(--muted); }
+#camp-choices .fighters { grid-area: 3 / 1 / auto / -1; }
 .danger-tag { grid-area: 1 / 2 / 3 / 3; font-style: normal; font-size: 12.5px; }
-#change-camp { min-height: 40px; padding: 0 12px; margin: 2px 0 4px; font-size: 14px; }
+#change-camp, #more-camps { min-height: 40px; padding: 0 12px; margin: 2px 0 4px; font-size: 14px; }
 .caret { flex: none; width: 9px; height: 9px; margin: -5px 2px 0 auto; border: solid var(--ink); border-width: 0 1.75px 1.75px 0; transform: rotate(45deg); }
 [aria-expanded="true"] > .caret { margin-top: 5px; transform: rotate(225deg); }
 /* What holds the goal back. While the goal is folded it only shows when the village is standing still. */
 #opening-blocker { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 0 8px 8px 14px; font-size: 14px; font-weight: 600; line-height: 1.25; }
 #opening-reason { flex: 1 1 100px; }
+.plus-key { display: inline-grid; place-items: center; width: 24px; height: 24px; margin: 0 2px; border: 1.4px solid var(--ink); border-radius: 7px; background: #fffbea; font-size: 18px; line-height: 1; vertical-align: middle; }
 #opening-action { flex: none; min-height: 40px; padding: 0 12px; font-size: 14px; }
 [aria-expanded="false"] ~ #opening-blocker:not(.urgent), #opening-blocker[hidden] { display: none; }
 /* A finished goal, for a moment before the next one. */
@@ -328,6 +332,7 @@ kbd { padding: 0 5px; border: 1.05px solid currentColor; border-radius: 5px; fon
 .minimap-frame { position: absolute; z-index: 2; padding: 0; top: var(--top); right: var(--right); width: 150px; height: 102px; overflow: hidden; border: var(--outline); border-radius: 12px; background: #a4c878; }
 #minimap { display: block; width: 100%; height: 100%; }
 #map-dialog { width: min(860px, calc(100% - 24px), max(300px, calc((100dvh - 225px) * 1.465))); }
+#map-pin { margin: 8px 0 0; font-size: 14.5px; font-weight: 600; text-align: center; }
 #map-goal { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
 #map-goal[hidden] { display: none; }
 #map-goal .icon { width: 30px; height: 34px; }
@@ -502,6 +507,15 @@ button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shad
 /* Villagers and Train: one big picture for each kind. The picture is the button, with a name above and what a tap does below, and
    its line lies over the foot of the picture, so an empty line leaves no gap and nothing moves. */
 #recruit-panel:not([hidden]) { display: grid; grid-template-columns: 114px minmax(0, 1fr); gap: 11px; height: 160px; }
+#grow-hall:not([hidden]) { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 50px; margin-bottom: 9px; padding: 0 13px 4px; background: var(--gold); --lip: #b98a2c; color: var(--ink); line-height: 1.2; text-align: left; }
+#grow-hall b, #grow-hall small { display: block; font-family: inherit; }
+#grow-hall small { font-weight: 600; }
+#grow-hall:disabled { opacity: 1; border-color: var(--line); background: var(--card); }
+#grow-hall .cost { flex: none; }
+.locked > .build-card { border-color: var(--muted); background: none; }
+.locked > .build-card canvas { filter: grayscale(1); opacity: .5; }
+.locked > .build-card .cost { display: none; }
+.locked > .build-card .build-description { display: block; margin-top: auto; padding-top: 0; font-weight: 700; }
 .tile-cell { --tile: 160px; position: relative; display: grid; grid-template-rows: minmax(0, 1fr); min-width: 0; }
 .tile {
   position: relative; display: grid; grid-template-rows: 23px minmax(0, 1fr) auto; min-width: 0; margin: 0; padding: 0; overflow: hidden;
