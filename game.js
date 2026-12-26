@@ -69,7 +69,7 @@ const DOORSTEP = 346; // this close to a drop-off villagers gather whatever is a
 const GATHER_REACH = 1200; // how far from a drop-off villagers look for trees and rocks by themselves
 const WILD_YIELD = 50;
 const HAUL_LIMIT = 15;
-const FARM_YIELD = 1.5; // food in each harvest; the half waits at the farm for the next one
+const FARM_YIELD = 1.4; // food in each harvest; what is left over waits at the farm for the next one
 // Homes fill by themselves, one villager at a time for each town hall. The place of a fallen warrior stays empty a while first.
 const ARRIVAL_SECONDS = 15, HALL_ROOM = 5, COTTAGE_ROOM = 4, MOURNING_SECONDS = 45;
 // Every cottage costs more wood than the one before, so the village can't grow without end.
@@ -3079,7 +3079,7 @@ function completedFarms() {
 // Berry bushes stand in pairs around the town hall. After BUSH_TRIPS pickings one is bare for BUSH_REGROWS seconds. Villagers who picked their own job go there once there is
 // enough wood. The land places them, so only the pickings are saved. They block nothing. When something is built over one, the next
 // place on the list, a little farther out, gets a bush instead.
-const BERRY_BUSHES = 14, BERRY_RINGS = [[270, 430], [400, 560], [560, 700], [700, 840], [840, 980]], BERRY_PAIRS = 7, BERRY_TRIP = 3, PICK_SECONDS = 30; // about 4 food a minute each, a third of a farm
+const BERRY_BUSHES = 14, BERRY_RINGS = [[270, 430], [400, 560], [560, 700], [700, 840], [840, 980]], BERRY_PAIRS = 7, BERRY_TRIP = 3, PICK_SECONDS = 36; // under 4 food a minute each, a quarter to a third of a farm
 const BERRY_SPOTS = [[-36, 1], [36, 1], [0, 19]]; // where the pickers stand
 const BUSH_TRIPS = 6, BUSH_REGROWS = 180;
 const berryBushes = [];

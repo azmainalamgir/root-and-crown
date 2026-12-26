@@ -51,7 +51,7 @@ Homes fill by themselves, for free (`fillHomes`). The village starts with 3 vill
 
 Wood and stone villagers look for trees and rocks up to 1,200 pixels from any drop-off that takes the resource (`wildInReach`), and choose by the length of the walk, mostly the haul back (`bestWild`). More than 346 pixels from a drop-off they keep clear of uncleared camps and wild animals. Golden trees wait for the player's tap. Stone villagers fill completed quarries first.
 
-Villagers who picked their own job chop only while the village has less wood than its next purchase costs, plus 100 (`woodGoal`: the next cottage, the next stage of the town hall, and never below 500). No more than about half of the village chops this way (`WOOD_SHARE`). With a fifth more than the goal, they leave wood one at a time and pick berries, and they go back once wood falls below the goal. **Berry bushes** (`berryBushes`) stand in pairs around the town hall. After 6 pickings (`BUSH_TRIPS`) a bush is bare for 3 minutes (`BUSH_REGROWS`), and that is saved. Each has room for three villagers, who bring about 4 food a minute each, a third of a farm. The bushes block nothing, and come from the map's number rather than the save. A building hides the ones it covers, and as many appear a little farther out, so there are always 14.
+Villagers who picked their own job chop only while the village has less wood than its next purchase costs, plus 100 (`woodGoal`: the next cottage, the next stage of the town hall, and never below 500). No more than about half of the village chops this way (`WOOD_SHARE`). With a fifth more than the goal, they leave wood one at a time and pick berries, and they go back once wood falls below the goal. **Berry bushes** (`berryBushes`) stand in pairs around the town hall. After 6 pickings (`BUSH_TRIPS`) a bush is bare for 3 minutes (`BUSH_REGROWS`), and that is saved. Each has room for three villagers, who bring between 3 and 4 food a minute each. The bushes block nothing, and come from the map's number rather than the save. A building hides the ones it covers, and as many appear a little farther out, so there are always 14.
 
 Villagers choose trees and rocks themselves. To clear a certain one, tap it. A pop-up appears only when nothing is left within reach of any drop-off. When that is stone and there is no quarry, building one becomes the goal in a normal game (`noticeStoneGone`, `quarryFirst`). Each farm takes one villager, who keeps that farm; an unstaffed farm shows a label while the village has less than 300 food. Tap a farm or quarry to send someone there, or to see who works there. Tap a villager to see what they are doing or why they stopped.
 
@@ -65,7 +65,7 @@ Nobody has to make room for a new building: the King, villagers, warriors and an
 
 | Completed building | Output |
 | --- | --- |
-| Farm | About 13 Food per minute (`FARM_YIELD` in each harvest) from one villager at the starting farm; closer farms are faster |
+| Farm | About 12 Food per minute (`FARM_YIELD` in each harvest) from one villager at the starting farm; closer farms are faster |
 | Lumber Camp | Accepts wood deliveries; no passive production |
 | Quarry | 1 Stone per delivery, at least 2.5 seconds between pickups |
 
