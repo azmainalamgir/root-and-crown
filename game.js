@@ -3076,11 +3076,12 @@ function completedFarms() {
     .concat(constructionSites.filter(site => site.kind === "garden" && site.progress === 1));
 }
 
-// Berry bushes stand in pairs around the town hall and never run out. Villagers who picked their own job go there once there is
-// enough wood. The land places them, so they aren't saved. They block nothing. When something is built over one, the next
+// Berry bushes stand in pairs around the town hall. After BUSH_TRIPS pickings one is bare for BUSH_REGROWS seconds. Villagers who picked their own job go there once there is
+// enough wood. The land places them, so only the pickings are saved. They block nothing. When something is built over one, the next
 // place on the list, a little farther out, gets a bush instead.
 const BERRY_BUSHES = 14, BERRY_RINGS = [[270, 430], [400, 560], [560, 700], [700, 840], [840, 980]], BERRY_PAIRS = 7, BERRY_TRIP = 3, PICK_SECONDS = 30; // about 4 food a minute each, a third of a farm
 const BERRY_SPOTS = [[-36, 1], [36, 1], [0, 19]]; // where the pickers stand
+const BUSH_TRIPS = 6, BUSH_REGROWS = 180;
 const berryBushes = [];
 function growBerries() {
   const fits = (x, y) => !inWater(x, y) && canStand(x, y, 45) && Math.hypot(x - clearing.x, y - clearing.y) > 235 &&
@@ -3092,7 +3093,7 @@ function growBerries() {
       const angle = (pair + chance(attempt, pair, 160)) / BERRY_PAIRS * Math.PI * 2, away = near + chance(attempt, pair, 161) * (far - near);
       const x = townHall.x + Math.cos(angle) * away, y = townHall.y + 40 + Math.sin(angle) * away, lower = chance(attempt, pair, 162) * 36 - 18;
       if (!fits(x, y) || !fits(x + 84, y + lower)) continue;
-      for (const [left, top] of [[x, y], [x + 84, y + lower]]) berryBushes.push({ kind: "berries", x: left, y: top, radius: 24 });
+      for (const [left, top] of [[x, y], [x + 84, y + lower]]) berryBushes.push({ kind: "berries", x: left, y: top, radius: 24, trips: BUSH_TRIPS });
       break;
     }
   }
@@ -3109,7 +3110,21 @@ function openBerries() {
   }
   return shownBerries;
 }
-const berrySpots = () => openBerries().flatMap(({ spots }) => spots).filter(isUntouched);
+// A bush takes no more pickers than it has pickings left.
+const hasBerries = ({ trips, spots }) => trips > spots.filter(spot => spot.claimed).length;
+const berrySpots = () => openBerries().filter(hasBerries).flatMap(({ spots }) => spots).filter(isUntouched);
+function pickBush(bush) {
+  bush.trips--;
+  if (bush.trips > 0) return;
+  bush.ripeAt = villageTime + BUSH_REGROWS;
+  bush.skin = "bare berries";
+}
+function regrowBerries() {
+  for (const bush of berryBushes) if (bush.ripeAt <= villageTime) {
+    Object.assign(bush, { trips: BUSH_TRIPS, ripeAt: undefined, skin: undefined });
+    if (isVisible(bush)) needsDraw = true;
+  }
+}
 const picksBerries = fox => fox.assignment === "food" && !fox.workplace;
 
 const finishedQuarries = () => constructionSites.filter(site => site.kind === "quarry" && site.progress === 1);
@@ -3273,6 +3288,12 @@ function updateJobs() {
     if (!job) continue;
     takeJob(fox, job);
     if (tutorial && !openingProgress.sawJobs && !openingProgress.twoWarriors && isVisible(fox)) floatEvent(fox.x, fox.y - 70, { food: fox.workplace ? "Off to farm" : "Off to pick berries", wood: "Off to chop", stone: "Off to mine" }[job], "#fff5d7", NEWS_SECONDS);
+  }
+  // With every bush bare, the pickers find other work at once instead of standing around.
+  if (!berrySpots().length) for (const fox of workers) {
+    if (!fox.auto || !picksBerries(fox) || fox.task || !settled(fox)) continue;
+    const job = pickJob(fox);
+    if (job && job !== "food") takeJob(fox, job);
   }
   // At most one villager a second changes from a job they picked.
   const picked = workers.filter(fox => fox.auto && settled(fox));
@@ -3499,7 +3520,10 @@ function updateWorkerTask(fox, dt) {
   } else if (task.target.kind === "berries") {
     fox.facing = Math.sign(task.target.bush.x - fox.x) || 1;
     task.readyAt ??= villageTime + PICK_SECONDS / rulerBoost("gathering");
-    if (villageTime >= task.readyAt) startDelivery(fox, "food", BERRY_TRIP);
+    if (villageTime >= task.readyAt) {
+      pickBush(task.target.bush);
+      startDelivery(fox, "food", BERRY_TRIP);
+    }
   } else if (villageTime >= (task.target.nextHarvestAt ?? 0)) {
     const { resource, interval } = task.target.production;
     task.target.nextHarvestAt = villageTime + interval / rulerBoost("gathering");
@@ -3518,6 +3542,7 @@ function leftToOthers(fox, pile) {
 function updateWorkers(dt) {
   villageTime += dt;
   haulsLeft = HAULS_AT_ONCE;
+  regrowBerries();
   fillHomes();
   const arriving = recruitment.findIndex(({ readyAt }) => villageTime >= readyAt);
   if (arriving !== -1) {
@@ -8527,11 +8552,11 @@ function drawTree(paint, [leaf, light, lightest] = ["#56a34d", "#6cb851", "#82bf
 }
 
 // A low, round bush with ripe berries, much smaller than a tree and without a trunk.
-function drawBerryBush(paint) {
+function drawBerryBush(paint, ripe) {
   ellipse(paint, 0, 3, 31, 8, groundShade);
   smoothOutlined(paint, "#3f8a50", "M-28 -7 C-34 -18 -27 -29 -17 -29 C-13 -39 9 -41 14 -31 C26 -32 33 -19 28 -8 C27 4 13 5 6 3 C-2 7 -12 6 -15 3 C-22 4 -28 0 -28 -7 Z", 2.8);
   smoothFill(paint, "#5aa55f", "M-24 -16 C-24 -24 -17 -26 -13 -25 C-10 -34 5 -35 10 -28 C6 -27 3 -22 -2 -23 C-8 -24 -12 -15 -24 -16 Z");
-  for (const [x, y] of [[-18, -10], [-9, -18], [-6, -4], [3, -12], [9, -23], [13, -5], [21, -15]]) {
+  if (ripe) for (const [x, y] of [[-18, -10], [-9, -18], [-6, -4], [3, -12], [9, -23], [13, -5], [21, -15]]) {
     ellipse(paint, x, y, 4.6, 4.6, ink);
     ellipse(paint, x, y, 3.3, 3.3, "#d8415f");
     ellipse(paint, x - 1, y - 1.2, 1, 1, "#ffc2cb");
@@ -9988,7 +10013,7 @@ function paintScenery(paint, item) {
     case "hall": if (item.grown) drawVillageHall(paint, item.grown > 1); else drawBuilding(paint, "hall"); break;
     case "outpost": drawOutpost(paint); break;
     case "cottage": drawBuilding(paint, "cottage"); break;
-    case "berries": drawBerryBush(paint); break;
+    case "berries": case "bare berries": drawBerryBush(paint, item.kind === "berries"); break;
     case "garden": drawGarden(paint); break;
     case "tower": drawTower(paint); break;
     case "mill": drawLumberCamp(paint); break;
@@ -12304,6 +12329,7 @@ function describeVillage() {
     king: pick(king, ["kind", "x", "y", "facing", "hp", "maxHp", "struckAt"]), kingHeading,
     workers: workers.map(fox => ({ ...pick(fox, WORKER_FIELDS), load: fox.load && cargo(fox.load),
       farm: farms.includes(fox.workplace) ? spotName(fox.workplace) : null, raft: fox.raft ? boat.rafts.indexOf(fox.raft) : null })),
+    berries: berryBushes.filter(bush => bush.trips < BUSH_TRIPS).map(bush => ({ spot: spotName(bush), ...pick(bush, ["trips", "ripeAt", "skin"]) })),
     recruitment, emptyPlaces, fallenExplained, explained: [...explained], stoneGone,
     piles: supplyPiles.map(pile => ({ x: pile.x, y: pile.y, ...cargo(pile) })),
     orders: harvestOrders.map(spotName),
@@ -12419,6 +12445,7 @@ function restoreVillage(save) {
   boat.dock = constructionSites.find(site => site.kind === "dock" && spotName(site) === save.boat.dock) ?? null;
   save.floats?.forEach((saved, number) => { if (floats[number]) placeFloat(Object.assign(floats[number], saved)); });
   floatsNoticed = save.floatsNoticed ?? false;
+  for (const { spot, ...picked } of save.berries ?? []) Object.assign(berryBushes.find(bush => spotName(bush) === spot) ?? {}, picked);
   boat.rafts = save.boat.rafts.map(raft => ({ kind: "raft", ...raft }));
   workers.length = 0;
   animals.length = 1; // the King
