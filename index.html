@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#432a1c">
   <link rel="icon" href="data:,">
   <title>Root and Crown</title>
-  <link rel="stylesheet" href="style.css?v=85b0c4fc">
-  <script src="game.js?v=10ddba64" defer></script>
+  <link rel="stylesheet" href="style.css?v=e7d438e1">
+  <script src="game.js?v=52c2a0be" defer></script>
 </head>
 <body>
   <main class="game" aria-label="Root and Crown">
@@ -27,16 +27,7 @@
       <div class="roles" role="group" aria-label="Villagers by role">
         <button id="workers-role" type="button" aria-controls="village-dialog">Workers <b data-count="workers">0</b></button>
         <button id="warriors-role" type="button" aria-controls="village-dialog"><span id="no-squad">Warriors <b data-count="warriors">0</b></span><span id="squad-count" hidden><span data-part="swordsman"><canvas width="84" height="84" aria-hidden="true"></canvas><b></b></span><span data-part="archer"><canvas width="84" height="84" aria-hidden="true"></canvas><b></b></span><span data-part="spearman"><canvas width="84" height="84" aria-hidden="true"></canvas><b></b></span><span data-part="home" hidden><i class="icon home" aria-hidden="true"></i><b></b></span></span><small data-count="training" hidden></small></button>
-        <button id="idle-role" type="button" aria-controls="quick-assign" aria-expanded="false">Idle <b data-count="idle">0</b><span class="caret" aria-hidden="true"></span></button>
       </div>
-      </div>
-      <div id="quick-assign" class="note" role="group" aria-labelledby="quick-assign-title" hidden>
-        <strong id="quick-assign-title">Give an idle villager a job</strong>
-        <div class="quick-jobs">
-          <button type="button" data-quick-job="wood"><span class="icon wood" aria-hidden="true"></span>Wood</button>
-          <button type="button" data-quick-job="stone"><span class="icon stone" aria-hidden="true"></span>Stone</button>
-          <button type="button" data-quick-job="food"><span class="icon food" aria-hidden="true"></span>Food</button>
-        </div>
       </div>
       <aside id="village-alert" class="note" role="alert" hidden>
         <strong id="village-alert-title"></strong>
@@ -109,8 +100,8 @@
         <section class="help-section"><h3>Fighting</h3><ul>
           <li><span class="icon army" aria-hidden="true"></span><span><span class="touch-help"><strong>Walk up to an enemy</strong> and your warriors attack.</span><span class="keyboard-help"><strong>Click an enemy</strong> close by to attack.</span></span></li>
           <li><span class="icon danger" aria-hidden="true"></span><span><strong>Danger:</strong> you would probably lose. Train or upgrade first.</span></li>
-          <li><span class="icon upgrade" aria-hidden="true"></span><span>Under <strong>Train</strong>, tap once for each warrior. They wait in line for food and a villager. The full menu balances your squad.</span></li>
-          <li><span class="icon fox" aria-hidden="true"></span><span>A new villager takes a <strong>fallen warrior's</strong> place after about a minute. Train them again.</span></li>
+          <li><span class="icon upgrade" aria-hidden="true"></span><span>Under <strong>Train</strong>, tap once for each warrior. It costs 25 food and one villager. Turn on <strong>Auto</strong> and the village trains by itself, in your mix, until half of it are warriors, with at least eight people left at work. Use − and + below to balance your squad.</span></li>
+          <li><span class="icon fox" aria-hidden="true"></span><span>A new villager takes a <strong>fallen warrior's</strong> place after about a minute. Train them again, or let <strong>Auto</strong> do it.</span></li>
           <li><span class="icon retreat" aria-hidden="true"></span><span><strong>Retreat</strong> runs from a fight.</span></li>
           <li><span class="icon dodge" aria-hidden="true"></span><span>Red circle on the ground? Tap <strong>Dodge</strong>.</span></li>
           <li><span class="icon fire" aria-hidden="true"></span><span>Stand by a <strong>campfire</strong> to heal. A sign leads to the nearest when you are hurt.</span></li>
@@ -173,7 +164,7 @@
     </div>
     <section id="upgrade-tray" aria-label="Upgrades" hidden>
       <button id="tray-close" class="close-button" type="button" aria-label="Close upgrades">×</button>
-      <div class="tray-header"><h2>Upgrades</h2><span id="tray-ready" role="status" hidden></span><button id="tray-all" class="expand" type="button"><span>Full menu</span><i class="caret" aria-hidden="true"></i></button></div>
+      <div class="tray-header"><h2>Upgrades</h2><button id="tray-all" class="expand" type="button"><span>Full menu</span><i class="caret" aria-hidden="true"></i></button></div>
       <div class="tray-groups">
         <h3 data-group="swordsman">Swordsmen</h3>
         <h3 data-group="spearman">Spearmen</h3>
@@ -190,7 +181,7 @@
     </section>
 
     <dialog id="village-dialog" class="sheet" aria-labelledby="village-title">
-      <div class="sheet-header"><h2 id="village-title">Village</h2><span id="village-homes"></span><div id="army-line"><p id="army-status" role="status"></p><button id="train-full" class="expand" type="button" aria-expanded="false" aria-controls="train-more"><span>Full menu</span><i class="caret" aria-hidden="true"></i></button></div><button id="perks-owned" type="button" aria-haspopup="dialog" hidden><span>Perks</span> <b></b></button><button id="upgrades-less" class="expand" type="button" aria-expanded="true" hidden><span>Show less</span><i class="caret" aria-hidden="true"></i></button><form method="dialog"><button class="close-button" type="submit" aria-label="Close menu">×</button></form></div>
+      <div class="sheet-header"><h2 id="village-title">Village</h2><span id="village-homes"></span><div id="army-line"><button id="self-train" type="button" role="switch" aria-checked="false" aria-label="The village trains warriors by itself until half of it are warriors">Auto<i aria-hidden="true"></i></button><p id="army-status" role="status"></p><button id="train-full" class="expand" type="button" aria-expanded="false" aria-controls="train-more"><span>Full menu</span><i class="caret" aria-hidden="true"></i></button></div><button id="perks-owned" type="button" aria-haspopup="dialog" hidden><span>Perks</span> <b></b></button><button id="upgrades-less" class="expand" type="button" aria-expanded="true" hidden><span>Show less</span><i class="caret" aria-hidden="true"></i></button><form method="dialog"><button class="close-button" type="submit" aria-label="Close menu">×</button></form></div>
       <p id="village-notice" class="village-notice" role="status" hidden><span></span></p>
       <div id="villagers-panel">
         <p id="village-details" hidden></p>
@@ -223,33 +214,33 @@
           <div id="train-view">
             <div class="train-cards">
               <div class="tile-cell" data-train="swordsman">
-                <button class="tile" type="button" data-order aria-label="Train one of the swordsmen for 25 food"><strong>Swordsman</strong><canvas data-warrior-face="swordsman" data-size="126" aria-hidden="true"></canvas><output aria-label="Swordsmen you have"></output><span class="tile-price">Train <span class="cost"><span class="icon food" aria-hidden="true"></span>15</span></span></button>
+                <button class="tile" type="button" data-order aria-label="Train one of the swordsmen for 25 food"><strong>Swordsman</strong><canvas data-warrior-face="swordsman" data-size="126" aria-hidden="true"></canvas><span class="tile-price">Train <span class="cost"><span class="icon food" aria-hidden="true"></span>25</span></span></button>
                 <div class="tile-line" hidden><i aria-hidden="true"></i><span><b></b><small></small></span><button type="button" data-cancel="swordsman">×</button></div>
                 <dl class="stats"><div><dt>Health</dt><dd data-stat="health"></dd></div><div><dt>Attack</dt><dd data-stat="attack"></dd></div><div><dt>Defense</dt><dd data-stat="defense"></dd></div></dl>
               </div>
               <div class="tile-cell" data-train="archer">
-                <button class="tile" type="button" data-order aria-label="Train one of the archers for 25 food"><strong>Archer</strong><canvas data-warrior-face="archer" data-size="126" aria-hidden="true"></canvas><output aria-label="Archers you have"></output><span class="tile-price">Train <span class="cost"><span class="icon food" aria-hidden="true"></span>15</span></span></button>
+                <button class="tile" type="button" data-order aria-label="Train one of the archers for 25 food"><strong>Archer</strong><canvas data-warrior-face="archer" data-size="126" aria-hidden="true"></canvas><span class="tile-price">Train <span class="cost"><span class="icon food" aria-hidden="true"></span>25</span></span></button>
                 <div class="tile-line" hidden><i aria-hidden="true"></i><span><b></b><small></small></span><button type="button" data-cancel="archer">×</button></div>
                 <dl class="stats"><div><dt>Health</dt><dd data-stat="health"></dd></div><div><dt>Attack</dt><dd data-stat="attack"></dd></div><div><dt>Defense</dt><dd data-stat="defense"></dd></div></dl>
               </div>
               <div class="tile-cell spear-part" data-train="spearman">
-                <button class="tile" type="button" data-order aria-label="Train one of the spearmen for 25 food"><strong>Spearman</strong><canvas data-warrior-face="spearman" data-size="126" aria-hidden="true"></canvas><output aria-label="Spearmen you have"></output><span class="tile-price">Train <span class="cost"><span class="icon food" aria-hidden="true"></span>15</span></span></button>
+                <button class="tile" type="button" data-order aria-label="Train one of the spearmen for 25 food"><strong>Spearman</strong><canvas data-warrior-face="spearman" data-size="126" aria-hidden="true"></canvas><span class="tile-price">Train <span class="cost"><span class="icon food" aria-hidden="true"></span>25</span></span></button>
                 <p class="tile learn-note"><strong>Spearman</strong><canvas data-warrior-face="spearman" data-size="126" aria-hidden="true"></canvas><span class="tile-price">Not found yet</span></p>
                 <button class="tile" type="button" data-learn><strong>Spearman</strong><canvas data-warrior-face="spearman" data-size="126" aria-hidden="true"></canvas><span class="tile-price"><b></b><span class="cost"></span></span></button>
                 <div class="tile-line" hidden><i aria-hidden="true"></i><span><b></b><small></small></span><button type="button" data-cancel="spearman">×</button></div>
                 <dl class="stats"><div><dt>Health</dt><dd data-stat="health"></dd></div><div><dt>Attack</dt><dd data-stat="attack"></dd></div><div><dt>Defense</dt><dd data-stat="defense"></dd></div></dl>
               </div>
             </div>
-            <div id="train-more" hidden>
-              <div id="squad-split" class="squad-split">
-                <p><strong>Balance your squad</strong><span id="squad-free" role="status"></span></p>
-                <div class="split-bar" aria-hidden="true"><span data-split="swordsman"></span><span data-split="archer"></span><span data-split="spearman"></span><span data-split="free"></span></div>
-                <div class="squad-switch">
-                  <div class="kind" data-kind="swordsman"><span>Swordsmen</span><span class="pill"><button type="button" data-free="swordsman" aria-label="One swordsman fewer">−</button><output data-split-count="swordsman"></output><button type="button" data-switch="swordsman" aria-label="Switch one to swordsman">+</button></span></div>
-                  <div class="kind" data-kind="archer"><span>Archers</span><span class="pill"><button type="button" data-free="archer" aria-label="One archer fewer">−</button><output data-split-count="archer"></output><button type="button" data-switch="archer" aria-label="Switch one to archer">+</button></span></div>
-                  <div class="kind spear-part" data-kind="spearman" hidden><span>Spearmen</span><span class="pill"><button type="button" data-free="spearman" aria-label="One spearman fewer">−</button><output data-split-count="spearman"></output><button type="button" data-switch="spearman" aria-label="Switch one to spearman">+</button></span></div>
-                </div>
+            <div id="squad-split" class="squad-split">
+              <p><strong>Balance your squad</strong><span id="squad-free" role="status"></span></p>
+              <div class="split-bar" aria-hidden="true"><span data-split="swordsman"></span><span data-split="archer"></span><span data-split="spearman"></span><span data-split="free"></span></div>
+              <div class="squad-switch">
+                <div class="kind" data-kind="swordsman"><span>Swordsmen</span><span class="pill"><button type="button" data-free="swordsman" aria-label="One swordsman fewer">−</button><output data-split-count="swordsman"></output><button type="button" data-switch="swordsman" aria-label="Switch one to swordsman">+</button></span></div>
+                <div class="kind" data-kind="archer"><span>Archers</span><span class="pill"><button type="button" data-free="archer" aria-label="One archer fewer">−</button><output data-split-count="archer"></output><button type="button" data-switch="archer" aria-label="Switch one to archer">+</button></span></div>
+                <div class="kind spear-part" data-kind="spearman" hidden><span>Spearmen</span><span class="pill"><button type="button" data-free="spearman" aria-label="One spearman fewer">−</button><output data-split-count="spearman"></output><button type="button" data-switch="spearman" aria-label="Switch one to spearman">+</button></span></div>
               </div>
+            </div>
+            <div id="train-more" hidden>
               <div id="home-guard" role="group" aria-label="Who follows the King and who guards the village" hidden>
                 <output data-marching="swordsman" aria-label="Swordsmen in the King's squad"></output><span><span class="icon crown" aria-hidden="true"></span>King's squad</span><output data-marching="archer" aria-label="Archers in the King's squad"></output><output class="spear-part" data-marching="spearman" aria-label="Spearmen in the King's squad" hidden></output>
                 <span class="pill" data-guard="swordsman"><button type="button" data-change="-1" aria-label="One fewer swordsman at home">−</button><output></output><button type="button" data-change="1" aria-label="One more swordsman at home">+</button></span><span><span class="icon army" aria-hidden="true"></span>Home guard</span><span class="pill" data-guard="archer"><button type="button" data-change="-1" aria-label="One fewer archer at home">−</button><output></output><button type="button" data-change="1" aria-label="One more archer at home">+</button></span><span class="pill spear-part" data-guard="spearman" hidden><button type="button" data-change="-1" aria-label="One fewer spearman at home">−</button><output></output><button type="button" data-change="1" aria-label="One more spearman at home">+</button></span>
@@ -304,7 +295,7 @@
       <button id="build-toggle" type="button" aria-controls="build-menu" aria-expanded="false"><span class="icon build" aria-hidden="true"></span>Build</button>
       <button id="village-shortcut" type="button" aria-controls="village-dialog" aria-expanded="false"><span class="icon fox" aria-hidden="true"></span>Village</button>
       <button id="warriors-shortcut" type="button" aria-controls="village-dialog" aria-expanded="false"><span class="icon army" aria-hidden="true"></span>Train</button>
-      <button id="upgrades-shortcut" type="button" aria-controls="village-dialog" aria-expanded="false"><span class="icon upgrade" aria-hidden="true"></span>Upgrades<b id="upgrades-ready" hidden></b></button>
+      <button id="upgrades-shortcut" type="button" aria-controls="village-dialog" aria-expanded="false"><span class="icon upgrade" aria-hidden="true"></span>Upgrades<i id="upgrades-ready" hidden></i></button>
     </nav>
     <p id="village-status" class="sr-only" role="status"></p>
   </main>
