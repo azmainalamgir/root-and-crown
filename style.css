@@ -209,6 +209,7 @@ kbd { padding: 0 5px; border: 1.05px solid currentColor; border-radius: 5px; fon
 #camp-choices button { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 8px; min-height: 46px; padding: 5px 9px; border: 1.4px solid var(--ink); border-radius: 9px; background: #fffbea; text-align: left; line-height: 1.2; }
 #camp-choices strong { font-size: 14.5px; }
 #camp-choices span { grid-row: 2; font-size: 13px; font-weight: 600; color: var(--muted); }
+#camp-choices .fighters { grid-area: 3 / 1 / auto / -1; }
 .danger-tag { grid-area: 1 / 2 / 3 / 3; font-style: normal; font-size: 12.5px; }
 #change-camp, #more-camps { min-height: 40px; padding: 0 12px; margin: 2px 0 4px; font-size: 14px; }
 .caret { flex: none; width: 9px; height: 9px; margin: -5px 2px 0 auto; border: solid var(--ink); border-width: 0 1.75px 1.75px 0; transform: rotate(45deg); }

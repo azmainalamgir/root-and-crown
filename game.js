@@ -384,7 +384,7 @@ let allCamps = false;
 function showCampChoices(every, changes) {
   if (!every) allCamps = false;
   const choices = allCamps ? every : every?.slice(0, CAMPS_LISTED);
-  const listed = (choices ?? []).map(({ name, camp }) => name + tooStrong(camp)).join("|");
+  const listed = (choices ?? []).map(({ name, camp }) => name + tooStrong(camp) + fightersAt(camp)).join("|");
   changeCamp.hidden = !changes;
   changeCamp.textContent = chosenCamp ? "Other camps" : beatenChoices() ? "Choose a camp" : "Not now";
   moreCamps.hidden = !choices || choices.length === every.length;
@@ -399,6 +399,12 @@ function showCampChoices(every, changes) {
     text.textContent = plain && !places().length ? plain : prize; // villages saved before hidden places have none
     if (tooStrong(camp)) { const tag = document.createElement("em"); tag.className = "danger-tag"; tag.textContent = "Danger"; button.append(tag); }
     button.prepend(title, text);
+    if (growsWithWins(camp)) {
+      const fighters = document.createElement("span");
+      fighters.className = "fighters";
+      fighters.textContent = `${fightersAt(camp)} fighters` + (camp.calledIn ? `, ${camp.calledIn} new` : "");
+      button.append(fighters);
+    }
     button.addEventListener("click", () => {
       chosenCamp = camp;
       setOpeningDetails(false);
@@ -5163,6 +5169,33 @@ function updateSettlements() {
     }
   }
 }
+// In a village that starts in a clearing, every camp beaten after the first makes those still standing call in more fighters, so
+// whichever the player picks next is a tougher one. How many follows from the camps beaten alone, so there is nothing to save. Most
+// wait in the tents, and every third walks outside, where the player sees that the camp has grown. Numbers are guesses, to tune in play.
+const CALLED_IN = [0, 1, 2, 4, 6, 8, 9, 10]; // by the number of camps beaten, few at first and more once the army is large
+const GROWTH_ROLES = { rat: [undefined, "slinger", undefined], raccoon: [undefined, "archer", undefined], badger: [undefined, "archer", "shieldbearer"] };
+const growsWithWins = camp => ROOMY && !camp.cleared && camp !== settlements[0];
+function calledIn(camp, number) {
+  const outside = number % 3 === 0, [x, y] = outside ? patrolSpot(camp, number * .19 % 1) : camp.tents[number % camp.tents.length];
+  const site = { kind: camp.kind, role: GROWTH_ROLES[camp.kind][Math.floor(number / 3 + number) % 3], inside: outside ? undefined : "tent", level: camp.level || 1,
+    x: camp.x + x, y: camp.y + y + (outside ? 0 : 30), reach: 120, step: 20, respawnAt: 0, settlement: camp, calledIn: true };
+  // Saved villages know every fighter by where they stand.
+  while (enemySites.some(other => other.settlement === camp && siteName(other) === siteName(site))) site.x += 7;
+  return site;
+}
+function growCamps() {
+  const fighters = CALLED_IN[Math.min(beatenChoices(), CALLED_IN.length - 1)];
+  let grew = false;
+  for (const camp of settlements.filter(growsWithWins)) {
+    for (let number = camp.calledIn ?? 0; number < fighters; number++) {
+      enemySites.push(calledIn(camp, number));
+      camp.calledIn = number + 1;
+      grew = true;
+    }
+  }
+  return grew;
+}
+const fightersAt = camp => enemySites.filter(site => site.settlement === camp).length;
 // Freed villagers join the village even if it's full, and walk home on their own.
 let newcomers = 0; // rescued villagers so far
 function welcomeVillagers(spots, camp = null) {
@@ -5232,6 +5265,7 @@ function settlerDefeated(enemy) {
   camp.spoils = { until: villageTime + SPOILS_WAIT, parts: shareOut(camp.loot, camp.tents.length) };
   const { captives = 0 } = camp;
   welcomeVillagers(Array.from({ length: captives }, (_, i) => ({ x: camp.x + (i - (captives - 1) / 2) * 26, y: camp.y + 45 })), camp);
+  const grew = growCamps();
   const won = camp.gear ? improveGear() : camp.archers ? freeArchers(camp) : "";
   lightRestFire(camp);
   if (camp === settlements[0]) markOpeningProgress("ratCamp");
@@ -5245,7 +5279,7 @@ function settlerDefeated(enemy) {
   if (ranked) renown.announced++;
   if (first) { renown.explained = true; renown.pointUntil = villageTime + RENOWN_POINTS_FOR; }
   showBanner(`${camp.name[0].toUpperCase()}${camp.name.slice(1)} cleared!`,
-    [won, rank].filter(Boolean).join(" "), camp.loot); // the freed villagers and the finds on the map speak for themselves
+    [won, rank, grew && "The other camps call in more fighters."].filter(Boolean).join(" "), camp.loot); // the freed villagers and the finds on the map speak for themselves
   if (events.nextAt !== null) events.nextAt = Math.max(events.nextAt, villageTime + EVENT_AFTER_CAMP);
   if (plan) showUnlock(plan);
   return `The ${camp.name} is cleared! You win ${lootLabel(camp.loot)}.` + (captives ? ` The ${captives} villagers held there ${camp.base ? `will work here if you build ${BASES[camp.base].article} ${BASES[camp.base].label}` : "are on their way to your village"}.` : "");
@@ -12257,6 +12291,7 @@ function restoreVillage(save) {
     // Villages saved before camps had to be found: one whose defenders have been seen counts as found.
     if (saved && saved.spotted === undefined) camp.spotted = enemySites.some(site => site.settlement === camp && save.enemies[siteName(site)]?.discovered);
   }
+  growCamps();
   // A village that won before there was a victory screen sees it now.
   victory.seen = save.victorySeen ?? false;
   if (stronghold.cleared) flyOwnColors();
