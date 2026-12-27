@@ -1,12 +1,9 @@
 "use strict";
 
 // World positions use CSS pixels. The camera converts them to screen positions.
-// HOME is the hand-tuned area around the town hall and is the same in every game. The land around it is grown from the
-// game's number, so each game gets new woods. Positions outside HOME can be negative.
 // The normal game has two war camps in the badgers' land, in any order, and more guards in the stronghold, whichever camps
 // have fallen. A village saved before there were any stays without them.
 const WAR_CAMPS = ["badger armory", "badger archery camp"];
-const HOME = { left: 0, top: 0, right: 2240, bottom: 1520 };
 // Adding ?map=123 to the address grows the same land every time, for testing.
 const ADDRESS = new URLSearchParams(location.search), TEST_MAP = Number(ADDRESS.get("map"));
 // The village saved in this browser, read before anything else because its land has to be grown again. Test maps are
@@ -53,7 +50,17 @@ const NEW_FIGHTS = ROOMY && typeof Battle !== "undefined" && (freshStart || !sav
 // Villages with those fights also have the simpler village: villagers stay where the player's tap puts them (`placeWorker`), land won
 // makes the village grow, and there is no stone, quarry, Dock or side river. The others keep villagers who swap jobs as needs change.
 const withoutStone = amounts => { if (NEW_FIGHTS) delete amounts.stone; return amounts; };
-const RIVER_SHIFT = ROOMY ? -530 : 0;
+// Each new normal village also gets a start of its own. The town hall, campfire and height of the home bridge keep their places. The
+// river can run on either side (`MIRRORED`), close by or far off, and the first farm and the woods lie elsewhere each game (`FARM_SPOT`,
+// `growHomeWoods`). The farm's walk and the number of trees stay alike, so that no start is richer. Villages saved before that have no
+// `home` and keep the start that every game used to share, as New game plus does.
+const VARIED_HOME = ROOMY && (freshStart || !savedVillage || savedVillage.home === "varied");
+const MIRRORED = VARIED_HOME && chance(2, 0, 80) < .5, MIRROR_X = 1211; // the town hall's middle
+const mirrorX = x => MIRRORED ? 2 * MIRROR_X - x : x;
+// HOME is the area around the town hall. The land beyond it is grown from the game's number. Positions outside HOME can be negative.
+const HOME = { left: MIRRORED ? mirrorX(2240) : 0, top: 0, right: MIRRORED ? mirrorX(0) : 2240, bottom: 1520 };
+const BY_THE_RIVER = VARIED_HOME && chance(3, 0, 80) < .5;
+const RIVER_SHIFT = VARIED_HOME ? BY_THE_RIVER ? 20 + Math.round(chance(4, 0, 80) * 60) : Math.round(chance(4, 0, 80) * 180) - 560 : ROOMY ? -530 : 0;
 // Land between HOME and the two near edges. Rows of the squares that routes are searched on have to stay in line with the home
 // bridge, so heights and margins up and down change in steps of 60.
 const HOME_MARGIN = ROOMY ? { x: 1620, y: 1390 } : { x: 1090, y: 1090 };
@@ -85,7 +92,8 @@ const COTTAGE_COST = withoutStone({ wood: 100, stone: 20 }), COTTAGE_COST_RISE =
 const FOX_SPEED = 81.07;
 const BRIDGE = { y: 795, halfHeight: 30 };
 const resources = { food: 40, wood: 40, stone: NEW_FIGHTS ? 0 : 20, iron: 0, population: 3, capacity: HALL_ROOM };
-const king = { kind: "stag", x: 1110, y: 760, radius: 12, facing: 1, step: 0 };
+// He starts on the side with more to see, as a phone shows little more than the town hall: by the river, or else toward the farm.
+const king = { kind: "stag", x: VARIED_HOME ? mirrorX(BY_THE_RIVER ? 1060 : 1312) : 1110, y: 760, radius: 12, facing: 1, step: 0 };
 const townHall = { x: 1211, y: 611 };
 const HALL_SCALE = 1.1;
 const BUILDING_SCALE = 1.2;
@@ -1396,10 +1404,20 @@ const riverDrift = Float64Array.from({ length: Math.ceil(WORLD.height / DRIFT_ST
   const beyond = Math.max(HOME.top - y, y - HOME.bottom) - 100;
   return beyond > 0 ? smoothStep(Math.min(1, beyond / 1300)) * (chanceField(y / 1700, 0, 3) - .5) * 1700 : 0;
 });
+// Near a varied home the river bends in a new way each game, but always runs almost straight under the home bridge.
+// Close by, the bridge is where it comes nearest, so that a phone shows it from the start and there is room to build beside it.
+const riverBend = (() => {
+  if (VARIED_HOME) for (let i = 0; i < 60; i++) {
+    const shift = chance(i, 0, 170) * 1351, width = 70 + chance(i, 0, 171) * 45;
+    if (BY_THE_RIVER && Math.sin((BRIDGE.y - 520 - shift) / 215) < 0) continue;
+    if (Math.abs(width / 215 * Math.cos((BRIDGE.y - 520 - shift) / 215) + 19 / 87 * Math.cos(BRIDGE.y / 87)) < .12) return { shift, width };
+  }
+  return { shift: BY_THE_RIVER ? -60 : 0, width: 102 };
+})();
 function riverX(y) {
   const at = clamp((y - WORLD.top) / DRIFT_STEP + 1, 0, riverDrift.length - 2), i = Math.floor(at);
   const drift = riverDrift[i] + (riverDrift[i + 1] - riverDrift[i]) * (at - i);
-  return 538 + RIVER_SHIFT + Math.sin((y - 520) / 215) * 102 + Math.sin(y / 87) * 19 + drift;
+  return mirrorX(538 + RIVER_SHIFT + Math.sin((y - 520 - riverBend.shift) / 215) * riverBend.width + Math.sin(y / 87) * 19 + drift);
 }
 
 const RIVER_HALF_WIDTH = 95;
@@ -1533,14 +1551,25 @@ Object.defineProperty(cottage, "cost", { enumerable: true, get() {
   return { ...COTTAGE_COST, wood: COTTAGE_COST.wood + COTTAGE_COST_RISE * constructionSites.filter(site => site.kind === "cottage").length };
 } });
 
-const landmarks = [
+// The first farm lies anywhere but toward the river or behind the town hall, always equally far from where its food goes.
+const FARM_SPOT = (() => {
+  if (!VARIED_HOME) return { x: 1553, y: 735 };
+  const angle = (-20 + chance(0, 0, 172) * 145) * Math.PI / 180; // 0 points straight away from the river, and 90 south
+  // Its villager stands 45 px below the farm's middle, so one south of the town hall lies closer, to make up for the walk around it.
+  const away = 361 - (angle > 0 ? 45 * Math.sin(angle) ** 2 : 0);
+  return { x: Math.round(mirrorX(townHall.x + Math.cos(angle) * away)), y: Math.round(townHall.y + 10 + Math.sin(angle) * away) };
+})();
+const landmarks = VARIED_HOME ? [
+  { kind: "hall", ...townHall, footprint: cottageFootprint, size: HALL_SCALE },
+  { ...buildings[0], ...FARM_SPOT },
+] : [
   { kind: "tree", x: 935, y: 572, radius: 19 },
   { kind: "tree", x: 1011, y: 624, radius: 19 },
   { kind: "tree", x: 1080, y: 519, radius: 19 },
   { kind: "hall", ...townHall, footprint: cottageFootprint, size: HALL_SCALE },
   { kind: "tree", x: 1325, y: 558, radius: 19 },
   { kind: "tree", x: 1403, y: 625, radius: 19 },
-  { ...buildings[0], x: 1553, y: 735 },
+  { ...buildings[0], ...FARM_SPOT },
   { kind: "rock", x: 1170, y: 854, radius: 18, size: .95 },
   { kind: "rock", x: 1305, y: 923, radius: 28, size: 1.45 },
   { kind: "rock", x: 1355, y: 932, radius: 16, size: .9 },
@@ -1586,7 +1615,14 @@ const HOME_GROUPS = [
   { kind: "tree", groups: 7, count: 17, away: [690, 850], reach: 215 },
   { kind: "rock", groups: 3, count: 7, away: [600, 720], reach: 120 },
 ].filter(({ kind }) => !NEW_FIGHTS || kind === "tree");
-const onHomePath = (x, y) => x < 930 && x > riverX(y) && Math.abs(y - BRIDGE.y) < 60 || x > 1440 && x < 1720 && Math.abs(y - 720) < 80;
+// The straight way from a varied home's farm to the town hall stays free of trees, or the first farm would yield less in some games.
+function besideFarmWay(x, y) {
+  const fromX = townHall.x, fromY = townHall.y + 55, wayX = FARM_SPOT.x - fromX, wayY = FARM_SPOT.y + 45 - fromY;
+  const along = clamp(((x - fromX) * wayX + (y - fromY) * wayY) / (wayX * wayX + wayY * wayY), 0, 1);
+  return Math.hypot(x - fromX - wayX * along, y - fromY - wayY * along) < 62;
+}
+const onHomePath = (x, y) => VARIED_HOME ? mirrorX(x) < 1010 && mirrorX(x) > mirrorX(riverX(y)) && Math.abs(y - BRIDGE.y) < 60 ||
+  Math.abs(x - FARM_SPOT.x) < 125 && Math.abs(y - FARM_SPOT.y + 22) < 95 || besideFarmWay(x, y) : x < 930 && x > riverX(y) && Math.abs(y - BRIDGE.y) < 60 || x > 1440 && x < 1720 && Math.abs(y - 720) < 80;
 const beyondHall = (x, y) => Math.hypot(x - townHall.x, y - townHall.y);
 function growClearing() {
   for (let i = landmarks.length - 1; i >= 0; i--) if (["tree", "rock"].includes(landmarks[i].kind)) landmarks.splice(i, 1);
@@ -1606,7 +1642,34 @@ function growClearing() {
     }
   });
 }
-if (ROOMY) growClearing();
+if (ROOMY && !VARIED_HOME) growClearing();
+
+// The woods of a varied home: a few large groves or many small ones, with one side left open. Trees that find no room by the river or
+// the farm grow elsewhere, so that every start has the same wood within reach.
+const HOME_WOODS = [
+  { trees: 44, groups: [4, 9], away: [290, 490], spread: 41 },
+  { trees: 112, groups: [4, 9], away: [690, 850], spread: 52 },
+];
+function growHomeWoods() {
+  const open = chance(0, 0, 173) * Math.PI * 2, gap = Math.PI * (.35 + chance(1, 0, 173) * .3); // where the woods leave a view, and how wide
+  HOME_WOODS.forEach(({ trees, groups: [few, many], away, spread }, row) => {
+    const groups = few + Math.floor(chance(row, 1, 173) * (many - few + 1)), count = Math.ceil(trees / groups), reach = spread * Math.sqrt(count);
+    let left = trees;
+    for (let group = 0; group < groups * 4 && left > 0; group++) {
+      const id = row * 100 + group, angle = open + gap / 2 + (group % groups + chance(id, 1, 174) * .8 + .1) / groups * (Math.PI * 2 - gap);
+      const distance = away[0] + chance(id, 2, 174) * (away[1] - away[0]);
+      const middleX = townHall.x + Math.cos(angle) * distance, middleY = townHall.y + 40 + Math.sin(angle) * distance;
+      for (let attempt = 0, grown = 0; attempt < 160 && grown < count && left > 0; attempt++) {
+        const at = chance(attempt, id, 175) * Math.PI * 2, out = Math.sqrt(chance(attempt, id, 176)) * reach;
+        const tree = { kind: "tree", x: middleX + Math.cos(at) * out, y: middleY + Math.sin(at) * out * .85, radius: 19 }, far = beyondHall(tree.x, tree.y);
+        if (onHomePath(tree.x, tree.y) || (row ? far < CLEARING_EDGE || far > HOME_SCENERY + 60 : far > CLEARING_EDGE + 40) || crowdsHome(tree) ||
+          landmarks.some(item => Math.hypot(item.x - tree.x, item.y - tree.y) < (item.radius ? SCENERY_GAP : 130))) continue;
+        landmarks.push(tree);
+        grown++; left--;
+      }
+    }
+  });
+}
 
 // The bear's den replaces the scenery right around it and in front of its mouth. Beside a clearing it lies far off, see placeBear().
 const bearDen = { kind: "den", x: 1950, y: 330, size: 1.15, footprint: [[-62, -34], [62, -34], [62, 6], [-62, 6]] };
@@ -1638,13 +1701,8 @@ const hallVisualClearance = {
   top: townHall.y - 96 * HALL_SCALE - 24,
   bottom: townHall.y + 23 * HALL_SCALE + 24,
 };
-for (let i = landmarks.length - 1; i >= 0; i--) {
-  const item = landmarks[i];
-  if (!["tree", "rock"].includes(item.kind)) continue;
-  if (Math.abs(item.x - riverX(item.y)) < RIVER_HALF_WIDTH + RIVER_BANK_WIDTH + item.radius) {
-    landmarks.splice(i, 1);
-    continue;
-  }
+function crowdsHome(item) {
+  if (Math.abs(item.x - riverX(item.y)) < RIVER_HALF_WIDTH + RIVER_BANK_WIDTH + item.radius) return true;
   const dx = (item.x - clearing.x) / (clearing.rx * 1.25);
   const dy = (item.y - clearing.y) / (clearing.ry * 1.25);
   // Tree canopies extend much farther than their collision circles.
@@ -1654,11 +1712,12 @@ for (let i = landmarks.length - 1; i >= 0; i--) {
         top: item.y - 78 * size, bottom: item.y + 7 * size }
     : { left: item.x - 26 * size, right: item.x + 26 * size,
         top: item.y - 25 * size, bottom: item.y + 13 * size };
-  if (dx * dx + dy * dy <= 1 || circleOverlaps(hallPerimeter, item, item.radius) ||
-      boundsOverlap(hallVisualClearance, visualBounds)) {
-    landmarks.splice(i, 1);
-  }
+  return dx * dx + dy * dy <= 1 || circleOverlaps(hallPerimeter, item, item.radius) || boundsOverlap(hallVisualClearance, visualBounds);
 }
+for (let i = landmarks.length - 1; i >= 0; i--) {
+  if (["tree", "rock"].includes(landmarks[i].kind) && crowdsHome(landmarks[i])) landmarks.splice(i, 1);
+}
+if (VARIED_HOME) growHomeWoods();
 
 // Grow this game's land around HOME.
 const EDGE_WOODS = 150; // trees too close together to pass, so the map ends in forest
@@ -1991,10 +2050,9 @@ function keepsRoutesClear(camp, x, y, room) {
     return way.every(point => Math.hypot(Math.max(0, Math.abs(point.x - x) - half), Math.max(0, y + top - point.y, point.y - y - bottom)) >= room);
   };
   if (others.some(other => stepOf(camp) >= stepOf(other) && !clear(homeRoutes.get(other) ?? homeRoutes.set(other, wayOverBridges(clearing, other)).get(other), at))) return false;
-  const later = others.filter(other => stepOf(other) >= stepOf(camp));
-  if (!later.length) return true;
-  const way = wayOverBridges(clearing, at);
-  return later.every(other => clear(way, other));
+  const later = others.filter(other => stepOf(other) >= stepOf(camp)), way = wayOverBridges(clearing, at);
+  // No way: the place lies in a narrow bend of the river.
+  return way.length > 0 && later.every(other => clear(way, other));
 }
 // Each camp goes near its spot, a little off it in a new way each game and farther off until it fits. Farther camps are
 // larger and harder to fit, so they choose first.
@@ -9463,7 +9521,7 @@ function paintLand(paint, left, top, right, bottom, step) {
 }
 
 // The village path and the clearing, with room for the path's width.
-const DIRT = { left: 180 + RIVER_SHIFT, right: 1500, top: 580, bottom: 900 };
+const DIRT = { left: Math.min(180 + RIVER_SHIFT, mirrorX(1500)), right: Math.max(1500, mirrorX(180 + RIVER_SHIFT)), top: 580, bottom: 900 };
 
 // The ground is painted in square pieces as they come near the screen, and only recent pieces are kept. One picture of
 // the whole map would outgrow a phone's memory. Each piece has a rim that its neighbors repeat, to hide the joins.
@@ -9531,8 +9589,9 @@ function paintGroundPiece(column, row) {
     dirt.width = dirt.height = side;
     const soil = dirt.getContext("2d");
     soil.translate(-left, -top);
-    line(soil, "#e2bd7a", 42, [[230 + RIVER_SHIFT, 850], [bridges[0].left - 30, BRIDGE.y], [bridges[0].right + 30, BRIDGE.y],
-      [905, BRIDGE.y], [1035, BRIDGE.y], [1115, 765]]);
+    line(soil, "#e2bd7a", 42, [[mirrorX(230 + RIVER_SHIFT), 850],
+      ...(MIRRORED ? [bridges[0].right + 30, bridges[0].left - 30] : [bridges[0].left - 30, bridges[0].right + 30]).map(x => [x, BRIDGE.y]),
+      ...[[905, BRIDGE.y], [1035, BRIDGE.y], [1115, 765]].map(([x, y]) => [mirrorX(x), y])]);
     for (const camp of roads) {
       for (const road of camp.roads) line(soil, "#e2bd7a", 58, road.map(([x, y]) => [camp.x + x, camp.y + y]));
       ellipse(soil, camp.x, camp.y + 45, 190, 66, "#e2bd7a");
@@ -13701,7 +13760,7 @@ function describeVillage() {
   const farms = completedFarms();
   const cargo = load => pick(load, ["resource", "amount"]);
   return {
-    version: SAVE_VERSION, map: GAME_NUMBER, layout: PLUS ? "middle" : OLD_LAYOUT ? undefined : ROOMY ? "clearing" : "corner", villageTime, resources: withLooseLoot(), clearedLand, openingProgress, openingDismissed,
+    version: SAVE_VERSION, map: GAME_NUMBER, layout: PLUS ? "middle" : OLD_LAYOUT ? undefined : ROOMY ? "clearing" : "corner", home: VARIED_HOME ? "varied" : undefined, villageTime, resources: withLooseLoot(), clearedLand, openingProgress, openingDismissed,
     king: pick(king, ["kind", "x", "y", "facing", "hp", "maxHp", "struckAt"]), kingHeading,
     workers: workers.map(fox => ({ ...pick(fox, WORKER_FIELDS), load: fox.load && cargo(fox.load),
       farm: farms.includes(fox.workplace) ? spotName(fox.workplace) : null, raft: fox.raft ? boat.rafts.indexOf(fox.raft) : null })),
