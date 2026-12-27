@@ -111,8 +111,8 @@
         </ul></section>
         <section class="help-section"><h3>Exploring</h3><ul>
           <li><span class="icon iron" aria-hidden="true"></span><span>Beaten camps give <strong>iron</strong>, and mark carts, ore and lost villagers on your map.</span></li>
-          <li><span class="icon build" aria-hidden="true"></span><span>Green hammer: build an outpost or a town hall there.</span></li>
-          <li><span class="icon star" aria-hidden="true"></span><span>Beat rats, raccoons and badgers for <strong>Renown</strong>. It makes all your warriors stronger.</span></li>
+          <li id="help-build"><span class="icon build" aria-hidden="true"></span><span>Green hammer: build an outpost or a town hall there.</span></li>
+          <li id="help-renown"><span class="icon star" aria-hidden="true"></span><span>Beat rats, raccoons and badgers for <strong>Renown</strong>. It makes all your warriors stronger.</span></li>
           <li><span class="icon boat" aria-hidden="true"></span><span>A <strong>Dock</strong> gives you a boat. Nothing attacks you on the water.</span></li>
           <li><span class="icon crown" aria-hidden="true"></span><span>The Owl King can <strong>Fly</strong>. His warriors wait where he took off.</span></li>
         </ul></section>
@@ -154,6 +154,7 @@
         <button id="trade-action" class="button" type="button" aria-keyshortcuts="P" hidden>Trade <kbd>P</kbd></button>
         <button id="resource-order" class="button" type="button" aria-keyshortcuts="F" hidden>Chop tree</button>
         <button id="claim-camp" class="button" type="button" aria-keyshortcuts="N" hidden></button>
+        <button id="travel-action" class="button" type="button" aria-keyshortcuts="R" hidden>Travel <kbd>R</kbd></button>
         <button id="barracks-action" class="button" type="button" aria-keyshortcuts="E" hidden>Train warriors <kbd>E</kbd></button>
       </div>
       <div class="fight-slot">
@@ -321,10 +322,12 @@
     <p id="perk-intro"></p>
     <div id="perk-choices"></div>
   </dialog>
+  <div id="travel-veil" aria-hidden="true"></div>
   <dialog id="map-dialog" class="popup" aria-labelledby="map-title">
     <div class="sheet-header"><h2 id="map-title">Map</h2><form method="dialog"><button class="close-button" type="submit" aria-label="Close map">×</button></form></div>
     <canvas id="full-map" role="img" aria-label="The land your King has explored, with north at the top"></canvas>
     <p id="map-pin"></p>
+    <div id="travel-list" aria-label="Places to travel to" hidden></div>
     <p id="map-goal" hidden><span class="icon goal" aria-hidden="true"></span><strong></strong></p>
     <ul id="map-key" aria-label="What the marks mean"></ul>
   </dialog>

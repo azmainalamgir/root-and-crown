@@ -360,11 +360,11 @@ function updateSearch(dt) {
 const villageBeaten = () => mainCamps.some(camp => camp.kind === "raccoon" && camp.cleared);
 const OPEN_FIRST = 3, OPEN_REST_AFTER = 2;
 const CAMP_CHOICES = [
-  { camp: () => mainCamps[1], name: "larger rat camp", prize: NEW_FIGHTS ? "Cavalry and 25 iron" : "Spearmen and 25 iron", hint: "More rats wait in its tents." },
-  { camp: () => settlements.find(({ stop }) => stop?.before === 2), name: "raccoon camp", prize: "Hidden places, 10 iron", plain: "10 iron", hint: NEW_FIGHTS ? "Its slingers stay back and throw." : "Watch out for snares." },
-  { camp: () => mainCamps[2], name: "smaller raccoon village", get prize() { return hasPlan("steel") ? "Town hall and 50 iron" : "Steel gear, 50 iron"; }, hint: "Beat the chieftain's guards first." },
-  { camp: () => mainCamps[3], name: "larger raccoon village", get prize() { return hasPlan("steel") ? "Town hall and 100 iron" : "Steel gear, 100 iron"; }, hint: "Beat the chieftain's guards first." },
-  { camp: () => settlements.find(({ stop }) => stop?.before === 4), name: "badger lookout", prize: "Healing fire, 30 iron", hint: "Its campfire heals you afterward." },
+  { camp: () => mainCamps[1], name: "larger rat camp", prize: NEW_FIGHTS ? "Cavalry, 2 villagers" : "Spearmen and 25 iron", hint: "More rats wait in its tents." },
+  { camp: () => settlements.find(({ stop }) => stop?.before === 2), name: "raccoon camp", prize: NEW_FIGHTS ? "2 villagers, hidden places" : "Hidden places, 10 iron", plain: "10 iron", hint: NEW_FIGHTS ? "Its slingers stay back and throw." : "Watch out for snares." },
+  { camp: () => mainCamps[2], name: "smaller raccoon village", get prize() { return hasPlan("steel") ? "Town hall and 50 iron" : NEW_FIGHTS ? "Town hall, steel gear" : "Steel gear, 50 iron"; }, hint: "Beat the chieftain's guards first." },
+  { camp: () => mainCamps[3], name: "larger raccoon village", get prize() { return hasPlan("steel") ? "Town hall and 100 iron" : NEW_FIGHTS ? "Town hall, steel gear" : "Steel gear, 100 iron"; }, hint: "Beat the chieftain's guards first." },
+  { camp: () => settlements.find(({ stop }) => stop?.before === 4), name: "badger lookout", prize: NEW_FIGHTS ? "3 spearmen, 30 iron" : "Healing fire, 30 iron", hint: "Its campfire heals you afterward." },
   { camp: () => settlements.find(({ name }) => name === WAR_CAMPS[0]), name: WAR_CAMPS[0], prize: "Better gear, 50 iron", hint: "Shields stop arrows. Use swords." },
   { camp: () => settlements.find(({ name }) => name === WAR_CAMPS[1]), name: WAR_CAMPS[1], prize: "6 archers, 50 iron", hint: "Its archers shoot from afar." },
   { camp: () => mainCamps[4], name: "badger stronghold", prize: "Win the game", hint: "" },
@@ -1114,13 +1114,15 @@ const defenseOf = (job, extra = 0) => FIGHTERS[job].defense + upgradePoints(job,
 const CAMP_RENOWN = 2, BAND_RENOWN = 1; // for a camp, and for the rats or raccoons around lost villagers
 // A New game plus village from before it had the small camps has less to earn.
 const FEWER_CAMPS = PLUS && !freshStart && savedVillage && !savedVillage.stops?.["raccoon camp"];
-const RENOWN_RANKS = (FEWER_CAMPS ? [3, 6, 9, 10] : WAR_LAND ? [4, 9, 15, 20] : [4, 9, 13, 14]).map((at, index) => ({ at, stat: index % 2 ? "defense" : "attack" }));
+// In the new fights land takes the place of Renown: the camps held count, and nothing else does.
+const RENOWN_RANKS = (NEW_FIGHTS ? [2, 4, 6] : FEWER_CAMPS ? [3, 6, 9, 10] : WAR_LAND ? [4, 9, 15, 20] : [4, 9, 13, 14]).map((at, index) => ({ at, stat: index % 2 ? "defense" : "attack" }));
 const renown = { points: 0, announced: 0, explained: false, pointUntil: 0 };
-const renownRank = () => RENOWN_RANKS.filter(({ at }) => renown.points >= at).length;
-const renownBonus = stat => RENOWN_RANKS.filter(rank => rank.stat === stat && renown.points >= rank.at).length;
+const renownPoints = () => NEW_FIGHTS ? landHeld() : renown.points;
+const renownRank = () => RENOWN_RANKS.filter(({ at }) => renownPoints() >= at).length;
+const renownBonus = stat => RENOWN_RANKS.filter(rank => rank.stat === stat && renownPoints() >= rank.at).length;
 const renownLabel = () => ["attack", "defense"].filter(renownBonus).map(stat => `+${renownBonus(stat)} ${stat}`).join(", ");
 function gainRenown(points, { x, y }) {
-  if (renownRank() === RENOWN_RANKS.length) return;
+  if (NEW_FIGHTS || renownRank() === RENOWN_RANKS.length) return;
   renown.points += points;
   floatEvent(x, y - 112, `+${points} Renown`, "#ffe28d", NEWS_SECONDS);
 }
@@ -1132,7 +1134,7 @@ function renownMark() {
 }
 // It is told with the camp that brought it. A rank won elsewhere only floats up from the King.
 function announceRenown() {
-  if (renown.announced >= renownRank() || inFight() || announcing()) return;
+  if (NEW_FIGHTS || renown.announced >= renownRank() || inFight() || announcing()) return;
   floatEvent(king.x, king.y - 95, `Renown rank ${renown.announced + 1}: +1 ${RENOWN_RANKS[renown.announced++].stat}`, "#ffe28d", NEWS_SECONDS);
 }
 const nextRankGain = () => `All your warriors gain +1 ${RENOWN_RANKS[renown.announced].stat}`;
@@ -1271,20 +1273,23 @@ const COUNTRIES = PLUS ? {
   raccoon: { ground: [196, 188, 116], shade: "#918a4c", leaves: [["#d9a02c", "#ebbb48", "#f8d982"], ["#c98a2a", "#dfa540", "#f0c46c"], ["#a3933c", "#b9aa50", "#d2c676"]] },
   badger: { ground: [158, 176, 170], shade: "#75897f", leaves: [["#6d5a78", "#836f8e", "#a08cab"], ["#4f6a72", "#63808a", "#839fa8"], ["#7d6468", "#957a7e", "#b2989b"]] },
 } : {
-  rat: { ground: [126, 172, 92], shade: "#5a8544", leaves: [["#3f8a5c", "#55a26c", "#74b983"]] },
-  raccoon: { ground: [190, 190, 104], shade: "#8f9148", leaves: [["#8f9a3c", "#a8b24c", "#c6cb6c"]] },
-  badger: { ground: [122, 146, 122], shade: "#5b7262", leaves: [["#3c6660", "#4d7b72", "#6a968a"]] },
+  rat: { ground: NEW_FIGHTS ? [112, 152, 84] : [126, 172, 92], shade: "#5a8544", leaves: [["#3f8a5c", "#55a26c", "#74b983"]] },
+  raccoon: { ground: NEW_FIGHTS ? [182, 176, 96] : [190, 190, 104], shade: "#8f9148", leaves: [["#8f9a3c", "#a8b24c", "#c6cb6c"]] },
+  badger: { ground: NEW_FIGHTS ? [108, 130, 116] : [122, 146, 122], shade: "#5b7262", leaves: [["#3c6660", "#4d7b72", "#6a968a"]] },
+  // The player's own land, around home and every camp won.
+  ...(NEW_FIGHTS && { own: { ground: [160, 216, 94], shade: "#6c9f43", leaves: [undefined] } }),
 };
+const holderOf = camp => NEW_FIGHTS && camp.cleared ? "own" : camp.kind;
 const COUNTRY_CORE = 1050, COUNTRY_EDGE = 1950, HOME_CORE = 1000, HOME_EDGE = 1700; // px from a camp, and from the town hall
 // How strongly each kind's colors show at a spot, from 0 to 1. The border wanders, as the kinds of land do.
 function countryShares(x, y) {
   const wander = (chanceField(x / 620, y / 620, 90) - .5) * 700, shares = {};
   const home = smoothStep(clamp((Math.hypot(x - townHall.x, y - townHall.y) + wander - HOME_CORE) / (HOME_EDGE - HOME_CORE), 0, 1));
-  if (!home) return shares;
+  if (!home) return NEW_FIGHTS ? { own: 1 } : shares;
   let total = 0, most = 0;
   for (const kind in COUNTRIES) {
     let nearest = Infinity;
-    for (const camp of settlements) if (camp.kind === kind && camp !== settlements[0]) nearest = Math.min(nearest, Math.hypot(camp.x - x, camp.y - y));
+    for (const camp of settlements) if (holderOf(camp) === kind && (NEW_FIGHTS || camp !== settlements[0])) nearest = Math.min(nearest, Math.hypot(camp.x - x, camp.y - y));
     const share = smoothStep(clamp((COUNTRY_EDGE - nearest - wander) / (COUNTRY_EDGE - COUNTRY_CORE), 0, 1));
     if (!share) continue;
     // Where two countries meet, the nearer camp's soon wins, so that their colors don't turn to mud.
@@ -1292,6 +1297,7 @@ function countryShares(x, y) {
     most = Math.max(most, share);
   }
   for (const kind in shares) shares[kind] *= home * most / total;
+  if (NEW_FIGHTS && home < 1) shares.own = (shares.own ?? 0) + 1 - home;
   return shares;
 }
 // The country that a tree or a thing on the ground takes its colors from. Along a border the trees mix.
@@ -1680,6 +1686,14 @@ const CAMP_MIXES = {
   [WAR_CAMPS[0]]: { shieldbearer: 14, undefined: 10, archer: 4 }, [WAR_CAMPS[1]]: { shieldbearer: 7, undefined: 6, archer: 16 },
 };
 const OUTSIDE_SHARE = .3;
+// Every camp but the stronghold becomes a place of the player's once it is won: a building of its own, villagers who were held there and
+// troops who join. [kind of troop, how many]. Numbers are guesses, to tune in play.
+const CAMP_SETTLERS = {
+  "rat camp": { joins: ["archer", 2] }, "larger rat camp": { joins: ["cavalry", 2] }, "raccoon camp": { captives: 2 },
+  "badger lookout": { joins: ["spearman", 3] }, [WAR_CAMPS[1]]: { joins: ["archer", 6] },
+};
+const settled = camp => camp.kind === "badger" && camp.wall && !camp.gear ? camp
+  : { base: "outpost", ...camp, restful: true, ...CAMP_SETTLERS[camp.name === "rat camp" && camp.level ? "larger rat camp" : camp.name] };
 function remanned(camp) {
   const { kind, level, loot, captives, name } = camp;
   const mix = CAMP_MIXES[name === "rat camp" && level ? "larger rat camp" : name === "raccoon village" ? (captives > 3 ? "larger " : "smaller ") + name : name];
@@ -1730,7 +1744,8 @@ const settlements = [
       defenders: [...patrol(6, { radius: 240 }, "shieldbearer", 2), ...inTents(RANGE_TENTS, 22, 11)],
       tents: RANGE_TENTS, loot: { food: 200, wood: 100, stone: 60, iron: 50 }, archers: 6 },
   ] : []),
-].map(camp => ({ ...(NEW_FIGHTS ? remanned(camp) : camp), cleared: false, foughtAt: -Infinity }));
+].map(camp => ({ ...(NEW_FIGHTS ? remanned(settled(camp)) : camp), cleared: false, foughtAt: -Infinity }));
+const landHeld = () => settlements.filter(camp => camp.cleared).length;
 const mainCamps = settlements.filter(camp => !camp.stop);
 const warCamps = settlements.filter(camp => camp.stop?.war), warCampsLeft = () => warCamps.filter(camp => !camp.cleared);
 const CAMP_SPACING = 1100;
@@ -3953,7 +3968,9 @@ if (NEW_FIGHTS) {
   }
 }
 if (NEW_FIGHTS) {
-  document.querySelector("#help-fallen").innerHTML = "Warriors who are <strong>knocked out</strong> wake up at home after the fight. Each takes <strong>10 food</strong> to heal, or a long rest.";
+  document.querySelector("#help-build span + span").innerHTML = "Every camp you win is <strong>your land</strong>. A building rises there, and freed villagers farm it. At its campfire, tap <strong>Travel</strong> to go to any other place you hold.";
+  document.querySelector("#help-renown span + span").innerHTML = "The more camps you hold, the <strong>stronger</strong> all your warriors are.";
+  document.querySelector("#help-fallen").innerHTML = "Warriors who are <strong>knocked out</strong> wake up at your nearest town hall or outpost after the fight. Each takes <strong>10 food</strong> to heal, or a long rest.";
   const note = document.createElement("small");
   note.className = "shared"; note.textContent = "Cavalry too"; note.hidden = true;
   document.querySelector('[data-ladder="weapon"] .gear-name').append(note);
@@ -4027,14 +4044,15 @@ function missingSupplies(cost) {
 const shownTab = () => barracksPanel.hidden ? "villagers" : barracksTab;
 function refreshRenown() {
   const row = document.querySelector("#renown"), rank = renownRank(), next = RENOWN_RANKS[rank];
-  row.hidden = !renown.points;
+  row.hidden = !renownPoints();
+  if (NEW_FIGHTS) row.querySelector("strong").textContent = "Camps held";
   row.querySelector(".pips").replaceChildren(...RENOWN_RANKS.map((_, index) => {
     const pip = document.createElement("i");
     pip.classList.toggle("on", index < rank);
     return pip;
   }));
-  row.querySelector("small").textContent = renownLabel() || "Beat camps for stronger warriors";
-  row.querySelector("output").textContent = next ? `${renown.points} / ${next.at}` : "Complete";
+  row.querySelector("small").textContent = renownLabel() || (NEW_FIGHTS ? "Win more land for stronger warriors" : "Beat camps for stronger warriors");
+  row.querySelector("output").textContent = next ? `${renownPoints()} / ${next.at}` : "Complete";
 }
 function refreshUpgrades() {
   refreshRenown();
@@ -5648,16 +5666,29 @@ function improveGear() {
   if (improved && !villageDialog.open) refreshBarracks();
   return improved ? "All your warriors' gear is one level better." : "";
 }
-// The archery camp's prize: archers who were held there join the squad, even if the village is full.
-function freeArchers(camp) {
-  for (let i = 0; i < camp.archers; i++) {
-    const fox = createWorker(camp.x + (i - (camp.archers - 1) / 2) * 26, camp.y + 45, "archer");
-    fox.maxHp = fox.hp = healthOf("archer"); fox.attackAt = 0; fox.combatPath = null;
+// Troops who were held at a camp join the squad, even if the village is full.
+const joinersOf = camp => camp.joins ?? (camp.archers ? ["archer", camp.archers] : null);
+function freeTroops(camp) {
+  const [job, count] = joinersOf(camp);
+  for (let i = 0; i < count; i++) {
+    const fox = createWorker(camp.x + (i - (count - 1) / 2) * 26, camp.y + 45, job);
+    fox.maxHp = fox.hp = healthOf(job); fox.attackAt = 0; fox.combatPath = null;
   }
-  resources.population += camp.archers;
-  resources.capacity += camp.archers;
+  resources.population += count;
+  resources.capacity += count;
+  newcomers += count; // they bring their own room, also after a reload
   updateResourceHud();
-  return `${camp.archers} archers join you.`;
+  return `${count} ${JOB_NAMES[job][1]} join you.`;
+}
+// The ground around a camp that was won takes the player's color, and so do its trees.
+const LAND_FADE = 3;
+function repaintLand(camps, seconds = LAND_FADE) {
+  if (!NEW_FIGHTS || !camps.length) return;
+  for (const item of scenery) {
+    if (COUNTRY_ART.has(item.kind) && camps.some(camp => Math.hypot(item.x - camp.x, item.y - camp.y) < COUNTRY_EDGE + 350)) Object.assign(item, getScenerySprite(item));
+  }
+  terrainVersion++;
+  repaintGround(seconds);
 }
 function settlerDefeated(enemy) {
   const camp = enemy.site.settlement;
@@ -5672,7 +5703,7 @@ function settlerDefeated(enemy) {
   const { captives = 0 } = camp;
   welcomeVillagers(Array.from({ length: captives }, (_, i) => ({ x: camp.x + (i - (captives - 1) / 2) * 26, y: camp.y + 45 })), camp);
   const grew = growCamps();
-  const won = camp.gear ? improveGear() : camp.archers ? freeArchers(camp) : "";
+  const won = camp.gear ? improveGear() : joinersOf(camp) ? freeTroops(camp) : "";
   lightRestFire(camp);
   if (camp === settlements[0]) markOpeningProgress("ratCamp");
   if (camp === stronghold) flyOwnColors();
@@ -5680,16 +5711,22 @@ function settlerDefeated(enemy) {
   if (camp !== stronghold) markFinds(camp);
   const plan = Object.values(plans).find(plan => plan.camp() === camp);
   // A rank won with the camp is told here too, instead of in an announcement of its own.
-  const ranked = renown.announced < renownRank(), first = !renown.explained && renown.points > 0;
+  const ranked = renown.announced < renownRank(), first = !NEW_FIGHTS && !renown.explained && renown.points > 0;
   const rank = ranked ? `${nextRankGain()}.` : first && "You earned Renown. See it in Upgrades.";
   if (ranked) renown.announced++;
+  if (NEW_FIGHTS) {
+    repaintLand([camp]);
+    const freed = captives && `${captives} freed villagers settle here.`;
+    showBanner(`The ${camp.name} is yours!`, [won, freed].filter(Boolean).join(" "), camp.loot);
+    if (rank || grew) showPopup("Your land grows", [rank, grew && "Other camps call in more fighters."].filter(Boolean).join(" "), "star");
+  }
   if (first) { renown.explained = true; renown.pointUntil = villageTime + RENOWN_POINTS_FOR; }
-  showBanner(`${camp.name[0].toUpperCase()}${camp.name.slice(1)} cleared!`,
+  if (!NEW_FIGHTS) showBanner(`${camp.name[0].toUpperCase()}${camp.name.slice(1)} cleared!`,
     [won, rank, grew && "The other camps call in more fighters."].filter(Boolean).join(" "), camp.loot); // the freed villagers and the finds on the map speak for themselves
   if (events.nextAt !== null) events.nextAt = Math.max(events.nextAt, villageTime + EVENT_AFTER_CAMP);
   if (plan?.learns) { learned[plan.learns] = true; introduce(plan.learns, true); refreshBarracks(); }
   else if (plan) showUnlock(plan);
-  return `The ${camp.name} is cleared! You win ${lootLabel(camp.loot)}.` + (captives ? ` The ${captives} villagers held there ${camp.base ? `will work here if you build ${BASES[camp.base].article} ${BASES[camp.base].label}` : "are on their way to your village"}.` : "");
+  return `The ${camp.name} is cleared! You win ${lootLabel(camp.loot)}.` + (captives ? ` The ${captives} villagers held there ${NEW_FIGHTS ? "settle here" : camp.base ? `will work here if you build ${BASES[camp.base].article} ${BASES[camp.base].label}` : "are on their way to your village"}.` : "");
 }
 
 // What the King can build at a cleared camp, named by the camp's `base`. His squad builds it, so no villager has to walk
@@ -5719,7 +5756,7 @@ let fadingCamp = { items: [], until: 0 };
 function addBase(camp, progress = 0) {
   collectSpoils(camp);
   const base = { ...planBase(camp), progress }, { size, footprint } = BASES[base.kind];
-  const near = item => Math.hypot(item.x - camp.x, item.y - camp.y) < camp.radius + 120 && /^(tent|lodge|fence .*)$/.test(item.kind);
+  const near = item => Math.hypot(item.x - camp.x, item.y - camp.y) < camp.radius + 120 && /^(tent|lodge|forge|(fence|rampart) .*)$/.test(item.kind);
   for (const item of solidLandmarks.filter(near)) { solidLandmarks.splice(solidLandmarks.indexOf(item), 1); solidIndex.remove(item); }
   fadingCamp = { items: progress < 1 ? scenery.filter(near) : [], until: villageTime + CAMP_FADE };
   for (const item of scenery.filter(near)) { scenery.splice(scenery.indexOf(item), 1); sceneryIndex.remove(item); }
@@ -5734,7 +5771,7 @@ function addBase(camp, progress = 0) {
   return base;
 }
 // The beaten camps where an outpost or a town hall can still be built.
-const openCamps = () => settlements.filter(camp => camp.base && camp.cleared && !baseAt(camp) && !baseBlocked(planBase(camp)));
+const openCamps = () => NEW_FIGHTS ? [] : settlements.filter(camp => camp.base && camp.cleared && !baseAt(camp) && !baseBlocked(planBase(camp)));
 function claimableCamp() {
   if (flight.airborne || boat.aboard) return null;
   return openCamps().find(camp => Math.hypot(king.x - camp.x, king.y - camp.y) < camp.radius + 60) ?? null;
@@ -5805,7 +5842,35 @@ function claimCamp() {
   updateResourceHud();
   saveVillage();
 }
+// A camp that was won is the player's at once: the King's building rises there by itself, once the loot is out of the tents or a moment
+// has passed. Villagers freed there then add a farm. A camp crowded by an earlier building keeps its campfire alone.
+const CLAIM_AFTER = 2.5, CLAIM_BY = 7;
+const willSettle = camp => NEW_FIGHTS && Boolean(camp?.base) && camp.cleared && baseAt(camp)?.progress !== 1 && (Boolean(baseAt(camp)) || !baseBlocked(planBase(camp)));
+function settleCamps() {
+  if (!NEW_FIGHTS || inFight()) return;
+  const camp = settlements.find(camp => willSettle(camp) && !baseAt(camp) &&
+    villageTime - camp.foughtAt > (camp.spoils?.parts.some(part => Object.keys(part).length) ? CLAIM_BY : CLAIM_AFTER));
+  if (!camp) return;
+  const base = addBase(camp);
+  if (guardedFire === camp.rest?.fire) guardedFire = base.fire;
+  stepAside();
+}
+function foundFarm({ camp, x, y }) {
+  const farm = buildings.find(({ kind }) => kind === "garden");
+  for (let away = 190; away < 560; away += 30) {
+    for (let turn = 0; turn < 12; turn++) {
+      const angle = (turn % 2 ? -1 : 1) * Math.ceil(turn / 2) * Math.PI / 6;
+      const spot = { ...farm, cost: {}, x: Math.round(x + Math.cos(angle) * away), y: Math.round(y + 40 + Math.sin(angle) * away) };
+      if (placementProblem(spot) || !findFoxPath({ x: camp.x, y: baseAt(camp).fire.y, radius: 11 }, [spot.x, spot.y + 45])) continue;
+      addConstructionSite({ kind: farm.kind, x: spot.x, y: spot.y, footprint: farm.footprint, size: farm.size }, farm.name, farm.production);
+      terrainVersion++;
+      stepAside();
+      return;
+    }
+  }
+}
 function updateBases() {
+  settleCamps();
   for (const base of bases) {
     if (base.progress === 1) continue;
     base.progress = base.site.progress = Math.min(1, base.progress + (villageTime - (base.workedAt ?? villageTime)) / BASE_SECONDS);
@@ -5815,6 +5880,10 @@ function updateBases() {
     if (base.kind === "hall") resources.capacity += HALL_ROOM;
     explored.reveal(base.x, base.y, BASES[base.kind].sight);
     updateResourceHud();
+    if (NEW_FIGHTS) {
+      if (base.camp.captives) foundFarm(base);
+      explainOnce("travel", "Travel between your places", "Stand by a campfire of yours and tap Travel.", "home");
+    }
     if (base.kind === "hall") showNews(base.x, base.y - 90, `Town hall built: ${HALL_ROOM} more villagers`);
     else showNews(base.x, base.y - 90, "Outpost built: warriors heal here");
   }
@@ -6586,7 +6655,7 @@ function updateCombat(dt) {
       }
       if (dist(fox, boar) <= range + 40) fox.facing = boar.x >= fox.x ? 1 : -1;
     } else if (onGuard) {
-      const fire = fox.guard || fox.rests ? clearing : guardedFire;
+      const fire = fox.rests ? (bases[fox.bed] ?? bases[0]).fire : fox.guard ? clearing : guardedFire;
       const spot = guardSpot(fox, defending && guardedFire === clearing ? fighters : fox.guard ? guards : fox.rests ? resters : squad, fire);
       followMove(fox, spot, dt, Math.min(WARRIOR_SPEED, dist(fox, spot) * FOLLOW_SETTLE));
       if (dist(fox, spot) <= 6) fox.facing = Math.sign(spot.x - fire.x) || 1; // look outward
@@ -7002,11 +7071,14 @@ function noteLoss(fox, enemy) {
   losses.homeAt = villageTime + HOME_AFTER;
   return true;
 }
-function wakeAtHome() {
-  const jobs = losses.knocked.splice(0);
+// Where the beaten wake up: at the town hall or outpost nearest to the fight, which is home at first.
+const wakeBase = () => nearestOf(finishedBases(), losses.foe ?? bases[0]);
+const placeLabel = base => base === bases[0] ? "at home" : `at your ${BASES[base.kind].label}`;
+function wakeFallen(base) {
+  const { fire } = base, jobs = losses.knocked.splice(0);
   for (const [i, job] of jobs.entries()) {
-    const angle = Math.PI * 2 * i / jobs.length, fox = createWorker(clearing.x + Math.cos(angle) * 72, clearing.y + Math.sin(angle) * 43, job);
-    fox.maxHp = healthOf(job); fox.hp = Math.round(fox.maxHp * WAKE_HEALTH); fox.rests = fox.owes = true; fox.attackAt = 0; fox.combatPath = null;
+    const angle = Math.PI * 2 * i / jobs.length, fox = createWorker(fire.x + Math.cos(angle) * 72, fire.y + Math.sin(angle) * 43, job);
+    fox.maxHp = healthOf(job); fox.hp = Math.round(fox.maxHp * WAKE_HEALTH); fox.rests = fox.owes = true; fox.bed = bases.indexOf(base); fox.attackAt = 0; fox.combatPath = null;
     emptyPlaces.pop();
   }
   resources.population += jobs.length;
@@ -7058,20 +7130,22 @@ function updateLosses() {
     // A lull in the fight for a camp isn't its end while the King is still there.
     if (inFight() || villageTime - losses.at < WAKE_AFTER || camp && !camp.cleared && kingToCamp(camp) < SIEGE_RANGE) return;
     if (camp && !camp.cleared) camp.tried = true;
-    const count = wakeAtHome();
-    showNotice(`${count === 1 ? "1 warrior" : `${count} warriors`} woke up at home. ${count * RECOVER_FOOD} food heals them.`);
+    if (willSettle(camp) && villageTime - losses.at < 40) return; // they wake up in the place they helped to win
+    const base = wakeBase(), count = wakeFallen(base);
+    showNotice(`${count === 1 ? "1 warrior" : `${count} warriors`} woke up ${placeLabel(base)}. ${count * RECOVER_FOOD} food heals them.`);
     return;
   }
   if (villageTime < losses.homeAt) return;
   losses.homeAt = 0;
   if (camp) { camp.tried = true; refillCamp(camp); camp.refilledAt = villageTime; updateEnemySpawns(); }
-  Object.assign(king, { x: clearing.x, y: clearing.y + 26, hp: king.maxHp }); boat.walk = fallingBack = null;
-  const count = wakeAtHome();
+  const base = wakeBase();
+  Object.assign(king, { x: base.fire.x, y: base.fire.y + 26, hp: king.maxHp }); boat.walk = fallingBack = null;
+  const count = wakeFallen(base);
   setSquadOrder("follow");
   combat.skirmish = null; combat.lastBlowAt = -Infinity;
   updateCamera();
   const foes = foesOf(losses.foe);
-  showUnlock({ title: camp?.name ? `The ${camp.name} held` : "Your squad was beaten", text: `Everyone was knocked out. ${count * RECOVER_FOOD} food heals them at home. ${tipAgainst(foes)}`, draw: canvas => drawTroopCard(canvas, bestAgainst(foes)[0]), open: () => openBarracks(), label: "Change your squad", now: true });
+  showUnlock({ title: camp?.name ? `The ${camp.name} held` : "Your squad was beaten", text: `Everyone was knocked out. ${count * RECOVER_FOOD} food heals them ${placeLabel(base)}. ${tipAgainst(foes)}`, draw: canvas => drawTroopCard(canvas, bestAgainst(foes)[0]), open: () => openBarracks(), label: "Change your squad", now: true });
   notice.hidden = true;
   if (announced) { announced.panel.classList.remove("shown"); announced.panel.hidden = true; announced = null; }
 }
@@ -7646,12 +7720,13 @@ function takeBlow(enemy, target, fighters, damage) {
   enemy.target = null;
   if (target.militia) { target.hp = 0; target.combatPath = null; return; }
   if (target === king) {
-    king.x = 1210; king.y = 750; king.hp = king.maxHp; boat.walk = fallingBack = null;
+    const { fire } = NEW_FIGHTS ? nearestOf(finishedBases(), king) : bases[0];
+    king.x = NEW_FIGHTS ? fire.x : 1210; king.y = NEW_FIGHTS ? fire.y + 26 : 750; king.hp = king.maxHp; boat.walk = fallingBack = null;
     if (combat.order !== "defend") {
-      for (const fox of fighters) if (!fox.guard) { fox.x = 1190; fox.y = 750; fox.combatPath = null; }
+      for (const fox of fighters) if (!fox.guard) { fox.x = king.x - 20; fox.y = king.y; fox.combatPath = null; }
       setSquadOrder("retreat");
     }
-    villageStatus.textContent = NEW_FIGHTS ? "Your King was knocked out and woke at home" : "Your King fell and woke at home";
+    villageStatus.textContent = NEW_FIGHTS ? "Your King was knocked out and woke by a campfire" : "Your King fell and woke at home";
   } else {
     workers.splice(workers.indexOf(target), 1);
     animals.splice(animals.indexOf(target), 1);
@@ -7660,7 +7735,7 @@ function takeBlow(enemy, target, fighters, damage) {
     if (NEW_FIGHTS && noteLoss(target, enemy)) return;
     if (!fallenExplained) {
       fallenExplained = true;
-      if (NEW_FIGHTS) showPopup("A warrior is knocked out", `They wake up at home after the fight. Each takes ${RECOVER_FOOD} food to heal.`, "fox", { still: () => losses.knocked.length > 0 && !losses.homeAt });
+      if (NEW_FIGHTS) showPopup("A warrior is knocked out", `They wake up at your nearest town hall or outpost. Each takes ${RECOVER_FOOD} food to heal.`, "fox", { still: () => losses.knocked.length > 0 && !losses.homeAt });
       else showPopup("You lost a warrior", selfTraining.on ? "A new villager will move in soon and train by themselves." : "An untrained villager will move in soon. Train another warrior when you are ready.", "fox");
     }
     const camp = enemy.site.settlement;
@@ -8266,6 +8341,7 @@ function update(dt) {
   refreshFlyAction();
   refreshBoatActions();
   refreshClaimAction();
+  refreshTravelAction();
   refreshUpgradeTray();
   refreshActionPresentation();
   easeView(dt);
@@ -9001,8 +9077,8 @@ function groundPiece(column, row) {
 // Paints the ground anew after a change to it. The old picture fades over the new one, so that a clearing doesn't pop up.
 const GROUND_FADE = 1.5;
 let oldGround = null;
-function repaintGround() {
-  oldGround = { pieces: new Map(groundPieces), until: villageTime + GROUND_FADE };
+function repaintGround(seconds = GROUND_FADE) {
+  oldGround = { pieces: new Map(groundPieces), until: villageTime + seconds, seconds };
   groundPieces.clear();
   needsDraw = true;
 }
@@ -9016,7 +9092,7 @@ function drawGround() {
       ctx.drawImage(groundPiece(column, row), column * PIECE - PIECE_RIM, row * PIECE - PIECE_RIM);
     }
   }
-  const fade = oldGround ? clamp((oldGround.until - villageTime) / GROUND_FADE, 0, 1) : 0;
+  const fade = oldGround ? clamp((oldGround.until - villageTime) / oldGround.seconds, 0, 1) : 0;
   if (fade) {
     ctx.globalAlpha = fade;
     for (let row = top; row <= bottom; row++) {
@@ -11639,6 +11715,7 @@ window.addEventListener("keydown", event => {
   if (key === "c" && !boatButton.hidden) useBoat();
   if (key === "x" && !sailHomeButton.hidden) sailHomeButton.click();
   if (key === "n" && !claimButton.hidden) claimCamp();
+  if (key === "r" && !travelButton.hidden) openTravel();
   if (key === "g") openBarracks();
   if (key === "u") toggleUpgrades();
   if (key === "v") openVillageDialog();
@@ -12428,7 +12505,7 @@ function paintMapPicture() {
   for (const item of solidLandmarks) {
     if (!wildResource(item)) continue;
     const country = item.kind === "tree" ? countryOf(item) : "", leaves = leavesIn(country);
-    paint.fillStyle = item.kind === "rock" ? "#8f9a92" : country || PLUS ? leaves[leafOf(item, leaves)][country ? 1 : 0] : "#6fae50";
+    paint.fillStyle = item.kind === "rock" ? "#8f9a92" : leaves[leafOf(item, leaves)]?.[country ? 1 : 0] ?? "#6fae50";
     paint.fillRect(item.x - 25, item.y - 30, 50, 50);
   }
   const course = [Math.ceil(WORLD.top / 4) * 4 - 4, Math.floor(WORLD.bottom / 4) * 4 + 4];
@@ -12593,6 +12670,62 @@ function drawMinimap() {
     clamp(king.y - high / 2, WORLD.top, WORLD.bottom - high), scale, 2, .85 * minimap.width / (minimap.clientWidth || 150));
 }
 
+// Travel. From the campfire of a town hall or outpost the King and his squad can go to any other, picked on the map.
+const travelButton = document.querySelector("#travel-action"), travelList = document.querySelector("#travel-list"), travelVeil = document.querySelector("#travel-veil");
+let travelling = false; // whether the open map asks where to go
+const baseHere = () => finishedBases().find(({ fire }) => ((king.x - fire.x) / fire.rx) ** 2 + ((king.y - fire.y) / fire.ry) ** 2 <= 1.3);
+const travelSpots = () => { const here = baseHere(); return finishedBases().filter(base => base !== here); };
+const canTravel = () => NEW_FIGHTS && Boolean(ruler) && !inFight() && !flight.airborne && !boat.aboard && !placement && bases.length > 1 && Boolean(baseHere()) && travelSpots().length > 0;
+const baseName = base => base === bases[0] ? "Home" : capitalized((CAMP_CHOICES.find(({ camp }) => camp === base.camp) ?? base.camp).name);
+function refreshTravelAction() {
+  travelButton.hidden = !canTravel() || !help.hidden || !buildMenu.hidden || villageDialog.open;
+}
+function travelTo(base) {
+  if (!canTravel()) return;
+  const { fire } = base, squad = workers.filter(fox => isWarrior(fox) && !fox.guard && !fox.rests);
+  clearInput();
+  Object.assign(king, { x: fire.x, y: fire.y + 26 });
+  viewOffset.x = viewOffset.y = 0;
+  boat.walk = fallingBack = null;
+  for (const [i, fox] of squad.entries()) {
+    const angle = Math.PI * 2 * i / squad.length, reach = .6 + i % 3 * .35;
+    Object.assign(fox, { x: fire.x + Math.cos(angle) * fire.rx * reach, y: fire.y + Math.sin(angle) * fire.ry * reach, combatPath: null, opponent: null });
+  }
+  setSquadOrder("follow");
+  stepAside();
+  updateCamera();
+  // The new place fades in, so that the view doesn't jump.
+  travelVeil.classList.remove("lifting"); void travelVeil.offsetWidth; travelVeil.classList.add("lifting");
+  villageStatus.textContent = base === bases[0] ? "You are home" : `You are at the ${baseName(base).toLowerCase()}`;
+  saveVillage();
+  needsDraw = true;
+}
+function openTravel() {
+  if (!canTravel()) return;
+  travelling = true;
+  openMap();
+  travelList.replaceChildren(...travelSpots().map((base, index) => {
+    const button = document.createElement("button");
+    button.type = "button"; button.className = "button"; button.textContent = baseName(base);
+    button.prepend(Object.assign(document.createElement("b"), { textContent: index + 1 }));
+    button.addEventListener("click", () => { mapDialog.close(); travelTo(base); });
+    return button;
+  }));
+}
+travelButton.addEventListener("click", openTravel);
+// A numbered gold coin on each place to go to. Its button below the map has the same number.
+function drawTravelSpots(density) {
+  const paint = fullMap.getContext("2d"), scale = fullMap.width / WORLD.width;
+  paint.save();
+  paint.font = `800 ${14 * density}px Nunito, system-ui`; paint.textAlign = "center"; paint.textBaseline = "middle";
+  for (const [index, base] of travelSpots().entries()) {
+    const x = (base.x - WORLD.left) * scale, y = (base.y - WORLD.top) * scale;
+    for (const [color, radius] of [["#3a2a1c", 13], ["#ffd34f", 10.8]]) { paint.beginPath(); paint.arc(x, y, radius * density, 0, Math.PI * 2); paint.fillStyle = color; paint.fill(); }
+    paint.fillStyle = "#3a2a1c"; paint.fillText(index + 1, x, y + density);
+  }
+  paint.restore();
+}
+
 // What the marks on the full map mean. Only those that are on it now are explained.
 const mapKey = document.querySelector("#map-key");
 function showMapKey(density) {
@@ -12626,6 +12759,7 @@ function showMapKey(density) {
     }] : [openingWaypoint?.(), "Your goal", pin(GOAL_SIGN)],
     [events.active, "Special event", pin(EVENT_SIGN)],
     [mapPin, "Your pin", pin(PIN_SIGN)],
+    [NEW_FIGHTS && landHeld(), "Your land", paint => { dot("#493524", 7.5)(paint); dot("#a0d85e", 6)(paint); }],
     [!stronghold.cleared, "Badger stronghold", paint => drawTowerMark(paint, 0, 2, 1)],
     [activeEnemies().some(enemy => enemy.hp > 0 && combat.discovered.has(enemy.site)), "Enemy", dot("#e0241b", 3.4)],
     [oreVeins.some(vein => (vein.found || vein.marked) && !vein.claimed), "Ore Deposit", diamond("#f08a3c")],
@@ -12652,6 +12786,9 @@ function openMap() {
   clearInput();
   explored.reveal(king.x, king.y);
   paintMapPicture();
+  mapDialog.classList.toggle("travelling", travelling);
+  travelList.hidden = !travelling;
+  document.querySelector("#map-title").textContent = travelling ? "Travel" : "Map";
   mapDialog.showModal();
   const density = Math.min(window.devicePixelRatio || 1, 2);
   fullMap.width = Math.round(fullMap.clientWidth * density);
@@ -12663,26 +12800,34 @@ function openMap() {
   }
   fullMap.setAttribute("aria-label", mapLabel);
   const mapGoal = document.querySelector("#map-goal");
-  mapGoal.hidden = !openingWaypoint;
+  mapGoal.hidden = !openingWaypoint || travelling;
   mapGoal.querySelector("strong").textContent = document.querySelector("#opening-title").textContent;
   drawFullMap();
 }
 function drawFullMap() {
   const density = Math.min(window.devicePixelRatio || 1, 2);
   drawMap(fullMap, WORLD.left, WORLD.top, fullMap.width / WORLD.width, density * 1.3, density * 1.15);
-  document.querySelector("#map-pin").textContent = mapPin ? "Tap your pin to remove it." : "Tap the map to pin a place.";
-  showMapKey(density);
+  document.querySelector("#map-pin").textContent = travelling ? "Tap a place to go there with your squad." : mapPin ? "Tap your pin to remove it." : "Tap the map to pin a place.";
+  mapKey.hidden = travelling;
+  if (travelling) drawTravelSpots(density);
+  else showMapKey(density);
 }
 // A tap on the full map pins that place, and a tap on the pin takes it away. Its picture stands above its place, so both count.
 fullMap.addEventListener("click", event => {
   const box = fullMap.getBoundingClientRect(), scale = box.width / WORLD.width;
   const x = WORLD.left + (event.clientX - box.left) / scale, y = WORLD.top + (event.clientY - box.top) / scale;
+  if (travelling) {
+    const base = nearestOf(travelSpots(), { x, y });
+    if (Math.hypot(base.x - x, base.y - y) * scale < 32) { mapDialog.close(); travelTo(base); }
+    return;
+  }
   const onPin = mapPin && Math.abs(x - mapPin.x) * scale < 16 && (y - mapPin.y) * scale < 10 && (y - mapPin.y) * scale > -30;
   mapPin = onPin ? null : { x: clamp(Math.round(x), WORLD.left, WORLD.right), y: clamp(Math.round(y), WORLD.top, WORLD.bottom) };
   needsDraw = true;
   drawFullMap();
 });
-document.querySelector("#open-map").addEventListener("click", openMap);
+mapDialog.addEventListener("close", () => { travelling = false; needsDraw = true; });
+document.querySelector("#open-map").addEventListener("click", () => openMap());
 let lastMapDraw = -Infinity;
 let lastFrame = performance.now();
 let lastDraw = -Infinity;
@@ -12839,8 +12984,8 @@ perkDialog.addEventListener("close", () => { needsDraw = true; });
 function refreshPerks() {
   // A small button in the title row opens Renown and the perks, so that they take no room from the upgrades.
   const owned = document.querySelector("#perks-owned"), list = document.querySelector("#perk-list");
-  owned.hidden = !perks.size && !renown.points || shownTab() !== "upgrades" || !selectedBarracks;
-  const title = perks.size ? "Perks" : "Renown";
+  owned.hidden = !perks.size && !renownPoints() || shownTab() !== "upgrades" || !selectedBarracks;
+  const title = perks.size ? "Perks" : NEW_FIGHTS ? "Land" : "Renown";
   owned.querySelector("span").textContent = title;
   document.querySelector("#perks-title").textContent = perks.size && renown.points ? "Renown and perks" : title;
   if (list.childElementCount === perks.size) return;
@@ -12909,7 +13054,7 @@ new ResizeObserver(() => { if (victory.dialog.open) paintVictoryScene(); }).obse
 const SAVE_SECONDS = 5;
 let savedAt = 0, saving = !TEST_MAP;
 const pick = (item, names) => Object.fromEntries(names.filter(name => item[name] !== undefined).map(name => [name, item[name]]));
-const WORKER_FIELDS = ["name", "x", "y", "facing", "assignment", "parking", "returnHome", "idleReason", "auto", "hp", "maxHp", "guard", "waitsAt", "rests", "owes"];
+const WORKER_FIELDS = ["name", "x", "y", "facing", "assignment", "parking", "returnHome", "idleReason", "auto", "hp", "maxHp", "guard", "waitsAt", "rests", "owes", "bed"];
 const BOAT_FIELDS = ["x", "y", "angle", "aboard", "sailingHome", "perch"];
 
 function describeVillage() {
@@ -13078,6 +13223,7 @@ function restoreVillage(save) {
     // Villages saved before camps had to be found: one whose defenders have been seen counts as found.
     if (saved && saved.spotted === undefined) camp.spotted = enemySites.some(site => site.settlement === camp && save.enemies[siteName(site)]?.discovered);
   }
+  repaintLand(settlements.filter(camp => camp.cleared), .01);
   growCamps();
   // A village that won before there was a victory screen sees it now.
   victory.seen = save.victorySeen ?? false;
