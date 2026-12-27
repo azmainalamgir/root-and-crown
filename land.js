@@ -4,22 +4,22 @@
 (() => {
   const { TROOPS, FOES, COLORS, view, troopFace, foeFace } = Fights;
   const FIELD = { width: 3640, height: 3510 }, HOME = { x: 1820, y: 2900 };
-  const FIGHTER_FOOD = 8, TRAIN_SECONDS = 2.5, NEAR_HOME = 330, CRATE_FOOD = 8, BUSH_FOOD = .4, FARM_FOOD = .8, BUILD_SECONDS = 12;
+  const FIGHTER_FOOD = 8, TRAIN_SECONDS = 2.5, NEAR_HOME = 330, CRATE_FOOD = 8, BUSH_FOOD = .4, BUILD_SECONDS = 8, VILLAGE_ROOM = 4;
   const PLACES = [
-    { id: "farm", name: "Farmland", gives: "4 more fighters", thanks: "Food comes in faster too. Pick your new fighters under Squad.", room: 4, x: 3000, y: 2130, job: "food",
-      camp: { foes: { rat: 25, ratSlinger: 2 }, width: 8, notice: 320, trickle: .1 } },
-    { id: "meadow", name: "Boar meadow", gives: "Cavalry", thanks: "Swap some fighters for riders under Squad.", unlocks: "cavalry", x: 1820, y: 1600, job: "food",
-      camp: { foes: { charger: 7, slinger: 2 }, width: 6, notice: 330 } },
-    { id: "woods", name: "Yew woods", gives: "Archers", thanks: "Swap some fighters for archers under Squad.", unlocks: "archer", x: 625, y: 2080, job: "wood",
-      camp: { foes: { shield: 4, axe: 2, bowman: 2 }, width: 4, notice: 310, advance: 40 } },
+    { id: "farm", name: "Farmland", gives: "4 fighters", brings: { swordsman: 2, spearman: 2 }, thanks: "There is room for them from now on.", work: "They bring in a lot more food.", food: .8, x: 3000, y: 2130, job: "food",
+      camp: { foes: { rat: 25, ratSlinger: 2 }, width: 8, notice: 320, trickle: .1 }, grows: { rat: 6, ratSlinger: 1 } },
+    { id: "meadow", name: "Boar meadow", gives: "2 riders", brings: { cavalry: 2 }, thanks: "You can now train cavalry at home.", work: "They bring in more food.", food: .4, unlocks: "cavalry", x: 1820, y: 1600, job: "food",
+      camp: { foes: { charger: 7, slinger: 2 }, width: 6, notice: 330 }, grows: { charger: 2, slinger: 1 } },
+    { id: "woods", name: "Yew woods", gives: "2 archers", brings: { archer: 2 }, thanks: "You can now train archers at home.", work: "New fighters train twice as fast.", unlocks: "archer", x: 625, y: 2080, job: "wood",
+      camp: { foes: { shield: 4, axe: 2, bowman: 2 }, width: 4, notice: 310, advance: 40 }, grows: { shield: 1, axe: 1, bowman: 1 } },
     { id: "camp", name: "Rat camp", last: true, x: 1820, y: 545,
-      camp: { foes: { rat: 32, ratSlinger: 5, charger: 6 }, width: 11, notice: 340, trickle: .09 } },
+      camp: { foes: { rat: 38, ratSlinger: 6, charger: 8 }, width: 11, notice: 340, trickle: .09 } },
     // Off the paths, and not on the list of goals.
-    { id: "supplies 1", name: "Stolen supplies", extra: true, food: 25, x: 1150, y: 3170, camp: { foes: { rat: 7 }, width: 4, notice: 300, trickle: .1 } },
-    { id: "supplies 2", name: "Stolen supplies", extra: true, food: 35, x: 2560, y: 3060, camp: { foes: { rat: 11, ratSlinger: 1 }, width: 5, notice: 300, trickle: .1 } },
-    { id: "supplies 3", name: "Stolen supplies", extra: true, food: 50, x: 900, y: 1120, camp: { foes: { charger: 4, slinger: 2 }, width: 4, notice: 320 } },
-    { id: "supplies 4", name: "Stolen supplies", extra: true, food: 60, x: 2740, y: 1200, camp: { foes: { shield: 3, axe: 2, bowman: 1 }, width: 4, notice: 300, advance: 40 } },
-  ].map(place => place.extra ? { ...place, gives: `${place.food} food` } : place);
+    { id: "supplies 1", name: "Stolen supplies", extra: true, prize: 25, x: 1150, y: 3170, camp: { foes: { rat: 7 }, width: 4, notice: 300, trickle: .1 } },
+    { id: "supplies 2", name: "Stolen supplies", extra: true, prize: 35, x: 2560, y: 3060, camp: { foes: { rat: 11, ratSlinger: 1 }, width: 5, notice: 300, trickle: .1 } },
+    { id: "supplies 3", name: "Stolen supplies", extra: true, prize: 50, x: 900, y: 1120, camp: { foes: { charger: 4, slinger: 2 }, width: 4, notice: 320 } },
+    { id: "supplies 4", name: "Stolen supplies", extra: true, prize: 60, x: 2740, y: 1200, camp: { foes: { shield: 3, axe: 2, bowman: 1 }, width: 4, notice: 300, advance: 40 } },
+  ].map(place => place.extra ? { ...place, gives: `${place.prize} food` } : place);
 
   const root = document.createElement("main");
   root.className = "practice land";
@@ -29,13 +29,15 @@
     <div class="land-bar"><span class="side"><canvas class="berries"></canvas><b class="food"></b><span class="fighters"></span></span></div>
     <p class="land-goal"></p>
     <div class="side theirs land-foes" hidden></div>
+    <div class="land-scout" hidden></div>
     <p class="land-toast" role="status" hidden></p>
-    <div class="land-orders"><button class="button" type="button" data-do="squad">Squad</button><button class="button" type="button" data-do="retreat" hidden>Retreat</button><button class="button go" type="button" data-do="settle" hidden>Put 2 villagers to work</button></div>
-    <section class="land-sheet" aria-label="Your squad" hidden><div><div class="squad-card"><h2>Your squad <b></b></h2><ul></ul><p></p><button class="button go" type="button" data-do="done">Done</button></div></div></section>
+    <div class="land-orders"><button class="button" type="button" data-do="squad">Squad</button><button class="button" type="button" data-do="retreat" hidden>Retreat</button></div>
+    <section class="land-sheet" aria-label="Your squad" hidden><div><div class="camp-card"><h2>Who guards what</h2><div class="camp-tabs"></div><div class="guards"></div></div><div class="squad-card"><h2>Your squad <b></b></h2><ul></ul><p></p><button class="button go" type="button" data-do="done">Done</button></div></div></section>
+    <section class="practice-result land-won" hidden><h2></h2><canvas></canvas><strong></strong><p class="land-thanks"></p><p class="practice-tip"></p><button class="button go" type="button" data-do="settle"></button></section>
     <section class="practice-result land-end" hidden><h2>The rat camp is beaten</h2><p class="practice-sum"></p><p class="practice-tip">This is where the preview ends. In the full game, more land would open up from here.</p><div class="button-row"><button class="button" type="button" data-do="stay">Keep walking</button><button class="button go" type="button" data-do="again">Start over</button></div></section>`;
   document.body.append(root);
   const $ = selector => root.querySelector(selector);
-  const goal = $(".land-goal"), toast = $(".land-toast"), sheet = $(".land-sheet"), end = $(".land-end"), theirs = $(".side.theirs"), pad = $(".practice-pad");
+  const goal = $(".land-goal"), toast = $(".land-toast"), sheet = $(".land-sheet"), end = $(".land-end"), card = $(".land-won"), scout = $(".land-scout"), theirs = $(".side.theirs"), pad = $(".practice-pad");
   $(".practice-field").append(canvas);
 
   let battle, game, toastUntil = 0;
@@ -45,13 +47,13 @@
   const near = (a, b, far) => Math.hypot(a.x - b.x, a.y - b.y) < far;
   function start() {
     battle = Battle.createLand(FIELD, { x: HOME.x, y: HOME.y + 95 }, Math.floor(Math.random() * 1e9));
-    game = { food: 20, room: 8, plan: { swordsman: 4, spearman: 4, archer: 0, cavalry: 0 }, unlocked: new Set(["swordsman", "spearman"]), grown: 0, trainAt: 0, lost: 0, waiting: [],
-      places: PLACES.map(place => ({ ...place, state: "guarded" })), at: null, villagers: [], crates: CRATES.map(crate => ({ ...crate, kind: "crate" })) };
+    game = { food: 20, room: 8, plan: { swordsman: 4, spearman: 4, archer: 0, cavalry: 0 }, unlocked: new Set(["swordsman", "spearman"]), grown: 0, trainAt: 0, lost: 0, waiting: [], news: [], seen: "farm",
+      places: PLACES.map(place => ({ ...place, camp: { ...place.camp, foes: { ...place.camp.foes } }, state: "guarded" })), at: null, villagers: [], crates: CRATES.map(crate => ({ ...crate, kind: "crate" })) };
     for (const type of ["swordsman", "spearman"]) for (let i = 0; i < 4; i++) Battle.recruit(battle, type, { x: HOME.x - 70 + i * 45, y: HOME.y + (type === "swordsman" ? 80 : 125) });
     for (const [i, bush] of BUSHES.entries()) game.villagers.push(villager(HOME, bush, "food", i));
     Fights.clear();
     view.x = battle.king.x; view.y = battle.king.y - 40;
-    end.hidden = sheet.hidden = toast.hidden = true;
+    end.hidden = sheet.hidden = toast.hidden = card.hidden = true;
     battle.king.heading.y = -1;
   }
   const villager = (from, to, job, i) => ({ kind: "fox", assignment: job, facing: 1, step: 0, x: to.x + 26, y: to.y + 12, from: { x: from.x + (i - 1) * 30, y: from.y + 34 }, to: { x: to.x + 26, y: to.y + 12 }, restUntil: i * 1.3, out: false });
@@ -62,12 +64,11 @@
     toast.hidden = false; toastUntil = battle.time + seconds;
   }
   function goalText() {
-    const left = game.places.filter(place => isGoal(place) && place.state !== "worked"), freed = game.places.find(place => place.state === "won" && isGoal(place));
+    const left = game.places.filter(place => isGoal(place) && place.state === "guarded");
     if (placeOf("camp").state === "won") return "The land is yours.";
-    if (freed) return `Put villagers to work at the ${freed.name.toLowerCase()}.`;
     if (left.length === 3) return "Win one of the three places near home.";
     if (left.length) return `${left.length} more ${left.length === 1 ? "place" : "places"} to grow into a Village.`;
-    return "Beat the rat camp in the north.";
+    return game.grown ? "Beat the rat camp in the north." : "Your home is about to grow into a Village.";
   }
 
   // Home: fallen fighters are replaced for food, and those near the town hall take up whatever weapons you ask for.
@@ -84,7 +85,7 @@
     // With fewer asked for than there are, the rest stay home.
     if (home && squad.length > total(game.plan)) { const extra = squad.find(unit => have[unit.type] > game.plan[unit.type]); battle.units = battle.units.filter(unit => unit !== extra); return; }
     if (!missing || squad.length + game.waiting.length >= total(game.plan) || game.food < FIGHTER_FOOD || battle.time < game.trainAt) return;
-    game.food -= FIGHTER_FOOD; game.trainAt = battle.time + TRAIN_SECONDS;
+    game.food -= FIGHTER_FOOD; game.trainAt = battle.time + TRAIN_SECONDS / (placeOf("woods").state === "worked" ? 2 : 1);
     const i = game.waiting.length;
     game.waiting.push({ kind: "fighter", type: missing, x: HOME.x - 96 + i % 6 * 38, y: HOME.y + 62 + Math.floor(i / 6) * 34 });
   }
@@ -95,15 +96,39 @@
   }
   function open(place) {
     place.state = "worked";
+    if (game.places.every(other => !isGoal(other) || other.state === "worked")) { game.grown = 1; game.room += VILLAGE_ROOM; game.news.push({ at: battle.time }); }
+    else say(`Your villagers settled at the ${place.name.toLowerCase()}`, place.work, 5);
+  }
+  // Fighters who were held at the place join the squad on the spot, and there is room for them from now on.
+  function reward(place) {
     if (place.unlocks) game.unlocked.add(place.unlocks);
-    game.room += place.room ?? 0;
-    if (game.places.every(other => !isGoal(other) || other.state === "worked")) { game.grown = 1; game.room += 4; say("Your home is a Village now", `There is room for 4 more fighters. ${place.unlocks ? `${place.gives} can join your squad.` : place.thanks}`, 7); }
-    else say(`${place.name}: ${place.gives.toLowerCase()}`, place.thanks, 6);
+    for (const [type, count] of Object.entries(place.brings)) {
+      game.room += count; game.plan[type] += count;
+      for (let i = 0; i < count; i++) Battle.recruit(battle, type, { x: place.x - 80 + i * 46 + (type === "spearman" ? 100 : 0), y: place.y - 70 });
+    }
+    // Your squad is larger now, so the places still held are guarded by a few more.
+    for (const other of game.places) if (other.grows && other.state === "guarded") for (const [type, count] of Object.entries(other.grows)) other.camp.foes[type] += count;
+    battle.events.push({ kind: "say", x: place.x, y: place.y - 80, text: `+${place.gives}`, tone: "best" });
+    game.news.push({ place, at: battle.time + 1.3 });
+  }
+  // What you just won, on one card with one thing to tap. The game waits while it is open.
+  function showNews({ place }) {
+    const crew = place ? Object.entries(place.brings).flatMap(([type, count]) => Array(count).fill(type)) : [], art = card.querySelector("canvas"), paint = art.getContext("2d");
+    art.width = 720; art.height = 300; paint.scale(3, 3);
+    if (place) crew.forEach((type, i) => { paint.save(); paint.translate(120 + (i - (crew.length - 1) / 2) * (crew.length > 2 ? 52 : 82), 82); paint.scale(1.35, 1.35); drawFighter(paint, type); paint.restore(); });
+    else { paint.translate(120, 90); paint.scale(.82, .82); drawVillageHall(paint, false); }
+    card.querySelector("h2").textContent = place ? `${place.name} is yours` : "Your home is a Village";
+    card.querySelector("strong").textContent = place ? `${place.gives} join your squad` : `Room for ${VILLAGE_ROOM} more fighters`;
+    card.querySelector(".land-thanks").textContent = place ? place.thanks : "Pick them under Squad, then go home to fetch them.";
+    const tip = card.querySelector(".practice-tip");
+    tip.textContent = place ? `You also freed 2 villagers. ${place.work}` : "You are ready for the rat camp in the north.";
+    card.querySelector("button").textContent = place ? "Put them to work" : "Pick fighters";
+    card.place = place; toast.hidden = true; card.hidden = false;
   }
 
   function update(dt) {
     const { king } = battle;
-    game.food += (BUSH_FOOD + (placeOf("farm").state === "worked" ? FARM_FOOD : 0)) * dt;
+    game.food += game.places.reduce((sum, place) => sum + (place.state === "worked" && place.food || 0), BUSH_FOOD) * dt;
     if (!battle.engaged) {
       const far = place => Math.hypot(place.x - king.x, place.y - king.y), at = game.places.filter(place => place.state === "guarded" && far(place) < 900).sort((a, b) => far(a) - far(b))[0];
       if (at !== game.at) { game.at = at; if (at) Battle.muster(battle, at.camp, at); else Battle.dismiss(battle); }
@@ -112,6 +137,7 @@
       for (const unit of battle.units) if (unit.side === "squad") unit.hp = Math.min(unit.maxHp, unit.hp + unit.maxHp * rate * dt);
     }
     updateHome();
+    if (game.news.length && !battle.engaged && card.hidden && battle.time >= game.news[0].at) showNews(game.news.shift());
     for (const place of game.places) if (place.state === "building" && battle.time >= place.readyAt) open(place);
     for (const fox of game.villagers) {
       if (battle.time < fox.restUntil) { fox.step = 0; continue; }
@@ -138,9 +164,9 @@
     if (event.kind === "fell" && event.unit.side === "squad") game.lost++;
     if (event.kind === "won" && at) {
       at.state = "won"; game.at = null; battle.camp = null;
-      if (at.extra) { at.state = "worked"; game.food += at.food; say(`${at.food} food won back`, "", 3.5); return; }
+      if (at.extra) { at.state = "worked"; game.food += at.prize; say(`${at.prize} food won back`, "", 3.5); return; }
       if (at.last) { game.endAt = battle.time + 1.6; return; }
-      say(`${at.name} is yours`, "You freed 2 villagers here.", 5);
+      reward(at);
     }
     if (event.kind === "lost") {
       Object.assign(battle.king, { x: HOME.x, y: HOME.y + 95 });
@@ -191,6 +217,10 @@
     line(ctx, ink, 7, [[x, y], [x, y - 92]]); line(ctx, "#a5713f", 3, [[x, y - 1], [x, y - 90]]);
     ctx.save(); ctx.translate(x, y - 90); smoothOutlined(ctx, color, "M0 0 C12 -5 24 5 40 0 L36 13 L40 26 C24 31 12 21 0 26 Z", 2.4); ctx.restore();
   }
+  function drawFighter(paint, type) {
+    if (type === "cavalry") Fights.drawRider(paint, { kind: "fox", assignment: type, facing: 1, step: 0, team: COLORS[type] });
+    else drawAnimal(paint, { kind: "fox", assignment: type, facing: 1, step: 0, gear: { weapon: { tool: 1 }, armor: { tool: 1 } }, team: COLORS[type] });
+  }
   function drawItem(item) {
     const { x, y, kind } = item;
     if (kind === "hall") { put(game.grown ? picture("village hall", paint => drawVillageHall(paint, false), 1.05) : picture("hall", paint => drawBuilding(paint, "hall"), 1.05), x, y); return true; }
@@ -198,8 +228,7 @@
     if (kind === "crate") { put(item.smashedAt ? picture("splinters", drawSplinters) : picture("crate", drawCrate), x, y); return true; }
     if (kind === "fox" || kind === "fighter") {
       ctx.save(); ctx.translate(x, y); ctx.scale(.86, .86);
-      if (kind === "fox") drawAnimal(ctx, item); else if (item.type === "cavalry") Fights.drawRider(ctx, { kind: "fox", assignment: "cavalry", facing: 1, step: 0, team: COLORS.cavalry });
-      else drawAnimal(ctx, { kind: "fox", assignment: item.type, facing: 1, step: 0, gear: { weapon: { tool: 1 }, armor: { tool: 1 } }, team: COLORS[item.type] });
+      if (kind === "fox") drawAnimal(ctx, item); else drawFighter(ctx, item.type);
       ctx.restore(); return true;
     }
     if (kind === "boar") { ctx.save(); ctx.translate(x, y); ctx.scale(.7, .7); drawBoar(ctx, { facing: item.facing, step: 0, coat: "#8d6a4e", mane: "#54402f", biteUntil: 0, hurtUntil: 0 }); ctx.restore(); return true; }
@@ -242,12 +271,12 @@
     const { left, top, width, height, zoom } = view, unit = 1 / zoom, middle = { x: left + width / 2, y: top + height / 2 };
     ctx.textAlign = "center"; ctx.lineJoin = "round";
     const label = (text, x, y, size, color) => { ctx.font = `800 ${size}px Nunito, system-ui, sans-serif`; ctx.lineWidth = 5; ctx.strokeStyle = "#493524"; ctx.fillStyle = color; ctx.strokeText(text, x, y); ctx.fillText(text, x, y); };
-    const home = { x: HOME.x, y: HOME.y, home: true }, targets = battle.engaged ? [] : [...game.places.filter(place => !place.extra && !["worked", "building"].includes(place.state) && !(place.last && place.state === "won")), home];
+    const home = { x: HOME.x, y: HOME.y, home: true }, targets = battle.engaged ? [] : [...game.places.filter(place => !place.extra && place.state === "guarded"), home];
     for (const place of game.places) if (!battle.engaged && place.x > left - 100 && place.x < left + width + 100 && place.y > top && place.y < top + height + 200) {
       if (!place.extra || place.state === "guarded") label(place.name, place.x + 20, place.y - 212, 21, "#fff6de");
-      if (place.gives && place.state === "guarded") label(`Gives: ${place.gives.toLowerCase()}`, place.x + 20, place.y - 190, 16, "#ffdf6b");
+      if (place.extra && place.state === "guarded") label(`Holds: ${place.gives.toLowerCase()}`, place.x + 20, place.y - 190, 16, "#ffdf6b");
     }
-    const box = { left: left + 34 * unit, right: left + width - 34 * unit, top: top + 130 * unit, bottom: top + height - 100 * unit };
+    const box = { left: left + 34 * unit, right: left + width - 34 * unit, top: top + (scout.hidden || width * zoom > 700 ? 130 : scout.offsetTop + scout.offsetHeight + 40) * unit, bottom: top + height - 100 * unit };
     for (const target of targets) {
       if (target.x > box.left - 20 && target.x < box.right + 20 && target.y > box.top && target.y < box.bottom + 60) continue;
       const dx = target.x - middle.x, dy = target.y - 60 - middle.y, share = Math.min(dx ? (dx > 0 ? box.right - middle.x : middle.x - box.left) / Math.abs(dx) : 9, dy ? (dy > 0 ? box.bottom - middle.y : middle.y - box.top) / Math.abs(dy) : 9);
@@ -280,26 +309,57 @@
   let shown = "";
   function refresh() {
     const squad = battle.units.filter(unit => unit.side === "squad").length, foes = Object.keys(battle.camp?.foes ?? {}), free = game.room - total(game.plan);
-    const won = game.places.find(place => place.state === "won" && isGoal(place) && near(battle.king, place, 420));
-    const strip = game.at && (battle.engaged || near(battle.king, game.at, 600)) ? foes.map(type => [type, battle.units.filter(unit => unit.side === "camp" && unit.type === type).length]) : [];
-    const now = JSON.stringify([Math.floor(game.food), squad, game.waiting.length, game.room, free, won?.id, strip, battle.engaged, goalText()]);
+    const ahead = !battle.engaged && !near(battle.king, HOME, NEAR_HOME) && game.at && (!game.at.extra || near(battle.king, game.at, 560)) ? game.at : null;
+    const strip = battle.engaged ? foes.map(type => [type, battle.units.filter(unit => unit.side === "camp" && unit.type === type).length]) : [];
+    const now = JSON.stringify([Math.floor(game.food), squad, game.waiting.length, game.room, free, ahead?.id, strip, battle.engaged, goalText()]);
     if (now === shown) return;
     shown = now;
     $(".food").textContent = Math.floor(game.food);
     $(".fighters").textContent = `${squad} of ${game.room} fighters` + (game.waiting.length ? `, ${game.waiting.length} at home` : "");
     goal.textContent = goalText();
-    $("[data-do=retreat]").hidden = !battle.engaged; $("[data-do=settle]").hidden = !won || battle.engaged;
+    $("[data-do=retreat]").hidden = !battle.engaged;
     $("[data-do=squad]").innerHTML = free ? `Squad<b>+${free}</b>` : "Squad";
     $("[data-do=squad]").hidden = battle.engaged;
-    theirs.hidden = !strip.length; goal.hidden = Boolean(strip.length);
+    theirs.hidden = !strip.length; goal.hidden = Boolean(strip.length || ahead); scout.hidden = !ahead;
+    if (ahead) scout.replaceChildren(...guardsOf(ahead));
     theirs.replaceChildren(...strip.map(([type, count]) => { const item = document.createElement("span"), art = document.createElement("canvas"), number = document.createElement("b"); foeFace(art, type); number.textContent = count; item.classList.toggle("gone", !count); item.append(art, number); return item; }));
   }
+  // Who stands at a place, large enough to read at a glance, and what it is worth.
+  function guardsOf(place) {
+    const title = document.createElement("h2"), list = document.createElement("ul"), prize = document.createElement("p");
+    title.textContent = place.name;
+    list.replaceChildren(...Object.entries(place.camp.foes).map(([type, count]) => {
+      const item = document.createElement("li"), art = document.createElement("canvas"), number = document.createElement("b"), name = document.createElement("small");
+      foeFace(art, type); number.textContent = count; name.textContent = FOES[type].name; item.append(art, number, name);
+      return item;
+    }));
+    prize.className = "prize";
+    if (place.last) prize.textContent = "Beat them to win the land";
+    else {
+      prize.textContent = `You win ${place.gives}${place.unlocks ? ", and can train more" : ""}`;
+      for (const type of Object.keys(place.brings ?? {}).reverse()) { const art = document.createElement("canvas"); troopFace(art, type); prize.prepend(art); }
+    }
+    return [title, list, prize];
+  }
   function showSquad() {
+    if (sheet.hidden && game.at && !game.at.extra) game.seen = game.at.id;
     sheet.hidden = false;
+    const guarded = game.places.filter(place => !place.extra && place.state === "guarded");
+    if (!guarded.some(place => place.id === game.seen)) game.seen = guarded[0]?.id;
+    $(".land-sheet .camp-card").hidden = !guarded.length;
+    if (guarded.length) {
+      $(".camp-tabs").replaceChildren(...guarded.map(place => {
+        const tab = document.createElement("button");
+        tab.type = "button"; tab.textContent = place.name; tab.setAttribute("aria-pressed", place.id === game.seen);
+        tab.addEventListener("click", () => { game.seen = place.id; showSquad(); });
+        return tab;
+      }));
+      $(".guards").replaceChildren(...guardsOf(placeOf(game.seen)).slice(1));
+    }
     const full = total(game.plan) >= game.room;
-    $(".land-sheet h2 b").textContent = `${total(game.plan)} of ${game.room}`;
-    $(".land-sheet p").textContent = `Swapping is free and happens at the town hall. Each new fighter costs ${FIGHTER_FOOD} food.`;
-    $(".land-sheet ul").replaceChildren(...Object.entries(TROOPS).map(([job, { name, one, job: does }]) => {
+    $(".squad-card h2 b").textContent = `${total(game.plan)} of ${game.room}`;
+    $(".squad-card p").textContent = `Swapping is free, at the town hall. A new fighter costs ${FIGHTER_FOOD} food.`;
+    $(".squad-card ul").replaceChildren(...Object.entries(TROOPS).map(([job, { name, one, job: does }]) => {
       const row = document.createElement("li"), face = document.createElement("canvas"), text = document.createElement("span"), open = game.unlocked.has(job);
       row.dataset.job = job; row.classList.toggle("locked", !open);
       troopFace(face, job);
@@ -322,7 +382,7 @@
     if (what === "squad") showSquad();
     if (what === "done") sheet.hidden = true;
     if (what === "retreat") { battle.order = "retreat"; say("Walk away from them", "Your squad follows you.", 3); }
-    if (what === "settle") settle(game.places.find(place => place.state === "won" && isGoal(place) && near(battle.king, place, 420)));
+    if (what === "settle") { card.hidden = true; if (card.place) settle(card.place); else showSquad(); }
     if (what === "stay") end.hidden = true;
     if (what === "again") start();
   });
@@ -350,7 +410,7 @@
   function show(now) {
     const seconds = clamp((now - last) / 1000, 0, .1);
     last = now;
-    if (!document.hidden) { if (sheet.hidden && end.hidden) advance(seconds); refresh(); draw(seconds); }
+    if (!document.hidden) { if (sheet.hidden && end.hidden && card.hidden) advance(seconds); refresh(); draw(seconds); }
     requestAnimationFrame(show);
   }
   {

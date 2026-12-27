@@ -58,13 +58,37 @@ html:is([data-practice], [data-land]) body > :not(.practice) { display: none !im
 .land-toast strong { display: block; font-family: var(--title); font-size: 18px; }
 .land-orders { position: absolute; bottom: var(--bottom); left: var(--left); right: var(--right); display: flex; justify-content: center; gap: 10px; pointer-events: none; }
 .land-orders .button { flex: 0 1 auto; min-width: 104px; min-height: 48px; pointer-events: auto; }
-.land-orders [hidden], .land-sheet[hidden], .land-end[hidden] { display: none; }
+.land-orders [hidden], .land-sheet[hidden], .land-end[hidden], .land-won[hidden], .land-scout[hidden], .land-sheet .camp-card[hidden] { display: none; }
 .land-orders b { display: inline-grid; place-items: center; min-width: 20px; height: 20px; margin-left: 6px; padding: 0 5px; border-radius: 10px; background: #466d31; color: #fffbea; font: 800 13px/1 Nunito, sans-serif; }
 .land-sheet { position: absolute; inset: 0; display: grid; align-items: end; background: #2d1c1266; }
 .land-sheet > div { width: 100%; max-width: 460px; max-height: 100%; margin: 0 auto; padding: 0 var(--right) var(--bottom) var(--left); overflow-y: auto; }
 .land-sheet .squad-card { --parchment: #d6b684; --line: #a98150; }
-.land-sheet p { margin: 6px 0 10px; line-height: 1.3; }
+.squad-card p { margin: 6px 0 10px; line-height: 1.3; }
 .land-sheet .locked { opacity: .7; }
 .land-sheet .button { width: 100%; min-height: 50px; }
 .land-foes { position: absolute; top: calc(var(--top) + 42px); left: var(--left); }
 .land-foes[hidden], .land-goal[hidden] { display: none; }
+.land-foes canvas:not(#world) { width: 40px; height: 40px; }
+.land-foes b { min-width: 16px; font-size: 20px; }
+.land-foes { gap: 8px; }
+.land-scout { position: absolute; top: calc(var(--top) + 42px); left: var(--left); right: var(--right); max-width: 400px; padding: 7px 12px 8px; border: var(--outline); border-radius: 14px; background: #f3e2ba; pointer-events: none; }
+.land-scout ul, .guards ul { display: flex; justify-content: space-around; gap: 6px; }
+.land-scout li, .guards li { display: grid; grid-template-columns: auto auto; justify-content: center; align-items: center; column-gap: 4px; text-align: center; }
+.practice :is(.land-scout, .guards) li canvas:not(#world) { width: 58px; height: 58px; margin: 0; }
+.land-scout li b, .guards li b { font-size: 26px; line-height: 1; }
+.land-scout li small, .guards li small { grid-column: 1 / -1; margin-top: -4px; font-size: 14px; font-weight: 700; }
+.prize { display: flex; min-height: 32px; align-items: center; justify-content: center; gap: 4px; margin: 5px 0 0; padding: 2px 10px; border-radius: 10px; background: #466d31; color: #fffbea; font-weight: 800; }
+.practice .prize canvas:not(#world) { width: 36px; height: 36px; margin: -3px 0; }
+.land-sheet .camp-card { margin-bottom: 8px; --parchment: #f3e2ba; }
+.land-sheet .camp-tabs { grid-template-columns: repeat(auto-fit, minmax(70px, 1fr)); gap: 6px; margin: 4px 0; }
+.land-sheet .camp-tabs button { align-content: center; min-height: 44px; padding: 4px; font: 700 14px/1.1 Nunito, sans-serif; }
+.land-won { text-align: center; }
+.land-won h2 { justify-content: center; }
+.practice .land-won canvas:not(#world) { width: 240px; max-width: 100%; height: 100px; margin: 2px auto; display: block; }
+.land-won strong { font-family: var(--title); font-size: 20px; }
+.land-won .practice-tip { margin: 8px 0 10px; }
+.land-won .button { width: 100%; min-height: 50px; }
+@media (min-width: 760px) {
+  .land-sheet > div { display: grid; grid-template-columns: 1fr 1fr; align-items: end; gap: 10px; max-width: 860px; }
+  .land-sheet .camp-card { margin: 0; }
+}
