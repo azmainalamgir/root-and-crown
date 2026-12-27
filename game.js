@@ -297,7 +297,7 @@ function armyBlocker(size, kind = null) {
     return { text: kind ? NEW_FIGHTS ? `Tap the ${JOB_NAMES[kind][0]} under Train.` : "Tap Train beside them." : `Train ${size} warriors.`, ...openTrain(kind ?? (have(SECOND_JOB) < have("swordsman") ? SECOND_JOB : "swordsman")) };
   const { text, need } = armyStatus(), line = text + ".";
   if (need === "room" && !constructionSites.some(site => site.kind === "cottage" && site.progress < 1)) return { ...buildingBlocker("Cottage", "cottage", Infinity), text: line };
-  return TRAIN_COST[need] ? { text: line, path: { short: [need] } } : { text: line };
+  return { text: line };
 }
 const isHurt = unit => unit.hp < unit.maxHp;
 function squadHurt() {
@@ -4387,29 +4387,27 @@ function shortFor(have) {
   const name = Object.keys(TRAIN_COST).find(name => have(name) < TRAIN_COST[name]);
   return name && { name, words: `${Math.ceil(TRAIN_COST[name] - have(name))} ${name}` };
 }
-// What the line waits for, in words, whether that is food, room or a villager, and a brief version for the Train menu's title row.
+// What the line waits for, in words, whether that is room or a villager, and a brief version for the Train menu's title row. Everyone in
+// line is already paid for.
 function armyStatus() {
   if (!trainingOrders.length) return { text: trainingLine().length ? "In training" : "Tap a warrior to train one" };
-  const short = shortFor(name => resources[name]);
-  if (canSpareVillager()) return short ? { need: short.name, brief: `Need ${short.words}`, text: `Need ${short.words.replace(" ", " more ")} for the next one` } : { text: "In training" };
+  if (canSpareVillager()) return { text: "In training" };
   if (recruitment.length) {
-    const wait = Math.max(1, Math.ceil(nextRecruitAt() - villageTime)), arrives = `Next villager in ${wait}s`;
-    return short ? { need: short.name, brief: `Need ${short.words}`, text: `Need ${short.words.replace(" ", " more ")}. ${arrives}` }
-      : { need: "villager", brief: `Villager in ${wait}s`, text: arrives };
+    const wait = Math.max(1, Math.ceil(nextRecruitAt() - villageTime));
+    return { need: "villager", brief: `Villager in ${wait}s`, text: `Next villager in ${wait}s` };
   }
   return hasRoom() ? { need: "villager", brief: "On the way", text: "New villagers are on the way" }
     : { need: "room", brief: "Build a cottage", text: "Too few villagers. Build a cottage" };
 }
 // What the next tap on a warrior would do, for the Train menu's title row: how many more can train at once, or what they would wait
 // for. Those already in line count first.
-// What is left of a supply once everyone in line is paid for. Food for the wounded stays aside until the player has decided about them.
-const leftForOrders = name => Math.floor(resources[name]) - (name === "food" && healing.open ? owing().length * RECOVER_FOOD : 0) - trainingOrders.length * TRAIN_COST[name];
+// What is left of a supply for new orders. Food for the wounded stays aside until the player has decided about them.
+const leftForOrders = name => Math.floor(resources[name]) - (name === "food" && healing.open ? owing().length * RECOVER_FOOD : 0);
 const armyFull = () => NEW_FIGHTS && armySize() >= armyMost();
 const canOrder = () => !armyFull() && trainingLine().length + trainingOrders.length < LINE_MOST && !shortFor(leftForOrders);
 function trainingOutlook() {
   if (armyFull()) return { brief: `Full (${armyMost()})`, need: "villager" };
   const { brief, need } = armyStatus(), orders = trainingOrders.length;
-  if (TRAIN_COST[need]) return { brief, need };
   const short = shortFor(leftForOrders);
   if (short) return { brief: `Need ${short.words}`, need: short.name };
   if (need) return { brief, need };
@@ -4418,44 +4416,48 @@ function trainingOutlook() {
   if (!free) return { brief: "Nobody free", need: "villager" };
   return { brief: `${Math.min(free, NEW_FIGHTS ? armyMost() - armySize() : Infinity, ...Object.keys(TRAIN_COST).map(name => Math.floor(leftForOrders(name) / TRAIN_COST[name])))} can train`, need: "ready" };
 }
+// Each warrior is paid for as they join the line, and whoever leaves it is paid back.
+function payForWarriors(count) {
+  for (const [name, amount] of Object.entries(TRAIN_COST)) resources[name] -= amount * count;
+  updateResourceHud();
+}
 function orderWarrior(job) {
   if (!hasBarracks() || !knows(job) || !canOrder()) return;
+  payForWarriors(1);
   changeMix({ [job]: 1 });
   trainingOrders.push(job);
   army.nextCheck = 0;
   document.querySelector("#training-status").textContent = `${capitalized(job)} added to the line`;
   updateArmy(); refreshBarracks(); needsDraw = true;
 }
-// The last one of that kind leaves the line, and the one in training only when nobody waits. Food already paid comes back.
+// The last one of that kind leaves the line, and the one in training only when nobody waits.
 function cancelOrder(job) {
   if (inLine(job)) changeMix({ [job]: -1 });
   const index = trainingOrders.lastIndexOf(job), entries = trainingLine().filter(entry => entry.job === job);
   if (index < 0) { cancelTraining(entries.findLast(entry => !entry.readyAt) ?? entries.at(-1)); return; }
   trainingOrders.splice(index, 1);
+  payForWarriors(-1);
   army.nextCheck = 0;
   document.querySelector("#training-status").textContent = "Training canceled";
   refreshBarracks(); needsDraw = true;
 }
 function updateArmy() {
-  if (villageTime < army.nextCheck || owing().length) return;
+  if (villageTime < army.nextCheck) return;
   army.nextCheck = villageTime + 1;
-  if (hasBarracks() && trainingOrders.length && canSpareVillager() && trainWarrior(trainingOrders[0])) trainingOrders.shift();
-  if (selfTraining.on && hasBarracks() && !trainingOrders.length && armySize() < armyLimit() && canSpareVillager()) trainWarrior(nextInMix());
+  if (hasBarracks() && trainingOrders.length && canSpareVillager() && trainWarrior(trainingOrders[0], true)) trainingOrders.shift();
+  if (selfTraining.on && !healing.open && hasBarracks() && !trainingOrders.length && armySize() < armyLimit() && canSpareVillager()) trainWarrior(nextInMix());
   if (trainingOrders.length && armyStatus().need === "room" && !inFight() && villageTime >= army.roomNoticeAt) {
     army.roomNoticeAt = villageTime + ROOM_NOTICE_EVERY;
     showNotice("Too few villagers to train. Build a cottage.");
   }
-  const { need } = armyStatus();
-  for (const name of ["food", "wood"]) document.querySelector(`#${name}`).parentElement.classList.toggle("short", need === name);
 }
-// Joins the shortest line. Only a few wait at once, so that food isn't tied up.
-function trainWarrior(job) {
+// Joins the shortest line. Only a few wait at once, so that supplies aren't tied up when the village trains by itself.
+function trainWarrior(job, paid = false) {
   const site = finishedBarracks().sort((a, b) => (a.trainingQueue?.length ?? 0) - (b.trainingQueue?.length ?? 0))[0];
-  if (!site || (site.trainingQueue?.length ?? 0) >= LINE_AT_ONCE || missingSupplies(TRAIN_COST).length) return false;
+  if (!site || (site.trainingQueue?.length ?? 0) >= LINE_AT_ONCE || !paid && missingSupplies(TRAIN_COST).length) return false;
   (site.trainingQueue ||= []).push({ fox: null, job });
-  for (const [name, amount] of Object.entries(TRAIN_COST)) resources[name] -= amount;
+  if (!paid) payForWarriors(1);
   enlistTrainees(site);
-  updateResourceHud();
   villageStatus.textContent = "Warrior training queued";
   needsDraw = true;
   return true;
@@ -4575,7 +4577,7 @@ function cancelTraining(entry) {
   const site = constructionSites.find(({ trainingQueue }) => trainingQueue?.includes(entry));
   if (!site) return;
   site.trainingQueue.splice(site.trainingQueue.indexOf(entry), 1);
-  for (const [name, amount] of Object.entries(TRAIN_COST)) resources[name] += amount;
+  payForWarriors(-1);
   const { fox } = entry;
   if (fox) {
     if (fox.task?.type === "train") releaseTask(fox);
@@ -13518,7 +13520,7 @@ function describeVillage() {
     veins: oreVeins.map(vein => pick(vein, ["x", "y", "level", "claimed", "found", "marked"])),
     finds: finds.map(find => pick(find, ["kind", "x", "y", "level", "claimed", "found", "marked"])),
     renown: renown.points,
-    learned, trainingOrders, selfTraining, newcomers, firstFarmMoved,
+    learned, trainingOrders, ordersPaid: true, selfTraining, newcomers, firstFarmMoved,
     chosenCamp: chosenCamp ? siteName(chosenCamp) : undefined,
     crates: crates.map(crate => pick(crate, ["kind", "x", "y", "loot", "broken"])),
     events: describeEvents(),
@@ -13623,6 +13625,11 @@ function restoreVillage(save) {
   });
   // Villages saved while the army had a planned size order the warriors it was still short of.
   trainingOrders.push(...(save.trainingOrders ?? WARRIOR_JOBS.flatMap(job => Array(Math.max(0, (save.armyPlan?.[job] ?? 0) - countOf(job) - inLine(job))).fill(job))));
+  // Warriors in line used to be paid for only as they began to train. Whoever the village can't pay for now leaves the line.
+  if (!save.ordersPaid) {
+    trainingOrders.length = Math.min(trainingOrders.length, ...Object.entries(TRAIN_COST).map(([name, amount]) => Math.floor(resources[name] / amount)));
+    payForWarriors(trainingOrders.length);
+  }
   // Older villages may have more villagers on the way at once, some without a time.
   recruitment.push(...save.recruitment.map(({ readyAt }) => ({ readyAt: readyAt ?? villageTime + ARRIVAL_SECONDS })));
   emptyPlaces.push(...(save.emptyPlaces ?? []));

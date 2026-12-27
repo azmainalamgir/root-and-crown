@@ -183,7 +183,6 @@ kbd { padding: 0 5px; border: 1.05px solid currentColor; border-radius: 5px; fon
 #capacity { opacity: .75; }
 .supplies small { margin-left: 3px; color: var(--gold); font-size: .85em; font-weight: 850; }
 /* Training waits for food. */
-.supplies > .short { align-self: stretch; margin-left: -5px; padding-left: 14px; border-radius: 9px 0 0; background: var(--red); }
 
 .note { position: relative; width: 290px; max-width: calc(100vw - var(--edge) * 2); border: var(--outline); border-radius: 12px; background: var(--parchment); }
 #opening-guide { width: fit-content; max-width: min(290px, calc(100vw - 130px)); }
@@ -975,7 +974,6 @@ button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shad
   .supplies dd { font-size: 14px; }
   .supplies small { margin-left: 2px; }
   .supplies > .filling { align-self: stretch; }
-  .supplies > .short { margin-left: -2px; padding-left: 5px !important; }
   .roles { border-radius: 0 0 11px 11px; }
   .roles button { position: relative; min-height: 32px; padding: 0 5px; gap: 3px; font-size: 13.5px; letter-spacing: -.3px; }
   .roles button:first-child { border-radius: 0 0 0 11px; }
@@ -1210,7 +1208,7 @@ body:not(.new-fights) .new-village { display: none !important; }
 body:not(.new-fights) #recruit-panel:not([hidden]) { grid-template-rows: 160px; }
 .new-fights .staffing-controls { grid-template-rows: repeat(2, minmax(0, 1fr)); }
 .new-fights #grow-hall .cost { display: none; }
-.new-fights .supplies > .full:not(.short) dd { color: var(--gold); }
+.new-fights .supplies > .full dd { color: var(--gold); }
 /* Cavalry has a column and a tab of its own between the archers and the King. */
 .warrior-tabs [hidden] { display: none; }
 .new-fights .warrior-tabs { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: auto; gap: 4px; }
