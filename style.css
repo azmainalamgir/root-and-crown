@@ -281,6 +281,19 @@ kbd { padding: 0 5px; border: 1.05px solid currentColor; border-radius: 5px; fon
 #unlock-card .button { grid-column: 1 / -1; }
 #unlock-card canvas.wide { grid-column: 1 / -1; justify-self: center; width: 216px; height: 72px; }
 #unlock-card canvas.wide ~ div { grid-column: 1 / -1; }
+/* Whom to heal with food after a fight. */
+#heal-card { position: absolute; z-index: 2; top: 20%; left: 50%; display: grid; gap: 8px; width: min(320px, calc(100vw - 24px)); padding: 10px 12px 12px; transform: translateX(-50%); }
+#heal-card[hidden] { display: none; }
+#heal-card strong { padding-right: 34px; font-size: 20px; line-height: 1.15; }
+#heal-card p { font-size: 14.5px; line-height: 1.3; }
+.heal-tiles { display: flex; gap: 7px; }
+.heal-tiles .button { flex: 1; display: grid; justify-items: center; min-width: 0; max-width: 88px; padding: 2px 2px 5px; }
+.heal-tiles .button[hidden] { display: none; }
+.heal-tiles canvas { width: 56px; height: 56px; }
+.heal-tiles b { font-size: 18px; line-height: 1; }
+#heal-card .close-button { position: absolute; top: 3px; right: 4px; border: 0; background: none; }
+#open-heal { width: 100%; margin-bottom: 10px; }
+#open-heal[hidden] { display: none; }
 /* Who waits at the camp ahead. */
 #camp-card { position: absolute; z-index: 2; top: 118px; left: 50%; width: min(400px, calc(100vw - 20px)); padding: 7px 12px 8px; transform: translateX(-50%); pointer-events: none; }
 #camp-card[hidden], .near-camp #opening-guide { display: none; }
@@ -304,7 +317,7 @@ kbd { padding: 0 5px; border: 1.05px solid currentColor; border-radius: 5px; fon
 .game-notice.event-active { animation: notice 5s linear both; }
 .game:has(#village-dialog[open]) .game-notice { display: none; }
 .hud:has(~ .banner:not([hidden])) #opening-details,
-.hud:has(~ #unlock-card:not([hidden])) :is(#opening-details, #opening-blocker) { display: none; }
+.hud:has(~ :is(#unlock-card, #heal-card):not([hidden])) :is(#opening-details, #opening-blocker) { display: none; }
 @keyframes notice { 0%, 100% { opacity: 0; } 4%, 92% { opacity: 1; } }
 
 /* Big moments: a band across the screen that fades out toward both sides. */
@@ -323,7 +336,9 @@ kbd { padding: 0 5px; border: 1.05px solid currentColor; border-radius: 5px; fon
 @media (max-width: 379px) { .banner { padding-left: 6px; padding-right: 6px; } .banner > span { font-size: 13px; } }
 /* A sideways phone has room only for a slim band just above the menu, with the warrior counts out of its way. */
 @media (max-height: 470px) {
-  #unlock-card { top: 96px; left: auto; right: var(--right); transform: none; }
+  #unlock-card, #heal-card { top: 96px; left: auto; right: var(--right); transform: none; }
+  #heal-card p { display: none; }
+  .heal-tiles canvas { width: 40px; height: 40px; }
   .banner { top: auto; bottom: var(--above-nav); gap: 0; padding: 4px 16px 6px; }
   .banner strong { font-size: 24px; }
   .banner .loot { font-size: 17.5px; }
@@ -994,7 +1009,7 @@ button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shad
   #village-alert .close-button { position: relative; top: 0; right: 0; width: 34px; height: 30px; font-size: 20px; }
   #village-alert .close-button::after { content: ""; position: absolute; inset: -6px -8px; }
   .game-notice { max-width: calc(100vw - var(--edge) * 2 - 44px); padding: 2px 4px; font-size: 15.5px; }
-  .banner, #unlock-card { top: 160px; }
+  .banner, #unlock-card, #heal-card { top: 160px; }
   /* The buttons sit on a wooden shelf along the bottom edge. */
   /* A phone without a home button reserves more room at the bottom than the line there needs. */
   :root { --nav-foot: calc(7px + max(0px, env(safe-area-inset-bottom) - 22px)); --nav-height: 44px; --above-nav: calc(var(--nav-height) + 8px + var(--nav-foot)); }

@@ -741,7 +741,7 @@ function updateAnnouncements() {
   }
   const next = announcements[0];
   if (!next || villageTime < Math.max(next.at, announceAt) || placement || villageDialog.open || !buildMenu.hidden || !help.hidden) return;
-  if (!next.big && (inFight() || !unlockCard.hidden)) return;
+  if (!next.big && (inFight() || !unlockCard.hidden || !healCard.hidden || unlocked?.now)) return;
   announcements.shift();
   if (next.still?.() === false) return;
   const { big, title, hint, loot, sign, then } = next, panel = big ? banner : popup;
@@ -800,7 +800,7 @@ const campCardState = { camp: null, shown: "", checkAt: 0 };
 function updateCampCard() {
   if (!NEW_FIGHTS || villageTime < campCardState.checkAt && !inFight()) return;
   campCardState.checkAt = villageTime + .25;
-  const away = camp => kingToCamp(camp) - (camp === campCardState.camp ? CAMP_CARD_KEPT : 0), hides = inFight() || flight.airborne || boat.aboard || placement || villageDialog.open || !buildMenu.hidden || !upgradeTray.hidden || !help.hidden || !unlockCard.hidden;
+  const away = camp => kingToCamp(camp) - (camp === campCardState.camp ? CAMP_CARD_KEPT : 0), hides = inFight() || flight.airborne || boat.aboard || placement || villageDialog.open || !buildMenu.hidden || !upgradeTray.hidden || !help.hidden || !unlockCard.hidden || !healCard.hidden;
   const camp = hides || !workers.some(isWarrior) ? null : settlements.filter(camp => !camp.cleared && away(camp) < CAMP_CARD_RANGE).sort((a, b) => away(a) - away(b))[0] ?? null;
   campCardState.camp = camp;
   campCard.hidden = !camp;
@@ -849,6 +849,7 @@ const foeLook = type => Fights.FOES[type].look;
 function updateUnlock() {
   if (!unlocked && troopCards.length) showUnlock(troopCards.shift());
   if (!unlocked) return;
+  if (!healCard.hidden) { unlockShownAt = null; unlockCard.hidden = true; return; } // the wounded come first
   if (unlockShownAt === null) {
     if (announcing() && !unlocked.now || inFight() || placement || villageDialog.open || !buildMenu.hidden || !upgradeTray.hidden || !help.hidden) return;
     unlockShownAt = villageTime;
@@ -4360,8 +4361,8 @@ function armyStatus() {
 }
 // What the next tap on a warrior would do, for the Train menu's title row: how many more can train at once, or what they would wait
 // for. Those already in line count first.
-// What is left of a supply once everyone in line is paid for.
-const leftForOrders = name => Math.floor(resources[name]) - (name === "food" ? owing().length * RECOVER_FOOD : 0) - trainingOrders.length * TRAIN_COST[name];
+// What is left of a supply once everyone in line is paid for. Food for the wounded stays aside until the player has decided about them.
+const leftForOrders = name => Math.floor(resources[name]) - (name === "food" && healing.open ? owing().length * RECOVER_FOOD : 0) - trainingOrders.length * TRAIN_COST[name];
 const armyFull = () => NEW_FIGHTS && armySize() >= armyMost();
 const canOrder = () => !armyFull() && trainingLine().length + trainingOrders.length < LINE_MOST && !shortFor(leftForOrders);
 function trainingOutlook() {
@@ -7246,9 +7247,9 @@ function drawPuffs() {
   for (const { x, y, at } of puffs) { const age = (villageTime - at) / PUFF_SECONDS; ctx.globalAlpha = (1 - age) * .8; ellipse(ctx, x, y - age * 6, 9 * (.6 + age), 5 * (.6 + age), "#e9dcb4"); ctx.globalAlpha = 1; }
 }
 // Nobody dies in the new fights. Whoever has no health left is knocked out, and wakes up at home once the fight is over, won or lost.
-// They are hurt, and rest by the campfire until they are well. That takes food for each, or a lot longer without it. When the whole squad is knocked out, the King comes home with them.
+// They are hurt, and rest by the campfire until they are well. That takes food for each the player picks, and a lot longer for the others. When the whole squad is knocked out, the King comes home with them.
 const HOME_AFTER = 1.4, WAKE_AFTER = 5, WAKE_HEALTH = .4, SIEGE_RANGE = 700;
-const RECOVER_FOOD = 10, RECOVER_EVERY = .25, SLOW_HEAL_PER_SECOND = 1.5; // guesses, to tune in play
+const RECOVER_FOOD = 10, SLOW_HEAL_PER_SECOND = 1.5; // guesses, to tune in play
 const losses = { knocked: [], at: 0, foe: null, homeAt: 0 };
 function noteLoss(fox, enemy) {
   losses.knocked.push(fox.assignment); losses.at = villageTime; losses.foe = enemy;
@@ -7268,26 +7269,68 @@ function wakeFallen(base) {
     emptyPlaces.pop();
   }
   resources.population += jobs.length;
+  healing.open = true; healing.title = "";
   updateResourceHud();
   return jobs.length;
 }
-// The village's food heals them, one after another. It goes to them before anyone new is trained.
+// The player chooses who gets food and is soon well. The others recover on their own, a lot more slowly.
 const owing = () => workers.filter(fox => fox.owes);
-const recovery = { nextAt: 0, short: false };
-function updateRecovery() {
-  if (villageTime < recovery.nextAt) return;
-  recovery.nextAt = villageTime + RECOVER_EVERY;
-  const [fox] = owing();
-  if (!fox) { recovery.short = false; return; }
-  if (!isHurt(fox)) { fox.owes = false; return; }
-  if (resources.food < RECOVER_FOOD) {
-    if (!recovery.short) showNotice("Too little food. The wounded recover slowly.");
-    recovery.short = true;
-    return;
+const healCard = document.querySelector("#heal-card"), healTiles = healCard.querySelector(".heal-tiles"), healAll = healCard.querySelector(".go"), openHeal = document.querySelector("#open-heal");
+const healing = { open: false, title: "", shown: "" };
+function healWithFood(foxes) {
+  for (const fox of foxes) {
+    if (!fox.owes || resources.food < RECOVER_FOOD) continue;
+    resources.food -= RECOVER_FOOD; fox.owes = false;
+    floatEvent(fox.x, fox.y - 50, `−${RECOVER_FOOD} food`, "#ffd9a0");
   }
-  resources.food -= RECOVER_FOOD; fox.owes = false; recovery.short = false;
-  floatEvent(fox.x, fox.y - 50, `−${RECOVER_FOOD} food`, "#ffd9a0");
   updateResourceHud();
+  updateHealCard();
+}
+function closeHealCard() { healing.open = false; updateHealCard(); }
+for (const job of WARRIOR_JOBS) {
+  const tile = document.createElement("button"), face = document.createElement("canvas"), count = document.createElement("b");
+  tile.type = "button"; tile.className = "button"; tile.dataset.heal = job; face.width = face.height = 112;
+  tile.append(face, count);
+  // Whoever is hurt worst goes first.
+  tile.addEventListener("click", () => healWithFood(owing().filter(fox => fox.assignment === job).sort((a, b) => a.hp - b.hp).slice(0, 1)));
+  healTiles.append(tile);
+}
+healAll.addEventListener("click", () => { healWithFood(owing().sort((a, b) => a.hp - b.hp)); closeHealCard(); });
+healCard.querySelector(".close-button").addEventListener("click", closeHealCard);
+openHeal.addEventListener("click", () => { healing.open = true; healing.title = ""; closeVillageDialog(); updateHealCard(); });
+function updateHealCard() {
+  const waiting = owing();
+  if (!waiting.length) healing.open = false;
+  openHeal.hidden = !waiting.length;
+  healCard.hidden = !healing.open || inFight() || Boolean(placement) || villageDialog.open || !buildMenu.hidden || !upgradeTray.hidden || !help.hidden;
+  const counts = WARRIOR_JOBS.map(job => waiting.filter(fox => fox.assignment === job).length), can = Math.min(waiting.length, Math.floor(resources.food / RECOVER_FOOD));
+  const shown = [healing.title, can, ...counts, ...WARRIOR_JOBS.map(job => upgrades[job].weapon.tool)].join();
+  if (healing.shown === shown) return;
+  healing.shown = shown;
+  openHeal.textContent = `Heal the wounded (${waiting.length})`;
+  healCard.querySelector("strong").textContent = `${healing.title}${waiting.length} wounded`;
+  healCard.querySelector("p").textContent = `Tap a warrior to heal one for ${RECOVER_FOOD} food. The others recover slowly for free.`;
+  for (const [i, job] of WARRIOR_JOBS.entries()) {
+    const tile = healTiles.children[i], name = JOB_NAMES[job][counts[i] === 1 ? 0 : 1];
+    tile.hidden = !counts[i]; tile.disabled = !can;
+    if (tile.hidden) continue;
+    tile.setAttribute("aria-label", `Heal one of ${counts[i]} wounded ${name} for ${RECOVER_FOOD} food`);
+    tile.querySelector("b").textContent = counts[i];
+    drawHealFace(tile.querySelector("canvas"), job);
+  }
+  healAll.disabled = !can;
+  healAll.textContent = !can ? "Not enough food" : `Heal ${can === waiting.length ? "all" : can} for ${can * RECOVER_FOOD} food`;
+}
+function drawHealFace(canvas, job) {
+  const paint = canvas.getContext("2d"), rider = job === "cavalry";
+  paint.clearRect(0, 0, canvas.width, canvas.height);
+  paint.save(); paint.translate(56, 98); paint.scale(rider ? 1 : 1.35, rider ? 1 : 1.35);
+  const fox = { kind: "fox", assignment: job, facing: 1, step: 0, attackUntil: 0, team: Fights.COLORS[job] };
+  if (rider) Fights.drawRider(paint, fox); else drawAnimal(paint, fox);
+  paint.restore();
+}
+function updateRecovery() {
+  for (const fox of owing()) if (!isHurt(fox)) fox.owes = false;
 }
 // A camp has to be beaten in one go. Once the King has left or lost the fight, everyone there is back and well.
 function refillCamp(camp) {
@@ -7318,7 +7361,7 @@ function updateLosses() {
     if (camp && !camp.cleared) camp.tried = true;
     if (willSettle(camp) && villageTime - losses.at < 40) return; // they wake up in the place they helped to win
     const base = wakeBase(), count = wakeFallen(base);
-    showNotice(`${count === 1 ? "1 warrior" : `${count} warriors`} woke up ${placeLabel(base)}. ${count * RECOVER_FOOD} food heals them.`);
+    showNotice(`${count === 1 ? "1 warrior" : `${count} warriors`} woke up ${placeLabel(base)}.`);
     return;
   }
   if (villageTime < losses.homeAt) return;
@@ -7326,12 +7369,13 @@ function updateLosses() {
   if (camp) { camp.tried = true; refillCamp(camp); camp.refilledAt = villageTime; updateEnemySpawns(); }
   const base = wakeBase();
   Object.assign(king, { x: base.fire.x, y: base.fire.y + 26, hp: king.maxHp }); boat.walk = fallingBack = null;
-  const count = wakeFallen(base);
+  wakeFallen(base);
   setSquadOrder("follow");
   combat.skirmish = null; combat.lastBlowAt = -Infinity;
   updateCamera();
   const foes = foesOf(losses.foe);
-  showUnlock({ title: camp?.name ? `The ${camp.name} held` : "Your squad was beaten", text: `Everyone was knocked out. ${count * RECOVER_FOOD} food heals them ${placeLabel(base)}. ${tipAgainst(foes)}`, draw: canvas => drawTroopCard(canvas, bestAgainst(foes)[0]), open: () => openBarracks(), label: "Change your squad", now: true });
+  healing.title = `${camp?.name ? `The ${camp.name} held` : "Your squad was beaten"}: `;
+  showUnlock({ title: "Try another squad", text: tipAgainst(foes), draw: canvas => drawTroopCard(canvas, bestAgainst(foes)[0]), open: () => openBarracks(), label: "Change your squad", now: true });
   notice.hidden = true;
   if (announced) { announced.panel.classList.remove("shown"); announced.panel.hidden = true; announced = null; }
 }
@@ -7922,7 +7966,7 @@ function takeBlow(enemy, target, fighters, damage) {
     if (NEW_FIGHTS && noteLoss(target, enemy)) return;
     if (!fallenExplained) {
       fallenExplained = true;
-      if (NEW_FIGHTS) showPopup("A warrior is knocked out", `They wake up at your nearest town hall or outpost. Each takes ${RECOVER_FOOD} food to heal.`, "fox", { still: () => losses.knocked.length > 0 && !losses.homeAt });
+      if (NEW_FIGHTS) showPopup("A warrior is knocked out", `They wake up at your nearest town hall or outpost. You choose whom to heal with food.`, "fox", { still: () => losses.knocked.length > 0 && !losses.homeAt });
       else showPopup("You lost a warrior", selfTraining.on ? "A new villager will move in soon and train by themselves." : "An untrained villager will move in soon. Train another warrior when you are ready.", "fox");
     }
     const camp = enemy.site.settlement;
@@ -8537,6 +8581,7 @@ function update(dt) {
   noticeEnemies();
   updateFindAhead();
   updateAnnouncements();
+  updateHealCard();
   updateUnlock();
   updateCampCard();
   if (placement?.follow === "cursor") placeUnderCursor();
@@ -13462,6 +13507,7 @@ function restoreVillage(save) {
   recruitment.push(...save.recruitment.map(({ readyAt }) => ({ readyAt: readyAt ?? villageTime + ARRIVAL_SECONDS })));
   emptyPlaces.push(...(save.emptyPlaces ?? []));
   losses.knocked.push(...(save.knocked ?? []));
+  healing.open = owing().length > 0;
   newcomerJob = save.newcomerJob ?? null;
   fallenExplained = save.fallenExplained ?? false;
   if (save.selfTraining) { selfTraining.on = save.selfTraining.on; Object.assign(selfTraining.mix, save.selfTraining.mix); }
