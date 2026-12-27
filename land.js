@@ -4,16 +4,20 @@
 (() => {
   const { TROOPS, FOES, COLORS, view, troopFace, foeFace } = Fights;
   const FIELD = { width: 3640, height: 3510 }, HOME = { x: 1820, y: 2900 };
-  const FIGHTER_FOOD = 8, TRAIN_SECONDS = 2.5, NEAR_HOME = 330, CRATE_FOOD = 8, BUSH_FOOD = .4, BUILD_SECONDS = 8, VILLAGE_ROOM = 4;
+  const FIGHTER_FOOD = 8, TRAIN_SECONDS = 2.5, BACK_SECONDS = .5, NEAR_HOME = 330, CRATE_FOOD = 8, BUSH_FOOD = .4, BUILD_SECONDS = 8, VILLAGE_ROOM = 4;
   const PLACES = [
-    { id: "farm", name: "Farmland", gives: "4 fighters", brings: { swordsman: 2, spearman: 2 }, thanks: "There is room for them from now on.", work: "They bring in a lot more food.", food: .8, x: 3000, y: 2130, job: "food",
-      camp: { foes: { rat: 25, ratSlinger: 2 }, width: 8, notice: 320, trickle: .1 }, grows: { rat: 6, ratSlinger: 1 } },
-    { id: "meadow", name: "Boar meadow", gives: "2 riders", brings: { cavalry: 2 }, thanks: "You can now train cavalry at home.", work: "They bring in more food.", food: .4, unlocks: "cavalry", x: 1820, y: 1600, job: "food",
-      camp: { foes: { charger: 7, slinger: 2 }, width: 6, notice: 330 }, grows: { charger: 2, slinger: 1 } },
-    { id: "woods", name: "Yew woods", gives: "2 archers", brings: { archer: 2 }, thanks: "You can now train archers at home.", work: "New fighters train twice as fast.", unlocks: "archer", x: 625, y: 2080, job: "wood",
-      camp: { foes: { shield: 4, axe: 2, bowman: 2 }, width: 4, notice: 310, advance: 40 }, grows: { shield: 1, axe: 1, bowman: 1 } },
+    { id: "farm", name: "Farmland", gives: "4 fighters", brings: { swordsman: 2, spearman: 2 }, thanks: "A new cottage at home makes room for them.", work: "They bring in a lot more food.", food: .8, x: 3000, y: 2130, job: "food",
+      camp: { foes: { rat: 30, ratSlinger: 2 }, width: 8, notice: 320, trickle: .1 }, grows: { meadow: { rat: 8, ratSlinger: 1 }, woods: { rat: 8, ratSlinger: 1 } },
+      suits: ["swordsman"], tip: () => "Swordsmen hit several rats at once. Try mostly swordsmen here." },
+    { id: "meadow", name: "Boar meadow", gives: "2 riders", brings: { cavalry: 2 }, thanks: "You can train more cavalry at home now.", work: "They bring in more food.", food: .4, unlocks: "cavalry", x: 1820, y: 1600, job: "food",
+      camp: { foes: { charger: 9, slinger: 2 }, width: 6, notice: 330 }, grows: { farm: { charger: 6 }, woods: { charger: 2 } },
+      suits: ["spearman"], tip: () => "Spearmen stop the chargers. Try mostly spearmen here, with a few swordsmen." },
+    { id: "woods", name: "Yew woods", gives: "2 archers", brings: { archer: 2 }, thanks: "You can train more archers at home now.", work: "New fighters train twice as fast.", unlocks: "archer", x: 625, y: 2080, job: "wood",
+      camp: { foes: { shield: 4, axe: 2, bowman: 2 }, width: 4, notice: 310, advance: 40 }, grows: { farm: { shield: 3, bowman: 1 }, meadow: { shield: 1, bowman: 4 } },
+      suits: ["swordsman", "cavalry"], tip: riders => riders ? "Riders get to the archers behind the shields. Try swordsmen and plenty of riders here." : "Swordsmen do better than spearmen here. Riders from the boar meadow would help a lot." },
     { id: "camp", name: "Rat camp", last: true, x: 1820, y: 545,
-      camp: { foes: { rat: 38, ratSlinger: 6, charger: 8 }, width: 11, notice: 340, trickle: .09 } },
+      camp: { foes: { rat: 38, ratSlinger: 6, charger: 8 }, width: 11, notice: 340, trickle: .09 },
+      suits: ["swordsman", "spearman"], tip: () => "Swordsmen for the rats and spearmen for the chargers. Try mostly those two here." },
     // Off the paths, and not on the list of goals.
     { id: "supplies 1", name: "Stolen supplies", extra: true, prize: 25, x: 1150, y: 3170, camp: { foes: { rat: 7 }, width: 4, notice: 300, trickle: .1 } },
     { id: "supplies 2", name: "Stolen supplies", extra: true, prize: 35, x: 2560, y: 3060, camp: { foes: { rat: 11, ratSlinger: 1 }, width: 5, notice: 300, trickle: .1 } },
@@ -33,7 +37,7 @@
     <p class="land-toast" role="status" hidden></p>
     <div class="land-orders"><button class="button" type="button" data-do="squad">Squad</button><button class="button" type="button" data-do="retreat" hidden>Retreat</button></div>
     <section class="land-sheet" aria-label="Your squad" hidden><div><div class="camp-card"><h2>Who guards what</h2><div class="camp-tabs"></div><div class="guards"></div></div><div class="squad-card"><h2>Your squad <b></b></h2><ul></ul><p></p><button class="button go" type="button" data-do="done">Done</button></div></div></section>
-    <section class="practice-result land-won" hidden><h2></h2><canvas></canvas><strong></strong><p class="land-thanks"></p><p class="practice-tip"></p><button class="button go" type="button" data-do="settle"></button></section>
+    <section class="practice-result land-won" hidden><h2></h2><div class="won-art"><canvas></canvas><canvas width="330" height="318"></canvas></div><strong></strong><p class="land-thanks"></p><p class="practice-tip"></p><button class="button go" type="button" data-do="settle"></button></section>
     <section class="practice-result land-end" hidden><h2>The rat camp is beaten</h2><p class="practice-sum"></p><p class="practice-tip">This is where the preview ends. In the full game, more land would open up from here.</p><div class="button-row"><button class="button" type="button" data-do="stay">Keep walking</button><button class="button go" type="button" data-do="again">Start over</button></div></section>`;
   document.body.append(root);
   const $ = selector => root.querySelector(selector);
@@ -47,7 +51,7 @@
   const near = (a, b, far) => Math.hypot(a.x - b.x, a.y - b.y) < far;
   function start() {
     battle = Battle.createLand(FIELD, { x: HOME.x, y: HOME.y + 95 }, Math.floor(Math.random() * 1e9));
-    game = { food: 20, room: 8, plan: { swordsman: 4, spearman: 4, archer: 0, cavalry: 0 }, unlocked: new Set(["swordsman", "spearman"]), grown: 0, trainAt: 0, lost: 0, waiting: [], news: [], seen: "farm",
+    game = { food: 20, room: 8, plan: { swordsman: 4, spearman: 4, archer: 0, cavalry: 0 }, unlocked: new Set(["swordsman", "spearman"]), grown: 0, trainAt: 0, lost: 0, waiting: [], news: [], seen: "farm", free: 0,
       places: PLACES.map(place => ({ ...place, camp: { ...place.camp, foes: { ...place.camp.foes } }, state: "guarded" })), at: null, villagers: [], crates: CRATES.map(crate => ({ ...crate, kind: "crate" })) };
     for (const type of ["swordsman", "spearman"]) for (let i = 0; i < 4; i++) Battle.recruit(battle, type, { x: HOME.x - 70 + i * 45, y: HOME.y + (type === "swordsman" ? 80 : 125) });
     for (const [i, bush] of BUSHES.entries()) game.villagers.push(villager(HOME, bush, "food", i));
@@ -55,6 +59,7 @@
     view.x = battle.king.x; view.y = battle.king.y - 40;
     end.hidden = sheet.hidden = toast.hidden = card.hidden = true;
     battle.king.heading.y = -1;
+    redrawLand();
   }
   const villager = (from, to, job, i) => ({ kind: "fox", assignment: job, facing: 1, step: 0, x: to.x + 26, y: to.y + 12, from: { x: from.x + (i - 1) * 30, y: from.y + 34 }, to: { x: to.x + 26, y: to.y + 12 }, restUntil: i * 1.3, out: false });
 
@@ -84,8 +89,10 @@
     }
     // With fewer asked for than there are, the rest stay home.
     if (home && squad.length > total(game.plan)) { const extra = squad.find(unit => have[unit.type] > game.plan[unit.type]); battle.units = battle.units.filter(unit => unit !== extra); return; }
-    if (!missing || squad.length + game.waiting.length >= total(game.plan) || game.food < FIGHTER_FOOD || battle.time < game.trainAt) return;
-    game.food -= FIGHTER_FOOD; game.trainAt = battle.time + TRAIN_SECONDS / (placeOf("woods").state === "worked" ? 2 : 1);
+    if (!missing || squad.length + game.waiting.length >= total(game.plan) || !game.free && game.food < FIGHTER_FOOD || battle.time < game.trainAt) return;
+    // After a lost fight everyone comes back, quickly and for nothing.
+    if (game.free) { game.free--; game.trainAt = battle.time + BACK_SECONDS; }
+    else { game.food -= FIGHTER_FOOD; game.trainAt = battle.time + TRAIN_SECONDS / (placeOf("woods").state === "worked" ? 2 : 1); }
     const i = game.waiting.length;
     game.waiting.push({ kind: "fighter", type: missing, x: HOME.x - 96 + i % 6 * 38, y: HOME.y + 62 + Math.floor(i / 6) * 34 });
   }
@@ -106,23 +113,34 @@
       game.room += count; game.plan[type] += count;
       for (let i = 0; i < count; i++) Battle.recruit(battle, type, { x: place.x - 80 + i * 46 + (type === "spearman" ? 100 : 0), y: place.y - 70 });
     }
-    // Your squad is larger now, so the places still held are guarded by a few more.
-    for (const other of game.places) if (other.grows && other.state === "guarded") for (const [type, count] of Object.entries(other.grows)) other.camp.foes[type] += count;
+    // The places still held are guarded by more, so that the squad you happen to have is not enough there.
+    for (const other of game.places) if (other.state === "guarded") for (const [type, count] of Object.entries(other.grows?.[place.id] ?? {})) other.camp.foes[type] += count;
     battle.events.push({ kind: "say", x: place.x, y: place.y - 80, text: `+${place.gives}`, tone: "best" });
     game.news.push({ place, at: battle.time + 1.3 });
   }
-  // What you just won, on one card with one thing to tap. The game waits while it is open.
-  function showNews({ place }) {
-    const crew = place ? Object.entries(place.brings).flatMap(([type, count]) => Array(count).fill(type)) : [], art = card.querySelector("canvas"), paint = art.getContext("2d");
+  const tipFor = place => place.tip(game.unlocked.has("cavalry"));
+  // What you just won or lost, on one card with one thing to tap. The game waits while it is open.
+  function showNews({ place, fellAt }) {
+    const suits = fellAt?.suits.filter(type => game.unlocked.has(type)) ?? [];
+    const crew = fellAt ? suits.flatMap(type => Array(4 / suits.length).fill(type)) : place ? Object.entries(place.brings).flatMap(([type, count]) => Array(count).fill(type)) : [], art = card.querySelector("canvas"), paint = art.getContext("2d");
     art.width = 720; art.height = 300; paint.scale(3, 3);
-    if (place) crew.forEach((type, i) => { paint.save(); paint.translate(120 + (i - (crew.length - 1) / 2) * (crew.length > 2 ? 52 : 82), 82); paint.scale(1.35, 1.35); drawFighter(paint, type); paint.restore(); });
-    else { paint.translate(120, 90); paint.scale(.82, .82); drawVillageHall(paint, false); }
-    card.querySelector("h2").textContent = place ? `${place.name} is yours` : "Your home is a Village";
+    if (crew.length) crew.forEach((type, i) => { paint.save(); paint.translate(120 + (i - (crew.length - 1) / 2) * (crew.length > 2 ? 48 : 82), 82); paint.scale(1.35, 1.35); drawFighter(paint, type); paint.restore(); });
+    else { paint.translate(120, 90); paint.scale(.7, .7); drawVillageHall(paint, false); }
+    card.querySelector("h2").textContent = place ? `${place.name} joins your land` : "Your home is a Village";
     card.querySelector("strong").textContent = place ? `${place.gives} join your squad` : `Room for ${VILLAGE_ROOM} more fighters`;
     card.querySelector(".land-thanks").textContent = place ? place.thanks : "Pick them under Squad, then go home to fetch them.";
     const tip = card.querySelector(".practice-tip");
     tip.textContent = place ? `You also freed 2 villagers. ${place.work}` : "You are ready for the rat camp in the north.";
+    if (fellAt) {
+      card.querySelector("h2").textContent = "Your squad fell";
+      card.querySelector("strong").textContent = `${fellAt.name} still stands`;
+      card.querySelector(".land-thanks").textContent = "You lost no land, and your fighters all come back for free.";
+      tip.textContent = tipFor(fellAt);
+    }
     card.querySelector("button").textContent = place ? "Put them to work" : "Pick fighters";
+    const map = card.querySelector("canvas + canvas");
+    map.hidden = Boolean(fellAt);
+    if (!fellAt) drawMap(map);
     card.place = place; toast.hidden = true; card.hidden = false;
   }
 
@@ -153,7 +171,7 @@
     }
     game.crates = game.crates.filter(crate => !crate.smashedAt || battle.time < crate.smashedAt + 1.5);
     // Trees and the town hall are solid.
-    for (const block of blocks) if (near(block, king, 760)) for (const unit of [king, ...battle.units]) {
+    for (const block of [...blocks, ...COTTAGES.slice(0, winsOf(game.places))]) if (near(block, king, 760)) for (const unit of [king, ...battle.units]) {
       const dx = unit.x - block.x, dy = (unit.y - block.y) * (block.squash ?? 1), away = Math.hypot(dx, dy);
       if (away >= block.r || unit.dash || !battle.engaged && !near(unit, king, 240)) continue; // whoever falls behind cuts through
       unit.x += dx / (away || 1) * (block.r - away); unit.y += dy / (away || 1) * (block.r - away) / (block.squash ?? 1);
@@ -163,16 +181,19 @@
     const { at } = game;
     if (event.kind === "fell" && event.unit.side === "squad") game.lost++;
     if (event.kind === "won" && at) {
-      at.state = "won"; game.at = null; battle.camp = null;
+      at.state = "won"; game.at = null; battle.camp = null; redrawLand(at);
       if (at.extra) { at.state = "worked"; game.food += at.prize; say(`${at.prize} food won back`, "", 3.5); return; }
       if (at.last) { game.endAt = battle.time + 1.6; return; }
       reward(at);
     }
     if (event.kind === "lost") {
+      if (at && !at.extra) { at.triedAt = battle.time; game.seen = at.id; }
+      game.free = total(game.plan); game.trainAt = battle.time;
       Object.assign(battle.king, { x: HOME.x, y: HOME.y + 95 });
       Battle.dismiss(battle); game.at = null;
       view.x = battle.king.x; view.y = battle.king.y - 40;
-      say("Your squad fell", "You are back home, where new fighters train. A different squad may do better.", 7);
+      if (at && !at.extra) game.news.push({ fellAt: at, at: battle.time + .4 });
+      else say("Your squad fell", "They all come back to you at home.", 5);
     }
   }
 
@@ -202,6 +223,73 @@
     // The yew woods stand among trees.
     for (let k = 0; k < 16; k++) { const angle = Math.PI * (1.02 + k / 16 * .96); tree(625 + Math.cos(angle) * (250 + k % 3 * 45), 2070 + Math.sin(angle) * (190 + k % 2 * 50), true); }
   }
+  // Whose land is whose. Enemy ground is dry and dark behind a black border. Yours is fresh and bright behind a blue one, and it is one land:
+  // every place you win is joined to home along its path, and the ground around home widens too.
+  const LAND = { mine: { ground: "#c9ec7a", border: "#3f7fd0", solid: "#a9d95c" }, theirs: { ground: "#6b5134", border: "#34323c", solid: "#8a7650" } };
+  const LAND_SCALE = .5, SPREAD_SECONDS = 1.8, COTTAGES = [[165, 34], [-158, -84], [172, -112]].map(([x, y]) => ({ kind: "cottage", x: HOME.x + x, y: HOME.y + y, r: 46, squash: 1.7 }));
+  const reachOf = place => place.last ? 560 : place.extra ? 235 : 430;
+  const isMine = place => place.state !== "guarded", winsOf = places => places.filter(place => isGoal(place) && isMine(place)).length;
+  function outlineLand(paint, places, mine, more) {
+    const blob = (x, y, r) => { for (let i = 0; i < 9; i++) { const angle = i / 9 * Math.PI * 2, wide = r * (.36 + .07 * Math.sin(i * 2.4 + x)); paint.moveTo(x, y); paint.arc(x + Math.cos(angle) * r * .66, y + Math.sin(angle) * r * .5, wide + more, 0, 7); } paint.moveTo(x, y); paint.ellipse(x, y, r * .7 + more, r * .56 + more, 0, 0, 7); };
+    paint.beginPath();
+    if (mine) blob(HOME.x, HOME.y + 20, 450 + winsOf(places) * 60);
+    for (const place of places) if (isMine(place) === mine) blob(place.x, place.y - 20, reachOf(place));
+    paint.fill();
+    if (!mine) return;
+    paint.lineWidth = 250 + more * 2; paint.lineCap = "round"; paint.beginPath();
+    PLACES.filter(place => !place.extra).forEach((place, i) => {
+      if (!isMine(places.find(other => other.id === place.id))) return;
+      const [a, b, c] = paths[i];
+      paint.moveTo(...a); paint.quadraticCurveTo(...b, ...c);
+    });
+    paint.stroke();
+  }
+  function paintLand(places, scale, solid = false) {
+    const sheet = document.createElement("canvas"), layer = document.createElement("canvas");
+    for (const each of [sheet, layer]) { each.width = Math.ceil(FIELD.width * scale); each.height = Math.ceil(FIELD.height * scale); }
+    const paint = layer.getContext("2d"), all = sheet.getContext("2d");
+    paint.scale(scale, scale);
+    for (const mine of [false, true]) {
+      const { ground, border, solid: plain } = LAND[mine ? "mine" : "theirs"], edge = solid ? 40 : 5;
+      paint.globalCompositeOperation = "source-over"; paint.clearRect(0, 0, FIELD.width, FIELD.height);
+      paint.fillStyle = paint.strokeStyle = border; outlineLand(paint, places, mine, edge);
+      paint.globalCompositeOperation = "destination-out"; outlineLand(paint, places, mine, 0);
+      paint.globalCompositeOperation = "destination-over"; paint.fillStyle = paint.strokeStyle = solid ? plain : ground;
+      if (solid) outlineLand(paint, places, mine, 0);
+      else {
+        // The ground is see-through, so it is laid down on its own first.
+        const flat = document.createElement("canvas"); flat.width = layer.width; flat.height = layer.height;
+        const wash = flat.getContext("2d"); wash.scale(scale, scale); wash.fillStyle = wash.strokeStyle = ground; outlineLand(wash, places, mine, 0);
+        all.globalAlpha = mine ? .5 : .34; all.drawImage(flat, 0, 0); all.globalAlpha = .85;
+      }
+      // Your land covers theirs where the two meet.
+      all.drawImage(layer, 0, 0); all.globalAlpha = 1;
+    }
+    return sheet;
+  }
+  let land = null, before = null, spreadFrom = null;
+  // Called when a place changes hands: the new color runs out from its middle, once.
+  function redrawLand(from) { before = from ? land : null; spreadFrom = from ? { x: from.x, y: from.y - 20, at: battle.time } : null; land = paintLand(game.places, LAND_SCALE); }
+  const spreadAt = () => spreadFrom ? (battle.time - spreadFrom.at) / SPREAD_SECONDS * 1500 : Infinity;
+  function drawLand() {
+    const { left, top, width, height } = view, x = Math.max(0, left), y = Math.max(0, top), w = Math.min(FIELD.width, left + width) - x, h = Math.min(FIELD.height, top + height) - y, reach = spreadAt();
+    const lay = sheet => ctx.drawImage(sheet, x * LAND_SCALE, y * LAND_SCALE, w * LAND_SCALE, h * LAND_SCALE, x, y, w, h);
+    if (w <= 0 || h <= 0) return;
+    if (reach > 1500) { before = spreadFrom = null; lay(land); return; }
+    for (const inside of [false, true]) {
+      ctx.save(); ctx.beginPath(); ctx.arc(spreadFrom.x, spreadFrom.y, Math.max(1, reach), 0, 7);
+      if (inside) ctx.clip(); else { ctx.rect(x, y, w, h); ctx.clip("evenodd"); }
+      lay(inside ? land : before); ctx.restore();
+    }
+  }
+  // The whole land at a glance, on the card for a win.
+  function drawMap(element) {
+    const paint = element.getContext("2d"), scale = element.width / FIELD.width;
+    paint.fillStyle = "#7fae4c"; paint.fillRect(0, 0, element.width, element.height);
+    paint.drawImage(paintLand(game.places, scale, true), 0, 0);
+    paint.save(); paint.translate(HOME.x * scale, HOME.y * scale + 14); paint.scale(.4, .4); if (game.grown) drawVillageHall(paint, false); else drawBuilding(paint, "hall"); paint.restore();
+    for (const place of game.places) if (!place.extra) { paint.save(); paint.translate(place.x * scale - 10, place.y * scale + 24); paint.scale(.55, .55); paint.lineJoin = "round"; flagShape(paint, isMine(place) ? COLORS.king.cloth : COLORS.camp.cloth); paint.restore(); }
+  }
   const art = new Map();
   function picture(name, draw, scale = 1) {
     if (!art.has(name)) {
@@ -213,10 +301,11 @@
     return art.get(name);
   }
   const put = (sprite, x, y) => ctx.drawImage(sprite, x - 120, y - 192, 240, 240);
-  function drawFlag(x, y, color) {
-    line(ctx, ink, 7, [[x, y], [x, y - 92]]); line(ctx, "#a5713f", 3, [[x, y - 1], [x, y - 90]]);
-    ctx.save(); ctx.translate(x, y - 90); smoothOutlined(ctx, color, "M0 0 C12 -5 24 5 40 0 L36 13 L40 26 C24 31 12 21 0 26 Z", 2.4); ctx.restore();
+  function flagShape(paint, color) {
+    line(paint, ink, 7, [[0, 0], [0, -92]]); line(paint, "#a5713f", 3, [[0, -1], [0, -90]]);
+    paint.translate(0, -90); smoothOutlined(paint, color, "M0 0 C12 -5 24 5 40 0 L36 13 L40 26 C24 31 12 21 0 26 Z", 2.4);
   }
+  function drawFlag(x, y, color, size = 1) { ctx.save(); ctx.translate(x, y); ctx.scale(size, size); flagShape(ctx, color); ctx.restore(); }
   function drawFighter(paint, type) {
     if (type === "cavalry") Fights.drawRider(paint, { kind: "fox", assignment: type, facing: 1, step: 0, team: COLORS[type] });
     else drawAnimal(paint, { kind: "fox", assignment: type, facing: 1, step: 0, gear: { weapon: { tool: 1 }, armor: { tool: 1 } }, team: COLORS[type] });
@@ -238,6 +327,8 @@
       put(place.id === "farm" ? picture("farm", drawGarden, 1.25) : place.id === "woods" ? picture("lumber", drawLumberCamp, 1.25) : picture("stable", paint => drawBuilding(paint, "cottage"), 1.1), x, y);
       ctx.globalAlpha = 1; return true;
     }
+    if (kind === "cottage") { put(picture("cottage", paint => drawBuilding(paint, "cottage"), .95), x, y); return true; }
+    if (kind === "banner") { drawFlag(x, y, isMine(item.place) && !(spreadFrom && Math.hypot(x - spreadFrom.x, y - spreadFrom.y) > spreadAt()) ? COLORS.king.cloth : COLORS.camp.cloth, .62); return true; }
     if (kind === "flag") { drawFlag(x, y, item.place.state === "guarded" ? COLORS.camp.cloth : COLORS.king.cloth); return true; }
     return false;
   }
@@ -245,6 +336,8 @@
     const { x, y, state } = place;
     if (place.extra) return state === "guarded" ? [{ kind: "tent", x: x - 80, y: y - 100, size: 1 }, ...[[20, -96], [66, -88], [42, -70]].map(([dx, dy]) => ({ kind: "crate", x: x + dx, y: y + dy }))] : [];
     const list = [{ kind: "flag", place, x: x + 150, y: y - 70 }];
+    // Small banners along the border say whose land you are about to enter.
+    for (const angle of [.12, .3, .7, .88, 1.2, 1.8]) list.push({ kind: "banner", place, x: x + Math.cos(angle * Math.PI) * reachOf(place) * .92, y: y - 20 + Math.sin(angle * Math.PI) * reachOf(place) * .76 });
     if (state === "guarded" || state === "won") {
       for (const dx of place.last ? [-230, -110, 10, 130, 240] : [-105, 15]) list.push({ kind: "tent", x: x + dx, y: y - 118 - Math.abs(dx) % 30, size: 1 });
       list.push({ kind: "campfire", x: x + 70, y: y - 84 });
@@ -254,6 +347,7 @@
   }
   function under() {
     const { left, top, width, height } = view;
+    drawLand();
     ctx.lineCap = ctx.lineJoin = "round"; ctx.strokeStyle = "#cbb679"; ctx.lineWidth = 46; ctx.globalAlpha = .75;
     ctx.beginPath();
     for (const [a, b, c] of paths) { ctx.moveTo(...a); ctx.quadraticCurveTo(...b, ...c); }
@@ -311,7 +405,7 @@
     const squad = battle.units.filter(unit => unit.side === "squad").length, foes = Object.keys(battle.camp?.foes ?? {}), free = game.room - total(game.plan);
     const ahead = !battle.engaged && !near(battle.king, HOME, NEAR_HOME) && game.at && (!game.at.extra || near(battle.king, game.at, 560)) ? game.at : null;
     const strip = battle.engaged ? foes.map(type => [type, battle.units.filter(unit => unit.side === "camp" && unit.type === type).length]) : [];
-    const now = JSON.stringify([Math.floor(game.food), squad, game.waiting.length, game.room, free, ahead?.id, strip, battle.engaged, goalText()]);
+    const now = JSON.stringify([Math.floor(game.food), squad, game.waiting.length, game.room, free, ahead?.id, ahead?.triedAt, strip, battle.engaged, goalText()]);
     if (now === shown) return;
     shown = now;
     $(".food").textContent = Math.floor(game.food);
@@ -339,7 +433,10 @@
       prize.textContent = `You win ${place.gives}${place.unlocks ? ", and can train more" : ""}`;
       for (const type of Object.keys(place.brings ?? {}).reverse()) { const art = document.createElement("canvas"); troopFace(art, type); prize.prepend(art); }
     }
-    return [title, list, prize];
+    if (!place.triedAt) return [title, list, prize];
+    const tip = document.createElement("p");
+    tip.className = "guards-tip"; tip.textContent = tipFor(place);
+    return [title, list, prize, tip];
   }
   function showSquad() {
     if (sheet.hidden && game.at && !game.at.extra) game.seen = game.at.id;
@@ -393,7 +490,7 @@
   }
 
   const walkKing = Fights.stick(root, pad, () => battle), dt = Battle.STEP;
-  const draw = seconds => Fights.draw(battle, seconds, { scenery: [...scenery, ...game.crates, ...game.places.flatMap(itemsOf), ...game.villagers, ...game.waiting], across: FIELD.width + 160, ahead: 40 - battle.king.heading.y * 90, drawItem, under, over });
+  const draw = seconds => Fights.draw(battle, seconds, { scenery: [...scenery, ...COTTAGES.slice(0, winsOf(game.places)), ...game.crates, ...game.places.flatMap(itemsOf), ...game.villagers, ...game.waiting], across: FIELD.width + 160, ahead: 40 - battle.king.heading.y * 90, drawItem, under, over });
   let last = performance.now(), owed = 0;
   function advance(seconds) {
     owed += Math.abs(seconds - dt) < .004 ? dt : seconds;

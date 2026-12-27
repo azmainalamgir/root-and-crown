@@ -79,12 +79,16 @@ html:is([data-practice], [data-land]) body > :not(.practice) { display: none !im
 .land-scout li small, .guards li small { grid-column: 1 / -1; margin-top: -4px; font-size: 14px; font-weight: 700; }
 .prize { display: flex; min-height: 32px; align-items: center; justify-content: center; gap: 4px; margin: 5px 0 0; padding: 2px 10px; border-radius: 10px; background: #466d31; color: #fffbea; font-weight: 800; }
 .practice .prize canvas:not(#world) { width: 36px; height: 36px; margin: -3px 0; }
+.guards-tip { margin: 5px 0 0; text-align: center; line-height: 1.25; }
 .land-sheet .camp-card { margin-bottom: 8px; --parchment: #f3e2ba; }
 .land-sheet .camp-tabs { grid-template-columns: repeat(auto-fit, minmax(70px, 1fr)); gap: 6px; margin: 4px 0; }
 .land-sheet .camp-tabs button { align-content: center; min-height: 44px; padding: 4px; font: 700 14px/1.1 Nunito, sans-serif; }
 .land-won { text-align: center; }
 .land-won h2 { justify-content: center; }
-.practice .land-won canvas:not(#world) { width: 240px; max-width: 100%; height: 100px; margin: 2px auto; display: block; }
+.won-art { display: flex; justify-content: center; align-items: center; gap: 8px; margin: 4px 0; }
+.practice .won-art canvas:not(#world) { flex: 0 1 auto; min-width: 0; width: 216px; height: auto; }
+.practice .won-art canvas + canvas:not(#world) { flex: none; width: 110px; height: 106px; border: var(--outline); border-radius: 10px; }
+.practice .won-art canvas[hidden] { display: none; }
 .land-won strong { font-family: var(--title); font-size: 20px; }
 .land-won .practice-tip { margin: 8px 0 10px; }
 .land-won .button { width: 100%; min-height: 50px; }
