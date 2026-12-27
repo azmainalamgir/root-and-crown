@@ -1211,3 +1211,21 @@ body:not(.new-fights) #recruit-panel:not([hidden]) { grid-template-rows: 160px; 
 .new-fights .staffing-controls { grid-template-rows: repeat(2, minmax(0, 1fr)); }
 .new-fights #grow-hall .cost { display: none; }
 .new-fights .supplies > .full:not(.short) dd { color: var(--gold); }
+/* Cavalry has a column and a tab of its own between the archers and the King. */
+.warrior-tabs [hidden] { display: none; }
+.new-fights .warrior-tabs { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: auto; gap: 4px; }
+.new-fights .tray-groups { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
+.new-fights #upgrade-tray { width: 500px; }
+@media (max-width: 760px) {
+  .new-fights #upgrade-tray { width: auto; }
+  .new-fights .tray-groups h3 { font-size: 12.5px; letter-spacing: -.2px; }
+  .new-fights .tray-groups button { grid-template-columns: 24px auto; gap: 1px 1px; padding: 1px 1px 2px; }
+  .new-fights .tray-groups button canvas { width: 24px; height: 24px; }
+  .new-fights .tray-groups .cost { font-size: 13px; }
+  .new-fights .tray-groups .cost .icon { width: 13px; height: 13px; }
+  .new-fights .tray-groups .cost > * { gap: 1px; }
+  .new-fights .tray-groups [data-offer="king-emblem"] { grid-template-columns: auto; row-gap: 5px; }
+}
+[data-offer="cavalry-weapon"] { grid-area: 2 / 4; }
+[data-offer="cavalry-armor"] { grid-area: 3 / 4; }
+.new-fights [data-offer="king-emblem"] { grid-area: 2 / 5 / 4; }
