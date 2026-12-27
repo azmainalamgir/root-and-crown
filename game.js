@@ -170,6 +170,7 @@ const openingProgress = {
   skippedDock: false,
   skippedQuarry: false,
   skippedSpear: false,
+  skippedArcher: false, skippedCavalry: false,
   // Whether the player has ever looked at a villager's job. Until then, early on, villagers say which one they picked.
   sawJobs: false,
 };
@@ -476,7 +477,11 @@ function growGoal(stage) {
 }
 // With the new fights the village grows as soon as the player says so, once it holds enough land. That goal comes before any other.
 const growStep = ({ name, news }, stage) => ({ grows: true, done: town.stage > stage, title: `Grow into a ${name}`, hint: news,
-  blocker: () => ({ text: "Your land is large enough.", label: "Grow", act: growHall, urgent: true }) });
+  blocker: () => ({ text: "Your land is large enough.", label: "Open Village", act: () => openVillageDialog(), urgent: true, path: guideTo("villagers", () => growButton) }) });
+// Nobody becomes a new kind of warrior before the player has trained the first, so that they learn where that is.
+const untried = job => NEW_FIGHTS && Boolean(plans[job]) && learned[job] && !selfTraining.mix[job] && !countOf(job);
+const firstOfKind = (job, skips) => ({ basic: true, changes: true, skips, done: openingProgress[skips] || armyFull() || !untried(job), title: `Train your first ${JOB_NAMES[job][0]}`,
+  blocker: () => armyBlocker(1, job), hint: "Then Auto keeps whatever mix you choose." });
 const FIRST_GOAL_AT = 4; // seconds to look around first
 function refreshOpeningGuide() {
   const done = openingProgress;
@@ -527,6 +532,7 @@ function refreshOpeningGuide() {
       hint: "Buy three levels, then the next weapon." },
     { done: done.ratCamp, fights: true, camp: settlements[0], waypoint: () => settlements[0], passes: true, title: "Clear the rat camp", blocker: () => squadBlocker(4),
       hint: NEW_FIGHTS ? "Bring 4 healthy warriors. Win it, and you can grow into a Village." : "Bring 4 healthy warriors. Win iron." },
+    ...(NEW_FIGHTS ? [firstOfKind("archer", "skippedArcher"), firstOfKind("cavalry", "skippedCavalry")] : []),
     // From here on the player looks for the camps: a goal knows only roughly where its camp lies until the King has seen it.
     ...(PLUS ? campsInOrder() : [
       { ...quarryGoal(), changes: true, skips: "skippedQuarry", done: NEW_FIGHTS || done.quarry || done.skippedQuarry || !stoneGone && (Boolean(chosenCamp) || beatenChoices() > 1) },
@@ -797,7 +803,7 @@ function introduce(job, won = false, fought = false) {
   if (explained.has("troop " + job)) return;
   explained.add("troop " + job);
   const card = TROOP_CARDS[job], [title, text] = fought ? card.learned : [card.title, card.text];
-  troopCards.push({ title: won ? `You can train ${JOB_NAMES[job][1]}!` : title, text, draw: canvas => drawTroopCard(canvas, job), open: () => openBarracks(), label: won ? "Open Train" : "Got it", ...(!won && { open() {} }) });
+  troopCards.push({ title: won ? `${capitalized(JOB_NAMES[job][1])} unlocked!` : title, text, draw: canvas => drawTroopCard(canvas, job), open: () => openBarracks(), label: won ? "Open Train" : "Got it", ...(!won && { open() {} }) });
 }
 // The troop with the enemy it beats, under a green tick, and the one it should avoid, under a red cross.
 function drawTroopCard(canvas, job) {
@@ -1752,9 +1758,9 @@ const CAMP_MIXES = {
 };
 const OUTSIDE_SHARE = .3;
 // Every camp but the stronghold becomes a place of the player's once it is won: a building of its own, villagers who were held there and
-// troops who join. [kind of troop, how many]. Numbers are guesses, to tune in play.
+// troops who join, never of the kind that the camp unlocks: the player trains the first of those. [kind of troop, how many]. Numbers are guesses, to tune in play.
 const CAMP_SETTLERS = {
-  "rat camp": { joins: ["archer", 2] }, "larger rat camp": { joins: ["cavalry", 2] }, "raccoon camp": { captives: 2 },
+  "rat camp": { joins: ["spearman", 2] }, "larger rat camp": { joins: ["swordsman", 2] }, "raccoon camp": { captives: 2 },
   "badger lookout": { joins: ["spearman", 3] }, [WAR_CAMPS[1]]: { joins: ["archer", 6] },
 };
 const settled = camp => camp.kind === "badger" && camp.wall && !camp.gear ? camp
@@ -4178,6 +4184,7 @@ function refreshSpearmen() {
   barracksPanel.querySelector('[data-warrior-tab="cavalry"]').hidden = !learned.cavalry;
   if (NEW_FIGHTS) for (const job of ["archer", "cavalry"]) {
     document.querySelector(`[data-train="${job}"]`).classList.toggle("unknown", !learned[job]);
+    document.querySelector(`[data-train="${job}"] [data-order]`).classList.toggle("new-kind", untried(job));
     document.querySelector(`[data-kind="${job}"]`).hidden = !learned[job] && !countOf(job);
   }
   for (const part of document.querySelectorAll("#train-view .spear-part")) {
@@ -4367,8 +4374,9 @@ function changeMix(changes) {
   for (const job of WARRIOR_JOBS) mix[job] = Math.max(0, (total ? mix[job] * size / total : 0) + (changes[job] ?? 0));
 }
 // The kind that is furthest behind its share. With no choice made yet, swordsmen and archers in turn.
+// With the new fights, a kind that was unlocked waits until the player has trained one.
 function nextInMix() {
-  const known = WARRIOR_JOBS.filter(knows), chosen = known.some(job => selfTraining.mix[job] > 0);
+  const known = WARRIOR_JOBS.filter(job => knows(job) && !(NEW_FIGHTS && plans[job] && !selfTraining.mix[job])), chosen = known.some(job => selfTraining.mix[job] > 0);
   const filled = job => (countOf(job) + inLine(job) + 1) / (chosen ? selfTraining.mix[job] : job === "spearman" && !NEW_FIGHTS ? 0 : 1);
   return known.sort((a, b) => filled(a) - filled(b))[0];
 }
@@ -11306,7 +11314,6 @@ function drawStuckFoxes() {
   }
 }
 
-const ARRIVALS_NAMED = 12;
 function drawRecruitmentIndicator(hall) {
   const x = hall.x;
   const y = hall.y - 157 * HALL_SCALE;
@@ -11327,8 +11334,6 @@ function drawRecruitmentIndicator(hall) {
   ctx.textAlign = "center";
   ctx.fillStyle = "#fff1c7";
   ctx.fillText(String(villagersComing()), x + 27, y - 13);
-  // In words by the door while the village is small, so that a new player knows who the bar is about.
-  if (resources.population < ARRIVALS_NAMED) drawPill(x, hall.y + 34 * HALL_SCALE, `New villager in ${Math.ceil(Math.max(0, nextRecruitAt() - villageTime))}s`, 16);
 }
 
 function trainingQueueGroups(queue) {
