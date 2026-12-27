@@ -1190,3 +1190,4 @@ body:not(.new-fights) .new-village { display: none !important; }
 body:not(.new-fights) #recruit-panel:not([hidden]) { grid-template-rows: 160px; }
 .new-fights .staffing-controls { grid-template-rows: repeat(2, minmax(0, 1fr)); }
 .new-fights #grow-hall .cost { display: none; }
+.new-fights .supplies > .full:not(.short) dd { color: var(--gold); }
