@@ -6,10 +6,10 @@
   <meta name="theme-color" content="#432a1c">
   <link rel="icon" href="data:,">
   <title>Root and Crown</title>
-  <link rel="stylesheet" href="style.css?v=37107334">
+  <link rel="stylesheet" href="style.css?v=37572a33">
   <script src="battle.js?v=1cc4b092" defer></script>
   <script src="fights.js?v=15271696" defer></script>
-  <script src="game.js?v=e640ff68" defer></script>
+  <script src="game.js?v=8374afe1" defer></script>
 </head>
 <body>
   <main class="game" aria-label="Root and Crown">
@@ -53,6 +53,7 @@
           <button id="dismiss-opening-guide" type="button">Hide goals</button>
         </div>
       </aside>
+      <aside id="camp-card" class="note" role="status" hidden><div><strong></strong><span class="danger-tag" hidden>Danger</span></div><ul></ul><p></p></aside>
       <aside id="siege-card" class="note" aria-label="Siege" hidden>
         <div><span class="icon siege" aria-hidden="true"></span><strong></strong><b></b></div>
         <div id="siege-foes" role="img"></div>
@@ -69,7 +70,6 @@
     </header>
 
     <p id="banner" class="banner" role="status" hidden><strong></strong><span class="hint"></span></p>
-    <aside id="camp-card" class="note" role="status" hidden><strong></strong><ul></ul><p></p></aside>
     <aside id="heal-card" class="note" role="group" aria-label="Heal the wounded" hidden>
       <strong></strong><p class="heal-news" hidden></p><p class="heal-how"></p>
       <div class="heal-tiles"></div>

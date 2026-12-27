@@ -815,7 +815,7 @@ function drawTroopCard(canvas, job) {
     paint.stroke(); paint.restore();
   }
 }
-// Who waits at a camp, in large pictures, as the King comes near it. It takes the place of the goal, and goes once the fight has begun.
+// Who waits at a camp, as the King comes near it, and whether they would probably win. It takes the place of the goal, and goes once the fight has begun.
 const campCard = document.querySelector("#camp-card"), CAMP_CARD_RANGE = 520, CAMP_CARD_KEPT = 90;
 const FOE_SHORT = { rat: "rats", ratSlinger: "slingers", charger: "chargers", slinger: "slingers", shield: "shields", axe: "axes", bowman: "archers", chieftain: "chieftain" };
 const campCardState = { camp: null, shown: "", checkAt: 0 };
@@ -828,7 +828,10 @@ function updateCampCard() {
   campCard.hidden = !camp;
   document.body.classList.toggle("near-camp", Boolean(camp) || inFight());
   if (!camp) return;
-  const first = combat.enemies.find(enemy => enemy.hp > 0 && enemy.site.settlement === camp), foes = first ? foesOf(first) : [], shown = camp.name + foes.join() + camp.tried;
+  const first = combat.enemies.find(enemy => enemy.hp > 0 && enemy.site.settlement === camp), foes = first ? foesOf(first) : [], dangerTag = campCard.querySelector(".danger-tag");
+  // Its sign on the ground says the same, so the card only does while that one has no open spot or the camp is still far.
+  dangerTag.hidden = !first || !isDangerous(first) || danger.signs.some(({ site }) => site.settlement === camp);
+  const shown = camp.name + foes.join() + camp.tried;
   if (campCardState.shown === shown) return;
   campCardState.shown = shown;
   campCard.querySelector("strong").textContent = capitalized(camp.name);
@@ -12685,7 +12688,7 @@ function drawEventSigns() {
 }
 // Moves a sign out from under whatever covers the top of the screen, below or beside it, whichever is closer. The sign
 // reaches `half` to each side of its spot, `up` above it and `down` below it, in screen pixels.
-const coveringPanels = [statusPanel, openingGuide, siegeCard, eventCard, popup, notice, ...document.querySelectorAll("#open-map, #help-toggle")];
+const coveringPanels = [statusPanel, openingGuide, campCard, siegeCard, eventCard, popup, notice, ...document.querySelectorAll("#open-map, #help-toggle")];
 function clearOfPanels(x, y, half, up, down) {
   const unit = camera.width / canvas.clientWidth, view = canvas.getBoundingClientRect(), gap = 6;
   let left = (x - camera.x) / unit, top = (y - camera.y) / unit;
@@ -12957,10 +12960,11 @@ function drawTowerMark(paint, x, y, size) {
   paint.restore();
 }
 
-// What the maps show for a town hall, an outpost, a free campfire and the boat, about 14 across. Dark lines go around all shapes.
+// What the maps show for a town hall, an outpost, an enemy camp, a free campfire and the boat, about 14 across. Dark lines go around all shapes.
 const MAP_ICONS = {
   hall: [["#f5e3a4", "M-5 -1 L5 -1 L5 6 L-5 6 Z"], ["#d8452f", "M-7.5 0 L0 -7.5 L7.5 0 Z"], ["#493524", "M-1.5 6 L-1.5 2 L1.5 2 L1.5 6 Z"]],
   outpost: [["#c08a52", "M-3.6 -1 L3.6 -1 L5 7 L2.4 7 L0 2.5 L-2.4 7 L-5 7 Z"], ["#f5e3a4", "M-5.5 -5 L5.5 -5 L5.5 0 L-5.5 0 Z"], ["#5a9a4a", "M-7 -4.5 L0 -9 L7 -4.5 Z"]],
+  camp: [["#d8352a", "M0 -7 L8 6.5 L-8 6.5 Z"], ["#493524", "M0 -.5 L3.2 6.5 L-3.2 6.5 Z"]],
   campfire: [["#e2702d", "M0 -7.5 C2 -4 5.5 -2.5 5.5 1.5 C5.5 5 3 6.5 0 6.5 C-3 6.5 -5.5 5 -5.5 1.5 C-5.5 -1 -4 -2 -3.2 -4 C-2 -3 -1 -4 0 -7.5 Z"], ["#ffce54", "M0 -1 C2 1 2.6 2 2.6 3.4 C2.6 5 1.4 5.6 0 5.6 C-1.4 5.6 -2.6 5 -2.6 3.4 C-2.6 2 -1 1.4 0 -1 Z"]],
   boat: [["#fffbf0", "M-.8 -8 L-.8 1 L-6 1 Z"], ["#fffbf0", "M.8 -6.5 L6 1 L.8 1 Z"], ["#a9683a", "M-7.5 2.2 L7.5 2.2 L4.8 7 L-4.8 7 Z"]],
 };
@@ -12985,6 +12989,9 @@ function drawPlaceMark(paint, x, y, size) {
   paint.fillText("?", x, y + .6 * size);
 }
 
+const seenCamps = () => settlements.filter(camp => camp.spotted && !camp.cleared && camp !== stronghold);
+// With the goals hidden, the maps alone tell where to look for the camps that are open and not seen yet.
+const campsToFind = () => !openingDismissed || PLUS || !ruler ? [] : (settlements[0].cleared ? campChoices().map(({ camp }) => camp) : [settlements[0]]).filter(camp => !camp.spotted && camp !== stronghold);
 // Draw the part of the world that starts at (left, top) into a map. `scale` is pixels of screen per pixel of world. `mark` sizes
 // the dots and pins, and `icon` is how many of the map's own pixels make one on the page, so that icons look as large on any map.
 function drawMap(target, left, top, scale, mark, icon) {
@@ -13017,6 +13024,8 @@ function drawMap(target, left, top, scale, mark, icon) {
   for (const { x, y } of restFires()) drawMapIcon(paint, "campfire", sx(x), sy(y), icon * .8);
   for (const { kind, x, y } of finishedBases().slice(1)) drawMapIcon(paint, kind, sx(x), sy(y), icon * .9);
   drawMapIcon(paint, "hall", ...onLineTo(townHall, 10 * icon), icon);
+  // A camp the King has seen stays on the maps until it is beaten, also at the rim, so that he finds his way back to it.
+  for (const camp of seenCamps()) drawMapIcon(paint, "camp", ...onLineTo(camp, 9 * icon), icon * .85);
   if (!stronghold.cleared) drawTowerMark(paint, ...onLineTo(stronghold, 14 * mark), mark);
   for (const place of [...oreVeins, ...finds]) {
     if (!(place.found || place.marked) || place.claimed) continue;
@@ -13048,7 +13057,7 @@ function drawMap(target, left, top, scale, mark, icon) {
     paint.restore();
   };
   const goal = openingWaypoint?.();
-  const searched = goal?.search ? [goal] : goal || openingGuide.hidden || campList.hidden ? [] : campChoices().map(({ camp }) => campGoal(camp, "").waypoint());
+  const searched = goal?.search ? [goal] : openingDismissed ? campsToFind().map(searchArea) : goal || openingGuide.hidden || campList.hidden ? [] : campChoices().map(({ camp }) => campGoal(camp, "").waypoint());
   for (const area of searched) if (area.search) {
     const goal = area;
     const x = sx(goal.x), y = sy(goal.y), radius = goal.radius * scale;
@@ -13163,6 +13172,10 @@ function showMapKey(density) {
     paint.fillStyle = "#493524"; paint.fillRect(-6, -6, 12, 12);
     paint.fillStyle = color; paint.fillRect(-4, -4, 8, 8);
   };
+  const searchMark = paint => {
+    paint.beginPath(); paint.arc(0, 0, 9, 0, Math.PI * 2); paint.fillStyle = GOAL_SIGN.back + "44"; paint.fill();
+    paint.setLineDash([4, 3]); paint.lineWidth = 2; paint.strokeStyle = GOAL_SIGN.back; paint.stroke();
+  };
   const found = kind => finds.some(find => find.kind === kind && (find.found || find.marked) && !find.claimed);
   const entries = [
     [true, "Your King", paint => { dot("#493524", 7)(paint); dot("#fff8d9", 5.6)(paint); dot("#344d35", 2.4)(paint); }],
@@ -13172,13 +13185,12 @@ function showMapKey(density) {
     [restFires().length, "Healing fire", icon("campfire")],
     [boat.dock && !boat.aboard, "Your boat", icon("boat")],
     [openCamps().length, "Place to build", pin(BUILD_SIGN)],
-    openingWaypoint?.()?.search ? [true, "Look for your goal here", paint => {
-      paint.beginPath(); paint.arc(0, 0, 9, 0, Math.PI * 2); paint.fillStyle = GOAL_SIGN.back + "44"; paint.fill();
-      paint.setLineDash([4, 3]); paint.lineWidth = 2; paint.strokeStyle = GOAL_SIGN.back; paint.stroke();
-    }] : [openingWaypoint?.(), "Your goal", pin(GOAL_SIGN)],
+    openingWaypoint?.()?.search ? [true, "Look for your goal here", searchMark] : [openingWaypoint?.(), "Your goal", pin(GOAL_SIGN)],
     [events.active, "Special event", pin(EVENT_SIGN)],
     [mapPin, "Your pin", pin(PIN_SIGN)],
     [NEW_FIGHTS && landHeld(), "Your land", paint => { dot("#493524", 7.5)(paint); dot("#a0d85e", 6)(paint); }],
+    [!openingWaypoint && campsToFind().length, "Look for a camp here", searchMark],
+    [seenCamps().length, "Enemy camp", icon("camp")],
     [!stronghold.cleared, "Badger stronghold", paint => drawTowerMark(paint, 0, 2, 1)],
     [activeEnemies().some(enemy => enemy.hp > 0 && combat.discovered.has(enemy.site)), "Enemy", dot("#e0241b", 3.4)],
     [oreVeins.some(vein => (vein.found || vein.marked) && !vein.claimed), "Ore Deposit", diamond("#f08a3c")],
