@@ -3,10 +3,10 @@
 (() => {
   const SQUAD = 12, SAVE = "root-and-crown-practice", SPEED = 208;
   const TROOPS = {
-    swordsman: { name: "Swordsmen", one: "swordsman", job: "Tough. Each swing hits up to three. Best against rats.", color: "#e3b83e" },
-    spearman: { name: "Spearmen", one: "spearman", job: "Stop charges and reach past a friend. Best against chargers.", color: "#6fa6c6" },
-    archer: { name: "Archers", one: "archer", job: "Shoot from afar. Best against axes, poor against shields.", color: "#86b567" },
-    cavalry: { name: "Cavalry", one: "rider", job: "Gallop around to slingers and archers, strike and ride out.", color: "#c987a8" },
+    swordsman: { name: "Swordsmen", one: "swordsman", job: "Tough. Each swing hits up to three. Best against rats." },
+    spearman: { name: "Spearmen", one: "spearman", job: "Stop charges and reach past a friend. Best against chargers." },
+    archer: { name: "Archers", one: "archer", job: "Shoot from afar. Best against axes, poor against shields." },
+    cavalry: { name: "Cavalry", one: "rider", job: "Gallop around to slingers and archers, strike and ride out." },
   };
   const FOES = {
     rat: { name: "rats", job: "Many and weak", look: { kind: "rat" } },
@@ -17,6 +17,8 @@
     axe: { name: "axes", job: "Slow, but hit hard, swordsmen most of all", look: { kind: "badger" } },
     bowman: { name: "archers", job: "Stand behind the shields", look: { kind: "badger", role: "archer" } },
   };
+  // One color for each side, worn by everyone on it. Hats, weapons and mounts tell the troops apart.
+  const TEAMS = { squad: { name: "ours", cloth: "#3f7fd0", dark: "#27559c", trim: "#f4e7bf" }, camp: { name: "theirs", cloth: "#c93a34", dark: "#7f2028", trim: "#7f2028" } };
   const CAMPS = { rats: "Rat swarm", raccoons: "Raccoon charge", badgers: "Badger wall" };
   const LEVELS = { rat: 1, raccoon: 2, badger: 3 };
 
@@ -102,7 +104,7 @@
     ellipse(paint, 0, 0, 4.4, 4.2, ink); ellipse(paint, 0, 0, 2.7, 2.5, "#e9843f");
     paint.restore();
   }
-  const drawFoe = (paint, unit) => drawSettler(paint, { level: LEVELS[unit.kind], step: 0, facing: 1, hp: 1, maxHp: 1, ...unit });
+  const drawFoe = (paint, unit) => drawSettler(paint, { level: LEVELS[unit.kind], step: 0, facing: 1, hp: 1, maxHp: 1, team: TEAMS.camp, ...unit });
   // Small pictures for the menus.
   function face(element, draw, scale = 1) {
     const size = 44, density = Math.min(window.devicePixelRatio || 1, 3);
@@ -114,8 +116,8 @@
     draw(paint);
   }
   const troopFace = (element, job) => face(element, paint => {
-    if (job === "cavalry") { paint.translate(-2, 0); paint.scale(.78, .78); drawRider(paint, { kind: "fox", assignment: job, facing: 1, step: 0, attackUntil: 0 }); }
-    else { paint.translate(-2, 0); drawAnimal(paint, { kind: "fox", assignment: job, facing: 1, step: 0, gear: TIER }); }
+    if (job === "cavalry") { paint.translate(-2, 0); paint.scale(.78, .78); drawRider(paint, { kind: "fox", assignment: job, facing: 1, step: 0, attackUntil: 0, team: TEAMS.squad }); }
+    else { paint.translate(-2, 0); drawAnimal(paint, { kind: "fox", assignment: job, facing: 1, step: 0, gear: TIER, team: TEAMS.squad }); }
   });
   const foeFace = (element, type) => face(element, paint => { paint.translate(-3, 0); drawFoe(paint, { ...FOES[type].look }); }, FOES[type].look.kind === "badger" ? .84 : 1);
   const TIER = { weapon: { tool: 1 }, armor: { tool: 1 } };
@@ -301,15 +303,14 @@
     ctx.save();
     ctx.translate(unit.x, unit.y);
     ctx.scale(.86, .86); // a little smaller than in the village, so that the rows stay apart on a phone
-    if (unit === battle.king) { ellipse(ctx, 0, 2, 23, 9, "#ffe28d"); drawAnimal(ctx, unit); ctx.restore(); return; }
+    if (unit === battle.king) { ellipse(ctx, 0, 2, 23, 9, "#ffe28d"); drawAnimal(ctx, { ...unit, team: TEAMS.squad }); ctx.restore(); return; }
     const ours = unit.side === "squad", { x, y } = knockOffset(unit), pose = poseOf(unit), rides = unit.type === "cavalry";
-    // Yours stand on their troop's color with a light rim, and theirs on dark red.
     const wide = rides ? 27 : 18, high = rides ? 9 : 7;
-    ellipse(ctx, 0, 2, wide + 2.5, high + 2, ours ? "#fff8dc" : "#7d1f1a");
-    ellipse(ctx, 0, 2, wide, high, ours ? TROOPS[unit.type].color : "#d2493a");
+    ellipse(ctx, 0, 2, wide + 2.5, high + 2, ours ? "#eaf4ff" : "#7d1f1a");
+    ellipse(ctx, 0, 2, wide, high, TEAMS[unit.side].cloth);
     if (unit.dash) ctx.rotate(.16 * unit.facing);
-    if (rides) { ctx.translate(x, y); drawRider(ctx, { ...unit, pose }); }
-    else if (ours) drawAnimal(ctx, { ...unit, pose, gear: TIER });
+    if (rides) { ctx.translate(x, y); drawRider(ctx, { ...unit, pose, team: TEAMS.squad }); }
+    else if (ours) drawAnimal(ctx, { ...unit, pose, gear: TIER, team: TEAMS.squad });
     else drawFoe(ctx, { ...unit, pose });
     if (unit.stunnedUntil > villageTime || unit.tiredUntil > villageTime) {
       ctx.font = "800 17px Nunito, system-ui, sans-serif"; ctx.textAlign = "center"; ctx.lineWidth = 4; ctx.strokeStyle = ink;

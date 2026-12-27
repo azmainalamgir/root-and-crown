@@ -13,16 +13,16 @@ const Battle = (() => {
     spearman: { class: "spear", health: 115, attack: 14, every: 1.25, strike: .16, reach: 76, speed: 124, armor: [1, 1], bonus: { charger: 18, heavy: 4 }, brace: { reach: 80, damage: 40, stun: 1.6, every: 1.5 } },
     archer: { class: "bow", health: 72, attack: 16, every: 1.45, strike: .42, reach: 240, speed: 118, armor: [0, 0], bonus: { heavy: 8 }, shoots: "arrow" },
     // Rides around to whoever shoots, hits hardest at a gallop, and rides out again for another run instead of standing in a crowd.
-    cavalry: { class: "horse", health: 98, attack: 10, every: .95, strike: .14, reach: 52, speed: 185, armor: [1, 1], bonus: { shooter: 10 }, gallop: { speed: 300, from: 170, run: 70, damage: 14, blows: 3 } },
+    cavalry: { class: "horse", health: 95, attack: 10, every: .95, strike: .14, reach: 52, speed: 185, armor: [1, 1], bonus: { shooter: 10 }, gallop: { speed: 300, from: 170, run: 70, damage: 14, blows: 3 } },
   };
   const FOES = {
-    rat: { class: "light", kind: "rat", health: 64, attack: 16, every: 1.15, strike: .16, reach: 40, speed: 122, armor: [0, 0] },
+    rat: { class: "light", kind: "rat", health: 67, attack: 17, every: 1.15, strike: .16, reach: 40, speed: 122, armor: [0, 0] },
     ratSlinger: { class: "shooter", kind: "rat", role: "slinger", health: 42, attack: 11, every: 2.3, strike: .4, reach: 165, speed: 92, armor: [0, 0], shoots: "stone", behind: 70 },
-    charger: { class: "charger", kind: "raccoon", health: 180, attack: 18, every: 1.25, strike: .24, reach: 45, speed: 108, armor: [1, 0], bonus: { horse: 7 }, charge: { from: 215, speed: 410, damage: 34, brush: 16, ready: .9, tired: 1.8, every: 6, through: 2 } },
+    charger: { class: "charger", kind: "raccoon", health: 200, attack: 20, every: 1.25, strike: .24, reach: 45, speed: 108, armor: [1, 0], bonus: { horse: 7 }, charge: { from: 215, speed: 410, damage: 34, brush: 16, ready: .9, tired: 1.8, every: 6, through: 2 } },
     slinger: { class: "shooter", kind: "raccoon", role: "slinger", health: 80, attack: 14, every: 2.3, strike: .4, reach: 175, speed: 88, armor: [0, 0], shoots: "stone", behind: 70 },
-    shield: { class: "shield", kind: "badger", role: "shieldbearer", health: 165, attack: 12, every: 1.4, strike: .2, reach: 46, speed: 66, armor: [3, 9], wall: 0 },
-    axe: { class: "heavy", kind: "badger", health: 180, attack: 36, every: 2.5, strike: .75, reach: 56, speed: 64, armor: [1, 0], bonus: { sword: 14 }, clips: { others: 2, share: .6 }, wall: 52 },
-    bowman: { class: "shooter", kind: "badger", role: "archer", health: 72, attack: 16, every: 2, strike: .42, reach: 215, speed: 74, armor: [0, 0], shoots: "arrow", wall: 100 },
+    shield: { class: "shield", kind: "badger", role: "shieldbearer", health: 182, attack: 12, every: 1.4, strike: .2, reach: 46, speed: 66, armor: [3, 9], wall: 0 },
+    axe: { class: "heavy", kind: "badger", health: 200, attack: 40, every: 2.5, strike: .75, reach: 56, speed: 64, armor: [1, 0], bonus: { sword: 14 }, clips: { others: 2, share: .6 }, wall: 52 },
+    bowman: { class: "shooter", kind: "badger", role: "archer", health: 72, attack: 17, every: 2, strike: .42, reach: 215, speed: 74, armor: [0, 0], shoots: "arrow", wall: 100 },
   };
   const CAMPS = {
     rats: { foes: { rat: 38, ratSlinger: 4 }, width: 10, notice: 330, trickle: .08 },

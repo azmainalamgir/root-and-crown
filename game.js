@@ -9407,8 +9407,8 @@ function drawGear(icon, job, part, tool) {
 }
 // Head coverings come with the armor: none at first, then a hood for archers and a helmet for swordsmen, grander with each tool.
 const HOOD_COLORS = [null, "#4f7d3a", "#3f6a45", "#34605a", "#24564a"];
-function drawHood(paint, kind, tool) {
-  const fox = kind === "fox", color = fox ? HOOD_COLORS[tool] : kind === "badger" ? "#6b4a36" : "#33505c";
+function drawHood(paint, kind, tool, team) {
+  const fox = kind === "fox", color = team ? team.dark : fox ? HOOD_COLORS[tool] : kind === "badger" ? "#6b4a36" : "#33505c";
   smoothOutlined(paint, color, "M12 -40 C6 -47 -4 -51 -12 -48 C-20 -44 -23 -34 -19 -23 C-16 -20 -11 -20 -8 -22 C-12 -29 -10 -37 -2 -39.6 C3 -41 8 -41 12 -40 Z", 2.1);
   if (!fox) return;
   if (tool === 4) smoothLine(paint, GOLD, 2, "M9 -41.8 C2 -43.2 -5 -42.6 -9.4 -38 C-13 -33 -12.4 -27 -10 -23"); // a gold hem
@@ -9510,13 +9510,14 @@ function drawRopeCoil(paint) {
 }
 // A broad plank shield with an iron rim, held out in front.
 function drawTallShield(paint, animal) {
+  const { team } = animal;
   const push = animal.pose ? animal.pose.hit * 9 - animal.pose.pull * 5 : animal.attackUntil > villageTime ? Math.sin(Math.PI * (animal.attackUntil - villageTime) / SWING_SECONDS) * 3 : 0;
   paint.save();
   paint.translate(push, 0);
-  drawLayer(paint, "tall shield", BODY_BOX, paint => {
+  drawLayer(paint, "tall shield" + (team?.name ?? ""), BODY_BOX, paint => {
     smoothOutlined(paint, "#aebac0", "M6 -28 C13 -30.6 27 -30.6 34 -28 C35.4 -14 31 -3 20 3 C9 -3 4.6 -14 6 -28 Z", 2.4);
-    smoothFill(paint, "#a5713f", "M10 -24.6 C16 -26.4 24 -26.4 30 -24.6 C30.6 -14 27.6 -6 20 -1.6 C12.4 -6 9.4 -14 10 -24.6 Z");
-    smoothLine(paint, "#7d5230", 1.8, "M16 -25 L16 -5 M24 -25 L24 -5");
+    smoothFill(paint, team?.cloth ?? "#a5713f", "M10 -24.6 C16 -26.4 24 -26.4 30 -24.6 C30.6 -14 27.6 -6 20 -1.6 C12.4 -6 9.4 -14 10 -24.6 Z");
+    smoothLine(paint, team?.dark ?? "#7d5230", 1.8, "M16 -25 L16 -5 M24 -25 L24 -5");
     ellipse(paint, 20, -15, 6, 6.2, ink);
     ellipse(paint, 20, -15, 4.1, 4.3, "#dfe6e8");
   });
@@ -9562,9 +9563,9 @@ function drawBrimmedHat(paint, tool) {
   if (tool === STEEL) smoothLine(paint, GOLD, 2, "M-13 -44.6 C-5 -48 4 -48 10 -46");
 }
 // Spearmen wear a scarf and a chest plate.
-function drawScarf(paint, armor) {
-  smoothOutlined(paint, "#3b6a88", "M-13 -26 C-5 -23 4 -23 12 -26 L12 -20 C4 -16.6 -5 -16.6 -13 -20 Z", 1.8);
-  if (armor) block(paint, -9, -19, 18, 10, 3, SHIELD_COLORS[armor], ink, 1.9);
+function drawScarf(paint, armor, team) {
+  smoothOutlined(paint, team?.trim ?? "#3b6a88", "M-13 -26 C-5 -23 4 -23 12 -26 L12 -20 C4 -16.6 -5 -16.6 -13 -20 Z", 1.8);
+  if (armor) block(paint, -9, -19, 18, 10, 3, team ? "#c2a06a" : SHIELD_COLORS[armor], ink, 1.9);
 }
 // Their long spear levels toward the enemy as it thrusts.
 function drawHeldSpear(paint, animal) {
@@ -9596,9 +9597,9 @@ function drawHeldSpear(paint, animal) {
   paint.restore();
 }
 // Riders, so far only in the practice fights: a cap with a long feather.
-function drawRidingCap(paint) {
+function drawRidingCap(paint, team) {
   smoothOutlined(paint, "#f6ead0", "M-10 -48 C-16 -56 -25 -59 -33 -56 C-29 -50 -21 -45 -12 -43 Z", 1.7);
-  smoothOutlined(paint, "#7f3a5c", "M-17 -39 C-17 -50 -8 -54 0 -53 C8 -52 13 -47 13 -40 C4 -43 -7 -42.6 -17 -39 Z", 2.1);
+  smoothOutlined(paint, team?.dark ?? "#7f3a5c", "M-17 -39 C-17 -50 -8 -54 0 -53 C8 -52 13 -47 13 -40 C4 -43 -7 -42.6 -17 -39 Z", 2.1);
 }
 const SPEAR_BOX = { left: 12, top: 56, width: 24, height: 86 }, PAW_BOX = { left: 6, top: 6, width: 12, height: 12 };
 // The see-through shadow under a glowing character is tinted along with it.
@@ -9645,10 +9646,12 @@ function drawAnimal(paint, animal) {
   const owl = animal.kind === "owl";
   const wolf = animal.kind === "wolf";
   const royal = stag || owl || wolf;
-  const tunic = settler ? settler.tunic : animal.kind === "otter" ? traderLook.tunic : stag ? "#c84f3b" : owl ? "#795895" : wolf ? "#48759c" : animal.assignment === "archer" ? "#638f46" : animal.assignment === "spearman" ? "#4d86a8" : animal.assignment === "cavalry" ? "#a9527c" : "#e3b83e";
+  // In the practice fights everyone on a side wears that side's color, whatever they carry.
+  const { team } = animal;
+  const tunic = team ? team.cloth : settler ? settler.tunic : animal.kind === "otter" ? traderLook.tunic : stag ? "#c84f3b" : owl ? "#795895" : wolf ? "#48759c" : animal.assignment === "archer" ? "#638f46" : animal.assignment === "spearman" ? "#4d86a8" : animal.assignment === "cavalry" ? "#a9527c" : "#e3b83e";
 
   const armor = isWarrior(animal) ? (animal.gear ?? upgrades[animal.assignment]).armor.tool : 0;
-  const look = [animal.kind, isWarrior(animal) || animal.assignment === "cavalry" ? animal.assignment : "", animal.role, armor, royal ? tier : 0, flying].join(" ");
+  const look = [animal.kind, isWarrior(animal) || animal.assignment === "cavalry" ? animal.assignment : "", animal.role, armor, royal ? tier : 0, flying, team?.name].join(" ");
   drawLayer(paint, "back " + look, BODY_BOX, paint => {
     if (wolf) drawBanner(paint, tier);
     if (animal.role === "chieftain") smoothOutlined(paint, "#9c3a33", "M-8 -30 C-18 -26 -24 -12 -27 -2 C-20 1 -8 1 0 -3 L6 -28 Z", 2.2);
@@ -9677,11 +9680,11 @@ function drawAnimal(paint, animal) {
     paint.translate(-x, 8);
   }
   drawLayer(paint, "body " + look, BODY_BOX, paint => {
-    if (animal.kind === "raccoon" && animal.role !== "chieftain") smoothOutlined(paint, "#7b3f46", "M-4 -29 C-14 -27 -20 -16 -24 -3 C-17 -4 -12 -1 -7 -4 L4 -27 Z", 2);
+    if (animal.kind === "raccoon" && animal.role !== "chieftain") smoothOutlined(paint, team?.dark ?? "#7b3f46", "M-4 -29 C-14 -27 -20 -16 -24 -3 C-17 -4 -12 -1 -7 -4 L4 -27 Z", 2);
     block(paint, -14, -29, 27, 25, 9, tunic);
     if (animal.kind === "rat") {
       smoothFill(paint, "#8d7a5c", "M-12.6 -12 L11.6 -12 L11.6 -8.4 L-12.6 -8.4 Z");
-      smoothOutlined(paint, "#b5533f", "M-12 -25 C-4 -21 6 -21 12 -25 L12 -20.6 C6 -17 -4 -17 -12 -20.6 Z M-9 -20 L-14 -11 L-8.6 -12.4 L-5 -18.6 Z", 1.7);
+      smoothOutlined(paint, team?.trim ?? "#b5533f", "M-12 -25 C-4 -21 6 -21 12 -25 L12 -20.6 C6 -17 -4 -17 -12 -20.6 Z M-9 -20 L-14 -11 L-8.6 -12.4 L-5 -18.6 Z", 1.7);
     } else if (animal.kind === "badger") {
       smoothFill(paint, "#2f2622", "M-12.6 -13 L11.6 -13 L11.6 -9 L-12.6 -9 Z");
       block(paint, -4, -14, 7, 6, 2, "#d9a94a", ink, 1.6);
@@ -9697,10 +9700,10 @@ function drawAnimal(paint, animal) {
       paint.restore();
     }
     drawCachedArt(paint, animal.kind + " head", drawHead, animal.kind);
-    if (animal.assignment === "archer" && animal.kind !== "rat" && (settler || armor)) drawHood(paint, animal.kind, armor);
+    if (animal.assignment === "archer" && animal.kind !== "rat" && (settler || armor)) drawHood(paint, animal.kind, armor, team);
     if (animal.assignment === "swordsman" && !settler && armor) drawHelmet(paint, armor);
-    if (animal.assignment === "spearman") { drawBrimmedHat(paint, armor); drawScarf(paint, armor); }
-    if (animal.assignment === "cavalry") drawRidingCap(paint);
+    if (animal.assignment === "spearman") { drawBrimmedHat(paint, armor); drawScarf(paint, armor, team); }
+    if (animal.assignment === "cavalry") drawRidingCap(paint, team);
   });
   if (animal.assignment === "spearman") drawHeldSpear(paint, animal);
   if (animal.role === "slinger") drawSling(paint, animal);
@@ -9716,8 +9719,8 @@ function drawAnimal(paint, animal) {
       paint.translate(-5*pull, 0); paint.rotate(-.22*pull);
     }
     const { weapon: sword, armor: shield } = animal.gear ?? upgrades.swordsman;
-    drawLayer(paint, `arms ${settler ? animal.kind : ""} ${animal.role} ${sword.tool} ${shield.tool} ${Boolean(pose)}`, BODY_BOX, paint => {
-      block(paint, -13, -26, 25, 20, 5, settler?.tunic ?? "#a64d37");
+    drawLayer(paint, `arms ${settler ? animal.kind : ""} ${animal.role} ${sword.tool} ${shield.tool} ${Boolean(pose)} ${team?.name}`, BODY_BOX, paint => {
+      block(paint, -13, -26, 25, 20, 5, team?.cloth ?? settler?.tunic ?? "#a64d37");
       if (!pose) drawSword(paint, sword);
       if (!["shieldbearer", "trapper"].includes(animal.role)) {
         paint.save();
@@ -9725,7 +9728,7 @@ function drawAnimal(paint, animal) {
           const size = 1.05 + shield.tool * .07; // a better shield is a bigger one
           paint.translate(-7, -17); paint.scale(size, size); paint.translate(7, 17);
         }
-        smoothOutlined(paint, SHIELD_COLORS[shield.tool], "M-14 -26 C-10 -28 -4 -28 0 -26 C1.6 -19 0 -12 -7 -8 C-14 -12 -15.6 -19 -14 -26 Z", 1.9);
+        smoothOutlined(paint, team?.dark ?? SHIELD_COLORS[shield.tool], "M-14 -26 C-10 -28 -4 -28 0 -26 C1.6 -19 0 -12 -7 -8 C-14 -12 -15.6 -19 -14 -26 Z", 1.9);
         drawShieldMark(paint, shield.tool);
         paint.restore();
       }
