@@ -5840,7 +5840,7 @@ function freeTroops(camp) {
   return `${count} ${JOB_NAMES[job][1]} join you.`;
 }
 // The ground around a camp that was won slowly takes the player's color. Its trees follow one by one, the nearest first.
-const LAND_FADE = 14, LAND_FADE_WAIT = 1, TREE_FADE = 3;
+const LAND_FADE = 4.5, LAND_FADE_WAIT = .5, TREE_FADE = 1.5;
 function repaintLand(camps, gradual = true) {
   if (!NEW_FIGHTS || !camps.length) return;
   const reach = COUNTRY_EDGE + 350;
