@@ -12669,8 +12669,8 @@ document.querySelector("#continue-village").addEventListener("click", continueVi
 document.querySelector("#new-village").addEventListener("click", () => reloadFor("new"));
 document.querySelector("#keep-village").addEventListener("click", () => location.reload());
 
-// The page of the practice fights (practice.js) sets data-practice, and shows them in place of the village.
-if (!document.documentElement.hasAttribute("data-practice")) {
+// The pages of the practice fights (practice.js) and the first land (land.js) set data-practice or data-land, and show those in place of the village.
+if (!document.documentElement.matches("[data-practice], [data-land]")) {
   resize();
   welcomePlayer();
   updateCamera();

@@ -229,6 +229,7 @@ const Battle = (() => {
   }
 
   function commandSquad(battle, squad, foes, dt) {
+    if (!squad.length) return;
     const { line, king } = battle, fighting = battle.order === "follow" && battle.engaged;
     const front = squad.filter(unit => unit.type !== "cavalry"), near = foes.filter(foe => between(foe, king) < KING_REACH);
     if (fighting && near.length) {

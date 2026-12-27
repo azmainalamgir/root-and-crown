@@ -210,7 +210,7 @@ const Fights = (() => {
     ctx.restore();
   }
   // `scenery` is a list of things with a place, `drawItem` draws those it knows, and `under` draws on the ground.
-  function draw(battle, dt, { scenery, across, drawItem, under, over }) {
+  function draw(battle, dt, { scenery, across, ahead = 170, drawItem, under, over }) {
     const { king } = battle, drawOne = unit => drawUnit(unit, unit === king);
     const wide = canvas.clientWidth, tall = canvas.clientHeight, density = Math.min(window.devicePixelRatio || 1, 2);
     if (canvas.width !== Math.round(wide * density) || canvas.height !== Math.round(tall * density)) { canvas.width = Math.round(wide * density); canvas.height = Math.round(tall * density); }
@@ -219,7 +219,7 @@ const Fights = (() => {
     view.width = wide / view.zoom; view.height = tall / view.zoom;
     // In a fight it settles between the King and his line, so both sides stay on the screen.
     const close = battle.engaged && battle.order === "follow";
-    const aimX = close ? king.x * .35 + line.x * .65 : king.x, aimY = close ? (king.y * .3 + line.y * .7) - 20 : king.y - 170, ease = 1 - Math.exp(-dt * 2.6);
+    const aimX = close ? king.x * .35 + line.x * .65 : king.x, aimY = close ? (king.y * .3 + line.y * .7) - 20 : king.y - ahead, ease = 1 - Math.exp(-dt * 2.6);
     view.x += (aimX - view.x) * ease; view.y += (aimY - view.y) * ease;
     const left = view.width > across ? field.width / 2 - view.width / 2 : clamp(view.x - view.width / 2, -80, field.width + 80 - view.width);
     const top = clamp(view.y - view.height / 2, -60, field.height + 150 - view.height);

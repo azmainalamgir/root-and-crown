@@ -1,5 +1,5 @@
-/* The practice fights (practice.js). The village's own screen is on the page but never shown. */
-html[data-practice] body > :not(.practice) { display: none !important; }
+/* The practice fights (practice.js) and the first land (land.js). The village's own screen is on the page but never shown. */
+html:is([data-practice], [data-land]) body > :not(.practice) { display: none !important; }
 .practice { position: fixed; inset: 0; background: #8cc555; }
 .practice-field, .practice-pad { position: absolute; inset: 0; }
 .practice-pad { touch-action: none; }
@@ -49,3 +49,22 @@ html[data-practice] body > :not(.practice) { display: none !important; }
 .practice-result ul { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; margin: 8px 0; }
 .practice-result li { display: flex; align-items: center; gap: 6px; line-height: 1.2; }
 .practice-tip { padding: 8px 10px; border-radius: 10px; background: var(--card); }
+
+/* The first land */
+.land-bar { position: absolute; top: var(--top); left: var(--left); right: var(--right); display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; pointer-events: none; }
+.land-bar .side { align-items: center; gap: 6px; padding: 1px 10px 1px 4px; font-size: 15px; white-space: nowrap; }
+.land-goal { position: absolute; top: calc(var(--top) + 42px); left: var(--left); max-width: calc(100% - 2 * var(--left)); padding: 5px 12px; border: var(--outline); border-radius: 12px; background: #f3e2b8e6; line-height: 1.25; pointer-events: none; }
+.land-toast { position: absolute; bottom: calc(var(--bottom) + 64px); left: 50%; width: max-content; max-width: calc(100% - 32px); padding: 8px 16px; transform: translateX(-50%); border: var(--outline); border-radius: 14px; background: #fff6de; text-align: center; line-height: 1.25; pointer-events: none; }
+.land-toast strong { display: block; font-family: var(--title); font-size: 18px; }
+.land-orders { position: absolute; bottom: var(--bottom); left: var(--left); right: var(--right); display: flex; justify-content: center; gap: 10px; pointer-events: none; }
+.land-orders .button { flex: 0 1 auto; min-width: 104px; min-height: 48px; pointer-events: auto; }
+.land-orders [hidden], .land-sheet[hidden], .land-end[hidden] { display: none; }
+.land-orders b { display: inline-grid; place-items: center; min-width: 20px; height: 20px; margin-left: 6px; padding: 0 5px; border-radius: 10px; background: #466d31; color: #fffbea; font: 800 13px/1 Nunito, sans-serif; }
+.land-sheet { position: absolute; inset: 0; display: grid; align-items: end; background: #2d1c1266; }
+.land-sheet > div { width: 100%; max-width: 460px; max-height: 100%; margin: 0 auto; padding: 0 var(--right) var(--bottom) var(--left); overflow-y: auto; }
+.land-sheet .squad-card { --parchment: #d6b684; --line: #a98150; }
+.land-sheet p { margin: 6px 0 10px; line-height: 1.3; }
+.land-sheet .locked { opacity: .7; }
+.land-sheet .button { width: 100%; min-height: 50px; }
+.land-foes { position: absolute; top: calc(var(--top) + 42px); left: var(--left); }
+.land-foes[hidden], .land-goal[hidden] { display: none; }
