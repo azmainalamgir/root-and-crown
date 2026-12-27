@@ -988,15 +988,17 @@ const WILDCAT_POUNCE_SECONDS = .36, WILDCAT_SWIPE_SECONDS = .32;
 // Phones and tablets show no Fight button (the same rule is in style.css), so fights start from farther away there. With a
 // mouse, the button gives that order from a distance, and warriors start by themselves only from close by.
 const TOUCH = matchMedia("(hover: none) and (pointer: coarse)").matches;
-const FIGHT_COMMAND_RANGE = TOUCH ? 420 : 320, FIGHT_DISENGAGE_RANGE = TOUCH ? 480 : 375, TOWN_HEAL_PER_SECOND = 10;
+// In the new fights those distances are a fifth larger than they were with a mouse, so that nobody stands idle right beside an enemy.
+const MOUSE_REACH = NEW_FIGHTS && !TOUCH ? 1.2 : 1, reachOf = distance => Math.round(distance * MOUSE_REACH);
+const FIGHT_COMMAND_RANGE = TOUCH ? 420 : reachOf(320), FIGHT_DISENGAGE_RANGE = TOUCH ? 480 : reachOf(375), TOWN_HEAL_PER_SECOND = 10;
 // On touch screens, warriors go for an enemy in view once the King is this close to it. They hold back from one that would probably win until
 // it is as near as WARY_KING_RANGE to him and WARY_WARRIOR_RANGE to one of them, so the player can still turn away.
-const AUTO_FIGHT_KING_RANGE = 380, AUTO_FIGHT_WARRIOR_RANGE = 480, WARY_KING_RANGE = 300, WARY_WARRIOR_RANGE = 250, WARY_SETTLER_RANGE = TOUCH ? 150 : 135, WARY_DISENGAGE_RANGE = 375;
+const AUTO_FIGHT_KING_RANGE = 380, AUTO_FIGHT_WARRIOR_RANGE = 480, WARY_KING_RANGE = reachOf(300), WARY_WARRIOR_RANGE = reachOf(250), WARY_SETTLER_RANGE = TOUCH ? 150 : reachOf(135), WARY_DISENGAGE_RANGE = reachOf(375);
 const KING_GUARD_RANGE = 480; // enemies ignore the King while a warrior is this close to them
 const ENEMY_HOME_RANGE = 325;
 // How far away enemies notice the squad. Those that would probably win notice it later, so that there is time to see their
 // Danger sign and turn back, and a King on his own can look a camp over.
-const NOTICE_RANGE = TOUCH ? { animal: 235, settler: 200 } : { animal: 188, settler: 135 };
+const NOTICE_RANGE = TOUCH ? { animal: 235, settler: 200 } : { animal: reachOf(188), settler: reachOf(135) };
 const DANGEROUS_NOTICE_RANGE = { animal: 188, settler: WARY_SETTLER_RANGE };
 const noticeRange = enemy => (isDangerous(enemy) ? DANGEROUS_NOTICE_RANGE : NOTICE_RANGE)[isSettler(enemy) ? "settler" : "animal"];
 const WARRIOR_SPEED = WALK_SPEED * 1.15, FIGHT_SPEED = WALK_SPEED * .75; // keeping up with the King, and in a fight
@@ -3968,7 +3970,7 @@ if (NEW_FIGHTS) {
   }
 }
 if (NEW_FIGHTS) {
-  document.querySelector("#help-build span + span").innerHTML = "Every camp you win is <strong>your land</strong>. A building rises there, and freed villagers farm it. At its campfire, tap <strong>Travel</strong> to go to any other place you hold.";
+  document.querySelector("#help-build span + span").innerHTML = "Every camp you win is <strong>your land</strong>. An outpost rises there, or you build a town hall for wood, and freed villagers farm the land. At its campfire, tap <strong>Travel</strong> to go to any other place you hold.";
   document.querySelector("#help-renown span + span").innerHTML = "The more camps you hold, the <strong>stronger</strong> all your warriors are.";
   document.querySelector("#help-fallen").innerHTML = "Warriors who are <strong>knocked out</strong> wake up at your nearest town hall or outpost after the fight. Each takes <strong>10 food</strong> to heal, or a long rest.";
   const note = document.createElement("small");
@@ -5716,7 +5718,7 @@ function settlerDefeated(enemy) {
   if (ranked) renown.announced++;
   if (NEW_FIGHTS) {
     repaintLand([camp]);
-    const freed = captives && `${captives} freed villagers settle here.`;
+    const freed = captives && `${captives} freed villagers ${camp.base === "hall" ? "wait for a town hall" : "settle here"}.`;
     showBanner(`The ${camp.name} is yours!`, [won, freed].filter(Boolean).join(" "), camp.loot);
     if (rank || grew) showPopup("Your land grows", [rank, grew && "Other camps call in more fighters."].filter(Boolean).join(" "), "star");
   }
@@ -5726,14 +5728,14 @@ function settlerDefeated(enemy) {
   if (events.nextAt !== null) events.nextAt = Math.max(events.nextAt, villageTime + EVENT_AFTER_CAMP);
   if (plan?.learns) { learned[plan.learns] = true; introduce(plan.learns, true); refreshBarracks(); }
   else if (plan) showUnlock(plan);
-  return `The ${camp.name} is cleared! You win ${lootLabel(camp.loot)}.` + (captives ? ` The ${captives} villagers held there ${NEW_FIGHTS ? "settle here" : camp.base ? `will work here if you build ${BASES[camp.base].article} ${BASES[camp.base].label}` : "are on their way to your village"}.` : "");
+  return `The ${camp.name} is cleared! You win ${lootLabel(camp.loot)}.` + (captives ? ` The ${captives} villagers held there ${NEW_FIGHTS && camp.base === "outpost" ? "settle here" : camp.base ? `will work here if you build ${BASES[camp.base].article} ${BASES[camp.base].label}` : "are on their way to your village"}.` : "");
 }
 
 // What the King can build at a cleared camp, named by the camp's `base`. His squad builds it, so no villager has to walk
 // there. Prices and time are guesses, to tune in play.
 const BASES = {
   outpost: { name: "Outpost", label: "outpost", article: "an", cost: { wood: 100, stone: 30 }, size: 1.1, footprint: [[-30, -16], [30, -16], [30, 8], [-30, 8]], fire: { down: 84, rx: 104, ry: 50 }, plot: [66, 32], sign: 112, sight: 1700 },
-  hall: { name: "Town Hall", label: "town hall", article: "a", cost: { wood: 300, stone: 100 }, size: HALL_SCALE, footprint: cottageFootprint, fire: { down: clearing.y - townHall.y, rx: clearing.rx, ry: clearing.ry }, plot: [118, 46], sign: 168, sight: 1300 },
+  hall: { name: "Town Hall", label: "town hall", article: "a", cost: NEW_FIGHTS ? { wood: 200 } : { wood: 300, stone: 100 }, size: HALL_SCALE, footprint: cottageFootprint, fire: { down: clearing.y - townHall.y, rx: clearing.rx, ry: clearing.ry }, plot: [118, 46], sign: 168, sight: 1300 },
 };
 const BASE_SECONDS = 8;
 const baseAt = camp => bases.find(base => base.camp === camp);
@@ -5771,7 +5773,8 @@ function addBase(camp, progress = 0) {
   return base;
 }
 // The beaten camps where an outpost or a town hall can still be built.
-const openCamps = () => NEW_FIGHTS ? [] : settlements.filter(camp => camp.base && camp.cleared && !baseAt(camp) && !baseBlocked(planBase(camp)));
+// In the new fights an outpost rises by itself, and only a town hall is for the player to build.
+const openCamps = () => settlements.filter(camp => camp.base && !(NEW_FIGHTS && camp.base === "outpost") && camp.cleared && !baseAt(camp) && !baseBlocked(planBase(camp)));
 function claimableCamp() {
   if (flight.airborne || boat.aboard) return null;
   return openCamps().find(camp => Math.hypot(king.x - camp.x, king.y - camp.y) < camp.radius + 60) ?? null;
@@ -5842,13 +5845,14 @@ function claimCamp() {
   updateResourceHud();
   saveVillage();
 }
-// A camp that was won is the player's at once: the King's building rises there by itself, once the loot is out of the tents or a moment
-// has passed. Villagers freed there then add a farm. A camp crowded by an earlier building keeps its campfire alone.
+// A camp that was won is the player's at once: an outpost rises there by itself, once the loot is out of the tents or a moment has
+// passed. A raccoon village takes a town hall, which costs some wood. Villagers freed there then add a farm. A camp crowded by an earlier building keeps its campfire alone.
 const CLAIM_AFTER = 2.5, CLAIM_BY = 7;
-const willSettle = camp => NEW_FIGHTS && Boolean(camp?.base) && camp.cleared && baseAt(camp)?.progress !== 1 && (Boolean(baseAt(camp)) || !baseBlocked(planBase(camp)));
+const HALL_WAIT = 15; // seconds that the fallen wait for the player to build a town hall, before they wake up elsewhere
+const willSettle = camp => NEW_FIGHTS && Boolean(camp?.base) && camp.cleared && baseAt(camp)?.progress !== 1 && (Boolean(baseAt(camp)) || !baseBlocked(planBase(camp)) && (camp.base === "outpost" || villageTime - camp.foughtAt < HALL_WAIT));
 function settleCamps() {
   if (!NEW_FIGHTS || inFight()) return;
-  const camp = settlements.find(camp => willSettle(camp) && !baseAt(camp) &&
+  const camp = settlements.find(camp => camp.base === "outpost" && willSettle(camp) && !baseAt(camp) &&
     villageTime - camp.foughtAt > (camp.spoils?.parts.some(part => Object.keys(part).length) ? CLAIM_BY : CLAIM_AFTER));
   if (!camp) return;
   const base = addBase(camp);
