@@ -197,7 +197,7 @@ let openingShown = "";
 let openingStep = "";
 // A finished goal says so for a moment. Then the box stays away for a while, so that goals don't chase the player.
 const GOAL_DONE_SECONDS = 3, GOAL_REST_SECONDS = 8; // the rest includes the moment
-const REST_AFTER_CAMP = 6; // seconds without a goal once the banner of a beaten camp is gone
+const REST_AFTER_CAMP = 1; // seconds without a goal once the banner of a beaten camp is gone. Small cards after it show beside the goal
 let goalRest = null;
 const GOAL_FOLD_DISTANCE = 90;
 let goalOpenedAt = null; // where the King stood when a choice of camps opened by itself
@@ -534,7 +534,7 @@ function refreshOpeningGuide() {
   }
   // No rest while the menu that the next goal needs is already open.
   if (goalRest && next && shownMenu() && next.blocker?.()?.path?.menu === shownMenu()) goalRest = null;
-  if (goalRest?.camp && announcing()) goalRest.quietUntil = villageTime + REST_AFTER_CAMP;
+  if (goalRest?.camp && !banner.hidden) goalRest.quietUntil = villageTime + REST_AFTER_CAMP;
   if (goalRest && villageTime - goalRest.startedAt >= GOAL_REST_SECONDS && villageTime >= (goalRest.quietUntil ?? 0)) {
     goalRest = null;
     if (!next) openingStep = "";
@@ -880,7 +880,7 @@ function explainOnce(name, title, hint, sign, { basic = false, still } = {}) {
   explained.add(name);
   announce({ big: false, title, hint, sign, still });
 }
-const combat = { order: "follow", enemies: [], discovered: new Set(), fightTarget: null, skirmish: null, searches: 0, lastBlowAt: -Infinity };
+const combat = { order: "follow", enemies: [], discovered: new Set(), fightTarget: null, skirmish: null, searches: 0, lastBlowAt: -Infinity, leavingAt: Infinity };
 const inFight = () => combat.order === "fight" || villageTime - combat.lastBlowAt < FIGHT_NOTICE_SECONDS;
 // Settlers resting in a tent or the keep are out of sight and out of reach until their camp is alarmed.
 const activeEnemies = () => combat.enemies.filter(enemy => !enemy.inside);
@@ -1726,7 +1726,7 @@ function remanned(camp) {
   if (!mix) {
     let tents = 0, turn = 0;
     const roles = ["shieldbearer", undefined, "archer", "shieldbearer", undefined];
-    return { ...camp, snared: false, defenders: camp.defenders.filter(([, , , inside]) => inside !== "tent" || tents++ % 3 === 0).map(([x, y, role, inside, perch]) =>
+    return { ...camp, snared: false, defenders: camp.defenders.filter(([, , , inside]) => inside !== "tent" || tents++ % 3 !== 2).map(([x, y, role, inside, perch]) =>
       [x, y, role === "chieftain" || perch ? role : roles[turn++ % roles.length], inside, perch]) };
   }
   const people = Object.entries(mix).flatMap(([role, count]) => Array.from({ length: count }, (_, i) => ({ role: role === "undefined" ? undefined : role, share: (i + .5) / count }))).sort((a, b) => a.share - b.share);
@@ -5653,10 +5653,14 @@ function updateShelters(camp) {
 }
 function updatePerches(camp) {
   const group = combat.enemies.filter(enemy => enemy.site.settlement === camp), alone = group.every(enemy => enemy.site.perch);
+  // In the new fights an archer whose tower nobody is near climbs down and joins, once the squad has reached the inner wall.
+  const idle = enemy => NEW_FIGHTS && camp.breached && (!enemy.perched || ![king, ...workers.filter(isWarrior)].some(({ x, y }) => Math.hypot(x - enemy.x, y - enemy.y) < TOWER_RANGE + 80));
   for (const enemy of group) {
-    if (!enemy.site.perch || enemy.perched !== alone) continue;
-    enemy.perched = !alone;
-    if (alone) Object.assign(enemy, findEnemyHome({ ...enemy.site, perch: false, x: enemy.home.x * .9 + camp.x * .1, y: enemy.home.y - 45 }));
+    if (!enemy.site.perch) continue;
+    const down = alone || idle(enemy);
+    if (enemy.perched !== down) continue;
+    enemy.perched = !down;
+    if (down) Object.assign(enemy, findEnemyHome({ ...enemy.site, perch: false, x: enemy.home.x * .9 + camp.x * .1, y: enemy.home.y - 45 }));
     else Object.assign(enemy, enemy.home);
     enemy.combatPath = enemy.target = null;
     needsDraw = true;
@@ -6492,8 +6496,14 @@ function guardSpot(fox, fighters, fire) {
 
 // Following the King, the whole squad fights as soon as one of its warriors does, and stops once he is FIGHT_DISENGAGE_RANGE
 // away, or WARY_DISENGAGE_RANGE when the enemy would probably win. `combat.skirmish` is one of the enemies in that fight, and the rest of its band belongs to it.
+// Once a camp's fight is on, whoever comes for the squad belongs to it up to CAMP_LEASH from the King, or warriors would keep breaking off
+// and running back to him in a camp wider than FIGHT_DISENGAGE_RANGE. When he walks away for LEAVE_AFTER seconds, they come along as before.
+const CAMP_LEASH = 900, LEAVE_AFTER = 1.5;
+const inCampFight = enemy => NEW_FIGHTS && Boolean(combat.skirmish && enemy.target && !enemy.perched && enemy.site.settlement) &&
+  enemy.site.settlement === combat.skirmish.site.settlement && !(villageTime - combat.leavingAt > LEAVE_AFTER);
+const huntRange = enemy => inCampFight(enemy) ? CAMP_LEASH : isDangerous(enemy) ? WARY_DISENGAGE_RANGE : FIGHT_DISENGAGE_RANGE;
 const isHunted = (enemy, leader) => enemy.hp > 0 &&
-  Math.hypot(enemy.x - leader.x, enemy.y - leader.y) < (isDangerous(enemy) ? WARY_DISENGAGE_RANGE : FIGHT_DISENGAGE_RANGE) &&
+  Math.hypot(enemy.x - leader.x, enemy.y - leader.y) < huntRange(enemy) &&
   Math.hypot(enemy.x - guardedSpot(enemy).x, enemy.y - guardedSpot(enemy).y) < chaseRange(enemy);
 // Walls hide a camp's fighters until the King has a clear line to them, as through a gate.
 const inSight = (enemy, leader) => depthInView(enemy) > 0 && (!enemy.site.settlement?.wall || clearSegment([leader.x, leader.y], [enemy.x, enemy.y], 4));
@@ -6506,7 +6516,14 @@ function drawsIn(fox, enemy, leader) {
 // When the King turns away from enemies with a Danger sign, his squad leaves with him, even if the first blows have fallen.
 const CAUGHT_RANGE = 60, TURN_BACK_SECONDS = 3;
 const turnsBack = enemy => danger.leaving.has(bandOf(enemy) ?? enemy) && isDangerous(enemy);
+// Since when the King has been walking away from his fighting squad. Infinity while he isn't.
+function noteLeaving(squad, leader) {
+  const walks = villageTime - (king.steppedAt ?? -Infinity) < .1, sum = pick => squad.reduce((total, fox) => total + pick(fox), 0);
+  const leaves = walks && combat.skirmish && sum(fox => (fox.x - leader.x) * kingHeading.x + (fox.y - leader.y) * kingHeading.y) < 0;
+  combat.leavingAt = leaves ? Math.min(combat.leavingAt, villageTime) : Infinity;
+}
 function updateSkirmish(squad, enemies, leader) {
+  noteLeaving(squad, leader);
   if (combat.order !== "follow" || inClearing(leader)) { combat.skirmish = null; return; }
   if (!combat.skirmish) combat.skirmishAt = villageTime;
   else if (villageTime - combat.skirmishAt < TURN_BACK_SECONDS && turnsBack(combat.skirmish)) combat.skirmish = null;
