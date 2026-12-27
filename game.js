@@ -5800,7 +5800,7 @@ function updateShelters(camp) {
     });
   // With nobody left outdoors to raise the alarm, except on towers out of range, whoever walks in does, or the last ones would never come out.
   const found = outside.every(enemy => enemy.perched) && group.length && [king, ...workers.filter(isWarrior)].some(({ x, y }) => Math.hypot(x - camp.x, y - camp.y) < camp.radius);
-  if (found || group.length && inTown(camp) || outside.some(enemy => enemy.target)) camp.alarmedAt = villageTime;
+  if (!march && (found || group.length && inTown(camp)) || outside.some(enemy => enemy.target)) camp.alarmedAt = villageTime;
   updateBreach(camp, group);
   if (alarmed(camp)) {
     callOut("tent");
@@ -5857,7 +5857,7 @@ function clearSnares(camp) {
 function updateSnares(fighters) {
   for (let i = snares.length - 1; i >= 0; i--) {
     const snare = snares[i];
-    if (villageTime < snare.armedAt) { needsDraw = true; continue; }
+    if (villageTime < snare.armedAt || march) { needsDraw = true; continue; }
     if (snare.goneAt) { if (villageTime >= snare.goneAt) { snares.splice(i, 1); needsDraw = true; } continue; }
     const near = fighters.filter(fox => Math.hypot(fox.x - snare.x, fox.y - snare.y) < SNARE_REACH);
     if (!near.some(fox => Math.hypot(fox.x - snare.x, fox.y - snare.y) < SNARE_REACH * .6)) continue;
@@ -6699,7 +6699,7 @@ function noteLeaving(squad, leader) {
 function updateSkirmish(squad, enemies, leader) {
   noteLeaving(squad, leader);
   if (combat.skirmish && combat.skirmish.site.settlement === scout.held) combat.skirmish = null;
-  if (combat.order !== "follow" || inClearing(leader)) { combat.skirmish = null; return; }
+  if (combat.order !== "follow" || inClearing(leader) || march) { combat.skirmish = null; return; }
   if (!combat.skirmish) combat.skirmishAt = villageTime;
   else if (villageTime - combat.skirmishAt < TURN_BACK_SECONDS && turnsBack(combat.skirmish)) combat.skirmish = null;
   if (combat.skirmish) combat.skirmish = groupOf(combat.skirmish).find(enemy => enemies.includes(enemy) && isHunted(enemy, leader)) ?? null;
@@ -6951,7 +6951,7 @@ function updateCombat(dt) {
     needsDraw = true;
   }
   updateSkirmish(squad, enemies, leader);
-  if (scout.camp) for (const fox of squad) fox.smash = null; // they wait
+  if (scout.camp || march) for (const fox of squad) fox.smash = null; // they wait
   else chooseSmashes(squad);
   // Someone attacked by another group deals with that first. The others join the fight that is on.
   const joinsAgainst = fox => {
@@ -7092,7 +7092,7 @@ function updateCombat(dt) {
     .sort((a, b) => dist(a, boar) - dist(b, boar))[0] : null;
   if (boar.target === king && defender) boar.target = defender;
   if (boar.target && (!targets.includes(boar.target) || !inReach(boar.target))) boar.target = null;
-  if (waitsAtKeep(boar)) boar.target = null;
+  if (march || waitsAtKeep(boar)) boar.target = null;
   else if (!boar.target && !boar.site.raid?.leaving) {
     // The King doesn't fight, so enemies go for him only when no warrior is close.
     const notices = alarmed(boar.site.settlement) ? Infinity : scout.camp && scout.camp === boar.site.settlement ? 0 : dist(boar, king) < 1500 ? noticeRange(boar) : 0;
@@ -8426,49 +8426,41 @@ function walkToBoat() {
 // Falling back: the King leads the squad to the nearest campfire on his own, until the player steers him.
 const fallBackButton = document.querySelector("#fall-back");
 let fallingBack = null;
-// The King and his squad walk by themselves to a place picked on the map. They stop short of a camp that isn't beaten yet, where it can
-// be scouted. Walking takes the lead back, and an attack they can't shrug off ends it. They step out a little, as nobody looks around on the way.
+// Back to a camp that has beaten the player, the King and his squad can walk by themselves. Nobody bothers them on the way, and they bother
+// nobody, so that only the player stops the walk. They step out a little, and stop short of the camp, where it can be scouted.
 let march = null;
-const MARCH_PACE = 1.25, MARCH_STOPS = 500, MARCH_STUCK = .6;
+const MARCH_PACE = 1.25, MARCH_STOPS = 500, MARCH_STUCK = .6, MARCH_TRIES = 5;
+const campsToRetry = () => settlements.filter(camp => camp.tried && !camp.cleared);
 const canMarch = () => NEW_FIGHTS && Boolean(ruler) && !inFight() && !flight.airborne && !boat.aboard && !placement;
-const campAtPin = () => mapPin && seenOrStronghold().find(camp => camp.x === mapPin.x && camp.y === mapPin.y);
-const seenOrStronghold = () => stronghold.cleared ? seenCamps() : [...seenCamps(), stronghold];
-function marchPath({ x, y, camp }) {
-  if (!camp) return findFoxPath(king, [x, y]);
+function marchPath(camp) {
   // To the side of the camp that faces him, or else to whichever can be reached.
-  const { half, top, bottom } = campEdges(camp), out = MARCH_STOPS - 60;
+  const { half, top, bottom } = campEdges(camp), out = MARCH_STOPS - 60, away = ([x, y]) => Math.hypot(x - king.x, y - king.y);
   const sides = [[0, bottom + out], [half + out, (top + bottom) / 2], [-half - out, (top + bottom) / 2], [0, top - out]].map(([dx, dy]) => [camp.x + dx, camp.y + dy]);
-  const path = sides.filter(spot => canStand(...spot, king.radius)).sort((a, b) => Math.hypot(a[0] - king.x, a[1] - king.y) - Math.hypot(b[0] - king.x, b[1] - king.y))
-    .reduce((found, spot) => found ?? findFoxPath(king, spot), null);
+  const path = sides.filter(spot => canStand(...spot, king.radius)).sort((a, b) => away(a) - away(b)).reduce((found, spot) => found ?? findFoxPath(king, spot), null);
   return path ?? findFoxPath(king, [camp.x, camp.y + bottom + 60]);
 }
-function startMarch() {
-  if (!mapPin || !canMarch()) return;
-  const camp = campAtPin(), goal = { ...mapPin, camp }, path = marchPath(goal);
+function startMarch(camp) {
+  if (!canMarch()) return;
+  const path = marchPath(camp);
   if (!path) { showNotice("There is no way there on foot."); return; }
   clearInput();
   boat.walk = fallingBack = null;
+  if (scout.camp) stopScouting();
   if (combat.order !== "follow") setSquadOrder("follow");
-  march = { goal, path, pace: MARCH_PACE, movedAt: villageTime, x: king.x, y: king.y };
-  showNotice(`Walking to ${camp ? `the ${camp.name}` : "your pin"}. ${TOUCH ? "Drag" : "Move"} to stop.`);
+  combat.skirmish = null;
+  march = { camp, path, pace: MARCH_PACE, movedAt: villageTime, tries: 0, x: king.x, y: king.y };
+  showNotice(`Walking to the ${camp.name}. ${TOUCH ? "Drag" : "Move"} to stop.`);
 }
 function followMarch(dt) {
-  const { goal, path } = march, foe = combat.skirmish ?? combat.enemies.find(enemy => enemy.target && enemy.hp > 0 && Math.hypot(enemy.x - king.x, enemy.y - king.y) < AUTO_FIGHT_WARRIOR_RANGE);
-  // Against wild animals the squad would beat, the King waits and then walks on. Anything else is for the player to judge.
-  if (foe && !foe.site.settlement && !isDangerous(foe) && workers.some(isWarrior)) { king.step = 0; march.movedAt = villageTime; return; }
-  const there = goal.camp && !goal.camp.cleared && kingToCamp(goal.camp) < MARCH_STOPS;
-  if (!path.length || there || foe) {
-    king.step = 0;
-    march = null;
-    if (there || !foe && Math.hypot(goal.x - king.x, goal.y - king.y) < PIN_REACHED) mapPin = null;
-    return;
-  }
+  const { camp, path } = march;
+  if (camp.cleared || !path.length || kingToCamp(camp) < MARCH_STOPS) { king.step = 0; march = null; return; }
   walkAlong(march, dt);
-  if (Math.hypot(king.x - march.x, king.y - march.y) > 10) Object.assign(march, { x: king.x, y: king.y, movedAt: villageTime });
+  if (Math.hypot(king.x - march.x, king.y - march.y) > 10) Object.assign(march, { x: king.x, y: king.y, movedAt: villageTime, tries: 0 });
   else if (villageTime - march.movedAt > MARCH_STUCK) {
     // Something new stands in the way.
-    march.path = marchPath(goal) ?? [];
+    march.path = marchPath(camp) ?? march.path;
     march.movedAt = villageTime;
+    if (++march.tries > MARCH_TRIES) march = null;
   }
 }
 const lostFight = () => settlements.find(camp => camp.halved && !camp.cleared && alarmed(camp));
@@ -8825,7 +8817,7 @@ function update(dt) {
   updateCombat(dt);
   updateLosses();
   updatePrey(dt);
-  if (!scout.camp) updateHunt(dt);
+  if (!scout.camp && !march) updateHunt(dt);
   updateEvents(dt);
   updateFinds();
   updatePickups();
@@ -13399,10 +13391,18 @@ function openMap() {
 function drawFullMap() {
   const density = Math.min(window.devicePixelRatio || 1, 2);
   drawMap(fullMap, WORLD.left, WORLD.top, fullMap.width / WORLD.width, density * 1.3, density * 1.15);
-  const camp = campAtPin();
-  document.querySelector("#map-pin").textContent = travelling ? "Tap a place to go there with your squad." : mapPin ? "Tap your pin to remove it." : NEW_FIGHTS && seenCamps().length ? "Tap a camp or any place to go there." : "Tap the map to pin a place.";
-  mapWalk.hidden = travelling || !mapPin || !canMarch();
-  mapWalk.textContent = `Walk to ${camp ? `the ${camp.name}` : "your pin"}`;
+  document.querySelector("#map-pin").textContent = travelling ? "Tap a place to go there with your squad." : mapPin ? "Tap your pin to remove it." : "Tap the map to pin a place.";
+  mapWalk.hidden = travelling || !canMarch() || !campsToRetry().length;
+  if (mapWalk.hidden) return drawMapNotes(density);
+  mapWalk.replaceChildren(...campsToRetry().map(camp => {
+    const button = document.createElement("button");
+    button.type = "button"; button.className = "button go"; button.textContent = `Walk to the ${CAMP_CHOICES.find(choice => choice.camp === camp)?.name ?? camp.name}`;
+    button.addEventListener("click", () => { mapDialog.close(); startMarch(camp); });
+    return button;
+  }));
+  drawMapNotes(density);
+}
+function drawMapNotes(density) {
   mapKey.hidden = travelling;
   if (travelling) drawTravelSpots(density);
   else showMapKey(density);
@@ -13417,14 +13417,11 @@ fullMap.addEventListener("click", event => {
     return;
   }
   const onPin = mapPin && Math.abs(x - mapPin.x) * scale < 16 && (y - mapPin.y) * scale < 10 && (y - mapPin.y) * scale > -30;
-  // A tap on a camp's mark means that camp.
-  const camp = NEW_FIGHTS && nearestOf(seenOrStronghold(), { x, y }), onCamp = camp && Math.hypot(camp.x - x, camp.y - y) * scale < 18;
-  mapPin = onPin ? null : onCamp ? { x: camp.x, y: camp.y } : { x: clamp(Math.round(x), WORLD.left, WORLD.right), y: clamp(Math.round(y), WORLD.top, WORLD.bottom) };
+  mapPin = onPin ? null : { x: clamp(Math.round(x), WORLD.left, WORLD.right), y: clamp(Math.round(y), WORLD.top, WORLD.bottom) };
   needsDraw = true;
   drawFullMap();
 });
 const mapWalk = document.querySelector("#map-walk");
-mapWalk.addEventListener("click", () => { mapDialog.close(); startMarch(); });
 mapDialog.addEventListener("close", () => { travelling = false; needsDraw = true; });
 document.querySelector("#open-map").addEventListener("click", () => openMap());
 let lastMapDraw = -Infinity;
