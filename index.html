@@ -6,10 +6,10 @@
   <meta name="theme-color" content="#432a1c">
   <link rel="icon" href="data:,">
   <title>Root and Crown</title>
-  <link rel="stylesheet" href="style.css?v=37572a33">
+  <link rel="stylesheet" href="style.css?v=7cf2403d">
   <script src="battle.js?v=1cc4b092" defer></script>
   <script src="fights.js?v=15271696" defer></script>
-  <script src="game.js?v=8374afe1" defer></script>
+  <script src="game.js?v=022291c8" defer></script>
 </head>
 <body>
   <main class="game" aria-label="Root and Crown">
@@ -108,6 +108,7 @@
         </ul></section>
         <section class="help-section"><h3>Fighting</h3><ul>
           <li><span class="icon army" aria-hidden="true"></span><span><span class="touch-help"><strong>Walk up to an enemy</strong> and your warriors attack.</span><span class="keyboard-help"><strong>Click an enemy</strong> close by to attack.</span></span></li>
+          <li class="new-village"><span class="icon army" aria-hidden="true"></span><span>Near a camp, <strong>Scout</strong> shows all of it while your warriors wait. Walk toward it to fight.</span></li>
           <li><span class="icon danger" aria-hidden="true"></span><span><strong>Danger:</strong> you would probably lose. Train or upgrade first.</span></li>
           <li><span class="icon upgrade" aria-hidden="true"></span><span>Under <strong>Train</strong>, tap once for each warrior. It costs <span id="help-train-cost">25 food</span> and one villager. Turn on <strong>Auto</strong> and the village trains by itself, in your mix, until half of it are warriors, with at least eight people left at work. Use − and + below to balance your squad.</span></li>
           <li><span class="icon fox" aria-hidden="true"></span><span id="help-fallen">A new villager takes a <strong>fallen warrior's</strong> place after about a minute. Train them again, or let <strong>Auto</strong> do it.</span></li>
@@ -160,6 +161,7 @@
         <button id="trade-action" class="button" type="button" aria-keyshortcuts="P" hidden>Trade <kbd>P</kbd></button>
         <button id="resource-order" class="button" type="button" aria-keyshortcuts="F" hidden>Chop tree</button>
         <button id="claim-camp" class="button" type="button" aria-keyshortcuts="N" hidden></button>
+        <button id="scout-action" class="button" type="button" aria-keyshortcuts="L" aria-pressed="false" hidden><span>Scout</span> <kbd>L</kbd></button>
         <button id="travel-action" class="button" type="button" aria-keyshortcuts="R" hidden>Travel <kbd>R</kbd></button>
         <button id="barracks-action" class="button" type="button" aria-keyshortcuts="E" hidden>Train warriors <kbd>E</kbd></button>
       </div>
@@ -342,6 +344,7 @@
     <div class="sheet-header"><h2 id="map-title">Map</h2><form method="dialog"><button class="close-button" type="submit" aria-label="Close map">×</button></form></div>
     <canvas id="full-map" role="img" aria-label="The land your King has explored, with north at the top"></canvas>
     <p id="map-pin"></p>
+    <button id="map-walk" class="button go" type="button" hidden></button>
     <div id="travel-list" aria-label="Places to travel to" hidden></div>
     <p id="map-goal" hidden><span class="icon goal" aria-hidden="true"></span><strong></strong></p>
     <ul id="map-key" aria-label="What the marks mean"></ul>
