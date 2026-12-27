@@ -69,6 +69,39 @@ const Battle = (() => {
     for (const unit of squad) Object.assign(unit, placeInLine(battle, unit, squad));
     return battle;
   }
+  // On open land the King walks between camps with a squad that lasts. One camp at a time has its fighters standing.
+  const createLand = (field, king, seed = 1) => {
+    const battle = create({}, "rats", seed, field);
+    battle.units = []; battle.camp = null; battle.open = true;
+    Object.assign(battle.king, king); Object.assign(battle.line, { x: king.x, y: king.y + 45 });
+    return battle;
+  };
+  function muster(battle, camp, spot) {
+    dismiss(battle);
+    battle.camp = camp; battle.wall = { x: spot.x, y: spot.y, angle: Math.PI / 2 };
+    for (const [type, count] of Object.entries(camp.foes)) for (let i = 0; i < count; i++) add(battle, "camp", type, FOES[type], i, count);
+  }
+  function dismiss(battle) {
+    battle.units = battle.units.filter(unit => unit.side === "squad");
+    calmDown(battle);
+    battle.camp = null;
+  }
+  const recruit = (battle, type, spot) => Object.assign(add(battle, "squad", type, TROOPS[type]), { x: spot.x, y: spot.y });
+  // Another weapon for a fighter who already walks with the King. Wounds stay in proportion.
+  function rearm(unit, type) {
+    const share = unit.hp / unit.maxHp, stats = TROOPS[type];
+    Object.assign(unit, { type, stats, assignment: type, maxHp: stats.health, hp: stats.health * share, act: null, target: null, ride: null, galloping: false });
+  }
+  // The King got away, or there is nobody left to fight. The camp's fighters walk back and are fresh for the next try.
+  function calmDown(battle) {
+    battle.engaged = false; battle.metAt = 0; battle.order = "follow";
+    battle.wall = { ...battle.wall, angle: Math.PI / 2 };
+    for (const unit of battle.units) {
+      Object.assign(unit, { target: null, ride: null, windup: null, dash: null });
+      if (unit.side === "camp") unit.chargeAt = .4 + unit.index * .38;
+    }
+  }
+  const GOT_AWAY = 620;
   function add(battle, side, type, stats, index = 0, count = 1) {
     const unit = { side, type, stats, kind: stats.kind ?? "fox", role: stats.role, x: 0, y: 0, radius: RADIUS, facing: side === "squad" ? 1 : -1, step: 0,
       hp: stats.health, maxHp: stats.health, attackAt: battle.random() * .4, hurtUntil: 0, look: side === "squad" ? -Math.PI / 2 : Math.PI / 2, index };
@@ -81,6 +114,7 @@ const Battle = (() => {
       unit.y = battle.wall.y - back;
       unit.chargeAt = .4 + index * .38;
     }
+    unit.post = { x: unit.x, y: unit.y };
     battle.units.push(unit);
     battle.tally[type].sent++;
     return unit;
@@ -260,7 +294,13 @@ const Battle = (() => {
   }
 
   function commandCamp(battle, foes, squad, dt) {
-    if (!battle.engaged || !squad.length) return;
+    if (!battle.engaged || !squad.length) {
+      if (battle.open) for (const foe of foes) {
+        foe.hp = Math.min(foe.maxHp, foe.hp + foe.maxHp * .25 * dt);
+        if (between(foe, foe.post) > 8) goTo(foe, foe.post); else foe.look = Math.PI / 2;
+      }
+      return;
+    }
     const { wall, camp } = battle, front = nearest(squad, wall), since = battle.time - battle.startedAt;
     if (camp.advance) {
       if (between(wall, front) > 70) wall.angle += Math.max(-.5 * dt, Math.min(.5 * dt, turnTo(wall.angle, angleTo(wall, front))));
@@ -292,7 +332,7 @@ const Battle = (() => {
       foe.step += dt * 24;
       foe.look = Math.atan2(dash.y, dash.x);
       const spear = squad.find(unit => unit.type === "spearman" && battle.time >= (unit.braceAt ?? 0) && between(unit, foe) < unit.stats.brace.reach);
-      const halt = seconds => { foe.dash = null; foe.tiredUntil = battle.time + seconds; foe.chargeAt = battle.time + charge.every; foe.vx = foe.vy = 0; };
+      const halt = seconds => { foe.dash = null; foe.tiredUntil = battle.time + seconds; foe.restUntil = battle.time + charge.every; foe.vx = foe.vy = 0; };
       if (spear) {
         const { brace } = spear.stats;
         spear.braceAt = battle.time + brace.every;
@@ -326,7 +366,7 @@ const Battle = (() => {
       return;
     }
     const target = pick(battle, foe, squad, unit => between(unit, foe) + unit.crowd * 28), away = between(foe, target);
-    if (since >= foe.chargeAt && battle.time >= foe.chargeAt && away > 90 && away < charge.from) {
+    if (since >= foe.chargeAt && battle.time >= (foe.restUntil ?? 0) && away > 90 && away < charge.from) {
       const inRange = squad.filter(unit => between(unit, foe) < charge.from + 90);
       foe.windup = { started: battle.time, ends: battle.time + charge.ready, target: inRange[Math.floor(battle.random() * inRange.length)] };
       return;
@@ -413,6 +453,13 @@ const Battle = (() => {
     fly(battle, dt);
     battle.units = battle.units.filter(alive);
     move(battle, battle.units, dt);
+    if (battle.open) {
+      const foesLeft = battle.units.filter(unit => unit.side === "camp"), ours = battle.units.length > foesLeft.length;
+      if (foes.length && !foesLeft.length) { calmDown(battle); battle.events.push({ kind: "won" }); }
+      else if (squad.length && !ours) { calmDown(battle); battle.events.push({ kind: "lost" }); }
+      else if (battle.engaged && foesLeft.every(foe => between(foe, battle.king) > GOT_AWAY)) { calmDown(battle); battle.events.push({ kind: "away" }); }
+      return;
+    }
     const left = side => battle.units.some(unit => unit.side === side);
     if (!left("camp")) battle.result = "won"; else if (!left("squad")) battle.result = "lost";
   }
@@ -427,6 +474,6 @@ const Battle = (() => {
     return { result: battle.result ?? "timeout", left: battle.units.filter(unit => unit.side === "squad").length, foes: battle.units.filter(unit => unit.side === "camp").length,
       seconds: battle.time - (battle.startedAt ?? 0), tally: battle.tally };
   }
-  return { STEP, SWING, TROOPS, FOES, CAMPS, JOBS, create, step, simulate };
+  return { STEP, SWING, TROOPS, FOES, CAMPS, JOBS, create, createLand, muster, dismiss, recruit, rearm, step, simulate };
 })();
 if (typeof module !== "undefined") module.exports = Battle;

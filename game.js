@@ -9646,7 +9646,7 @@ function drawAnimal(paint, animal) {
   const owl = animal.kind === "owl";
   const wolf = animal.kind === "wolf";
   const royal = stag || owl || wolf;
-  // In the practice fights everyone on a side wears that side's color, whatever they carry.
+  // In the practice fights each troop has a color, and all enemies share one.
   const { team } = animal;
   const tunic = team ? team.cloth : settler ? settler.tunic : animal.kind === "otter" ? traderLook.tunic : stag ? "#c84f3b" : owl ? "#795895" : wolf ? "#48759c" : animal.assignment === "archer" ? "#638f46" : animal.assignment === "spearman" ? "#4d86a8" : animal.assignment === "cavalry" ? "#a9527c" : "#e3b83e";
 
