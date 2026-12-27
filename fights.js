@@ -52,7 +52,7 @@ const Fights = (() => {
     ctx.restore();
   }
   function drawRider(paint, unit) {
-    const { pose, gallop = 0, step } = unit, phase = step * .28;
+    const { pose, gallop = 0, step } = unit, phase = step * .28, gear = unit.gear ?? upgrades.cavalry;
     // The boar bounds: front up, then back up, with all four feet off the ground in between.
     const bound = Math.max(0, Math.sin(phase * 2)) * 7 * gallop, rock = Math.sin(phase * 2 + .8) * .12 * gallop;
     paint.save();
@@ -60,7 +60,7 @@ const Fights = (() => {
     paint.rotate((rock - (pose ? pose.hit * .06 : 0)) * unit.facing);
     paint.save();
     paint.scale(.66, .66);
-    drawBoar(paint, { facing: unit.facing, step: gallop > .3 ? phase * 2 : step * 1.1, gallops: gallop > .3, coat: "#8d6a4e", mane: "#54402f", biteUntil: 0, hurtUntil: 0 });
+    drawBoar(paint, { facing: unit.facing, step: gallop > .3 ? phase * 2 : step * 1.1, gallops: gallop > .3, coat: "#8d6a4e", mane: "#54402f", biteUntil: 0, hurtUntil: 0, barding: gear?.armor.tool ?? 0 });
     paint.restore();
     const hit = pose?.hit ?? 0, pull = pose?.pull ?? 0;
     paint.translate((-3 + hit * 5 - pull * 3 + gallop * 3) * unit.facing, -25 - bound * .25);
@@ -73,9 +73,7 @@ const Fights = (() => {
     paint.translate(11, -15);
     paint.rotate(-1.05 * (1 - low) + (pose ? pose.tilt * .8 * pose.ready : (unit.aimTilt ?? 0) * .8 * gallop));
     paint.translate(along, 0);
-    smoothLine(paint, ink, 5.4, "M-20 0 L31 0");
-    smoothLine(paint, "#b98352", 2.4, "M-20 0 L31 0");
-    smoothOutlined(paint, "#dfe6e8", "M29 -4.4 L43 0 L29 4.4 Z", 1.6);
+    drawLance(paint, gear?.weapon.tool ?? 0);
     paint.translate(-along * .5, 0);
     ellipse(paint, 0, 0, 4.4, 4.2, ink); ellipse(paint, 0, 0, 2.7, 2.5, "#e9843f");
     paint.restore();
