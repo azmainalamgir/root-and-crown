@@ -827,11 +827,20 @@ const foeFaces = new Map();
 function drawFoeFace(canvas, type, kind) {
   const size = canvas.width = canvas.height = 132, key = type + kind;
   if (!foeFaces.has(key)) {
-    const face = document.createElement("canvas"), paint = face.getContext("2d");
-    face.width = face.height = size;
-    paint.translate(size * .46, size * .88); paint.scale(kind === "badger" ? 1.4 : 1.65, kind === "badger" ? 1.4 : 1.65);
+    const drawn = document.createElement("canvas"), paint = drawn.getContext("2d", { willReadFrequently: true }), wide = size * 2;
+    drawn.width = drawn.height = wide;
+    paint.translate(wide / 2, wide * .75); paint.scale(kind === "badger" ? 1.4 : 1.65, kind === "badger" ? 1.4 : 1.65);
     if (type === "chieftain") paint.scale(.76, .76);
     drawSettler(paint, { ...(type === "chieftain" ? { kind, role: "chieftain" } : foeLook(type)), level: 2, step: 0, facing: 1, hp: 1, maxHp: 1, team: Fights.COLORS.camp });
+    // Axes and tails reach far to the sides, so the picture is centered and, where it must be, made smaller to show whole.
+    const { data } = paint.getImageData(0, 0, wide, wide);
+    let left = wide, right = 0, top = wide, bottom = 0;
+    for (let y = 0; y < wide; y++) for (let x = 0; x < wide; x++) if (data[(y * wide + x) * 4 + 3]) {
+      left = Math.min(left, x); right = Math.max(right, x + 1); top = Math.min(top, y); bottom = Math.max(bottom, y + 1);
+    }
+    const face = document.createElement("canvas"), width = right - left, height = bottom - top, scale = Math.min(1, (size - 4) / width, (size - 4) / height);
+    face.width = face.height = size;
+    face.getContext("2d").drawImage(drawn, left, top, width, height, (size - width * scale) / 2, size - 2 - height * scale, width * scale, height * scale);
     foeFaces.set(key, face);
   }
   canvas.getContext("2d").drawImage(foeFaces.get(key), 0, 0);
@@ -1288,7 +1297,7 @@ const COUNTRIES = PLUS ? {
   // The player's own land, around home and every camp won.
   ...(NEW_FIGHTS && { own: { ground: [160, 216, 94], shade: "#6c9f43", leaves: [undefined] } }),
 };
-const holderOf = camp => NEW_FIGHTS && camp.cleared ? "own" : camp.kind;
+const holderOf = camp => NEW_FIGHTS && camp.cleared && !(paintingBefore && landTurn.camps.includes(camp)) ? "own" : camp.kind;
 const COUNTRY_CORE = 1050, COUNTRY_EDGE = 1950, HOME_CORE = 1000, HOME_EDGE = 1700; // px from a camp, and from the town hall
 // How strongly each kind's colors show at a spot, from 0 to 1. The border wanders, as the kinds of land do.
 function countryShares(x, y) {
@@ -4054,6 +4063,7 @@ function refreshSquadSplit() {
   const counts = Object.fromEntries(WARRIOR_JOBS.map(job => [job, countOf(job)])), split = document.querySelector("#squad-split");
   for (const job of WARRIOR_JOBS) spare[job] = inFight() ? 0 : Math.min(spare[job], counts[job]); // some may have fallen
   const free = spareCount();
+  if (NEW_FIGHTS) split.querySelector("strong").textContent = armySize() > ARMY_MOST ? `Your army: ${armySize()}, full at ${ARMY_MOST}` : `Your army: ${armySize()} of ${ARMY_MOST}`;
   document.querySelector("#squad-free").textContent = inFight() ? "Not during a fight" : free ? `${free} to place` : "Switching is free";
   for (const [job, count] of [...Object.entries(counts), ["free", free]]) {
     const part = split.querySelector(`[data-split="${job}"]`), shown = count - (spare[job] ?? 0);
@@ -4353,7 +4363,7 @@ const leftForOrders = name => Math.floor(resources[name]) - (name === "food" ? o
 const armyFull = () => NEW_FIGHTS && armySize() >= ARMY_MOST;
 const canOrder = () => !armyFull() && trainingLine().length + trainingOrders.length < LINE_MOST && !shortFor(leftForOrders);
 function trainingOutlook() {
-  if (armyFull()) return { brief: "Army full", need: "villager" };
+  if (armyFull()) return { brief: `Full (${ARMY_MOST})`, need: "villager" };
   const { brief, need } = armyStatus(), orders = trainingOrders.length;
   if (TRAIN_COST[need]) return { brief, need };
   const short = shortFor(leftForOrders);
@@ -5827,15 +5837,21 @@ function freeTroops(camp) {
   updateResourceHud();
   return `${count} ${JOB_NAMES[job][1]} join you.`;
 }
-// The ground around a camp that was won takes the player's color, and so do its trees.
-const LAND_FADE = 3;
-function repaintLand(camps, seconds = LAND_FADE) {
+// The ground around a camp that was won slowly takes the player's color. Its trees follow one by one, the nearest first.
+const LAND_FADE = 14, LAND_FADE_WAIT = 1, TREE_FADE = 3;
+function repaintLand(camps, gradual = true) {
   if (!NEW_FIGHTS || !camps.length) return;
+  const reach = COUNTRY_EDGE + 350;
   for (const item of scenery) {
-    if (COUNTRY_ART.has(item.kind) && camps.some(camp => Math.hypot(item.x - camp.x, item.y - camp.y) < COUNTRY_EDGE + 350)) Object.assign(item, getScenerySprite(item));
+    if (!COUNTRY_ART.has(item.kind)) continue;
+    const away = Math.min(...camps.map(camp => Math.hypot(item.x - camp.x, item.y - camp.y)));
+    if (away >= reach) continue;
+    const before = item.sprite;
+    Object.assign(item, getScenerySprite(item));
+    if (gradual && item.sprite !== before) item.turning = { before, from: villageTime + LAND_FADE_WAIT + (LAND_FADE - TREE_FADE) * away / reach };
   }
   terrainVersion++;
-  repaintGround(seconds);
+  if (gradual) turnGround(camps); else repaintGround();
 }
 function settlerDefeated(enemy) {
   const camp = enemy.site.settlement;
@@ -9253,36 +9269,59 @@ function groundPiece(column, row) {
 // Paints the ground anew after a change to it. The old picture fades over the new one, so that a clearing doesn't pop up.
 const GROUND_FADE = 1.5;
 let oldGround = null;
-function repaintGround(seconds = GROUND_FADE) {
-  oldGround = { pieces: new Map(groundPieces), until: villageTime + seconds, seconds };
+function repaintGround() {
+  oldGround = { pieces: new Map(groundPieces), before: new Map(landTurn?.pieces), until: villageTime + GROUND_FADE };
+  groundPieces.clear();
+  landTurn?.pieces.clear();
+  needsDraw = true;
+}
+// While land that was won changes color, `pieces` show the ground as it was, and fade over the ground as it will be.
+let landTurn = null, paintingBefore = false;
+function turnGround(camps) {
+  landTurn = { camps, pieces: new Map(groundPieces), from: villageTime + LAND_FADE_WAIT };
+  if (oldGround) Object.assign(oldGround, { before: oldGround.pieces, pieces: new Map() }); // a fire was just lit there
   groundPieces.clear();
   needsDraw = true;
+}
+function groundPieceBefore(column, row) {
+  const { pieces } = landTurn, key = row * 65536 + column;
+  if (!pieces.has(key)) {
+    paintingBefore = true;
+    pieces.set(key, paintGroundPiece(column, row));
+    paintingBefore = false;
+  }
+  return pieces.get(key);
 }
 
 const pieceRange = (low, high) => [Math.floor(low / PIECE), Math.floor(high / PIECE)];
 function drawGround() {
   const [left, right] = pieceRange(camera.x, camera.x + camera.width);
   const [top, bottom] = pieceRange(camera.y, camera.y + camera.height);
+  const turned = landTurn ? smoothStep(clamp((villageTime - landTurn.from) / LAND_FADE, 0, 1)) : 1, before = 1 - turned;
+  if (!before) landTurn = null;
+  const fade = oldGround ? clamp((oldGround.until - villageTime) / GROUND_FADE, 0, 1) : 0;
+  if (!fade) oldGround = null;
+  if (before || fade) needsDraw = true;
   for (let row = top; row <= bottom; row++) {
     for (let column = left; column <= right; column++) {
-      ctx.drawImage(groundPiece(column, row), column * PIECE - PIECE_RIM, row * PIECE - PIECE_RIM);
+      const show = (piece, alpha) => {
+        if (!piece || !alpha) return;
+        ctx.globalAlpha = alpha;
+        ctx.drawImage(piece, column * PIECE - PIECE_RIM, row * PIECE - PIECE_RIM);
+      };
+      if (turned) show(groundPiece(column, row), 1);
+      if (before) show(groundPieceBefore(column, row), before);
+      if (!fade) continue;
+      const key = row * 65536 + column, old = oldGround.pieces.get(key), oldBefore = oldGround.before.get(key);
+      const over = !oldBefore ? 0 : old ? fade * before : fade; // the share of the last layer, which covers a part of the one below
+      show(old, over < 1 ? (fade - over) / (1 - over) : 0);
+      show(oldBefore, over);
     }
   }
-  const fade = oldGround ? clamp((oldGround.until - villageTime) / oldGround.seconds, 0, 1) : 0;
-  if (fade) {
-    ctx.globalAlpha = fade;
-    for (let row = top; row <= bottom; row++) {
-      for (let column = left; column <= right; column++) {
-        const piece = oldGround.pieces.get(row * 65536 + column);
-        if (piece) ctx.drawImage(piece, column * PIECE - PIECE_RIM, row * PIECE - PIECE_RIM);
-      }
-    }
-    ctx.globalAlpha = 1;
-    needsDraw = true;
-  } else oldGround = null;
+  ctx.globalAlpha = 1;
   const spare = 12;
   const keep = (right - left + 1) * (bottom - top + 1) + spare;
-  while (groundPieces.size > keep) groundPieces.delete(groundPieces.keys().next().value);
+  for (const pieces of [groundPieces, landTurn?.pieces]) while (pieces?.size > keep) pieces.delete(pieces.keys().next().value);
 }
 
 // Paint one piece just outside the view, so that walking never has to wait for several at once.
@@ -9292,6 +9331,7 @@ function prepareGround() {
   const [top, bottom] = pieceRange(camera.y - margin, camera.y + camera.height + margin);
   for (let row = top; row <= bottom; row++) {
     for (let column = left; column <= right; column++) {
+      if (landTurn && !landTurn.pieces.has(row * 65536 + column)) { groundPieceBefore(column, row); return; }
       if (!groundPieces.has(row * 65536 + column)) { groundPiece(column, row); return; }
     }
   }
@@ -11355,6 +11395,12 @@ function draw(now = 0) {
       if (tipped) ctx.globalAlpha *= tipGlow();
       if (highlighted) drawResourceHighlight(ctx, item.kind, item.x + jitter, item.y, size);
       ctx.globalAlpha = solidity;
+      const turned = item.turning && !item.broken && !source.skin ? clamp((villageTime - item.turning.from) / TREE_FADE, 0, 1) : 1;
+      if (turned < 1) {
+        ctx.drawImage(item.turning.before, item.x + jitter - item.originX * size, item.y - item.originY * size, item.artWidth * size, item.artHeight * size);
+        ctx.globalAlpha *= turned;
+        needsDraw = true;
+      } else delete item.turning;
       ctx.drawImage(item.broken ? getBrokenSprite(item) : source.skin ? getScenerySprite({ kind: source.skin, x: item.x, y: item.y }).sprite : item.sprite, item.x + jitter - item.originX * size, item.y - item.originY * size,
         item.artWidth * size, item.artHeight * size);
       ctx.globalAlpha = 1;
@@ -13416,7 +13462,7 @@ function restoreVillage(save) {
     // Villages saved before camps had to be found: one whose defenders have been seen counts as found.
     if (saved && saved.spotted === undefined) camp.spotted = enemySites.some(site => site.settlement === camp && save.enemies[siteName(site)]?.discovered);
   }
-  repaintLand(settlements.filter(camp => camp.cleared), .01);
+  repaintLand(settlements.filter(camp => camp.cleared), false);
   growCamps();
   // A village that won before there was a victory screen sees it now.
   victory.seen = save.victorySeen ?? false;
