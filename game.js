@@ -162,7 +162,7 @@ const openingGoal = document.querySelector("#opening-goal");
 const openingProgress = {
   assignedWood: false, woodPile: false, deliveredWood: false, farm: false, cottage: false,
   secondFarmer: false, mill: false, quarry: false, barracks: false, twoWarriors: false, boar: false, healed: false,
-  wildcat: false, newWeapon: false, bear: false, ratCamp: false, gaveJob: false, spearman: false,
+  wildcat: false, strayRats: false, strayRaccoons: false, newWeapon: false, bear: false, ratCamp: false, gaveJob: false, spearman: false,
   // Not goals: whether the player has ever ordered one by hand. Until then a tree and a rock say that they can be tapped.
   tappedTree: false, tappedRock: false, tappedBush: false,
   // The player may leave the hidden places be.
@@ -294,7 +294,7 @@ function armyBlocker(size, kind = null) {
   const have = job => countOf(job) + inLine(job), kinds = kind ? [kind] : WARRIOR_JOBS;
   // Swordsmen and archers in turn, so that a new squad has both.
   if (kinds.reduce((sum, job) => sum + have(job), 0) < size)
-    return { text: kind ? "Tap Train beside them." : `Train ${size} warriors.`, ...openTrain(kind ?? (have(SECOND_JOB) < have("swordsman") ? SECOND_JOB : "swordsman")) };
+    return { text: kind ? NEW_FIGHTS ? `Tap the ${JOB_NAMES[kind][0]} under Train.` : "Tap Train beside them." : `Train ${size} warriors.`, ...openTrain(kind ?? (have(SECOND_JOB) < have("swordsman") ? SECOND_JOB : "swordsman")) };
   const { text, need } = armyStatus(), line = text + ".";
   if (need === "room" && !constructionSites.some(site => site.kind === "cottage" && site.progress < 1)) return { ...buildingBlocker("Cottage", "cottage", Infinity), text: line };
   return TRAIN_COST[need] ? { text: line, path: { short: [need] } } : { text: line };
@@ -474,6 +474,10 @@ function growGoal(stage) {
   const { name, people } = GROWTH[stage], count = resources.population < people ? ` (${resources.population} / ${people})` : "";
   return { done: town.stage > stage, title: `Grow into a ${name}${count}`, blocker: () => nextStage() ? growBlocker() : null };
 }
+// With the new fights the village grows as soon as the player says so, once it holds enough land. That goal comes before any other.
+const growStep = ({ name, news }, stage) => ({ grows: true, done: town.stage > stage, title: `Grow into a ${name}`, hint: news,
+  blocker: () => ({ text: "Your land is large enough.", label: "Grow", act: growHall, urgent: true }) });
+const FIRST_GOAL_AT = 4; // seconds to look around first
 function refreshOpeningGuide() {
   const done = openingProgress;
   if (done.farm && workers.filter(fox => fox.assignment === "food").length >= 2) done.secondFarmer = true;
@@ -482,9 +486,13 @@ function refreshOpeningGuide() {
   // `passes` marks goals that show the player has moved on: reaching one drops every goal before it. `basic` ones are the
   // tutorial, and are left out without it.
   const steps = [
-    NEW_FIGHTS ? { basic: true, done: done.gaveJob, title: "Send a villager to work", blocker: () => ({ text: "Tap a tree or a berry bush." }),
-      hint: "The nearest free villager goes there, and stays in that job." }
-    : { basic: true, done: done.gaveJob, title: "Give a villager a job", blocker: jobBlocker, hint: "They find work, but your word comes first." },
+    ...(NEW_FIGHTS ? GROWTH.map(growStep) : []),
+    ...(NEW_FIGHTS ? [
+      { basic: true, done: done.tappedTree || done.cottage, title: "Send a villager to chop wood", blocker: () => ({ text: "Tap a tree." }),
+        hint: "The nearest free villager goes there, and keeps that job." },
+      { basic: true, done: done.tappedBush || done.cottage, title: "Send one to pick berries", blocker: () => ({ text: "Tap a berry bush." }),
+        hint: "Later villagers find work by themselves." },
+    ] : [{ basic: true, done: done.gaveJob, title: "Give a villager a job", blocker: jobBlocker, hint: "They find work, but your word comes first." }]),
     { basic: true, done: done.secondFarmer, title: done.farm ? "Staff the second farm" : "Build a second farm", blocker: farmBlocker,
       hint: "Each farm needs one villager." },
     { basic: true, done: done.cottage, title: "Build a cottage", blocker: () => buildingBlocker("Cottage", "cottage"),
@@ -494,18 +502,31 @@ function refreshOpeningGuide() {
     ...(ROOMY && !NEW_FIGHTS ? [{ ...growGoal(0), passes: true, hint: "Opens the barracks and the quarry. Cottages and rescued villagers add people." }] : []),
     { basic: true, done: done.barracks, passes: true, title: "Build a barracks", blocker: () => buildingBlocker("Barracks", "barracks"),
       hint: "It turns villagers into warriors." },
-    { basic: true, done: done.twoWarriors, passes: true, title: `Train 2 warriors (${fighters} / 2)`, blocker: () => armyBlocker(2),
-      hint: "They stay warriors for good." },
-    // A King who hunts one alone early on hasn't moved past the village's first steps.
-    { basic: true, done: done.boar, fights: true, waypoint: () => huntWaypoint("boar"), passes: !HUNTING || done.twoWarriors, title: "Defeat the boar", blocker: () => squadBlocker(2),
-      hint: TOUCH ? "Walk up to it. Your warriors attack by themselves." : "Walk up to it, then press Fight." },
-    { ...HEAL_GOAL, basic: true, done: done.healed },
-    { basic: true, done: done.wildcat, fights: true, waypoint: () => huntWaypoint("wildcat"), passes: true, title: "Defeat the wildcat", blocker: () => squadBlocker(2),
-      hint: "If it goes badly, tap Retreat." },
+    // Two small fights near home each teach one kind of warrior, in place of the animals that older villages hunt.
+    ...(NEW_FIGHTS ? [
+      { basic: true, done: done.strayRats || countOf("swordsman") >= 2, passes: true, title: `Train 2 swordsmen (${countOf("swordsman")} / 2)`, blocker: () => armyBlocker(2, "swordsman"),
+        hint: "Each swing hits several enemies." },
+      { basic: true, done: done.strayRats, fights: true, waypoint: () => strayBand("strayRats"), passes: true, title: "Beat the stray rats", blocker: () => squadBlocker(2),
+        hint: "Rats come in packs. Swordsmen hit several at once." },
+      { ...HEAL_GOAL, basic: true, done: done.healed },
+      { basic: true, done: done.strayRaccoons || countOf("spearman") >= 2, title: `Train 2 spearmen (${countOf("spearman")} / 2)`, blocker: () => armyBlocker(2, "spearman"),
+        hint: "Their long spears stop a charge." },
+      { basic: true, done: done.strayRaccoons, fights: true, waypoint: () => strayBand("strayRaccoons"), passes: true, title: "Beat the stray raccoons", blocker: () => squadBlocker(4),
+        hint: "Raccoons charge. Watch your spearmen stop them." },
+    ] : [
+      { basic: true, done: done.twoWarriors, passes: true, title: `Train 2 warriors (${fighters} / 2)`, blocker: () => armyBlocker(2),
+        hint: "They stay warriors for good." },
+      // A King who hunts one alone early on hasn't moved past the village's first steps.
+      { basic: true, done: done.boar, fights: true, waypoint: () => huntWaypoint("boar"), passes: !HUNTING || done.twoWarriors, title: "Defeat the boar", blocker: () => squadBlocker(2),
+        hint: TOUCH ? "Walk up to it. Your warriors attack by themselves." : "Walk up to it, then press Fight." },
+      { ...HEAL_GOAL, basic: true, done: done.healed },
+      { basic: true, done: done.wildcat, fights: true, waypoint: () => huntWaypoint("wildcat"), passes: true, title: "Defeat the wildcat", blocker: () => squadBlocker(2),
+        hint: "If it goes badly, tap Retreat." },
+    ]),
     { basic: true, done: done.newWeapon, title: "Make a better weapon", blocker: weaponBlocker,
       hint: "Buy three levels, then the next weapon." },
     { done: done.ratCamp, fights: true, camp: settlements[0], waypoint: () => settlements[0], passes: true, title: "Clear the rat camp", blocker: () => squadBlocker(4),
-      hint: NEW_FIGHTS ? "Bring 4 healthy warriors. Win it, and your camp becomes a Village." : "Bring 4 healthy warriors. Win iron." },
+      hint: NEW_FIGHTS ? "Bring 4 healthy warriors. Win it, and you can grow into a Village." : "Bring 4 healthy warriors. Win iron." },
     // From here on the player looks for the camps: a goal knows only roughly where its camp lies until the King has seen it.
     ...(PLUS ? campsInOrder() : [
       { ...quarryGoal(), changes: true, skips: "skippedQuarry", done: NEW_FIGHTS || done.quarry || done.skippedQuarry || !stoneGone && (Boolean(chosenCamp) || beatenChoices() > 1) },
@@ -518,11 +539,11 @@ function refreshOpeningGuide() {
       campChoiceGoal(mainCamps[4].cleared),
     ]),
   ].filter(step => tutorial || !step.basic);
-  const passed = steps.findLastIndex(step => step.done && step.passes);
-  // The game opens on the woods alone. In the tutorial, goals start once the first wood is home, or with the first step
-  // beyond it.
-  const started = !tutorial || done.deliveredWood || done.cottage || done.mill || passed >= 0;
-  const next = !started ? undefined : quarryFirst(done) ? steps.find(({ skips }) => skips === "skippedQuarry") : steps.find((step, index) => index > passed && !step.done);
+  const passed = steps.findLastIndex(step => step.done && step.passes), grows = canGrow() && steps.find(step => step.grows && !step.done);
+  // The game opens on the woods alone. In the tutorial, goals start after a moment. In older villages that is once the first
+  // wood is home, or with the first step beyond it.
+  const started = !tutorial || NEW_FIGHTS && villageTime >= FIRST_GOAL_AT || done.deliveredWood || done.cottage || done.mill || passed >= 0;
+  const next = grows ? grows : !started ? undefined : quarryFirst(done) ? steps.find(({ skips }) => skips === "skippedQuarry") : steps.find((step, index) => index > passed && !step.done && !step.grows);
   document.querySelector("#show-goals").hidden = !openingDismissed || started && !next;
   openingGuide.hidden = !ruler || openingDismissed || !next;
   refreshHealingGoal(tutorial && next?.fights);
@@ -530,7 +551,7 @@ function refreshOpeningGuide() {
   if (openingDismissed) { openingStep = step; goalRest = null; }
   if (openingStep && openingStep !== step && !goalRest) {
     const last = steps[openingStep - 1];
-    goalRest = { title: last.done && !last.choices && !last.camp && !done[last.skips ?? (last.changes && "skippedDock")] ? `Done: ${last.title}` : "", startedAt: villageTime, camp: Boolean(last.camp && last.done) };
+    goalRest = { title: last.done && !last.choices && !last.camp && !done[last.skips ?? (last.changes && "skippedDock")] ? `Done: ${last.title.replace(/ \(\d+ \/ \d+\)$/, "")}` : "", startedAt: villageTime, camp: Boolean(last.camp && last.done) };
   }
   // No rest while the menu that the next goal needs is already open.
   if (goalRest && next && shownMenu() && next.blocker?.()?.path?.menu === shownMenu()) goalRest = null;
@@ -764,17 +785,18 @@ let unlocked = null, unlockShownAt = null;
 function showUnlock(plan) { unlocked = plan; unlockShownAt = null; }
 function closeUnlock() { unlocked = unlockShownAt = null; unlockCard.hidden = true; }
 // Each kind of troop is explained once, when it can first be trained or has first been trained: what it does, whom it beats and whom it should avoid.
+// In the tutorial, swordsmen and spearmen have theirs after the small fight that shows it (`learned`).
 const TROOP_CARDS = {
-  swordsman: { title: "Swordsmen", text: "Tough, and each swing hits several. Best against rats. Careful with axes.", beats: "rat", fears: "axe" },
-  spearman: { title: "Spearmen", text: "Stop anyone who charges. Best against raccoons and big animals. Careful with rat packs.", beats: "charger", fears: "rat" },
+  swordsman: { title: "Swordsmen", text: "Tough, and each swing hits several. Best against rats. Careful with axes.", learned: ["Swordsmen beat rats", "Each swing hits several. Careful with axes."], beats: "rat", fears: "axe" },
+  spearman: { title: "Spearmen", text: "Stop anyone who charges. Best against raccoons and big animals. Careful with rat packs.", learned: ["Spearmen beat raccoons", "They stop a charge. Careful with rat packs."], beats: "charger", fears: "rat" },
   archer: { title: "Archers", text: "Shoot from afar. Best against badgers with axes. Shields stop their arrows.", beats: "axe", fears: "shield" },
   cavalry: { title: "Cavalry", text: "Ride around to slingers and archers. Careful with chargers.", beats: "bowman", fears: "charger" },
 };
 const troopCards = [];
-function introduce(job, won = false) {
+function introduce(job, won = false, fought = false) {
   if (explained.has("troop " + job)) return;
   explained.add("troop " + job);
-  const { title, text } = TROOP_CARDS[job];
+  const card = TROOP_CARDS[job], [title, text] = fought ? card.learned : [card.title, card.text];
   troopCards.push({ title: won ? `You can train ${JOB_NAMES[job][1]}!` : title, text, draw: canvas => drawTroopCard(canvas, job), open: () => openBarracks(), label: won ? "Open Train" : "Got it", ...(!won && { open() {} }) });
 }
 // The troop with the enemy it beats, under a green tick, and the one it should avoid, under a red cross.
@@ -1107,7 +1129,7 @@ const learned = NEW_FIGHTS ? { spearman: true, archer: false, cavalry: false } :
 const knows = job => learned[job] ?? true;
 const needsTown = (job, tool) => ROOMY && job !== "king" && tool === BRONZE && town.stage < 2;
 const toolLocked = (job, tool) => needsTown(job, tool) || job !== "king" && tool === STEEL && !hasPlan("steel");
-const lockReason = (job, tool) => needsTown(job, tool) ? NEW_FIGHTS ? `Hold ${GROWTH[1].camps} camps first` : "Grow into a Town first" : plans.steel.from;
+const lockReason = (job, tool) => needsTown(job, tool) ? NEW_FIGHTS ? canGrow() && town.stage === 1 ? "Grow into a Town first" : `Hold ${GROWTH[1].camps} camps first` : "Grow into a Town first" : plans.steel.from;
 const toolCost = (job, tool) => ({ king: emblemCosts, cavalry: riderToolCosts }[job] ?? upgradeToolCosts)[tool];
 const ladderPoints = ({ tool, level, perTool = UPGRADE_PER_TOOL }) => tool * perTool + level * UPGRADE_PER_LEVEL;
 // The first riders come with gear about as good as the spearmen's spears and the swordsmen's shields, so that they never start far behind.
@@ -1789,9 +1811,10 @@ const settlements = [
   ] : []),
 ].map(camp => ({ ...(NEW_FIGHTS ? remanned(settled(camp)) : camp), loot: withoutStone(camp.loot), cleared: false, foughtAt: -Infinity }));
 const landHeld = () => settlements.filter(camp => camp.cleared).length;
+const canGrow = () => NEW_FIGHTS && Boolean(nextStage()) && landHeld() >= nextStage().camps;
 function growthNeeds() {
   const { camps, name } = nextStage(), more = camps - landHeld();
-  return more > 0 ? `Win ${more}${landHeld() ? " more" : ""} ${more === 1 ? "camp" : "camps"} to grow into a ${name}.` : `Growing into a ${name}.`;
+  return more > 0 ? `Win ${more}${landHeld() ? " more" : ""} ${more === 1 ? "camp" : "camps"} to grow into a ${name}.` : `You can grow into a ${name} now.`;
 }
 const mainCamps = settlements.filter(camp => !camp.stop);
 const warCamps = settlements.filter(camp => camp.stop?.war), warCampsLeft = () => warCamps.filter(camp => !camp.cleared);
@@ -2880,7 +2903,7 @@ function tipKind() {
   if (!tipsFit()) return null;
   if (!tutorial) return null;
   if (!openingProgress.tappedTree) return "tree";
-  if (NEW_FIGHTS) return openingProgress.deliveredWood && !openingProgress.tappedBush ? "berries" : null;
+  if (NEW_FIGHTS) return !openingProgress.tappedBush ? "berries" : null;
   return !openingProgress.tappedRock && openingProgress.deliveredWood ? "rock" : null;
 }
 function updateHarvestTip() {
@@ -3861,7 +3884,7 @@ function updateWorkers(dt) {
       recruit.parking = campfireSpot(recruit);
       resources.population++;
       recruitment.splice(arriving, 1);
-      explainOnce("arrival", "A villager joined you!", NEW_FIGHTS ? "Villagers come to the town hall while homes have room. They help where supplies are lowest." : "They come by themselves while homes have room. Cottages add more.", "fox", { basic: true });
+      explainOnce("arrival", "A villager joined you!", NEW_FIGHTS ? "They come while homes have room, and work where supplies are lowest." : "They come by themselves while homes have room. Cottages add more.", "fox", { basic: true });
       updateResourceHud();
       floatEvent(recruit.x, recruit.y - 64, "New villager", "#fff5d7", NEWS_SECONDS);
       villageStatus.textContent = "New villager arrived";
@@ -4082,6 +4105,7 @@ function refreshSquadSplit() {
   const counts = Object.fromEntries(WARRIOR_JOBS.map(job => [job, countOf(job)])), split = document.querySelector("#squad-split");
   for (const job of WARRIOR_JOBS) spare[job] = inFight() ? 0 : Math.min(spare[job], counts[job]); // some may have fallen
   const free = spareCount();
+  split.style.setProperty("--found", WARRIOR_JOBS.filter(knows).length);
   if (NEW_FIGHTS) split.querySelector("strong").textContent = armySize() > armyMost() ? `Your army: ${armySize()}, full at ${armyMost()}` : `Your army: ${armySize()} of ${armyMost()}`;
   document.querySelector("#squad-free").textContent = inFight() ? "Not during a fight" : free ? `${free} to place` : "Switching is free";
   for (const [job, count] of [...Object.entries(counts), ["free", free]]) {
@@ -4137,7 +4161,7 @@ if (NEW_FIGHTS) {
   document.querySelector("#help-jobs").innerHTML = "<strong>Tap</strong> a tree, berry bush or farm. The nearest free villager works there and stays in that job.";
   document.querySelector("#help-newcomers").innerHTML = "New villagers go to an empty farm, or join whatever you are shortest of. Choose another job for them under <strong>Village</strong>, or <strong>tap one</strong> to change theirs.";
   document.querySelector("#help-food").innerHTML = "Each farm needs one villager. Three can <strong>pick berries</strong> at one bush.";
-  document.querySelector("#grow-help span + span").innerHTML = `Win land to grow. <strong>${GROWTH[0].camps} camp</strong> makes a Village, and <strong>${GROWTH[1].camps} camps</strong> make a Town with bronze gear and an army of up to ${ARMY_MOST[2]}. Each holds more wood.`;
+  document.querySelector("#grow-help span + span").innerHTML = `Win land to grow. <strong>${GROWTH[0].camps} camp</strong> lets you grow into a Village, and <strong>${GROWTH[1].camps} camps</strong> into a Town with bronze gear and an army of up to ${ARMY_MOST[2]}. Each holds more wood.`;
   document.querySelector("#help-renown span + span").innerHTML = "The more camps you hold, the <strong>stronger</strong> all your warriors are.";
   document.querySelector("#help-fallen").innerHTML = "Warriors who are <strong>knocked out</strong> wake up at your nearest town hall or outpost after the fight. Each takes <strong>10 food</strong> to heal, or a long rest.";
 }
@@ -4598,7 +4622,7 @@ function updateTrainingQueues() {
       refreshOpeningGuide();
       fox.maxHp = healthOf(entry.job); fox.hp = fox.maxHp;
       fox.attackAt = 0; fox.combatPath = null;
-      if (NEW_FIGHTS) introduce(entry.job);
+      if (NEW_FIGHTS && !Object.entries(STRAYS).some(([lesson, { teaches }]) => teaches === entry.job && strayAhead(lesson))) introduce(entry.job);
       villageStatus.textContent = capitalized(JOB_NAMES[entry.job][0]) + " trained";
       if (!villageDialog.open || barracksPanel.hidden) showNews(fox.x, fox.y - 70, villageStatus.textContent); // the open menu shows it
       needsDraw = true; continue;
@@ -6085,7 +6109,7 @@ function foundFarm({ camp, x, y }) {
 }
 function updateBases() {
   settleCamps();
-  growWithLand();
+  tellOfGrowth();
   for (const base of bases) {
     if (base.progress === 1) continue;
     base.progress = base.site.progress = Math.min(1, base.progress + (villageTime - (base.workedAt ?? villageTime)) / BASE_SECONDS);
@@ -6765,6 +6789,7 @@ function updateCombat(dt) {
   combat.searches = 1;
   updateSettlements();
   updateEnemySpawns();
+  updateStrays();
   updateWarbands(dt);
   refillCrates();
   updateRaids();
@@ -7331,7 +7356,7 @@ function healWithFood(foxes) {
   updateResourceHud();
   updateHealCard();
 }
-function closeHealCard() { healing.open = false; updateHealCard(); }
+function closeHealCard() { explained.add("wounded"); healing.open = false; updateHealCard(); }
 for (const job of WARRIOR_JOBS) {
   const tile = document.createElement("button"), face = document.createElement("canvas"), count = document.createElement("b");
   tile.type = "button"; tile.className = "button"; tile.dataset.heal = job; face.width = face.height = 112;
@@ -7356,7 +7381,7 @@ function updateHealCard() {
   healCard.querySelector("strong").textContent = `${healing.title}${waiting.length} wounded`;
   const news = healCard.querySelector(".heal-news");
   news.hidden = !healing.news; news.textContent = healing.news;
-  healCard.querySelector(".heal-how").textContent = `Tap a warrior to heal one for ${RECOVER_FOOD} food. The others recover slowly for free.`;
+  healCard.querySelector(".heal-how").textContent = `${explained.has("wounded") ? "" : "Knocked out warriors wake up at your nearest base. "}Tap a warrior to heal one for ${RECOVER_FOOD} food. The others recover slowly for free.`;
   for (const [i, job] of WARRIOR_JOBS.entries()) {
     const tile = healTiles.children[i], name = JOB_NAMES[job][counts[i] === 1 ? 0 : 1];
     tile.hidden = !counts[i]; tile.disabled = !can;
@@ -7459,7 +7484,7 @@ function tipAgainst(foes) {
 // Numbers are guesses, to tune in play.
 // Beside a clearing, small groups of rats already wander at the edge of the near woods once there are warriors to meet them.
 const FIRST_BANDS_AT = 3, FIRST_BANDS = 2, FIRST_BANDS_WITHIN = 2100;
-const firstBands = () => ROOMY && !settlements[0].cleared && workers.filter(isWarrior).length >= FIRST_BANDS_AT;
+const firstBands = () => ROOMY && !strayAhead("strayRaccoons") && !settlements[0].cleared && workers.filter(isWarrior).length >= FIRST_BANDS_AT;
 const bandMayGo = (x, y) => !firstBands() || beyondHall(x, y) < FIRST_BANDS_WITHIN;
 const BANDS = {
   rat: { open: () => settlements[0].cleared || firstBands(), get size() { return firstBands() ? [2, 4] : [3, 5]; }, get threat() { return firstBands() ? 1 : 2; }, level: () => firstBands() ? 1 : 2,
@@ -7506,12 +7531,16 @@ function raiseWarband() {
     Math.hypot(x - townHall.x, y - townHall.y) > plan.fromHome && !warbands.out.some(band => Math.hypot(band.x - x, band.y - y) < BAND_SPACING));
   const way = spot && warbandWay(spot, plan);
   if (!way) return;
-  const { x, y } = spot, [least, most] = plan.size;
+  const [least, most] = plan.size;
   const count = kind === "badger" ? Math.min(least + warbands.beaten * 2, most) : least + Math.floor(Math.random() * (most - least + 1));
-  const band = { warband: true, kind, x, y, count, way, restUntil: 0 };
+  const band = { warband: true, kind, ...spot, count, way, restUntil: 0 };
   warbands.out.push(band);
+  fillBand(band, i => plan.roles[i % plan.roles.length], plan.level());
+}
+function fillBand(band, roleOf, level) {
+  const { kind, x, y, count } = band;
   for (let i = 0; i < count; i++) {
-    const site = { kind, role: plan.roles[i % plan.roles.length], level: plan.level(), pack: band, number: i, x, y, respawnAt: Infinity };
+    const site = { kind, role: roleOf(i), level, pack: band, number: i, x, y, respawnAt: Infinity };
     site.home = marchSpot(band, i);
     enemySites.push(site);
     spawnEnemy(site);
@@ -7533,6 +7562,7 @@ function updateWarbands(dt) {
     warbands.dueAt = villageTime + (warbands.out.length > before ? BAND_EVERY : 1);
   }
   for (const band of warbands.out) {
+    if (band.lesson) continue; // they wait where the goal leads
     const members = enemySites.filter(site => site.pack === band && site.enemy);
     if (members.some(({ enemy }) => enemy.target)) { band.restUntil = villageTime + WARBAND_REST; continue; }
     if (villageTime < band.restUntil) continue;
@@ -7554,11 +7584,37 @@ function marchOn(enemy, dt) {
   const away = Math.hypot(home.x - enemy.x, home.y - enemy.y);
   combatMove(enemy, home, dt, away > 60 ? ENEMY_KINDS[enemy.kind].chaseSpeed : WARBAND_SPEED * 1.1, 5);
 }
+// The tutorial's two small fights, each against the kind of enemy that one troop is best at. They wait a short walk from home, one
+// after the other, and are gone for good once beaten. Numbers are guesses, to tune in play.
+const STRAYS = {
+  strayRats: { kind: "rat", count: 5, teaches: "swordsman" },
+  strayRaccoons: { kind: "raccoon", count: 2, teaches: "spearman" },
+};
+const STRAY_NEAR = 650, STRAY_FAR = 1050;
+let straysAt = 0;
+const strayAhead = lesson => NEW_FIGHTS && tutorial && !openingProgress[lesson] && !settlements[0].cleared;
+const strayBand = lesson => warbands.out.find(band => band.lesson === lesson);
+function updateStrays() {
+  if (!NEW_FIGHTS || !tutorial || villageTime < straysAt) return;
+  straysAt = villageTime + 1;
+  if (openingGuide.hidden && !openingDismissed) refreshOpeningGuide();
+  const lesson = Object.keys(STRAYS).find(strayAhead);
+  if (!lesson || !openingProgress.barracks || strayBand(lesson)) return;
+  const { kind, count } = STRAYS[lesson];
+  const spot = someSpot(townHall, STRAY_NEAR, STRAY_FAR, (x, y) => awayFromVillageAndView({ x, y }) && !combat.enemies.some(enemy => Math.hypot(enemy.x - x, enemy.y - y) < 350) &&
+    !settlements.some(camp => !camp.cleared && Math.hypot(camp.x - x, camp.y - y) < camp.radius + 600) && findFoxPath({ x: clearing.x, y: clearing.y + 30, radius: 25 }, [x, y])?.length);
+  if (!spot) return;
+  const band = { warband: true, lesson, kind, ...spot, count, way: [], restUntil: 0 };
+  warbands.out.push(band);
+  fillBand(band, () => undefined, 1);
+  refreshOpeningGuide();
+}
 function warbandDefeated(enemy) {
   const band = enemy.site.pack, name = band.kind[0].toUpperCase() + band.kind.slice(1);
   if (enemySites.some(site => site.pack === band && site.enemy)) return `${name} defeated.`;
   for (let i = enemySites.length - 1; i >= 0; i--) if (enemySites[i].pack === band) enemySites.splice(i, 1);
   warbands.out.splice(warbands.out.indexOf(band), 1);
+  if (band.lesson) { markOpeningProgress(band.lesson); introduce(STRAYS[band.lesson].teaches, false, true); }
   if (band.kind === "badger") warbands.beaten++;
   warbands.dueAt = Math.max(warbands.dueAt, villageTime + BAND_EVERY / 2);
   spill(BANDS[band.kind].loot, enemy);
@@ -7996,7 +8052,8 @@ function takeBlow(enemy, target, fighters, damage) {
   if (!NEW_FIGHTS || target === king) floatEvent(target.x, target.y - 70, "−" + Math.round(damage), "#ffe3da");
   if (isWarrior(target)) {
     target.foughtAt = villageTime;
-    explainOnce("hurt", "Your warriors are hurt", "Bring them to a campfire to heal.", "fire", { basic: true, still: () => !losses.homeAt && workers.some(fox => isWarrior(fox) && isHurt(fox) && !fox.rests) });
+    // With the new fights the goal says so, or the card for the wounded.
+    if (!NEW_FIGHTS) explainOnce("hurt", "Your warriors are hurt", "Bring them to a campfire to heal.", "fire", { basic: true, still: () => !losses.homeAt && workers.some(fox => isWarrior(fox) && isHurt(fox) && !fox.rests) });
     if (perks.has("thorns") && enemy.hp > 0 && !shootsFrom(enemy)) {
       enemy.hp -= THORNS; enemy.hurtUntil = villageTime + .18;
       floatEvent(enemy.x, enemy.y - liftOf(enemy) - 55, "−" + THORNS, "#cfe6a4");
@@ -8019,10 +8076,10 @@ function takeBlow(enemy, target, fighters, damage) {
     resources.population--;
     emptyPlaces.push(villageTime + MOURNING_SECONDS);
     if (NEW_FIGHTS && noteLoss(target, enemy)) return;
-    if (!fallenExplained) {
+    // In the new fights the card for the wounded says what happens to them.
+    if (!NEW_FIGHTS && !fallenExplained) {
       fallenExplained = true;
-      if (NEW_FIGHTS) showPopup("A warrior is knocked out", `They wake up at your nearest town hall or outpost. You choose whom to heal with food.`, "fox", { still: () => losses.knocked.length > 0 && !losses.homeAt });
-      else showPopup("You lost a warrior", selfTraining.on ? "A new villager will move in soon and train by themselves." : "An untrained villager will move in soon. Train another warrior when you are ready.", "fox");
+      showPopup("You lost a warrior", selfTraining.on ? "A new villager will move in soon and train by themselves." : "An untrained villager will move in soon. Train another warrior when you are ready.", "fox");
     }
     const camp = enemy.site.settlement;
     if (camp?.wall) camp.fallen = (camp.fallen ?? 0) + 1;
@@ -8123,7 +8180,7 @@ function healWarriorsAtTownHall(dt) {
     for (const fox of eligible) if (isWarrior(fox)) fox.healing = true;
   }
   if (villageTime - healingDisplay.completedAt < 3) needsDraw = true;
-  if (openingProgress.boar && !inFight() && ![king, ...workers.filter(isWarrior)].some(isHurt)) markOpeningProgress("healed");
+  if ((openingProgress.boar || openingProgress.strayRats) && !inFight() && ![king, ...workers.filter(isWarrior)].some(isHurt)) markOpeningProgress("healed");
 }
 
 function landingSpot() {
@@ -8920,9 +8977,9 @@ function refreshGrowth() {
   growButton.hidden = !stage;
   if (!stage) return;
   if (NEW_FIGHTS) {
-    growButton.disabled = true; // it happens by itself
-    growButton.querySelector("b").textContent = `Next: a ${stage.name}`;
-    growButton.querySelector("small").textContent = growthNeeds();
+    growButton.disabled = !canGrow();
+    growButton.querySelector("b").textContent = canGrow() ? `Grow into a ${stage.name}` : `Next: a ${stage.name}`;
+    growButton.querySelector("small").textContent = canGrow() ? "Your land is large enough." : growthNeeds();
     return;
   }
   const { people, cost, name, opens } = stage, few = resources.population < people;
@@ -8949,7 +9006,7 @@ function growHall() {
   if (!nextStage()) return;
   const { people, cost, name, news } = nextStage(), before = ["camp", "Village"][town.stage];
   if (NEW_FIGHTS) {
-    if (landHeld() < nextStage().camps) return;
+    if (!canGrow()) return;
     resources.capacity += nextStage().room;
   } else {
     if (resources.population < people || missingSupplies(cost).length) return;
@@ -8961,11 +9018,12 @@ function growHall() {
   raiseDust(townHall.x, townHall.y + 20, 100);
   showBanner(`Your ${before} is now a ${name}!`, news);
   updateResourceHud(); refreshBarracks();
+  if (NEW_FIGHTS) { closeVillageDialog(); refreshOpeningGuide(); }
 }
 growButton.addEventListener("click", growHall);
-// Land makes the village grow by itself, a moment after the news of the camp that was won.
-function growWithLand() {
-  if (NEW_FIGHTS && nextStage() && landHeld() >= nextStage().camps && !inFight() && !announcing() && !villageDialog.open) growHall();
+// Whoever has hidden the goals hears once that the land is large enough.
+function tellOfGrowth() {
+  if (openingDismissed && canGrow()) explainOnce("grow " + town.stage, `You can grow into a ${nextStage().name}`, "Tap Village, then Grow.", "home", { still: canGrow });
 }
 // The town hall at home wears the look of its stage. It keeps its footprint, so nothing around it has to move.
 function dressHall() {
@@ -12258,7 +12316,7 @@ new ResizeObserver(() => {
   draw(performance.now());
 }).observe(canvas);
 
-// Special events. Once the wildcat is beaten, one is announced about every seven minutes and stays for three. Only one
+// Special events. Once the wildcat or the stray raccoons are beaten, one is announced about every seven minutes and stays for three. Only one
 // runs at a time, none starts during a fight or beside a camp, and letting one pass costs nothing. `events.active` holds
 // the running one: what it is, where it is and when it ends. Ore veins aren't announced; see placeVeins().
 // The numbers are guesses, to tune in play.
@@ -12512,7 +12570,7 @@ function updateEvents(dt) {
     if (villageTime >= event.endsAt && !busy) endEvent(); // it leaves without a word
     return;
   }
-  if (!openingProgress.wildcat) return;
+  if (!openingProgress.wildcat && !openingProgress.strayRaccoons) return;
   events.nextAt ??= villageTime + FIRST_EVENT;
   const besideCamp = settlements.some(camp => !camp.cleared && awayFrom(camp) < camp.radius + 250);
   if (villageTime < events.nextAt || raid.dueAt !== null || raid.coming || raid.party || inFight() || announcing() || besideCamp || boat.aboard || flight.airborne || placement ||
@@ -13502,6 +13560,8 @@ function restoreVillage(save) {
   }
   // Older villages also saved the circles around the town hall and lumber camps, which villagers no longer need.
   known(openingProgress, save.openingProgress);
+  // Villages saved before the two small fights had animals to beat there instead.
+  if (save.openingProgress && !("strayRats" in save.openingProgress) && (openingProgress.boar && openingProgress.twoWarriors || openingProgress.ratCamp)) openingProgress.strayRats = openingProgress.strayRaccoons = true;
   known(learned, save.learned);
   chosenCamp = settlements.find(camp => siteName(camp) === save.chosenCamp) ?? null;
   openingDismissed = save.openingDismissed;
