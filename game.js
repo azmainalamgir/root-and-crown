@@ -7503,7 +7503,7 @@ function tipAgainst(foes) {
 // Roaming bands, so that there is always someone to fight between camps. Rats set out once the first rat camp has fallen, raccoons after
 // the next camp, and large warbands of badgers from the first raccoon village's fall. They march about their part of the map, one stretch
 // after another, until the stronghold falls. They show on the maps, keep well away from the village and from camps, and never attack it.
-// The last to fall drops the band's supplies. Only badgers give Renown, and each of their bands is larger than the last, up to a limit.
+// The last to fall drops the band's `supplies`, food or wood, whichever the village has less of (`bandLoot`). Only badgers give Renown, and each of their bands is larger than the last, up to a limit.
 // Numbers are guesses, to tune in play.
 // Beside a clearing, small groups of rats already wander at the edge of the near woods once there are warriors to meet them.
 const FIRST_BANDS_AT = 3, FIRST_BANDS = 2, FIRST_BANDS_WITHIN = 2100;
@@ -7511,12 +7511,11 @@ const firstBands = () => ROOMY && !strayAhead("strayRaccoons") && !settlements[0
 const bandMayGo = (x, y) => !firstBands() || beyondHall(x, y) < FIRST_BANDS_WITHIN;
 const BANDS = {
   rat: { open: () => settlements[0].cleared || firstBands(), get size() { return firstBands() ? [2, 4] : [3, 5]; }, get threat() { return firstBands() ? 1 : 2; }, level: () => firstBands() ? 1 : 2,
-    roles: [undefined, "slinger"], fromHome: ROOMY ? 1250 : 1400, crosses: true, loot: { food: 20, wood: 30 } },
-  raccoon: { open: () => settlements[0].cleared && beatenChoices() > 0, size: [5, 8], threat: 3, level: () => 3, roles: [undefined, undefined, "archer"], fromHome: 1700, crosses: true, loot: { food: 30, wood: 30, stone: 20 } },
-  badger: { open: () => villageBeaten(), size: [12, 22], threat: 3, level: () => warbands.beaten ? 4 : 3, roles: [undefined, "shieldbearer", undefined, "archer"], fromHome: 1900, loot: { food: 60, stone: 20, iron: 5 } },
+    roles: [undefined, "slinger"], fromHome: ROOMY ? 1250 : 1400, crosses: true, supplies: 40 },
+  raccoon: { open: () => settlements[0].cleared && beatenChoices() > 0, size: [5, 8], threat: 3, level: () => 3, roles: [undefined, undefined, "archer"], fromHome: 1700, crosses: true, supplies: 60 },
+  badger: { open: () => villageBeaten(), size: [12, 22], threat: 3, level: () => warbands.beaten ? 4 : 3, roles: [undefined, "shieldbearer", undefined, "archer"], fromHome: 1900, supplies: 100, loot: { iron: 5 } },
 };
 const BANDS_AT_ONCE = 5, BADGERS_AT_ONCE = 2, BAND_EVERY = 25, BAND_SPACING = 1000, BAND_CROSSES = 2600, WARBAND_SPEED = 58, WARBAND_STRETCH = [700, 2400], WARBAND_REST = 6;
-for (const { loot } of Object.values(BANDS)) withoutStone(loot);
 const warbands = { out: [], beaten: 0, dueAt: null };
 // Open ground between two distances from a spot, or null after a few tries.
 function someSpot(from, near, far, fits) {
@@ -7632,6 +7631,11 @@ function updateStrays() {
   fillBand(band, () => undefined, 1);
   refreshOpeningGuide();
 }
+// What a beaten band drops. Supplies still on the ground count as the village's, so two bands beaten together don't both bring the same.
+function bandLoot({ supplies, loot }) {
+  const { food, wood } = withLooseLoot();
+  return { [food < wood ? "food" : "wood"]: supplies, ...loot };
+}
 function warbandDefeated(enemy) {
   const band = enemy.site.pack, name = band.kind[0].toUpperCase() + band.kind.slice(1);
   if (enemySites.some(site => site.pack === band && site.enemy)) return `${name} defeated.`;
@@ -7640,7 +7644,7 @@ function warbandDefeated(enemy) {
   if (band.lesson) { markOpeningProgress(band.lesson); introduce(STRAYS[band.lesson].teaches, false, true); }
   if (band.kind === "badger") warbands.beaten++;
   warbands.dueAt = Math.max(warbands.dueAt, villageTime + BAND_EVERY / 2);
-  spill(BANDS[band.kind].loot, enemy);
+  spill(bandLoot(BANDS[band.kind]), enemy, true);
   return `${name}s beaten!`;
 }
 
@@ -8889,22 +8893,24 @@ function collectSpoils(camp) {
 }
 
 // Drops. They burst out, lie on the ground and fly to the King when he is near. What he leaves goes home by itself, in full.
-const PICKUP_FALL = .45, PICKUP_REST = .3, PICKUP_REACH = 150, PICKUP_FLIES = .42, PICKUP_WAIT = 20;
+// A band's drops are `won`: they come to him from anywhere, as the squad often beats it far from him and out of view.
+const PICKUP_FALL = .45, PICKUP_REST = .3, PICKUP_REACH = 150, PICKUP_FLIES = .42, WON_FLIES = .8, PICKUP_WAIT = 20;
 const pickups = [], swept = { loot: {}, at: 0 };
-function spill(loot, from) {
+const flightTime = drop => drop.won ? WON_FLIES : PICKUP_FLIES;
+function spill(loot, from, won = false) {
   const pieces = Object.entries(loot).filter(([, amount]) => amount).flatMap(([resource, amount]) =>
     shareOut({ [resource]: amount }, amount >= 30 ? 3 : amount >= 8 ? 2 : 1).map(part => ({ resource, amount: part[resource] })));
   const first = Math.random() * Math.PI * 2;
   pieces.forEach((piece, i) => {
     const angle = first + i * Math.PI * 2 / pieces.length, away = 30 + Math.random() * 26;
-    pickups.push({ ...piece, x: from.x + Math.cos(angle) * away, y: from.y + 6 + Math.sin(angle) * away * .7, from: { x: from.x, y: from.y - 12 }, at: villageTime, flyAt: null });
+    pickups.push({ ...piece, won, x: from.x + Math.cos(angle) * away, y: from.y + 6 + Math.sin(angle) * away * .7, from: { x: from.x, y: from.y - 12 }, at: villageTime, flyAt: null });
   });
 }
 function updatePickups() {
   for (let i = pickups.length - 1; i >= 0; i--) {
     const drop = pickups[i], age = villageTime - drop.at;
-    if (drop.flyAt === null && age > PICKUP_FALL + PICKUP_REST && awayFrom(drop) < PICKUP_REACH && !flight.airborne && !boat.aboard) drop.flyAt = villageTime;
-    const arrived = drop.flyAt !== null && villageTime - drop.flyAt >= PICKUP_FLIES;
+    if (drop.flyAt === null && age > PICKUP_FALL + PICKUP_REST && (drop.won || awayFrom(drop) < PICKUP_REACH) && !flight.airborne && !boat.aboard) drop.flyAt = villageTime;
+    const arrived = drop.flyAt !== null && villageTime - drop.flyAt >= flightTime(drop);
     if (!arrived && (drop.flyAt !== null || age < PICKUP_WAIT)) continue;
     pickups.splice(i, 1);
     resources[drop.resource] += drop.amount;
@@ -8933,8 +8939,9 @@ function withLooseLoot() {
   for (const { spoils } of settlements) for (const part of spoils?.parts ?? []) addLoot(total, part);
   return total;
 }
-function drawPickup({ resource, x, y, from, at, flyAt }) {
-  const fall = clamp((villageTime - at) / PICKUP_FALL, 0, 1), fly = flyAt === null ? 0 : clamp((villageTime - flyAt) / PICKUP_FLIES, 0, 1), pull = fly * fly;
+function drawPickup(drop) {
+  const { resource, x, y, from, at, flyAt } = drop;
+  const fall = clamp((villageTime - at) / PICKUP_FALL, 0, 1), fly = flyAt === null ? 0 : clamp((villageTime - flyAt) / flightTime(drop), 0, 1), pull = fly * fly;
   const spotX = from.x + (x - from.x) * fall, spotY = from.y + (y - from.y) * fall;
   ctx.save();
   ctx.translate(spotX + (king.x - spotX) * pull, spotY + (king.y - 34 - spotY) * pull);
