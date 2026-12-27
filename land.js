@@ -34,6 +34,8 @@
     <p class="land-goal"></p>
     <div class="side theirs land-foes" hidden></div>
     <div class="land-scout" hidden></div>
+    <p class="land-slow" hidden></p>
+    <button class="land-paused" type="button" hidden><strong>Paused</strong><span>Tap to go on</span></button>
     <p class="land-toast" role="status" hidden></p>
     <div class="land-orders"><button class="button" type="button" data-do="squad">Squad</button><button class="button" type="button" data-do="retreat" hidden>Retreat</button></div>
     <section class="land-sheet" aria-label="Your squad" hidden><div><div class="camp-card"><h2>Who guards what</h2><div class="camp-tabs"></div><div class="guards"></div></div><div class="squad-card"><h2>Your squad <b></b></h2><ul></ul><p></p><button class="button go" type="button" data-do="done">Done</button></div></div></section>
@@ -397,7 +399,14 @@
     return icons.get(name);
   }
 
-  let shown = "";
+  // The small pictures in the bars and menus, each painted once and used again. A phone slows down when new ones pile up during a game.
+  const faces = new Map();
+  function faceIn(spot, paintFace, type) {
+    const name = `${spot} ${type}`;
+    if (!faces.has(name)) { const element = document.createElement("canvas"); paintFace(element, type); faces.set(name, element); }
+    return faces.get(name);
+  }
+  let shown = "", listed = "";
   function refresh() {
     const squad = battle.units.filter(unit => unit.side === "squad").length, foes = Object.keys(battle.camp?.foes ?? {}), free = game.room - total(game.plan);
     const ahead = !battle.engaged && !near(battle.king, HOME, NEAR_HOME) && game.at && (!game.at.extra || near(battle.king, game.at, 560)) ? game.at : null;
@@ -412,23 +421,26 @@
     $("[data-do=squad]").innerHTML = free ? `Squad<b>+${free}</b>` : "Squad";
     $("[data-do=squad]").hidden = battle.engaged;
     theirs.hidden = !strip.length; goal.hidden = Boolean(strip.length || ahead); scout.hidden = !ahead;
-    if (ahead) scout.replaceChildren(...guardsOf(ahead));
-    theirs.replaceChildren(...strip.map(([type, count]) => { const item = document.createElement("span"), art = document.createElement("canvas"), number = document.createElement("b"); foeFace(art, type); number.textContent = count; item.classList.toggle("gone", !count); item.append(art, number); return item; }));
+    const list = JSON.stringify([ahead?.id, ahead?.triedAt, game.unlocked.size, strip]);
+    if (list === listed) return;
+    listed = list;
+    if (ahead) scout.replaceChildren(...guardsOf(ahead, "scout"));
+    theirs.replaceChildren(...strip.map(([type, count]) => { const item = document.createElement("span"), art = faceIn("strip", foeFace, type), number = document.createElement("b"); number.textContent = count; item.classList.toggle("gone", !count); item.append(art, number); return item; }));
   }
   // Who stands at a place, large enough to read at a glance, and what it is worth.
-  function guardsOf(place) {
+  function guardsOf(place, spot) {
     const title = document.createElement("h2"), list = document.createElement("ul"), prize = document.createElement("p");
     title.textContent = place.name;
     list.replaceChildren(...Object.entries(place.camp.foes).map(([type, count]) => {
-      const item = document.createElement("li"), art = document.createElement("canvas"), number = document.createElement("b"), name = document.createElement("small");
-      foeFace(art, type); number.textContent = count; name.textContent = FOES[type].name; item.append(art, number, name);
+      const item = document.createElement("li"), art = faceIn(spot, foeFace, type), number = document.createElement("b"), name = document.createElement("small");
+      number.textContent = count; name.textContent = FOES[type].name; item.append(art, number, name);
       return item;
     }));
     prize.className = "prize";
     if (place.last) prize.textContent = "Beat them to win the land";
     else {
       prize.textContent = `You win ${place.gives}${place.unlocks ? ", and can train more" : ""}`;
-      for (const type of Object.keys(place.brings ?? {}).reverse()) { const art = document.createElement("canvas"); troopFace(art, type); prize.prepend(art); }
+      for (const type of Object.keys(place.brings ?? {}).reverse()) prize.prepend(faceIn(`${spot} prize`, troopFace, type));
     }
     if (!place.triedAt) return [title, list, prize];
     const tip = document.createElement("p");
@@ -448,15 +460,14 @@
         tab.addEventListener("click", () => { game.seen = place.id; showSquad(); });
         return tab;
       }));
-      $(".guards").replaceChildren(...guardsOf(placeOf(game.seen)).slice(1));
+      $(".guards").replaceChildren(...guardsOf(placeOf(game.seen), "sheet").slice(1));
     }
     const full = total(game.plan) >= game.room;
     $(".squad-card h2 b").textContent = `${total(game.plan)} of ${game.room}`;
     $(".squad-card p").textContent = `Swapping is free, at the town hall. A new fighter costs ${FIGHTER_FOOD} food.`;
     $(".squad-card ul").replaceChildren(...Object.entries(TROOPS).map(([job, { name, one, job: does }]) => {
-      const row = document.createElement("li"), face = document.createElement("canvas"), text = document.createElement("span"), open = game.unlocked.has(job);
+      const row = document.createElement("li"), face = faceIn("squad", troopFace, job), text = document.createElement("span"), open = game.unlocked.has(job);
       row.dataset.job = job; row.classList.toggle("locked", !open);
-      troopFace(face, job);
       text.innerHTML = `<strong>${name}</strong><small>${open ? does : `Win the ${PLACES.find(place => place.unlocks === job).name.toLowerCase()} to have these.`}</small>`;
       row.append(face, text);
       if (open) {
@@ -501,20 +512,75 @@
       if (game.endAt && battle.time > game.endAt) showEnd();
     }
   }
+  // It stops altogether when it can't be seen or nobody has touched it for a while, so a page left open doesn't slow the phone down.
+  const IDLE_SECONDS = 60, paused = $(".land-paused"), slowNote = $(".land-slow");
+  let ready = false, running = false, inView = true, touchedAt = performance.now();
+  const idle = () => performance.now() - touchedAt > IDLE_SECONDS * 1000 && !battle.engaged, canRun = () => ready && inView && !document.hidden && !idle();
+  function wake() {
+    if (running || !canRun()) return;
+    paused.hidden = true;
+    running = true; last = performance.now(); pace.since = 0;
+    requestAnimationFrame(show);
+  }
+  for (const name of ["pointerdown", "pointermove", "keydown"]) addEventListener(name, () => { touchedAt = performance.now(); wake(); }, true);
+  document.addEventListener("visibilitychange", wake);
+  new IntersectionObserver(entries => { inView = entries.at(-1).isIntersecting; wake(); }).observe(root);
+  // Only when it runs slowly, a line in the corner says by how much, for a screenshot.
+  const pace = { since: 0, frames: 0, work: 0, until: 0 };
+  function timeFrame(now, work) {
+    if (!pace.since) Object.assign(pace, { since: now, frames: 0, work: 0 });
+    pace.frames++; pace.work += work;
+    if (now - pace.since < 2000) return;
+    const rate = (pace.frames - 1) * 1000 / (now - pace.since);
+    if (rate < 45) { pace.until = now + 6000; slowNote.textContent = `Slow: ${Math.round(rate)} frames a second, work ${(pace.work / pace.frames).toFixed(1)} ms, ${battle.units.length} fighters, ${(battle.time / 60).toFixed(1)} min, sharpness ${view.density}`; }
+    slowNote.hidden = now > pace.until;
+    pace.since = 0;
+  }
   function show(now) {
-    const seconds = clamp((now - last) / 1000, 0, .1);
+    if (!canRun()) { running = false; paused.hidden = !idle(); return; }
+    const seconds = clamp((now - last) / 1000, 0, .1), started = performance.now();
     last = now;
     // A phone that can't keep up gets a slightly coarser picture. Low Power Mode's 30 pictures a second don't count as that.
     slow += ((seconds > .037) - slow) * .02;
     if (slow > .5 && view.density > 1.25) { view.density -= .25; slow = 0; }
-    if (!document.hidden) { if (sheet.hidden && end.hidden && card.hidden) advance(seconds); refresh(); draw(seconds); }
+    if (sheet.hidden && end.hidden && card.hidden) advance(seconds);
+    refresh(); draw(seconds);
+    timeFrame(now, performance.now() - started);
     requestAnimationFrame(show);
   }
   {
     const berries = $(".berries"), paint = berries.getContext("2d");
     berries.width = berries.height = 132; paint.translate(66, 92); paint.scale(1.8, 1.8); drawBerryBush(paint, true);
   }
-  window.land = { get battle() { return battle; }, get game() { return game; }, advance, draw, view, settle, start };
+  window.land = { refresh, get battle() { return battle; }, get game() { return game; }, advance, draw, view, settle, start };
+  // Everything is painted before the first step, behind a short notice, so nothing has to be prepared in the middle of a walk or a fight.
+  function* preparations() {
+    refresh(); draw(0); yield;
+    Fights.warm(null, battle.king); yield;
+    for (const who of Fights.everyone()) { Fights.warm(who); yield; }
+    const spot = { x: view.left + 100, y: view.top + 200 }, { grown } = game;
+    for (const kind of ["hall", "bush", "crate", "cottage", "fox", "boar", "tent", "tree", "campfire"]) { const item = { ...spot, kind, size: 1, facing: 1, step: 0, assignment: "food" }; if (!drawItem(item)) Fights.drawScenery(item); }
+    drawItem({ ...spot, kind: "fox", facing: 1, step: 3, assignment: "wood" }); drawItem({ ...spot, kind: "crate", smashedAt: 1 }); yield;
+    game.grown = 1; drawItem({ ...spot, kind: "hall" }); game.grown = grown; fieldPicture(); yield;
+    for (const { cloth } of [COLORS.king, COLORS.camp]) for (const size of [1, .62]) drawFlag(spot.x, spot.y, cloth, size);
+    for (const place of game.places) {
+      if (!place.extra) { iconOf(place); if (!place.last) drawItem({ ...spot, kind: "work", place: { ...place, state: "worked" } }); }
+      for (const where of ["scout", "sheet"]) guardsOf(place, where);
+      for (const type of Object.keys(place.camp.foes)) faceIn("strip", foeFace, type);
+      yield;
+    }
+    for (const job of Battle.JOBS) faceIn("squad", troopFace, job);
+    // A quick fight that nobody sees, so that the browser has already sped up the rules.
+    Battle.simulate({ swordsman: 3, spearman: 3, archer: 3, cavalry: 3 }, "raccoons", 1, 12);
+  }
   start();
-  requestAnimationFrame(show);
+  {
+    const work = preparations(), step = () => {
+      const from = performance.now(), next = () => { try { return work.next().done; } catch (error) { console.error(error); return true; } };
+      while (performance.now() - from < 12) if (next()) { ready = true; paused.hidden = true; paused.innerHTML = "<strong>Paused</strong><span>Tap to go on</span>"; touchedAt = performance.now(); wake(); return; }
+      requestAnimationFrame(step);
+    };
+    paused.innerHTML = "<strong>Getting ready</strong>"; paused.hidden = false;
+    requestAnimationFrame(step);
+  }
 })();

@@ -92,6 +92,10 @@ html:is([data-practice], [data-land]) body > :not(.practice) { display: none !im
 .land-won strong { font-family: var(--title); font-size: 20px; }
 .land-won .practice-tip { margin: 8px 0 10px; }
 .land-won .button { width: 100%; min-height: 50px; }
+.land-slow { position: absolute; top: 2px; right: 6px; margin: 0; padding: 0 6px; border-radius: 6px; background: #432a1cd9; color: #fff6de; font-size: 11px; pointer-events: none; }
+.land-paused { position: absolute; inset: 0; display: grid; place-content: center; gap: 4px; border: 0; background: #2d1c1299; color: #fff6de; font: 700 17px/1.3 Nunito, sans-serif; }
+.land-paused strong { font-family: var(--title); font-size: 30px; }
+.land-slow[hidden], .land-paused[hidden] { display: none; }
 @media (min-width: 760px) {
   .land-sheet > div { display: grid; grid-template-columns: 1fr 1fr; align-items: end; gap: 10px; max-width: 860px; }
   .land-sheet .camp-card { margin: 0; }

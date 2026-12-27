@@ -98,6 +98,17 @@ const Fights = (() => {
   const foeFace = (element, type) => face(element, paint => { paint.translate(-3, 0); drawFoe(paint, { ...FOES[type].look }); }, FOES[type].look.kind === "badger" ? .84 : 1);
   const TIER = { weapon: { tool: 1 }, armor: { tool: 1 } };
 
+  // Paints every fighter once in each of their stances. Art is kept after its first use, so a fight that starts later has nothing left to prepare.
+  const everyone = () => [...Object.entries(Battle.TROOPS).map(([type, stats]) => ({ side: "squad", type, stats, kind: "fox", assignment: type })), ...Object.entries(Battle.FOES).map(([type, stats]) => ({ side: "camp", type, stats, kind: stats.kind, role: stats.role }))];
+  function warm(who, king) {
+    const now = villageTime, strike = (before, after) => ({ started: now - before, lands: now + after, ends: now + after + .3, angle: 0 });
+    const stances = king ? [{}, { step: 3 }] : [{}, { hurtUntil: now + .1 }, { act: strike(.1, .1) }, { act: strike(.3, .01) }, { act: strike(.3, -.1) }, { gallop: 1, step: 2 }, { hurtUntil: now + .1, act: strike(.1, .1) }];
+    for (const stance of stances) {
+      const unit = { x: view.left + 60, y: view.top + 90, facing: 1, step: 0, hp: 1, maxHp: 2, look: 0, aim: { x: 1, y: 0 }, hurtUntil: 0, stunnedUntil: now + 1, ...(king ?? who), ...stance };
+      drawUnit(unit, Boolean(king));
+    }
+  }
+
   let fading = [], says = [], puffs = [];
   const view = { x: 0, y: 0, width: 1, height: 1, zoom: 1, left: 0, top: 0, density: 2 };
   const clear = () => { fading = []; says = []; puffs = []; };
@@ -274,5 +285,5 @@ const Fights = (() => {
     smoothOutlined(ctx, "#f6ead0", "M-7 0 L-10 -3.4 L-16 -3.4 L-13.6 0 L-16 3.4 L-10 3.4 Z", 1.5);
     smoothOutlined(ctx, "#dcebf2", "M7 -3.4 L14 0 L7 3.4 Z", 1.5);
   }
-  return { SPEED, TROOPS, FOES, COLORS, view, clear, effects, stick, draw, drawRider, troopFace, foeFace };
+  return { SPEED, TROOPS, FOES, COLORS, view, clear, effects, stick, draw, drawScenery, everyone, warm, drawRider, troopFace, foeFace };
 })();
