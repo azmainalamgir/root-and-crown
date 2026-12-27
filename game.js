@@ -7541,7 +7541,7 @@ function marchOn(enemy, dt) {
 // after the other, and are gone for good once beaten. Numbers are guesses, to tune in play.
 const STRAYS = {
   strayRats: { kind: "rat", count: 5, teaches: "swordsman" },
-  strayRaccoons: { kind: "raccoon", count: 3, teaches: "spearman" },
+  strayRaccoons: { kind: "raccoon", count: 2, teaches: "spearman" },
 };
 const STRAY_NEAR = 650, STRAY_FAR = 1050;
 let straysAt = 0;
