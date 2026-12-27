@@ -1022,6 +1022,7 @@ function threatAt(x, y) {
 }
 king.hp = king.maxHp = rulers.stag.health;
 const TRAIN_SECONDS = 10, TRAIN_COST = NEW_FIGHTS ? { food: 20, wood: 20 } : { food: 25 };
+const RECOVER_FOOD = 20; // heals one warrior who was knocked out
 const WILDCAT_POUNCE_SECONDS = .36, WILDCAT_SWIPE_SECONDS = .32;
 // Phones and tablets show no Fight button (the same rule is in style.css), so fights start from farther away there. With a
 // mouse, the button gives that order from a distance, and warriors start by themselves only from close by.
@@ -1106,7 +1107,9 @@ const gearName = (job, part, tool) => {
   const name = upgrades[job][part].names[tool];
   return job === "spearman" && part === "armor" ? name.split(" ")[0] + " armor" : name;
 };
-const upgradeLevelCosts = [[25, 35, 45], [60, 70, 80], [100, 110, 120], [100, 110, 120], [100, 120, 140]]; // wood
+const upgradeLevelCosts = [[25, 35, 45], [60, 70, 80], [100, 110, 120], [100, 110, 120], [100, 120, 140]];
+// In the new fights the small levels of armor take food from bronze on, when there is food to spare, which leaves more wood to build with.
+const levelSupply = (part, tool) => NEW_FIGHTS && part === "armor" && tool >= BRONZE ? "food" : "wood";
 const upgradeToolCosts = [null, { wood: 100, stone: 40 }, { iron: 10 }, { iron: 20 }, { iron: 40 }];
 const riderToolCosts = [null, { wood: 200 }, { wood: 200, iron: 10 }, { wood: 300, iron: 20 }, { wood: 300, iron: 40 }];
 const emblemCosts = [null, { wood: 200, stone: 40 }, { wood: 400, stone: 80 }];
@@ -4163,7 +4166,7 @@ if (NEW_FIGHTS) {
   document.querySelector("#help-food").innerHTML = "Each farm needs one villager. Three can <strong>pick berries</strong> at one bush.";
   document.querySelector("#grow-help span + span").innerHTML = `Win land to grow. <strong>${GROWTH[0].camps} camp</strong> lets you grow into a Village, and <strong>${GROWTH[1].camps} camps</strong> into a Town with bronze gear and an army of up to ${ARMY_MOST[2]}. Each holds more wood.`;
   document.querySelector("#help-renown span + span").innerHTML = "The more camps you hold, the <strong>stronger</strong> all your warriors are.";
-  document.querySelector("#help-fallen").innerHTML = "Warriors who are <strong>knocked out</strong> wake up at your nearest town hall or outpost after the fight. Each takes <strong>10 food</strong> to heal, or a long rest.";
+  document.querySelector("#help-fallen").innerHTML = `Warriors who are <strong>knocked out</strong> wake up at your nearest town hall or outpost after the fight. Each takes <strong>${RECOVER_FOOD} food</strong> to heal, or a long rest.`;
 }
 // Spearmen always have a card in the Train menu, so its height never changes: an outline, then a gold button to learn them, then
 // their count. The Upgrades menu shows
@@ -4212,7 +4215,7 @@ function learnSpearmen() {
 for (const button of barracksPanel.querySelectorAll("[data-learn]")) button.addEventListener("click", learnSpearmen);
 function nextUpgrade(job, part) {
   const { tool, level, levels = UPGRADE_LEVELS, names } = upgrades[job][part];
-  if (level < levels) return { cost: { wood: upgradeLevelCosts[tool][level] }, label: "Improve" };
+  if (level < levels) return { cost: { [levelSupply(part, tool)]: upgradeLevelCosts[tool][level] }, label: "Improve" };
   if (tool + 1 === names.length) return null;
   const locked = toolLocked(job, tool + 1);
   return { cost: locked ? {} : toolCost(job, tool + 1), label: gearName(job, part, tool + 1), locked };
@@ -7321,7 +7324,7 @@ function drawPuffs() {
 // Nobody dies in the new fights. Whoever has no health left is knocked out, and wakes up at home once the fight is over, won or lost.
 // They are hurt, and rest by the campfire until they are well. That takes food for each the player picks, and a lot longer for the others. When the whole squad is knocked out, the King comes home with them.
 const HOME_AFTER = 1.4, WAKE_AFTER = 5, WAKE_HEALTH = .4, SIEGE_RANGE = 700;
-const RECOVER_FOOD = 10, SLOW_HEAL_PER_SECOND = 1.5; // guesses, to tune in play
+const SLOW_HEAL_PER_SECOND = 1.5; // a guess, to tune in play
 const losses = { knocked: [], at: 0, foe: null, homeAt: 0 };
 function noteLoss(fox, enemy) {
   losses.knocked.push(fox.assignment); losses.at = villageTime; losses.foe = enemy;
