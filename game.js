@@ -383,7 +383,7 @@ function campChoiceGoal(done) {
   beatenBefore = beaten;
   const choice = chosenCamp && CAMP_CHOICES.find(({ camp }) => camp === chosenCamp);
   if (!choice) return { title: PLUS ? "Choose your next camp" : "Roam, or pick a camp", hint: PLUS ? "" : "Explore and collect. Fight camps whenever you are ready.", choices: campChoices(), done };
-  const gate = chosenCamp.everHalved ? `No towers guard its ${SIDE_NAMES[OPEN_GATE]} gate.` : "Look for the gate without towers.";
+  const gate = chosenCamp.everHalved || chosenCamp.tried ? `No towers guard its ${SIDE_NAMES[OPEN_GATE]} gate.` : "Look for the gate without towers.";
   return { ...campGoal(chosenCamp, `the ${choice.name}`, chosenCamp === mainCamps[4] ? gate : choice.hint), changes: true, done };
 }
 const campList = document.querySelector("#camp-choices"), changeCamp = document.querySelector("#change-camp");
@@ -455,7 +455,7 @@ function campsInOrder() {
     const camps = mainCamps.filter(camp => camp.kind === kind && camp !== settlements[0]), cleared = camps.filter(camp => camp.cleared).length;
     const camp = camps.find(camp => !camp.cleared) ?? camps[0]; // the smaller raccoon village comes first
     const count = camps.length > 1 ? ` (${cleared} / ${camps.length})` : "", the = camps.length > 1 ? "a" : "the";
-    const gate = camp.everHalved ? `No towers guard its ${SIDE_NAMES[OPEN_GATE]} gate.` : "Look for the gate without towers.";
+    const gate = camp.everHalved || camp.tried ? `No towers guard its ${SIDE_NAMES[OPEN_GATE]} gate.` : "Look for the gate without towers.";
     const goal = { ...campGoal(camp, `${the} ${name}`, kind === "badger" ? gate : advice, count), done: cleared === camps.length, passes: kind === "rat" };
     // A small camp on the way comes before them, unless the player has already gone past it.
     const stop = settlements.find(({ stop }) => stop && camps.includes(mainCamps[stop.before]));
@@ -735,7 +735,7 @@ function updateAnnouncements() {
   }
   const next = announcements[0];
   if (!next || villageTime < Math.max(next.at, announceAt) || placement || villageDialog.open || !buildMenu.hidden || !help.hidden) return;
-  if (!next.big && inFight()) return;
+  if (!next.big && (inFight() || !unlockCard.hidden)) return;
   announcements.shift();
   if (next.still?.() === false) return;
   const { big, title, hint, loot, sign, then } = next, panel = big ? banner : popup;
@@ -1677,7 +1677,7 @@ const CAMP_MIXES = {
   "rat camp": { undefined: 10, slinger: 2 }, "larger rat camp": { undefined: 24, slinger: 5 },
   "raccoon camp": { undefined: 8, slinger: 3 }, "smaller raccoon village": { undefined: 10, slinger: 5 }, "larger raccoon village": { undefined: 14, slinger: 7 },
   "badger lookout": { shieldbearer: 7, undefined: 4, archer: 5 },
-  [WAR_CAMPS[0]]: { shieldbearer: 14, undefined: 11, archer: 5 }, [WAR_CAMPS[1]]: { shieldbearer: 8, undefined: 6, archer: 17 },
+  [WAR_CAMPS[0]]: { shieldbearer: 14, undefined: 10, archer: 4 }, [WAR_CAMPS[1]]: { shieldbearer: 7, undefined: 6, archer: 16 },
 };
 const OUTSIDE_SHARE = .3;
 function remanned(camp) {
@@ -1687,7 +1687,7 @@ function remanned(camp) {
   if (!mix) {
     let tents = 0, turn = 0;
     const roles = ["shieldbearer", undefined, "archer", "shieldbearer", undefined];
-    return { ...camp, snared: false, defenders: camp.defenders.filter(([, , , inside]) => inside !== "tent" || tents++ % 2 === 0).map(([x, y, role, inside, perch]) =>
+    return { ...camp, snared: false, defenders: camp.defenders.filter(([, , , inside]) => inside !== "tent" || tents++ % 3 === 0).map(([x, y, role, inside, perch]) =>
       [x, y, role === "chieftain" || perch ? role : roles[turn++ % roles.length], inside, perch]) };
   }
   const people = Object.entries(mix).flatMap(([role, count]) => Array.from({ length: count }, (_, i) => ({ role: role === "undefined" ? undefined : role, share: (i + .5) / count }))).sort((a, b) => a.share - b.share);
@@ -3953,7 +3953,7 @@ if (NEW_FIGHTS) {
   }
 }
 if (NEW_FIGHTS) {
-  document.querySelector("#help-fallen").innerHTML = "Warriors who are <strong>knocked out</strong> wake up at home after the fight and rest by the campfire.";
+  document.querySelector("#help-fallen").innerHTML = "Warriors who are <strong>knocked out</strong> wake up at home after the fight. Each takes <strong>10 food</strong> to heal, or a long rest.";
   const note = document.createElement("small");
   note.className = "shared"; note.textContent = "Cavalry too"; note.hidden = true;
   document.querySelector('[data-ladder="weapon"] .gear-name').append(note);
@@ -4186,7 +4186,7 @@ function armyStatus() {
 // What the next tap on a warrior would do, for the Train menu's title row: how many more can train at once, or what they would wait
 // for. Those already in line count first.
 // The food that nobody in line still has to be paid with.
-const foodForOrders = () => Math.floor(resources.food) - trainingOrders.length * TRAIN_COST.food;
+const foodForOrders = () => Math.floor(resources.food) - owing().length * RECOVER_FOOD - trainingOrders.length * TRAIN_COST.food;
 const armyFull = () => NEW_FIGHTS && armySize() >= ARMY_MOST;
 const canOrder = () => !armyFull() && trainingLine().length + trainingOrders.length < LINE_MOST && foodForOrders() >= TRAIN_COST.food;
 function trainingOutlook() {
@@ -4220,7 +4220,7 @@ function cancelOrder(job) {
   refreshBarracks(); needsDraw = true;
 }
 function updateArmy() {
-  if (villageTime < army.nextCheck) return;
+  if (villageTime < army.nextCheck || owing().length) return;
   army.nextCheck = villageTime + 1;
   if (hasBarracks() && trainingOrders.length && canSpareVillager() && trainWarrior(trainingOrders[0])) trainingOrders.shift();
   if (selfTraining.on && hasBarracks() && !trainingOrders.length && armySize() < armyLimit() && canSpareVillager()) trainWarrior(nextInMix());
@@ -5549,7 +5549,7 @@ function reinforceWalled(camp) {
   if (alarmed(camp)) {
     // `mustered` is the most warriors seen in this fight, with the `fallen`, so a squad that arrives in parts counts whole.
     camp.mustered = Math.max(camp.mustered ?? 0, campFighters(camp).length + (camp.fallen ?? 0));
-    if (!camp.halved && camp.mustered >= 4 && camp.fallen >= camp.mustered * FALL_BACK_AT) camp.halved = camp.everHalved = true;
+    if (!NEW_FIGHTS && !camp.halved && camp.mustered >= 4 && camp.fallen >= camp.mustered * FALL_BACK_AT) camp.halved = camp.everHalved = true;
     if (camp.halved) for (const site of enemySites) if (site.settlement === camp && !site.enemy) site.beaten = true;
     return;
   }
@@ -6991,8 +6991,9 @@ function drawPuffs() {
   for (const { x, y, at } of puffs) { const age = (villageTime - at) / PUFF_SECONDS; ctx.globalAlpha = (1 - age) * .8; ellipse(ctx, x, y - age * 6, 9 * (.6 + age), 5 * (.6 + age), "#e9dcb4"); ctx.globalAlpha = 1; }
 }
 // Nobody dies in the new fights. Whoever has no health left is knocked out, and wakes up at home once the fight is over, won or lost.
-// They are hurt, and rest by the campfire until they are well. When the whole squad is knocked out, the King comes home with them.
+// They are hurt, and rest by the campfire until they are well. That takes food for each, or a lot longer without it. When the whole squad is knocked out, the King comes home with them.
 const HOME_AFTER = 1.4, WAKE_AFTER = 5, WAKE_HEALTH = .4, SIEGE_RANGE = 700;
+const RECOVER_FOOD = 10, RECOVER_EVERY = .25, SLOW_HEAL_PER_SECOND = 1.5; // guesses, to tune in play
 const losses = { knocked: [], at: 0, foe: null, homeAt: 0 };
 function noteLoss(fox, enemy) {
   losses.knocked.push(fox.assignment); losses.at = villageTime; losses.foe = enemy;
@@ -7005,14 +7006,52 @@ function wakeAtHome() {
   const jobs = losses.knocked.splice(0);
   for (const [i, job] of jobs.entries()) {
     const angle = Math.PI * 2 * i / jobs.length, fox = createWorker(clearing.x + Math.cos(angle) * 72, clearing.y + Math.sin(angle) * 43, job);
-    fox.maxHp = healthOf(job); fox.hp = Math.round(fox.maxHp * WAKE_HEALTH); fox.rests = true; fox.attackAt = 0; fox.combatPath = null;
+    fox.maxHp = healthOf(job); fox.hp = Math.round(fox.maxHp * WAKE_HEALTH); fox.rests = fox.owes = true; fox.attackAt = 0; fox.combatPath = null;
     emptyPlaces.pop();
   }
   resources.population += jobs.length;
   updateResourceHud();
   return jobs.length;
 }
+// The village's food heals them, one after another. It goes to them before anyone new is trained.
+const owing = () => workers.filter(fox => fox.owes);
+const recovery = { nextAt: 0, short: false };
+function updateRecovery() {
+  if (villageTime < recovery.nextAt) return;
+  recovery.nextAt = villageTime + RECOVER_EVERY;
+  const [fox] = owing();
+  if (!fox) { recovery.short = false; return; }
+  if (!isHurt(fox)) { fox.owes = false; return; }
+  if (resources.food < RECOVER_FOOD) {
+    if (!recovery.short) showNotice("Too little food. The wounded recover slowly.");
+    recovery.short = true;
+    return;
+  }
+  resources.food -= RECOVER_FOOD; fox.owes = false; recovery.short = false;
+  floatEvent(fox.x, fox.y - 50, `−${RECOVER_FOOD} food`, "#ffd9a0");
+  updateResourceHud();
+}
+// A camp has to be beaten in one go. Once the King has left or lost the fight, everyone there is back and well.
+function refillCamp(camp) {
+  let back = 0;
+  for (const site of enemySites) {
+    if (site.settlement !== camp) continue;
+    if (site.enemy) { site.enemy.hp = site.enemy.maxHp; continue; }
+    site.beaten = false; site.respawnAt = Math.min(site.respawnAt, villageTime); back++;
+  }
+  camp.mustered = camp.fallen = 0;
+  return back;
+}
+function refillCamps() {
+  for (const camp of settlements) {
+    if (camp.cleared || !(camp.foughtAt > (camp.refilledAt ?? -Infinity)) || villageTime - camp.foughtAt < WAKE_AFTER || kingToCamp(camp) < SIEGE_RANGE) continue;
+    camp.refilledAt = villageTime;
+    if (refillCamp(camp) && !losses.knocked.length) showNotice(`The ${camp.name} got its fighters back.`);
+  }
+}
 function updateLosses() {
+  updateRecovery();
+  refillCamps();
   if (!losses.knocked.length) return;
   const camp = losses.foe?.site.raid ? null : losses.foe?.site.settlement;
   if (!losses.homeAt) {
@@ -7020,19 +7059,19 @@ function updateLosses() {
     if (inFight() || villageTime - losses.at < WAKE_AFTER || camp && !camp.cleared && kingToCamp(camp) < SIEGE_RANGE) return;
     if (camp && !camp.cleared) camp.tried = true;
     const count = wakeAtHome();
-    showNotice(count === 1 ? "1 warrior woke up at home and rests." : `${count} warriors woke up at home and rest.`);
+    showNotice(`${count === 1 ? "1 warrior" : `${count} warriors`} woke up at home. ${count * RECOVER_FOOD} food heals them.`);
     return;
   }
   if (villageTime < losses.homeAt) return;
   losses.homeAt = 0;
-  if (camp) camp.tried = true;
+  if (camp) { camp.tried = true; refillCamp(camp); camp.refilledAt = villageTime; updateEnemySpawns(); }
   Object.assign(king, { x: clearing.x, y: clearing.y + 26, hp: king.maxHp }); boat.walk = fallingBack = null;
-  wakeAtHome();
+  const count = wakeAtHome();
   setSquadOrder("follow");
   combat.skirmish = null; combat.lastBlowAt = -Infinity;
   updateCamera();
   const foes = foesOf(losses.foe);
-  showUnlock({ title: camp?.name ? `The ${camp.name} held` : "Your squad was beaten", text: `Everyone was knocked out and rests at home. ${tipAgainst(foes)}`, draw: canvas => drawTroopCard(canvas, bestAgainst(foes)[0]), open: () => openBarracks(), label: "Change your squad", now: true });
+  showUnlock({ title: camp?.name ? `The ${camp.name} held` : "Your squad was beaten", text: `Everyone was knocked out. ${count * RECOVER_FOOD} food heals them at home. ${tipAgainst(foes)}`, draw: canvas => drawTroopCard(canvas, bestAgainst(foes)[0]), open: () => openBarracks(), label: "Change your squad", now: true });
   notice.hidden = true;
   if (announced) { announced.panel.classList.remove("shown"); announced.panel.hidden = true; announced = null; }
 }
@@ -7621,7 +7660,7 @@ function takeBlow(enemy, target, fighters, damage) {
     if (NEW_FIGHTS && noteLoss(target, enemy)) return;
     if (!fallenExplained) {
       fallenExplained = true;
-      if (NEW_FIGHTS) showPopup("A warrior is knocked out", "They wake up at home after the fight and rest by the campfire.", "fox", { still: () => losses.knocked.length > 0 && !losses.homeAt });
+      if (NEW_FIGHTS) showPopup("A warrior is knocked out", `They wake up at home after the fight. Each takes ${RECOVER_FOOD} food to heal.`, "fox", { still: () => losses.knocked.length > 0 && !losses.homeAt });
       else showPopup("You lost a warrior", selfTraining.on ? "A new villager will move in soon and train by themselves." : "An untrained villager will move in soon. Train another warrior when you are ready.", "fox");
     }
     const camp = enemy.site.settlement;
@@ -7687,6 +7726,7 @@ function fightBoar(target = null) {
   for (const fox of workers.filter(isWarrior)) { fox.combatPath = fox.opponent = null; fox.backUntil = fox.noWayUntil = 0; }
   needsDraw = true;
 }
+const healRate = unit => unit.owes ? SLOW_HEAL_PER_SECOND : TOWN_HEAL_PER_SECOND;
 function healWarriorsAtTownHall(dt) {
   const disturbed = raidersNear(); // nobody rests at the home campfire while raiders are in the village
   const eligible = [king, ...workers.filter(isWarrior)].filter(unit => inClearing(unit) && !(disturbed && nearestFire(unit) === clearing) && !(unit === king && flight.airborne));
@@ -7695,16 +7735,16 @@ function healWarriorsAtTownHall(dt) {
   for (const unit of [king, ...workers.filter(isWarrior)]) unit.healing = false;
   if (wounded.length) {
     healingDisplay.fires = [...new Set(wounded.map(nearestFire))];
-    const remaining = Math.max(...wounded.map(unit => (unit.maxHp-unit.hp)/TOWN_HEAL_PER_SECOND));
+    const remaining = Math.max(...wounded.map(unit => (unit.maxHp-unit.hp)/healRate(unit)));
     if (!wasActive) healingDisplay.initialRemaining = remaining;
     healingDisplay.initialRemaining = Math.max(healingDisplay.initialRemaining, remaining);
     for (const unit of wounded) {
-      unit.hp = Math.min(unit.maxHp, unit.hp + TOWN_HEAL_PER_SECOND*dt);
+      unit.hp = Math.min(unit.maxHp, unit.hp + healRate(unit)*dt);
       unit.healing = unit.hp < unit.maxHp;
     }
     const stillHurt = eligible.filter(unit => unit.hp < unit.maxHp);
     if (stillHurt.length) {
-      const left = Math.max(...stillHurt.map(unit => (unit.maxHp-unit.hp)/TOWN_HEAL_PER_SECOND));
+      const left = Math.max(...stillHurt.map(unit => (unit.maxHp-unit.hp)/healRate(unit)));
       healingDisplay.progress = clamp(1-left/healingDisplay.initialRemaining,0,1);
       healingDisplay.active = true;
     } else {
@@ -12869,7 +12909,7 @@ new ResizeObserver(() => { if (victory.dialog.open) paintVictoryScene(); }).obse
 const SAVE_SECONDS = 5;
 let savedAt = 0, saving = !TEST_MAP;
 const pick = (item, names) => Object.fromEntries(names.filter(name => item[name] !== undefined).map(name => [name, item[name]]));
-const WORKER_FIELDS = ["name", "x", "y", "facing", "assignment", "parking", "returnHome", "idleReason", "auto", "hp", "maxHp", "guard", "waitsAt", "rests"];
+const WORKER_FIELDS = ["name", "x", "y", "facing", "assignment", "parking", "returnHome", "idleReason", "auto", "hp", "maxHp", "guard", "waitsAt", "rests", "owes"];
 const BOAT_FIELDS = ["x", "y", "angle", "aboard", "sailingHome", "perch"];
 
 function describeVillage() {
