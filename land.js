@@ -125,7 +125,7 @@
     const crew = fellAt ? suits.flatMap(type => Array(4 / suits.length).fill(type)) : place ? Object.entries(place.brings).flatMap(([type, count]) => Array(count).fill(type)) : [], art = card.querySelector("canvas"), paint = art.getContext("2d");
     art.width = 720; art.height = 300; paint.scale(3, 3);
     if (crew.length) crew.forEach((type, i) => { paint.save(); paint.translate(120 + (i - (crew.length - 1) / 2) * (crew.length > 2 ? 48 : 82), 82); paint.scale(1.35, 1.35); drawFighter(paint, type); paint.restore(); });
-    else { paint.translate(120, 90); paint.scale(.7, .7); drawVillageHall(paint, false); }
+    else { paint.translate(120, 92); paint.scale(.56, .56); drawVillageHall(paint, false); }
     card.querySelector("h2").textContent = place ? `${place.name} joins your land` : "Your home is a Village";
     card.querySelector("strong").textContent = place ? `${place.gives} join your squad` : `Room for ${VILLAGE_ROOM} more fighters`;
     card.querySelector(".land-thanks").textContent = place ? place.thanks : "Pick them under Squad, then go home to fetch them.";
