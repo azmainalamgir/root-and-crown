@@ -99,7 +99,7 @@ const Fights = (() => {
   const TIER = { weapon: { tool: 1 }, armor: { tool: 1 } };
 
   let fading = [], says = [], puffs = [];
-  const view = { x: 0, y: 0, width: 1, height: 1, zoom: 1, left: 0, top: 0 };
+  const view = { x: 0, y: 0, width: 1, height: 1, zoom: 1, left: 0, top: 0, density: 2 };
   const clear = () => { fading = []; says = []; puffs = []; };
   // Everything a step of the fight leaves behind for the eye. `heard` gets each event too.
   function effects(battle, heard) {
@@ -160,15 +160,18 @@ const Fights = (() => {
 
   const sprites = new Map(), TUFTS = { wide: 1160, high: 1560 }, tufts = Array.from({ length: 260 }, (_, i) => [(i * 397) % TUFTS.wide - 80, (i * 611) % TUFTS.high - 60]);
   // Plain grass with a few tufts, so that nothing on the ground competes with the fighters.
-  function ground(left, top, right, bottom) {
+  function ground(left, top, right, bottom, land) {
     ctx.fillStyle = "#a3cf5e";
     ctx.fillRect(left, top, right - left, bottom - top);
-    // The same patch of tufts, over and over.
+    land?.();
+    // The same patch of tufts, over and over, in one stroke.
+    ctx.lineCap = ctx.lineJoin = "round"; ctx.strokeStyle = "#86b54a"; ctx.lineWidth = 2; ctx.beginPath();
     for (let ox = Math.floor((left + 80) / TUFTS.wide) * TUFTS.wide; ox < right + 80; ox += TUFTS.wide) for (let oy = Math.floor((top + 60) / TUFTS.high) * TUFTS.high; oy < bottom + 60; oy += TUFTS.high)
       for (const [tx, ty] of tufts) {
         const x = tx + ox, y = ty + oy;
-        if (x > left - 10 && x < right + 10 && y > top - 10 && y < bottom + 10) line(ctx, "#86b54a", 2, [[x - 5, y - 5], [x - 1, y], [x, y - 7], [x + 2, y], [x + 6, y - 5]]);
+        if (x > left - 10 && x < right + 10 && y > top - 10 && y < bottom + 10) { ctx.moveTo(x - 5, y - 5); ctx.lineTo(x - 1, y); ctx.lineTo(x, y - 7); ctx.lineTo(x + 2, y); ctx.lineTo(x + 6, y - 5); }
       }
+    ctx.stroke();
   }
   function drawScenery(item) {
     if (item.kind === "campfire") { ctx.save(); ctx.translate(item.x, item.y); drawCampfire(ctx, 1.1); ctx.restore(); return; }
@@ -210,9 +213,9 @@ const Fights = (() => {
     ctx.restore();
   }
   // `scenery` is a list of things with a place, `drawItem` draws those it knows, and `under` draws on the ground.
-  function draw(battle, dt, { scenery, across, ahead = 170, drawItem, under, over }) {
+  function draw(battle, dt, { scenery, across, ahead = 170, drawItem, land, under, over }) {
     const { king } = battle, drawOne = unit => drawUnit(unit, unit === king);
-    const wide = canvas.clientWidth, tall = canvas.clientHeight, density = Math.min(window.devicePixelRatio || 1, 2);
+    const wide = canvas.clientWidth, tall = canvas.clientHeight, density = Math.min(window.devicePixelRatio || 1, view.density);
     if (canvas.width !== Math.round(wide * density) || canvas.height !== Math.round(tall * density)) { canvas.width = Math.round(wide * density); canvas.height = Math.round(tall * density); }
     const { line, field } = battle;
     view.zoom = clamp(Math.min(wide / 1250, tall / 730), .76, 1.4);
@@ -225,7 +228,7 @@ const Fights = (() => {
     const top = clamp(view.y - view.height / 2, -60, field.height + 150 - view.height);
     ctx.setTransform(canvas.width / view.width, 0, 0, canvas.height / view.height, 0, 0);
     ctx.translate(-left, -top);
-    ground(left, top, left + view.width, top + view.height);
+    ground(left, top, left + view.width, top + view.height, land);
     view.left = left; view.top = top;
     under?.();
     puffs = puffs.filter(({ at }) => villageTime < at + .45);
@@ -243,7 +246,7 @@ const Fights = (() => {
     }
     const inSight = ({ x, y }) => x > left - 90 && x < left + view.width + 90 && y > top - 30 && y < top + view.height + 150;
     fading = fading.filter(({ at }) => villageTime < at + .5);
-    const items = [...scenery.filter(inSight), ...battle.units, king, ...fading.map(({ unit, at }) => ({ x: unit.x, y: unit.y, faded: unit, at }))].sort((a, b) => a.y - b.y);
+    const items = [...scenery.filter(inSight), ...battle.units.filter(inSight), king, ...fading.map(({ unit, at }) => ({ x: unit.x, y: unit.y, faded: unit, at }))].sort((a, b) => a.y - b.y);
     for (const item of items) {
       if (item.faded) { ctx.globalAlpha = Math.max(0, 1 - (villageTime - item.at) / .5); drawOne(item.faded); ctx.globalAlpha = 1; }
       else if (item.side || item === king) drawOne(item); else if (!drawItem?.(item)) drawScenery(item);

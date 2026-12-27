@@ -59,7 +59,7 @@
     view.x = battle.king.x; view.y = battle.king.y - 40;
     end.hidden = sheet.hidden = toast.hidden = card.hidden = true;
     battle.king.heading.y = -1;
-    redrawLand();
+    shapes = null;
   }
   const villager = (from, to, job, i) => ({ kind: "fox", assignment: job, facing: 1, step: 0, x: to.x + 26, y: to.y + 12, from: { x: from.x + (i - 1) * 30, y: from.y + 34 }, to: { x: to.x + 26, y: to.y + 12 }, restUntil: i * 1.3, out: false });
 
@@ -116,7 +116,7 @@
     // The places still held are guarded by more, so that the squad you happen to have is not enough there.
     for (const other of game.places) if (other.state === "guarded") for (const [type, count] of Object.entries(other.grows?.[place.id] ?? {})) other.camp.foes[type] += count;
     battle.events.push({ kind: "say", x: place.x, y: place.y - 80, text: `+${place.gives}`, tone: "best" });
-    game.news.push({ place, at: battle.time + 1.3 });
+    game.news.push({ place, at: battle.time + SPREAD_SECONDS + .3 });
   }
   const tipFor = place => place.tip(game.unlocked.has("cavalry"));
   // What you just won or lost, on one card with one thing to tap. The game waits while it is open.
@@ -181,7 +181,7 @@
     const { at } = game;
     if (event.kind === "fell" && event.unit.side === "squad") game.lost++;
     if (event.kind === "won" && at) {
-      at.state = "won"; game.at = null; battle.camp = null; redrawLand(at);
+      at.state = "won"; game.at = null; battle.camp = null; at.wonAt = battle.time;
       if (at.extra) { at.state = "worked"; game.food += at.prize; say(`${at.prize} food won back`, "", 3.5); return; }
       if (at.last) { game.endAt = battle.time + 1.6; return; }
       reward(at);
@@ -223,70 +223,57 @@
     // The yew woods stand among trees.
     for (let k = 0; k < 16; k++) { const angle = Math.PI * (1.02 + k / 16 * .96); tree(625 + Math.cos(angle) * (250 + k % 3 * 45), 2070 + Math.sin(angle) * (190 + k % 2 * 50), true); }
   }
-  // Whose land is whose. Enemy ground is dry and dark behind a black border. Yours is fresh and bright behind a blue one, and it is one land:
-  // every place you win is joined to home along its path, and the ground around home widens too.
-  const LAND = { mine: { ground: "#c9ec7a", border: "#3f7fd0", solid: "#a9d95c" }, theirs: { ground: "#6b5134", border: "#34323c", solid: "#8a7650" } };
-  const LAND_SCALE = .5, SPREAD_SECONDS = 1.8, COTTAGES = [[165, 34], [-158, -84], [172, -112]].map(([x, y]) => ({ kind: "cottage", x: HOME.x + x, y: HOME.y + y, r: 46, squash: 1.7 }));
+  // Whose land is whose, told by the color of the ground alone. Yours is one rounded shape around home that stretches out to every place you win.
+  // These are plain fills on every frame: a stored picture of the whole land is far too large for a phone to copy that often.
+  const LAND = { mine: ["#abd662", "#b7de6b"], theirs: ["#94ab56", "#87984f"] }, MAP_LAND = { mine: ["#3f7fd0", "#b9e36a"], theirs: ["#34323c", "#8a7650"] };
+  const SPREAD_SECONDS = 1.6, HOME_REACH = 440, COTTAGES = [[165, 34], [-158, -84], [172, -112]].map(([x, y]) => ({ kind: "cottage", x: HOME.x + x, y: HOME.y + y, r: 46, squash: 1.7 }));
   const reachOf = place => place.last ? 560 : place.extra ? 235 : 430;
   const isMine = place => place.state !== "guarded", winsOf = places => places.filter(place => isGoal(place) && isMine(place)).length;
-  function outlineLand(paint, places, mine, more) {
-    const blob = (x, y, r) => { for (let i = 0; i < 9; i++) { const angle = i / 9 * Math.PI * 2, wide = r * (.36 + .07 * Math.sin(i * 2.4 + x)); paint.moveTo(x, y); paint.arc(x + Math.cos(angle) * r * .66, y + Math.sin(angle) * r * .5, wide + more, 0, 7); } paint.moveTo(x, y); paint.ellipse(x, y, r * .7 + more, r * .56 + more, 0, 0, 7); };
-    paint.beginPath();
-    if (mine) blob(HOME.x, HOME.y + 20, 450 + winsOf(places) * 60);
-    for (const place of places) if (isMine(place) === mine) blob(place.x, place.y - 20, reachOf(place));
-    paint.fill();
-    if (!mine) return;
-    paint.lineWidth = 250 + more * 2; paint.lineCap = "round"; paint.beginPath();
-    PLACES.filter(place => !place.extra).forEach((place, i) => {
-      if (!isMine(places.find(other => other.id === place.id))) return;
-      const [a, b, c] = paths[i];
-      paint.moveTo(...a); paint.quadraticCurveTo(...b, ...c);
+  const smooth = share => share * share * (3 - 2 * share);
+  // How far a place has gone over to you, from 0 to 1. It runs once, right after the win.
+  const shareOf = place => !isMine(place) ? 0 : place.wonAt === undefined ? 1 : smooth(clamp((battle.time - place.wonAt) / SPREAD_SECONDS, 0, 1));
+  function myLand(places, more) {
+    const path = new Path2D(), won = places.filter(place => !place.extra && isMine(place)).map(place => {
+      const dx = place.x - HOME.x, dy = place.y - HOME.y, far = Math.hypot(dx, dy), reach = reachOf(place);
+      return { angle: Math.atan2(dy, dx), far: far + reach * .8, wide: Math.atan2(reach * .8, far), share: shareOf(place) };
     });
-    paint.stroke();
-  }
-  function paintLand(places, scale, solid = false) {
-    const sheet = document.createElement("canvas"), layer = document.createElement("canvas");
-    for (const each of [sheet, layer]) { each.width = Math.ceil(FIELD.width * scale); each.height = Math.ceil(FIELD.height * scale); }
-    const paint = layer.getContext("2d"), all = sheet.getContext("2d");
-    paint.scale(scale, scale);
-    for (const mine of [false, true]) {
-      const { ground, border, solid: plain } = LAND[mine ? "mine" : "theirs"], edge = solid ? 40 : 5;
-      paint.globalCompositeOperation = "source-over"; paint.clearRect(0, 0, FIELD.width, FIELD.height);
-      paint.fillStyle = paint.strokeStyle = border; outlineLand(paint, places, mine, edge);
-      paint.globalCompositeOperation = "destination-out"; outlineLand(paint, places, mine, 0);
-      paint.globalCompositeOperation = "destination-over"; paint.fillStyle = paint.strokeStyle = solid ? plain : ground;
-      if (solid) outlineLand(paint, places, mine, 0);
-      else {
-        // The ground is see-through, so it is laid down on its own first.
-        const flat = document.createElement("canvas"); flat.width = layer.width; flat.height = layer.height;
-        const wash = flat.getContext("2d"); wash.scale(scale, scale); wash.fillStyle = wash.strokeStyle = ground; outlineLand(wash, places, mine, 0);
-        all.globalAlpha = mine ? .5 : .34; all.drawImage(flat, 0, 0); all.globalAlpha = .85;
+    const base = HOME_REACH + 50 * won.filter(({ share }) => share).reduce((sum, { share }) => sum + share, 0), points = [];
+    for (let i = 0; i < 72; i++) {
+      const angle = i / 72 * Math.PI * 2;
+      let out = base;
+      for (const place of won) {
+        const off = Math.abs(Math.atan2(Math.sin(angle - place.angle), Math.cos(angle - place.angle)));
+        out = Math.max(out, base + (place.far - base) * place.share * smooth(clamp(1 - (off - place.wide * .55) / .62, 0, 1)) * Math.cos(Math.min(off, 1.2)));
       }
-      // Your land covers theirs where the two meet.
-      all.drawImage(layer, 0, 0); all.globalAlpha = 1;
+      points.push([HOME.x + Math.cos(angle) * (out + more), HOME.y + Math.sin(angle) * (out + more) * (out > base + 1 ? 1 : .94)]);
     }
-    return sheet;
+    points.forEach(([x, y], i) => { const [nx, ny] = points[(i + 1) % 72]; if (!i) path.moveTo((points[71][0] + x) / 2, (points[71][1] + y) / 2); path.quadraticCurveTo(x, y, (x + nx) / 2, (y + ny) / 2); });
+    path.closePath();
+    return path;
   }
-  let land = null, before = null, spreadFrom = null;
-  // Called when a place changes hands: the new color runs out from its middle, once.
-  function redrawLand(from) { before = from ? land : null; spreadFrom = from ? { x: from.x, y: from.y - 20, at: battle.time } : null; land = paintLand(game.places, LAND_SCALE); }
-  const spreadAt = () => spreadFrom ? (battle.time - spreadFrom.at) / SPREAD_SECONDS * 1500 : Infinity;
-  function drawLand() {
-    const { left, top, width, height } = view, x = Math.max(0, left), y = Math.max(0, top), w = Math.min(FIELD.width, left + width) - x, h = Math.min(FIELD.height, top + height) - y, reach = spreadAt();
-    const lay = sheet => ctx.drawImage(sheet, x * LAND_SCALE, y * LAND_SCALE, w * LAND_SCALE, h * LAND_SCALE, x, y, w, h);
-    if (w <= 0 || h <= 0) return;
-    if (reach > 1500) { before = spreadFrom = null; lay(land); return; }
-    for (const inside of [false, true]) {
-      ctx.save(); ctx.beginPath(); ctx.arc(spreadFrom.x, spreadFrom.y, Math.max(1, reach), 0, 7);
-      if (inside) ctx.clip(); else { ctx.rect(x, y, w, h); ctx.clip("evenodd"); }
-      lay(inside ? land : before); ctx.restore();
+  function theirLand(places, more) {
+    const path = new Path2D();
+    for (const place of places) {
+      const size = 1 - shareOf(place), reach = reachOf(place) * size;
+      if (size > .02) { path.moveTo(place.x + reach * 1.04 + more, place.y - 20); path.ellipse(place.x, place.y - 20, reach * 1.04 + more, reach * .84 + more, 0, 0, 7); }
     }
+    return path;
+  }
+  let shapes = null, shapesKey = "";
+  function drawLand() {
+    const key = game.places.map(shareOf).join();
+    if (key !== shapesKey || !shapes) { shapesKey = key; shapes = [[LAND.mine, myLand], [LAND.theirs, theirLand]].map(([[edge, inside], shape]) => ({ edge, inside, path: shape(game.places, 0) })); }
+    // Only the band along the edge is painted twice.
+    ctx.lineWidth = 32;
+    for (const { edge, inside, path } of shapes) { ctx.strokeStyle = edge; ctx.stroke(path); ctx.fillStyle = inside; ctx.fill(path); }
   }
   // The whole land at a glance, on the card for a win.
   function drawMap(element) {
     const paint = element.getContext("2d"), scale = element.width / FIELD.width;
     paint.fillStyle = "#7fae4c"; paint.fillRect(0, 0, element.width, element.height);
-    paint.drawImage(paintLand(game.places, scale, true), 0, 0);
+    paint.save(); paint.scale(scale, scale);
+    for (const [[edge, inside], shape] of [[MAP_LAND.mine, myLand], [MAP_LAND.theirs, theirLand]]) for (const [color, more] of [[edge, 45], [inside, 0]]) { paint.fillStyle = color; paint.fill(shape(game.places, more)); }
+    paint.restore();
     paint.save(); paint.translate(HOME.x * scale, HOME.y * scale + 14); paint.scale(.4, .4); if (game.grown) drawVillageHall(paint, false); else drawBuilding(paint, "hall"); paint.restore();
     for (const place of game.places) if (!place.extra) { paint.save(); paint.translate(place.x * scale - 10, place.y * scale + 24); paint.scale(.55, .55); paint.lineJoin = "round"; flagShape(paint, isMine(place) ? COLORS.king.cloth : COLORS.camp.cloth); paint.restore(); }
   }
@@ -305,7 +292,7 @@
     line(paint, ink, 7, [[0, 0], [0, -92]]); line(paint, "#a5713f", 3, [[0, -1], [0, -90]]);
     paint.translate(0, -90); smoothOutlined(paint, color, "M0 0 C12 -5 24 5 40 0 L36 13 L40 26 C24 31 12 21 0 26 Z", 2.4);
   }
-  function drawFlag(x, y, color, size = 1) { ctx.save(); ctx.translate(x, y); ctx.scale(size, size); flagShape(ctx, color); ctx.restore(); }
+  function drawFlag(x, y, color, size = 1) { put(picture(`flag ${color} ${size}`, paint => { paint.scale(size, size); flagShape(paint, color); }), x, y); }
   function drawFighter(paint, type) {
     if (type === "cavalry") Fights.drawRider(paint, { kind: "fox", assignment: type, facing: 1, step: 0, team: COLORS[type] });
     else drawAnimal(paint, { kind: "fox", assignment: type, facing: 1, step: 0, gear: { weapon: { tool: 1 }, armor: { tool: 1 } }, team: COLORS[type] });
@@ -328,7 +315,7 @@
       ctx.globalAlpha = 1; return true;
     }
     if (kind === "cottage") { put(picture("cottage", paint => drawBuilding(paint, "cottage"), .95), x, y); return true; }
-    if (kind === "banner") { drawFlag(x, y, isMine(item.place) && !(spreadFrom && Math.hypot(x - spreadFrom.x, y - spreadFrom.y) > spreadAt()) ? COLORS.king.cloth : COLORS.camp.cloth, .62); return true; }
+    if (kind === "banner") { drawFlag(x, y, shareOf(item.place) > .5 ? COLORS.king.cloth : COLORS.camp.cloth, .62); return true; }
     if (kind === "flag") { drawFlag(x, y, item.place.state === "guarded" ? COLORS.camp.cloth : COLORS.king.cloth); return true; }
     return false;
   }
@@ -337,7 +324,7 @@
     if (place.extra) return state === "guarded" ? [{ kind: "tent", x: x - 80, y: y - 100, size: 1 }, ...[[20, -96], [66, -88], [42, -70]].map(([dx, dy]) => ({ kind: "crate", x: x + dx, y: y + dy }))] : [];
     const list = [{ kind: "flag", place, x: x + 150, y: y - 70 }];
     // Small banners along the border say whose land you are about to enter.
-    for (const angle of [.12, .3, .7, .88, 1.2, 1.8]) list.push({ kind: "banner", place, x: x + Math.cos(angle * Math.PI) * reachOf(place) * .92, y: y - 20 + Math.sin(angle * Math.PI) * reachOf(place) * .76 });
+    for (const angle of [.14, .36, .64, .86]) list.push({ kind: "banner", place, x: x + Math.cos(angle * Math.PI) * reachOf(place) * .98, y: y - 20 + Math.sin(angle * Math.PI) * reachOf(place) * .8 });
     if (state === "guarded" || state === "won") {
       for (const dx of place.last ? [-230, -110, 10, 130, 240] : [-105, 15]) list.push({ kind: "tent", x: x + dx, y: y - 118 - Math.abs(dx) % 30, size: 1 });
       list.push({ kind: "campfire", x: x + 70, y: y - 84 });
@@ -345,18 +332,28 @@
     if (place.id === "meadow") for (const [dx, dy, facing] of [[-230, -40, 1], [255, 10, -1], [225, -130, 1]]) list.push({ kind: "boar", x: x + dx, y: y + dy, facing });
     return list;
   }
+  let rows = null;
+  function fieldPicture() {
+    if (rows) return rows;
+    rows = document.createElement("canvas"); rows.width = 880; rows.height = 304;
+    const paint = rows.getContext("2d");
+    paint.scale(2, 2); paint.lineCap = paint.lineJoin = "round";
+    for (let y = 20; y < 140; y += 23) {
+      smoothLine(paint, "#a9793f", 15, `M15 ${y} L425 ${y}`);
+      for (let x = 24; x < 420; x += 28) line(paint, "#e2b84a", 4, [[x, y + 2], [x + 2, y - 9]]);
+    }
+    return rows;
+  }
   function under() {
     const { left, top, width, height } = view;
-    drawLand();
-    ctx.lineCap = ctx.lineJoin = "round"; ctx.strokeStyle = "#cbb679"; ctx.lineWidth = 46; ctx.globalAlpha = .75;
+    ctx.lineCap = ctx.lineJoin = "round"; ctx.strokeStyle = "#cbb679"; ctx.lineWidth = 46;
     ctx.beginPath();
     for (const [a, b, c] of paths) { ctx.moveTo(...a); ctx.quadraticCurveTo(...b, ...c); }
-    ctx.stroke(); ctx.globalAlpha = 1;
+    ctx.stroke();
     for (const place of game.places) if (place.x > left - 400 && place.x < left + width + 400 && place.y > top - 400 && place.y < top + height + 400) {
-      if (place.id === "farm") for (let i = 0; i < 6; i++) {
-        const y = place.y - 6 + i * 23;
-        smoothLine(ctx, "#a9793f", 15, `M${place.x - 205} ${y} L${place.x + 205} ${y}`);
-        for (let x = place.x - 196; x < place.x + 200; x += 28) line(ctx, "#e2b84a", 4, [[x, y + 2], [x + 2, y - 9]]);
+      if (place.id === "farm") {
+        const rows = fieldPicture();
+        ctx.drawImage(rows, place.x - 220, place.y - 26, rows.width / 2, rows.height / 2);
       } else ellipse(ctx, place.x, place.y - 10, place.last ? 330 : place.extra ? 150 : 225, place.last ? 170 : place.extra ? 80 : 125, "#c9b27a88");
     }
   }
@@ -490,8 +487,8 @@
   }
 
   const walkKing = Fights.stick(root, pad, () => battle), dt = Battle.STEP;
-  const draw = seconds => Fights.draw(battle, seconds, { scenery: [...scenery, ...COTTAGES.slice(0, winsOf(game.places)), ...game.crates, ...game.places.flatMap(itemsOf), ...game.villagers, ...game.waiting], across: FIELD.width + 160, ahead: 40 - battle.king.heading.y * 90, drawItem, under, over });
-  let last = performance.now(), owed = 0;
+  const draw = seconds => Fights.draw(battle, seconds, { scenery: [...scenery, ...COTTAGES.slice(0, winsOf(game.places)), ...game.crates, ...game.places.flatMap(itemsOf), ...game.villagers, ...game.waiting], across: FIELD.width + 160, ahead: 40 - battle.king.heading.y * 90, drawItem, land: drawLand, under, over });
+  let last = performance.now(), owed = 0, slow = 0;
   function advance(seconds) {
     owed += Math.abs(seconds - dt) < .004 ? dt : seconds;
     for (; owed > dt - 1e-6; owed -= dt) {
@@ -507,6 +504,9 @@
   function show(now) {
     const seconds = clamp((now - last) / 1000, 0, .1);
     last = now;
+    // A phone that can't keep up gets a slightly coarser picture. Low Power Mode's 30 pictures a second don't count as that.
+    slow += ((seconds > .037) - slow) * .02;
+    if (slow > .5 && view.density > 1.25) { view.density -= .25; slow = 0; }
     if (!document.hidden) { if (sheet.hidden && end.hidden && card.hidden) advance(seconds); refresh(); draw(seconds); }
     requestAnimationFrame(show);
   }
