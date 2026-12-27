@@ -1449,10 +1449,11 @@ const buildings = [
   ...(PLUS ? [{ name: "Tower", kind: "tower", cost: { wood: 120, stone: 40 }, footprint: [[-27, -20], [27, -20], [27, 8], [-27, 8]] }] : []),
 ].filter(({ kind }) => !NEW_FIGHTS || !["quarry", "dock"].includes(kind))
   .map(building => ({ ...building, size: BUILDING_SCALE, cost: withoutStone(building.cost) }));
+const ARMY_MOST = [40, 40, 50]; // the most warriors with the new fights, for a camp, a village and a town
 // With the new fights, holding `camps` camps is all it takes. `room` is how many more villagers move in. Numbers are guesses, to tune in play.
 const GROWTH = NEW_FIGHTS ? [
   { name: "Village", camps: 1, room: 5, news: "It holds 1,500 wood, and 5 more villagers are on their way." },
-  { name: "Town", camps: 3, room: 5, news: "Bronze gear, room for 3,000 wood, and 5 more villagers." },
+  { name: "Town", camps: 3, room: 5, news: `Up to ${ARMY_MOST[2]} warriors, bronze gear, room for 3,000 wood, and 5 more villagers.` },
 ] : [
   { name: "Village", people: 12, cost: { wood: 500, stone: 100 }, opens: "Opens the barracks and quarry", news: "You can build a barracks and a quarry." },
   { name: "Town", people: 24, cost: { wood: 1500, stone: 200 }, opens: "Opens bronze gear", news: "You can now make bronze gear." },
@@ -4063,7 +4064,7 @@ function refreshSquadSplit() {
   const counts = Object.fromEntries(WARRIOR_JOBS.map(job => [job, countOf(job)])), split = document.querySelector("#squad-split");
   for (const job of WARRIOR_JOBS) spare[job] = inFight() ? 0 : Math.min(spare[job], counts[job]); // some may have fallen
   const free = spareCount();
-  if (NEW_FIGHTS) split.querySelector("strong").textContent = armySize() > ARMY_MOST ? `Your army: ${armySize()}, full at ${ARMY_MOST}` : `Your army: ${armySize()} of ${ARMY_MOST}`;
+  if (NEW_FIGHTS) split.querySelector("strong").textContent = armySize() > armyMost() ? `Your army: ${armySize()}, full at ${armyMost()}` : `Your army: ${armySize()} of ${armyMost()}`;
   document.querySelector("#squad-free").textContent = inFight() ? "Not during a fight" : free ? `${free} to place` : "Switching is free";
   for (const [job, count] of [...Object.entries(counts), ["free", free]]) {
     const part = split.querySelector(`[data-split="${job}"]`), shown = count - (spare[job] ?? 0);
@@ -4118,7 +4119,7 @@ if (NEW_FIGHTS) {
   document.querySelector("#help-jobs").innerHTML = "<strong>Tap</strong> a tree, berry bush or farm. The nearest free villager works there and stays in that job.";
   document.querySelector("#help-newcomers").innerHTML = "New villagers go to an empty farm, or join whatever you are shortest of. Choose another job for them under <strong>Village</strong>, or <strong>tap one</strong> to change theirs.";
   document.querySelector("#help-food").innerHTML = "Each farm needs one villager. Three can <strong>pick berries</strong> at one bush.";
-  document.querySelector("#grow-help span + span").innerHTML = `Win land to grow. <strong>${GROWTH[0].camps} camp</strong> makes a Village, and <strong>${GROWTH[1].camps} camps</strong> make a Town with bronze gear. Each holds more wood.`;
+  document.querySelector("#grow-help span + span").innerHTML = `Win land to grow. <strong>${GROWTH[0].camps} camp</strong> makes a Village, and <strong>${GROWTH[1].camps} camps</strong> make a Town with bronze gear and an army of up to ${ARMY_MOST[2]}. Each holds more wood.`;
   document.querySelector("#help-renown span + span").innerHTML = "The more camps you hold, the <strong>stronger</strong> all your warriors are.";
   document.querySelector("#help-fallen").innerHTML = "Warriors who are <strong>knocked out</strong> wake up at your nearest town hall or outpost after the fight. Each takes <strong>10 food</strong> to heal, or a long rest.";
   const note = document.createElement("small");
@@ -4299,13 +4300,14 @@ function buyUpgrade(job, part) {
 // Warriors the player ordered who haven't started yet, first come, first served. Each needs enough food in store to join, and pays
 // once there is a villager for them. A few villagers always stay at work.
 const trainingOrders = [];
-const LINE_MOST = 40, ARMY_MOST = 40, WORKERS_KEPT = [4, 8], LINE_AT_ONCE = 2, ROOM_NOTICE_EVERY = 180;
+const LINE_MOST = 40, WORKERS_KEPT = [4, 8], LINE_AT_ONCE = 2, ROOM_NOTICE_EVERY = 180;
 const army = { nextCheck: 0, roomNoticeAt: 0 };
 // The switch in the Train menu: the village trains warriors by itself until half of it are warriors, which also replaces the fallen.
 // Taps still add more. `mix` is how many of each kind there were when the player last chose, so losses don't change its shares.
 const selfTraining = { on: false, mix: Object.fromEntries(WARRIOR_JOBS.map(job => [job, 0])) };
+const armyMost = () => ARMY_MOST[town.stage];
 const armySize = () => WARRIOR_JOBS.reduce((sum, job) => sum + countOf(job) + inLine(job), 0) + losses.knocked.length; // those knocked out come back
-const armyLimit = () => Math.max(0, Math.min(NEW_FIGHTS ? ARMY_MOST : Infinity, Math.floor(resources.population / 2), resources.population - WORKERS_KEPT[1])); // a small village needs its workers first
+const armyLimit = () => Math.max(0, Math.min(NEW_FIGHTS ? armyMost() : Infinity, Math.floor(resources.population / 2), resources.population - WORKERS_KEPT[1])); // a small village needs its workers first
 const mixTotal = () => Object.values(selfTraining.mix).reduce((sum, count) => sum + count, 0);
 function setSelfTraining(on) {
   selfTraining.on = on;
@@ -4360,10 +4362,10 @@ function armyStatus() {
 // for. Those already in line count first.
 // What is left of a supply once everyone in line is paid for.
 const leftForOrders = name => Math.floor(resources[name]) - (name === "food" ? owing().length * RECOVER_FOOD : 0) - trainingOrders.length * TRAIN_COST[name];
-const armyFull = () => NEW_FIGHTS && armySize() >= ARMY_MOST;
+const armyFull = () => NEW_FIGHTS && armySize() >= armyMost();
 const canOrder = () => !armyFull() && trainingLine().length + trainingOrders.length < LINE_MOST && !shortFor(leftForOrders);
 function trainingOutlook() {
-  if (armyFull()) return { brief: `Full (${ARMY_MOST})`, need: "villager" };
+  if (armyFull()) return { brief: `Full (${armyMost()})`, need: "villager" };
   const { brief, need } = armyStatus(), orders = trainingOrders.length;
   if (TRAIN_COST[need]) return { brief, need };
   const short = shortFor(leftForOrders);
@@ -4372,7 +4374,7 @@ function trainingOutlook() {
   const free = spareVillagers() - orders - trainingLine().filter(entry => !entry.fox).length;
   if (free < 0) return { brief: `${-free} waiting`, need: "villager" };
   if (!free) return { brief: "Nobody free", need: "villager" };
-  return { brief: `${Math.min(free, ...Object.keys(TRAIN_COST).map(name => Math.floor(leftForOrders(name) / TRAIN_COST[name])))} can train`, need: "ready" };
+  return { brief: `${Math.min(free, NEW_FIGHTS ? armyMost() - armySize() : Infinity, ...Object.keys(TRAIN_COST).map(name => Math.floor(leftForOrders(name) / TRAIN_COST[name])))} can train`, need: "ready" };
 }
 function orderWarrior(job) {
   if (!hasBarracks() || !knows(job) || !canOrder()) return;
