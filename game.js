@@ -11284,13 +11284,16 @@ function clearInput() {
 }
 window.addEventListener("blur", clearInput);
 document.addEventListener("visibilitychange", clearInput);
+// The pages of the practice fights (practice.js) and the first land (land.js) set data-practice or data-land, and show those in
+// place of the village, which is then never drawn.
+const showsVillage = !document.documentElement.matches("[data-practice], [data-land]");
 window.addEventListener("resize", () => {
-  resize();
+  if (showsVillage) resize();
 });
 // Phone browsers can change the page's size without a resize event, or send it before the page has its new size. The
 // picture would then stay stretched, so watch the canvas itself. This runs after the frame's drawing, so draw again at once.
 new ResizeObserver(() => {
-  if (canvas.clientWidth === measured.width && canvas.clientHeight === measured.height) return;
+  if (!showsVillage || (canvas.clientWidth === measured.width && canvas.clientHeight === measured.height)) return;
   resize();
   draw(performance.now());
 }).observe(canvas);
@@ -12669,8 +12672,7 @@ document.querySelector("#continue-village").addEventListener("click", continueVi
 document.querySelector("#new-village").addEventListener("click", () => reloadFor("new"));
 document.querySelector("#keep-village").addEventListener("click", () => location.reload());
 
-// The pages of the practice fights (practice.js) and the first land (land.js) set data-practice or data-land, and show those in place of the village.
-if (!document.documentElement.matches("[data-practice], [data-land]")) {
+if (showsVillage) {
   resize();
   welcomePlayer();
   updateCamera();
