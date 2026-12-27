@@ -1158,3 +1158,15 @@ button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shad
 @media (prefers-reduced-motion: reduce) {
   *, *::before { animation: none !important; }
 }
+/* Four kinds of troops, side by side. */
+.new-fights #village-dialog .train-cards, .new-fights #village-dialog:not(.full) .squad-switch { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.new-fights .train-cards .tile > strong { font-size: 14.5px; letter-spacing: -.2px; }
+.new-fights .full .train-cards .tile-cell { --tile: 132px; }
+.new-fights .train-cards .tile canvas, .new-fights .full .train-cards .tile canvas { top: 14px; width: 78px; height: 78px; }
+.new-fights .train-cards .learn-note .tile-price { font-size: 12.5px; line-height: 1.1; white-space: normal; text-align: center; }
+.new-fights .train-cards .stats > div { font-size: 12.5px; }
+.new-fights [data-warrior-tab][hidden] { display: none; }
+.new-fights .train-cards .tile-cell { min-width: 0; }
+.new-fights .full .train-cards .stats { margin: 0 1px; }
+.new-fights .full .train-cards .stats dt { font-size: 12px; letter-spacing: -.2px; }
+.new-fights .full .train-cards .stats dd { font-size: 13.5px; }

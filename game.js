@@ -360,8 +360,8 @@ function updateSearch(dt) {
 const villageBeaten = () => mainCamps.some(camp => camp.kind === "raccoon" && camp.cleared);
 const OPEN_FIRST = 3, OPEN_REST_AFTER = 2;
 const CAMP_CHOICES = [
-  { camp: () => mainCamps[1], name: "larger rat camp", prize: "Spearmen and 25 iron", hint: "More rats wait in its tents." },
-  { camp: () => settlements.find(({ stop }) => stop?.before === 2), name: "raccoon camp", prize: "Hidden places, 10 iron", plain: "10 iron", hint: "Watch out for snares." },
+  { camp: () => mainCamps[1], name: "larger rat camp", prize: NEW_FIGHTS ? "Cavalry and 25 iron" : "Spearmen and 25 iron", hint: "More rats wait in its tents." },
+  { camp: () => settlements.find(({ stop }) => stop?.before === 2), name: "raccoon camp", prize: "Hidden places, 10 iron", plain: "10 iron", hint: NEW_FIGHTS ? "Its slingers stay back and throw." : "Watch out for snares." },
   { camp: () => mainCamps[2], name: "smaller raccoon village", get prize() { return hasPlan("steel") ? "Town hall and 50 iron" : "Steel gear, 50 iron"; }, hint: "Beat the chieftain's guards first." },
   { camp: () => mainCamps[3], name: "larger raccoon village", get prize() { return hasPlan("steel") ? "Town hall and 100 iron" : "Steel gear, 100 iron"; }, hint: "Beat the chieftain's guards first." },
   { camp: () => settlements.find(({ stop }) => stop?.before === 4), name: "badger lookout", prize: "Healing fire, 30 iron", hint: "Its campfire heals you afterward." },
@@ -459,7 +459,7 @@ function campsInOrder() {
     const goal = { ...campGoal(camp, `${the} ${name}`, kind === "badger" ? gate : advice, count), done: cleared === camps.length, passes: kind === "rat" };
     // A small camp on the way comes before them, unless the player has already gone past it.
     const stop = settlements.find(({ stop }) => stop && camps.includes(mainCamps[stop.before]));
-    const stopGoal = stop && { ...campGoal(stop, `the ${stop.name}`, kind === "badger" ? "Its campfire heals you afterward." : "Watch out for snares."), done: stop.cleared || cleared > 0 };
+    const stopGoal = stop && { ...campGoal(stop, `the ${stop.name}`, kind === "badger" ? "Its campfire heals you afterward." : NEW_FIGHTS ? "Its slingers stay back and throw." : "Watch out for snares."), done: stop.cleared || cleared > 0 };
     // Whoever has beaten a village anyway doesn't need the advice.
     const farAlready = mainCamps.slice(2).some(camp => camp.cleared);
     return kind !== "rat" ? [...(stopGoal ? [stopGoal] : []), goal] : [goal, { ...spearGoal(), done: NEW_FIGHTS || done.spearman || farAlready || !hasPlan("spearman") }];
@@ -798,7 +798,7 @@ function updateCampCard() {
   const camp = hides || !workers.some(isWarrior) ? null : settlements.filter(camp => !camp.cleared && away(camp) < CAMP_CARD_RANGE).sort((a, b) => away(a) - away(b))[0] ?? null;
   campCardState.camp = camp;
   campCard.hidden = !camp;
-  document.body.classList.toggle("near-camp", Boolean(camp));
+  document.body.classList.toggle("near-camp", Boolean(camp) || inFight());
   if (!camp) return;
   const first = combat.enemies.find(enemy => enemy.hp > 0 && enemy.site.settlement === camp), foes = first ? foesOf(first) : [], shown = camp.name + foes.join();
   if (campCardState.shown === shown) return;
@@ -1067,7 +1067,7 @@ const STEEL = 4, SPEAR_COST = { wood: 100, iron: 10 };
 const plans = {
   ...(NEW_FIGHTS ? {
     archer: { camp: () => mainCamps[0], learns: "archer", from: "Beat the rat camp" },
-    cavalry: { camp: () => mainCamps[1], learns: "cavalry", from: "Beat the larger rat camp" },
+    cavalry: { camp: () => mainCamps[1], learns: "cavalry", from: "Beat the larger camp" },
   } : { spearman: { camp: () => mainCamps[1], title: "Spearmen unlocked!", text: "Strong against boars, bears and chieftains.",
     draw: canvas => drawPortrait(canvas, "fox", "spearman"), open: () => { openBarracks(); refreshGoalPath(); }, from: "The larger rat camp has the plan." } }),
   // Whichever raccoon village falls first has it. In New game plus it is always the larger one.
@@ -3950,12 +3950,18 @@ if (NEW_FIGHTS) {
     cards.querySelector(`[data-train="${job}"]`).append(note);
   }
 }
+if (NEW_FIGHTS) {
+  const note = document.createElement("small");
+  note.className = "shared"; note.textContent = "Cavalry too"; note.hidden = true;
+  document.querySelector('[data-ladder="weapon"] .gear-name').append(note);
+}
 // Spearmen always have a card in the Train menu, so its height never changes: an outline, then a gold button to learn them, then
 // their count. The Upgrades menu shows
 // their outline until then, and offers the same.
 function refreshSpearmen() {
   const known = learned.spearman, found = hasPlan("spearman"), waiting = found && !known;
   document.querySelector("#train-view").classList.toggle("three", known);
+  if (NEW_FIGHTS) barracksPanel.querySelector('[data-warrior-tab="archer"]').hidden = !learned.archer;
   if (NEW_FIGHTS) for (const job of ["archer", "cavalry"]) {
     document.querySelector(`[data-train="${job}"]`).classList.toggle("unknown", !learned[job]);
     document.querySelector(`[data-kind="${job}"]`).hidden = !learned[job] && !countOf(job);
@@ -4061,7 +4067,7 @@ function refreshUpgrades() {
     const effect = next ? `${upgradeEffect(job, part).replace(" steps", "")}\u00a0→\u00a0${after}` : upgradeEffect(job, part);
     setText(card.querySelector("strong"), gearName(job, part, ladder.tool).split(" and ")[0]);
     const shared = card.querySelector(".shared");
-    if (shared) shared.hidden = job !== "spearman";
+    if (shared) shared.hidden = part === "weapon" ? job !== "spearman" || !learned.cavalry : job !== "spearman" && !(NEW_FIGHTS && job === "swordsman");
     card.querySelectorAll(".pips").forEach((pips, tool) => {
       const bought = tool < ladder.tool ? levels : tool === ladder.tool ? ladder.level : 0;
       [...pips.children].forEach((pip, index) => pip.classList.toggle("on", index < bought));
@@ -4122,13 +4128,13 @@ function buyUpgrade(job, part) {
 // Warriors the player ordered who haven't started yet, first come, first served. Each needs enough food in store to join, and pays
 // once there is a villager for them. A few villagers always stay at work.
 const trainingOrders = [];
-const LINE_MOST = 40, WORKERS_KEPT = [4, 8], LINE_AT_ONCE = 2, ROOM_NOTICE_EVERY = 180;
+const LINE_MOST = 40, ARMY_MOST = 40, WORKERS_KEPT = [4, 8], LINE_AT_ONCE = 2, ROOM_NOTICE_EVERY = 180;
 const army = { nextCheck: 0, roomNoticeAt: 0 };
 // The switch in the Train menu: the village trains warriors by itself until half of it are warriors, which also replaces the fallen.
 // Taps still add more. `mix` is how many of each kind there were when the player last chose, so losses don't change its shares.
 const selfTraining = { on: false, mix: Object.fromEntries(WARRIOR_JOBS.map(job => [job, 0])) };
 const armySize = () => WARRIOR_JOBS.reduce((sum, job) => sum + countOf(job) + inLine(job), 0);
-const armyLimit = () => Math.max(0, Math.min(Math.floor(resources.population / 2), resources.population - WORKERS_KEPT[1])); // a small village needs its workers first
+const armyLimit = () => Math.max(0, Math.min(NEW_FIGHTS ? ARMY_MOST : Infinity, Math.floor(resources.population / 2), resources.population - WORKERS_KEPT[1])); // a small village needs its workers first
 const mixTotal = () => Object.values(selfTraining.mix).reduce((sum, count) => sum + count, 0);
 function setSelfTraining(on) {
   selfTraining.on = on;
@@ -4178,8 +4184,10 @@ function armyStatus() {
 // for. Those already in line count first.
 // The food that nobody in line still has to be paid with.
 const foodForOrders = () => Math.floor(resources.food) - trainingOrders.length * TRAIN_COST.food;
-const canOrder = () => trainingLine().length + trainingOrders.length < LINE_MOST && foodForOrders() >= TRAIN_COST.food;
+const armyFull = () => NEW_FIGHTS && armySize() >= ARMY_MOST;
+const canOrder = () => !armyFull() && trainingLine().length + trainingOrders.length < LINE_MOST && foodForOrders() >= TRAIN_COST.food;
 function trainingOutlook() {
+  if (armyFull()) return { brief: "Army full", need: "villager" };
   const { brief, need } = armyStatus(), orders = trainingOrders.length;
   if (need === "food") return { brief, need };
   const food = foodForOrders();
@@ -4574,6 +4582,13 @@ function refreshCombatPath(unit, target) {
       unit.combatPath = findFoxPath(unit, goal);
     } else unit.combatPath = goal && [goal];
     if (!unit.combatPath) unit.noWayUntil = villageTime + .6;
+    unit.noWaySince = unit.combatPath ? null : unit.noWaySince ?? villageTime;
+    // Between buildings there are pockets that a fighter can slip into but finds no way out of.
+    if (NEW_FIGHTS && !unit.combatPath && villageTime - unit.noWaySince > 3 && workers.includes(unit)) {
+      const spot = clearSpot(unit, spot => findFoxPath({ x: spot[0], y: spot[1], radius: unit.radius }, [king.x, king.y]));
+      if (spot) { hopTo(unit, spot); unit.noWayUntil = 0; }
+      unit.noWaySince = null;
+    }
     unit.pathGoal = {x:target.x,y:target.y}; unit.pathVersion=terrainVersion;
     // Around a town's walls the way is long and hardly changes with each step of the target, and only one fighter searches at a time.
     unit.repathAt = villageTime + .5 + (isSettler(unit) && unit.combatPath ? Math.min(2, unit.combatPath.length * .04) : 0);
@@ -5098,7 +5113,9 @@ const groupLabel = enemy => { const group = groupOf(enemy); return group.find(ot
 // wears the other down against how much each can take, so it is a rough guess: the ground and the dodging decide the rest.
 // The estimate runs low against a camp, so its sign waits for a lower one. These come from scripted fights.
 const DANGER_BELOW = { wild: .8, war: .6, small: .75, rat: .7, raccoon: .5, badger: .45 }, DANGER_LINGERS = .05, SQUAD_RANGE = 600;
-const dangerBelow = enemy => enemy.site.settlement?.stop?.war || enemy.site.pack?.warband ? DANGER_BELOW.war : enemy.site.settlement?.stop ? DANGER_BELOW.small : enemy.site.settlement ? DANGER_BELOW[enemy.kind] ?? DANGER_BELOW.wild : DANGER_BELOW.wild;
+// In the new fights the guess is closer, as it knows which troops suit which enemies.
+const NEW_DANGER = { rat: .45, raccoon: .72, badger: .4, raccoonStop: .68, badgerStop: .55 };
+const dangerBelow = enemy => NEW_FIGHTS && enemy.site.settlement && !enemy.site.settlement.stop?.war ? NEW_DANGER[enemy.kind + (enemy.site.settlement.stop ? "Stop" : "")] ?? DANGER_BELOW.wild : NEW_FIGHTS && enemy.site.settlement ? .5 : enemy.site.settlement?.stop?.war || enemy.site.pack?.warband ? DANGER_BELOW.war : enemy.site.settlement?.stop ? DANGER_BELOW.small : enemy.site.settlement ? DANGER_BELOW[enemy.kind] ?? DANGER_BELOW.wild : DANGER_BELOW.wild;
 // Fighters fall one by one, and each who falls stops hitting. So many small fighters get less out of the same strength
 // than one big animal, which hits as hard as ever until it drops. One fighter gives 1, and a large group nears a half.
 const lastingPower = units => {
@@ -6970,27 +6987,47 @@ function drawPuffs() {
   for (const { x, y, at } of puffs) { const age = (villageTime - at) / PUFF_SECONDS; ctx.globalAlpha = (1 - age) * .8; ellipse(ctx, x, y - age * 6, 9 * (.6 + age), 5 * (.6 + age), "#e9dcb4"); ctx.globalAlpha = 1; }
 }
 // A squad that falls to the last warrior at one place comes home with the King, all of it and for free, and learns what to try next time.
-// Whoever falls in a fight that goes on or is won stays lost.
+// Falling back from a camp brings everyone who fell there home as well, and winning brings half of them.
 const LOSS_FORGOTTEN = 12, HOME_AFTER = 1.4;
 const losses = { jobs: [], at: 0, foe: null, homeAt: 0 };
 function noteLoss(fox, enemy) {
   if (villageTime - losses.at > LOSS_FORGOTTEN && !losses.homeAt) losses.jobs = [];
   losses.at = villageTime; losses.jobs.push(fox.assignment); losses.foe = enemy;
+  const camp = enemy.site.settlement;
+  if (camp && !enemy.site.raid) (camp.fell ??= []).push(fox.assignment);
   if (workers.some(other => isWarrior(other) && !other.guard)) return false;
   losses.homeAt = villageTime + HOME_AFTER;
   return true;
 }
-function bringSquadHome() {
-  if (!NEW_FIGHTS || !losses.homeAt || villageTime < losses.homeAt) return;
-  const { jobs, foe } = losses;
-  Object.assign(losses, { jobs: [], homeAt: 0 });
-  Object.assign(king, { x: clearing.x, y: clearing.y + 26, hp: king.maxHp }); boat.walk = fallingBack = null;
+// Fighters who fell stand around the campfire again, well, and follow the King.
+function wakeAtHome(jobs) {
   for (const [i, job] of jobs.entries()) {
     const angle = Math.PI * 2 * i / jobs.length, fox = createWorker(clearing.x + Math.cos(angle) * 72, clearing.y + Math.sin(angle) * 43, job);
     fox.maxHp = fox.hp = healthOf(job); fox.attackAt = 0; fox.combatPath = null;
     emptyPlaces.pop();
   }
   resources.population += jobs.length;
+  updateResourceHud();
+}
+const FELL_BACK_AFTER = 8;
+function wakeFallen() {
+  for (const camp of settlements) {
+    if (!camp.fell?.length || !camp.cleared && (inFight() || villageTime - camp.foughtAt < FELL_BACK_AFTER)) continue;
+    const back = camp.cleared ? camp.fell.filter((_, i) => i % 2 === 0) : camp.fell;
+    camp.fell = null;
+    wakeAtHome(back);
+    showNotice(`${back.length} of your fallen woke up at home.`);
+  }
+}
+function bringSquadHome() {
+  if (!NEW_FIGHTS) return;
+  if (!losses.homeAt) return wakeFallen();
+  if (villageTime < losses.homeAt) return;
+  const { foe } = losses, jobs = foe.site.settlement?.fell ?? losses.jobs;
+  if (foe.site.settlement) foe.site.settlement.fell = null;
+  Object.assign(losses, { jobs: [], homeAt: 0 });
+  Object.assign(king, { x: clearing.x, y: clearing.y + 26, hp: king.maxHp }); boat.walk = fallingBack = null;
+  wakeAtHome(jobs);
   setSquadOrder("follow");
   combat.skirmish = null; combat.lastBlowAt = -Infinity;
   updateResourceHud(); updateCamera();
@@ -7582,7 +7619,8 @@ function takeBlow(enemy, target, fighters, damage) {
     if (NEW_FIGHTS && noteLoss(target, enemy)) return;
     if (!fallenExplained) {
       fallenExplained = true;
-      showPopup("You lost a warrior", selfTraining.on ? "A new villager will move in soon and train by themselves." : "An untrained villager will move in soon. Train another warrior when you are ready.", "fox");
+      if (NEW_FIGHTS && enemy.site.settlement) showPopup("You lost a warrior", "If you lose or fall back, everyone wakes up at home. If you win, half of them do.", "fox");
+      else showPopup("You lost a warrior", selfTraining.on ? "A new villager will move in soon and train by themselves." : "An untrained villager will move in soon. Train another warrior when you are ready.", "fox");
     }
     const camp = enemy.site.settlement;
     if (camp?.wall) camp.fallen = (camp.fallen ?? 0) + 1;
