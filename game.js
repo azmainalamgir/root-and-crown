@@ -373,7 +373,8 @@ const CAMP_CHOICES = [
   { camp: () => mainCamps[2], name: "smaller raccoon village", get prize() { return hasPlan("steel") ? "Town hall and 50 iron" : NEW_FIGHTS ? "Town hall, steel gear" : "Steel gear, 50 iron"; }, hint: "Beat the chieftain's guards first." },
   { camp: () => mainCamps[3], name: "larger raccoon village", get prize() { return hasPlan("steel") ? "Town hall and 100 iron" : NEW_FIGHTS ? "Town hall, steel gear" : "Steel gear, 100 iron"; }, hint: "Beat the chieftain's guards first." },
   { camp: () => settlements.find(({ stop }) => stop?.before === 4), name: "badger lookout", prize: NEW_FIGHTS ? "3 spearmen, 30 iron" : "Healing fire, 30 iron", hint: "Its campfire heals you afterward." },
-  { camp: () => settlements.find(({ name }) => name === WAR_CAMPS[0]), name: WAR_CAMPS[0], prize: "Better gear, 50 iron", hint: "Shields stop arrows. Use swords." },
+  { camp: () => settlements.find(({ name }) => name === WAR_CAMPS[0]), name: WAR_CAMPS[0], prize: "Better gear, 50 iron", hint: "Shields stop arrows from the front. Watch for axes behind them.",
+    tip: "Try an even mix there. No single kind of warrior beats both shields and axes." },
   { camp: () => settlements.find(({ name }) => name === WAR_CAMPS[1]), name: WAR_CAMPS[1], prize: "6 archers, 50 iron", hint: "Its archers shoot from afar." },
   { camp: () => mainCamps[4], name: "badger stronghold", prize: "Win the game", hint: "" },
 ].map(choice => Object.defineProperty(choice, "camp", { get: choice.camp }));
@@ -823,6 +824,17 @@ function drawTroopCard(canvas, job) {
     paint.stroke(); paint.restore();
   }
 }
+// One of each kind of warrior the player has, side by side.
+function drawEvenMix(canvas) {
+  const paint = canvas.getContext("2d"), jobs = WARRIOR_JOBS.filter(knows);
+  canvas.width = 432; canvas.height = 144; canvas.classList.add("wide");
+  for (const [i, job] of jobs.entries()) {
+    const fox = { kind: "fox", assignment: job, facing: 1, step: 0, attackUntil: 0, team: Fights.COLORS[job] }, rider = job === "cavalry";
+    paint.save(); paint.translate(canvas.width * (i + .5) / jobs.length, 124); paint.scale(rider ? 1.2 : 1.55, rider ? 1.2 : 1.55);
+    if (rider) Fights.drawRider(paint, fox); else drawAnimal(paint, fox);
+    paint.restore();
+  }
+}
 // Who waits at a camp, as the King comes near it, and whether they would probably win. It takes the place of the goal, and goes once the fight has begun.
 const campCard = document.querySelector("#camp-card"), CAMP_CARD_RANGE = 520, CAMP_CARD_KEPT = 90;
 const FOE_SHORT = { rat: "rats", ratSlinger: "slingers", charger: "chargers", slinger: "slingers", shield: "shields", axe: "axes", bowman: "archers", chieftain: "chieftain" };
@@ -853,7 +865,7 @@ function updateCampCard() {
   }));
   // Whom to bring is for the player to find out. Only whoever has tried and failed here gets a hint.
   const tip = campCard.querySelector("p");
-  tip.hidden = !camp.tried; tip.textContent = camp.tried ? tipAgainst(foes).replace(" there", "") : "";
+  tip.hidden = !camp.tried; tip.textContent = camp.tried ? tipAgainst(foes, camp).replace(" there", "") : "";
 }
 // Kept once painted, so that a card that comes and goes makes nothing anew.
 const foeFaces = new Map();
@@ -6258,7 +6270,7 @@ function hitEnemy(boar, attack, from, share = 1) { // `share` is how much of the
   }
   if (shielded && !combat.shieldNoticed) {
     combat.shieldNoticed = true;
-    showNotice("Shields stop arrows. Use swords.");
+    showNotice("Shields stop arrows from the front.");
   }
   if (boar.kind === "bear" && from && upgrades[from.assignment]?.weapon.tool === 0 && !boar.hideNoticed) {
     boar.hideNoticed = true;
@@ -7546,7 +7558,7 @@ function updateLosses() {
   if (!losses.homeAt) {
     // A lull in the fight for a camp isn't its end while the King is still there.
     if (inFight() || villageTime - losses.at < WAKE_AFTER || camp && !camp.cleared && kingToCamp(camp) < SIEGE_RANGE) return;
-    if (camp && !camp.cleared) camp.tried = true;
+    if (camp && !camp.cleared) { camp.tried = true; offerWalkBack(camp); }
     if (willSettle(camp) && villageTime - losses.at < 40) return; // they wake up in the place they helped to win
     const base = wakeBase(), count = wakeFallen(base);
     if (camp && !camp.cleared) { healing.title = `The ${camp.name} held: `; healing.news = recoveredNews(camp); }
@@ -7555,7 +7567,7 @@ function updateLosses() {
   }
   if (villageTime < losses.homeAt) return;
   losses.homeAt = 0;
-  if (camp) { camp.tried = true; refillCamp(camp); camp.refilledAt = villageTime; updateEnemySpawns(); }
+  if (camp) { camp.tried = true; offerWalkBack(camp); refillCamp(camp); camp.refilledAt = villageTime; updateEnemySpawns(); }
   const base = wakeBase();
   Object.assign(king, { x: base.fire.x, y: base.fire.y + 26, hp: king.maxHp }); boat.walk = fallingBack = march = null;
   wakeFallen(base);
@@ -7565,7 +7577,7 @@ function updateLosses() {
   const foes = foesOf(losses.foe);
   healing.title = `${camp?.name ? `The ${camp.name} held` : "Your squad was beaten"}: `;
   if (camp) healing.news = recoveredNews(camp);
-  showUnlock({ title: "Try another squad", text: tipAgainst(foes), draw: canvas => drawTroopCard(canvas, bestAgainst(foes)[0]), open: () => openBarracks(), label: "Change your squad", now: true });
+  showUnlock({ title: "Try another squad", text: tipAgainst(foes, camp), draw: canvas => tipOf(camp) ? drawEvenMix(canvas) : drawTroopCard(canvas, bestAgainst(foes)[0]), open: () => openBarracks(), label: "Change your squad", now: true });
   notice.hidden = true;
   if (announced) { announced.panel.classList.remove("shown"); announced.panel.hidden = true; announced = null; }
 }
@@ -7582,7 +7594,10 @@ function bestAgainst(foes) {
   const best = [...votes].sort((a, b) => b[1] - a[1]).map(([job]) => job);
   return best.length ? best : ["swordsman"];
 }
-function tipAgainst(foes) {
+// A camp whose fighters no single kind of warrior suits has a tip of its own.
+const tipOf = camp => CAMP_CHOICES.find(choice => choice.tip && choice.camp === camp)?.tip;
+function tipAgainst(foes, camp) {
+  if (tipOf(camp)) return tipOf(camp);
   const [one, two] = bestAgainst(foes), name = job => JOB_NAMES[job][1];
   return `Try mostly ${name(one)} there${two ? `, with some ${name(two)}` : ""}.`;
 }
@@ -8467,6 +8482,26 @@ function followMarch(dt) {
     if (++march.tries > MARCH_TRIES) march = null;
   }
 }
+// After a lost fight a button by the campfire offers the same walk, once the cards about the wounded and the squad are closed. It is gone
+// when the King leaves for anywhere; the full map keeps its own.
+const walkBackButton = document.querySelector("#walk-back"), WALK_BACK_RANGE = 600;
+const walkBack = { camp: null, seen: false };
+function offerWalkBack(camp) { walkBack.camp = camp; walkBack.seen = false; }
+function refreshWalkBack() {
+  const { camp } = walkBack;
+  if (camp?.cleared) walkBack.camp = null;
+  const near = camp && finishedBases().some(({ fire }) => Math.hypot(king.x - fire.x, king.y - fire.y) < WALK_BACK_RANGE);
+  if (walkBack.seen && !near) walkBack.camp = null;
+  walkBackButton.hidden = !walkBack.camp || !near || !canMarch() || Boolean(march) || Boolean(scout.camp) || !healCard.hidden || Boolean(unlocked) || !help.hidden || !buildMenu.hidden || villageDialog.open || !upgradeTray.hidden;
+  if (walkBackButton.hidden) return;
+  walkBack.seen = true;
+  // Whoever still rests stays behind.
+  const resting = workers.filter(fox => isWarrior(fox) && fox.rests && isHurt(fox)).length, note = resting ? `${resting} still healing` : `to the ${camp.name}`;
+  const small = walkBackButton.querySelector("small");
+  if (small.textContent !== note) small.textContent = note;
+  walkBackButton.disabled = !workers.some(fox => isWarrior(fox) && !fox.guard && !(fox.rests && isHurt(fox))); // the King doesn't go alone
+}
+walkBackButton.addEventListener("click", () => { if (walkBack.camp) startMarch(walkBack.camp); });
 const lostFight = () => settlements.find(camp => camp.halved && !camp.cleared && alarmed(camp));
 function fallBack() {
   const { x, y } = nearestFire(king), path = findFoxPath(king, [x, y + 40]);
@@ -8833,6 +8868,7 @@ function update(dt) {
   updateMeatDrops();
   refreshFightAction();
   refreshFallBack();
+  refreshWalkBack();
   refreshFlyAction();
   refreshBoatActions();
   refreshClaimAction();
@@ -12295,6 +12331,7 @@ window.addEventListener("keydown", event => {
   if (key === "x" && !sailHomeButton.hidden) sailHomeButton.click();
   if (key === "n" && !claimButton.hidden) claimCamp();
   if (key === "l" && !scoutButton.hidden) scoutButton.click();
+  if (key === "k" && !walkBackButton.hidden) walkBackButton.click();
   if (key === "r" && !travelButton.hidden) openTravel();
   if (key === "g") openBarracks();
   if (key === "u") toggleUpgrades();
