@@ -522,7 +522,10 @@
     running = true; last = performance.now(); pace.since = 0;
     requestAnimationFrame(show);
   }
-  for (const name of ["pointerdown", "pointermove", "keydown"]) addEventListener(name, () => { touchedAt = performance.now(); wake(); }, true);
+  for (const name of ["pointerdown", "pointermove", "keydown"]) addEventListener(name, () => { if (paused.hidden) touchedAt = performance.now(); }, true);
+  // Safari holds a page inside another site's page at 30 frames a second until it gets a whole tap; a drag on the stick doesn't count.
+  // So starting and going on both take a tap on the button, not just a touch.
+  paused.addEventListener("click", () => { if (!ready) return; touchedAt = performance.now(); wake(); });
   document.addEventListener("visibilitychange", wake);
   new IntersectionObserver(entries => { inView = entries.at(-1).isIntersecting; wake(); }).observe(root);
   // Only when it runs slowly, a line in the corner says by how much, for a screenshot.
@@ -537,7 +540,7 @@
     pace.since = 0;
   }
   function show(now) {
-    if (!canRun()) { running = false; paused.hidden = !idle(); return; }
+    if (!canRun()) { running = false; if (idle()) { paused.innerHTML = "<strong>Paused</strong><span>Tap to go on</span>"; paused.hidden = false; } return; }
     const seconds = clamp((now - last) / 1000, 0, .1), started = performance.now();
     last = now;
     // A phone that can't keep up gets a slightly coarser picture. Low Power Mode's 30 pictures a second don't count as that.
@@ -577,7 +580,7 @@
   {
     const work = preparations(), step = () => {
       const from = performance.now(), next = () => { try { return work.next().done; } catch (error) { console.error(error); return true; } };
-      while (performance.now() - from < 12) if (next()) { ready = true; paused.hidden = true; paused.innerHTML = "<strong>Paused</strong><span>Tap to go on</span>"; touchedAt = performance.now(); wake(); return; }
+      while (performance.now() - from < 12) if (next()) { ready = true; paused.innerHTML = "<strong>First land</strong><span>Tap to start</span>"; touchedAt = -Infinity; return; }
       requestAnimationFrame(step);
     };
     paused.innerHTML = "<strong>Getting ready</strong>"; paused.hidden = false;
