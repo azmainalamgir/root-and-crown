@@ -339,6 +339,8 @@ kbd { padding: 0 5px; border: 1.05px solid currentColor; border-radius: 5px; fon
 @media (max-height: 470px) {
   #unlock-card, #heal-card { top: 96px; left: auto; right: var(--right); transform: none; }
   #heal-card .heal-how { display: none; }
+  #heal-card { width: min(380px, 47vw); gap: 6px; padding-bottom: 9px; }
+  #heal-card strong { font-size: 18px; }
   .game:has(#heal-card:not([hidden])) :is(#travel-action, .squad-actions) { visibility: hidden; }
   .heal-tiles canvas { width: 40px; height: 40px; }
   .banner { top: auto; bottom: var(--above-nav); gap: 0; padding: 4px 16px 6px; }

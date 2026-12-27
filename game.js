@@ -6872,7 +6872,11 @@ function updateCombat(dt) {
     const from = nearestOf([king, ...workers.filter(isWarrior)], boar), apart = Math.hypot(boar.x - from.x, boar.y - from.y) || 1;
     boar.windup = null;
     fadeAway(boar, { enemy: boar, away: { x: (boar.x - from.x) / apart * 14, y: (boar.y - from.y) / apart * 14 } });
-    if (boar.role === "chieftain") { raiseDust(boar.x, boar.y, 46); if (boar.site.settlement) boar.site.settlement.chiefFell = true; }
+    if (boar.role === "chieftain") {
+      raiseDust(boar.x, boar.y, 46);
+      if (boar.site.settlement) boar.site.settlement.chiefFell = true;
+      if (NEW_FIGHTS) floatEvent(boar.x, boar.y - 95, "I'm knocked out!", "#ffdf6b", NEWS_SECONDS);
+    }
     if (combat.order === "fight" && combat.fightTarget === boar) {
       combat.fightTarget = next || null;
       if (!next) setSquadOrder("follow");
