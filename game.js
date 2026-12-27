@@ -6872,7 +6872,7 @@ function updateCombat(dt) {
     const from = nearestOf([king, ...workers.filter(isWarrior)], boar), apart = Math.hypot(boar.x - from.x, boar.y - from.y) || 1;
     boar.windup = null;
     fadeAway(boar, { enemy: boar, away: { x: (boar.x - from.x) / apart * 14, y: (boar.y - from.y) / apart * 14 } });
-    if (boar.role === "chieftain") raiseDust(boar.x, boar.y, 46);
+    if (boar.role === "chieftain") { raiseDust(boar.x, boar.y, 46); if (boar.site.settlement) boar.site.settlement.chiefFell = true; }
     if (combat.order === "fight" && combat.fightTarget === boar) {
       combat.fightTarget = next || null;
       if (!next) setSquadOrder("follow");
@@ -7269,14 +7269,14 @@ function wakeFallen(base) {
     emptyPlaces.pop();
   }
   resources.population += jobs.length;
-  healing.open = true; healing.title = "";
+  healing.open = true; healing.title = healing.news = "";
   updateResourceHud();
   return jobs.length;
 }
 // The player chooses who gets food and is soon well. The others recover on their own, a lot more slowly.
 const owing = () => workers.filter(fox => fox.owes);
 const healCard = document.querySelector("#heal-card"), healTiles = healCard.querySelector(".heal-tiles"), healAll = healCard.querySelector(".go"), openHeal = document.querySelector("#open-heal");
-const healing = { open: false, title: "", shown: "" };
+const healing = { open: false, title: "", news: "", shown: "" };
 function healWithFood(foxes) {
   for (const fox of foxes) {
     if (!fox.owes || resources.food < RECOVER_FOOD) continue;
@@ -7297,19 +7297,21 @@ for (const job of WARRIOR_JOBS) {
 }
 healAll.addEventListener("click", () => { healWithFood(owing().sort((a, b) => a.hp - b.hp)); closeHealCard(); });
 healCard.querySelector(".close-button").addEventListener("click", closeHealCard);
-openHeal.addEventListener("click", () => { healing.open = true; healing.title = ""; closeVillageDialog(); updateHealCard(); });
+openHeal.addEventListener("click", () => { healing.open = true; healing.title = healing.news = ""; closeVillageDialog(); updateHealCard(); });
 function updateHealCard() {
   const waiting = owing();
   if (!waiting.length) healing.open = false;
   openHeal.hidden = !waiting.length;
   healCard.hidden = !healing.open || inFight() || Boolean(placement) || villageDialog.open || !buildMenu.hidden || !upgradeTray.hidden || !help.hidden;
   const counts = WARRIOR_JOBS.map(job => waiting.filter(fox => fox.assignment === job).length), can = Math.min(waiting.length, Math.floor(resources.food / RECOVER_FOOD));
-  const shown = [healing.title, can, ...counts, ...WARRIOR_JOBS.map(job => upgrades[job].weapon.tool)].join();
+  const shown = [healing.title, healing.news, can, ...counts, ...WARRIOR_JOBS.map(job => upgrades[job].weapon.tool)].join();
   if (healing.shown === shown) return;
   healing.shown = shown;
   openHeal.textContent = `Heal the wounded (${waiting.length})`;
   healCard.querySelector("strong").textContent = `${healing.title}${waiting.length} wounded`;
-  healCard.querySelector("p").textContent = `Tap a warrior to heal one for ${RECOVER_FOOD} food. The others recover slowly for free.`;
+  const news = healCard.querySelector(".heal-news");
+  news.hidden = !healing.news; news.textContent = healing.news;
+  healCard.querySelector(".heal-how").textContent = `Tap a warrior to heal one for ${RECOVER_FOOD} food. The others recover slowly for free.`;
   for (const [i, job] of WARRIOR_JOBS.entries()) {
     const tile = healTiles.children[i], name = JOB_NAMES[job][counts[i] === 1 ? 0 : 1];
     tile.hidden = !counts[i]; tile.disabled = !can;
@@ -7343,11 +7345,17 @@ function refillCamp(camp) {
   camp.mustered = camp.fallen = 0;
   return back;
 }
+// Why everyone is back at a camp that wasn't taken, above all a chieftain the player has seen fall.
+function recoveredNews(camp) {
+  const fell = camp.chiefFell;
+  camp.chiefFell = false;
+  return `${fell ? "The chieftain was only knocked out, and is back with every fighter." : "Its fighters have all recovered."} Win the camp in one go.`;
+}
 function refillCamps() {
   for (const camp of settlements) {
     if (camp.cleared || !(camp.foughtAt > (camp.refilledAt ?? -Infinity)) || villageTime - camp.foughtAt < WAKE_AFTER || kingToCamp(camp) < SIEGE_RANGE) continue;
     camp.refilledAt = villageTime;
-    if (refillCamp(camp) && !losses.knocked.length) showNotice(`The ${camp.name} got its fighters back.`);
+    if (refillCamp(camp) && !losses.knocked.length) showNotice(camp.chiefFell ? `The ${camp.name}: ${recoveredNews(camp)}` : `The ${camp.name} got its fighters back.`);
   }
 }
 function updateLosses() {
@@ -7361,6 +7369,7 @@ function updateLosses() {
     if (camp && !camp.cleared) camp.tried = true;
     if (willSettle(camp) && villageTime - losses.at < 40) return; // they wake up in the place they helped to win
     const base = wakeBase(), count = wakeFallen(base);
+    if (camp && !camp.cleared) { healing.title = `The ${camp.name} held: `; healing.news = recoveredNews(camp); }
     showNotice(`${count === 1 ? "1 warrior" : `${count} warriors`} woke up ${placeLabel(base)}.`);
     return;
   }
@@ -7375,6 +7384,7 @@ function updateLosses() {
   updateCamera();
   const foes = foesOf(losses.foe);
   healing.title = `${camp?.name ? `The ${camp.name} held` : "Your squad was beaten"}: `;
+  if (camp) healing.news = recoveredNews(camp);
   showUnlock({ title: "Try another squad", text: tipAgainst(foes), draw: canvas => drawTroopCard(canvas, bestAgainst(foes)[0]), open: () => openBarracks(), label: "Change your squad", now: true });
   notice.hidden = true;
   if (announced) { announced.panel.classList.remove("shown"); announced.panel.hidden = true; announced = null; }
