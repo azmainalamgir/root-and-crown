@@ -445,19 +445,18 @@ kbd { padding: 0 5px; border: 1.05px solid currentColor; border-radius: 5px; fon
 .build-description { color: var(--muted); font-size: 13px; }
 .build-card .cost { gap: 6px; margin-top: auto; padding-top: 5px; font-size: 14.5px; }
 .build-card .cost .icon { width: 18px; height: 18px; }
-/* The next step toward the goal: a menu's button or a button in it, in a brighter blue than the flag, which only menus use. It
-   pulses a few times when it appears and then stays still. A supply that is short is marked in red. */
-.goal-next { --goal: #1774e6; --goal-ring: 0 0 0 2px #fffbf0, 0 0 0 6px var(--goal), 0 0 13px 7px #62b4ffc0; }
-.main-nav button.goal-next { background: #1c5fae; color: #fffbf0; }
-button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shadow: var(--goal-ring); animation: goal-next .8s ease-in-out 6 alternate; }
-.button.goal-next { position: relative; animation: none; }
+/* The next step toward the goal: a menu's button or a button in it, in the blue of its flag. The ring slowly fades out and in for
+   as long as it shows, and holds still for people who asked for less motion. A supply that is short is marked in red. */
+.goal-next { --goal: #3b76ad; --goal-ring: 0 0 0 3px var(--goal); --goal-faded: 0 0 0 3px #3b76ad1c; }
+.button.goal-next { --goal-ring: 0 0 0 2px #fffbf0, 0 0 0 6px var(--goal); --goal-faded: 0 0 0 2px #fffbf050, 0 0 0 6px #3b76ad1c; position: relative; }
+button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shadow: var(--goal-ring); animation: goal-next .9s ease-in-out infinite alternate; }
 .supplies > .goal-next { border-radius: 9px; background: #ffd9cf; color: #8c1a10; text-shadow: none; box-shadow: 0 0 0 1.5px #fffbf0, 0 0 0 5px #d2301f; }
-.goal-next > .build-card { background: #cfe5ff; }
+.goal-next > .build-card { background: #e2eefa; }
 .main-nav button.goal-next::after, .button.goal-next::after, #building-options > .goal-next::before {
   content: ""; position: absolute; z-index: 1; left: -9px; top: -13px; width: 28px; height: 32px; pointer-events: none;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-24 -24 48 57'%3E%3Cpath transform='rotate(90)' d='M30 0L14-14.5C5-22-9-21-16-12.5-22-5-22 5-16 12.5-9 21 5 22 14 14.5Z' fill='%233b76ad' stroke='%2343302a' stroke-width='2.38' stroke-linejoin='round'/%3E%3Cg transform='translate(0 -2)'%3E%3Cpath d='M-7-11V12' fill='none' stroke='%23fffbf0' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M-7-11.500C-2-14 2-8.500 9-11V1C2 3.500-2-2-7 .5Z' fill='%23fffbf0'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
 }
-@keyframes goal-next { to { box-shadow: 0 0 0 2px #fffbf0, 0 0 0 8px var(--goal), 0 0 18px 13px #62b4ffd0; } }
+@keyframes goal-next { to { box-shadow: var(--goal-faded); } }
 .build-info-button { position: absolute; top: -4px; right: -4px; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; background: none; }
 .build-info-glyph { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--wood); color: var(--cream); font-size: 13.5px; font-weight: 850; line-height: 1; }
 
