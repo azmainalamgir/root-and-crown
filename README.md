@@ -186,6 +186,8 @@ Archers stand still to shoot, step back after being hit, and shoot more slowly w
 
 Spearmen (`FIGHTERS.spearman`: 120 health, 13 attack, 3 defense) stand between the two and strike from behind the swordsmen (`SPEAR_REACH`). They do 10 more attack (`BIG_BONUS`) against big targets: boars, bears, porcupines and chieftains (`isBig`), and go for those first. They have a spear ladder of their own and share the swordsmen's armor ladder.
 
+In the new fights cavalry has two ladders of its own, a lance and boar armor (`upgrades.cavalry`), both drawn on the rider. They have no small levels: each of the four purchases is a whole new piece worth `RIDER_PER_TOOL` points, for `riderToolCosts`. The first riders come with gear about as good as the spears and shields the village has by then (`equipRiders`), and so do riders in villages saved while they shared that gear.
+
 Notices appear under the resource bar, so they don't cover the action. An open goal folds to its title while one shows, and hides during a fight. Hover labels and the tree and rock buttons wait until the King stops (`QUIET_SECONDS`), though their keys work on the move. Small news, such as a delivery or a new villager, floats up where it happens, and so does the reason an order didn't work, over the King. A band across the screen marks a beaten camp, a new outpost or town hall, and, in orange, a find or a special event (`showBanner`). A card says when spearmen or steel gear are unlocked, and its button leads there (`showUnlock`).
 
 Warriors attack about every .75 seconds (`ATTACK_SECONDS`). An enemy's `interval` and `windup` are in `ENEMY_KINDS`. Warnings before a slam are longer, so there is time to tap Dodge.

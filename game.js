@@ -1072,8 +1072,13 @@ const upgrades = {
   },
 };
 upgrades.spearman.armor = upgrades.swordsman.armor;
-// Riders carry the spearmen's spears and wear the same armor. They stay out of every list of ladders, so nothing counts or saves them twice.
-if (NEW_FIGHTS) Object.defineProperty(upgrades, "cavalry", { value: { weapon: upgrades.spearman.weapon, armor: upgrades.swordsman.armor } });
+// Riders have a lance and armor for their boars. There are no small levels: each purchase is a whole new piece, worth a little more than
+// other troops' tools, so that complete gear is about as strong as theirs.
+const RIDER_PER_TOOL = 6;
+if (NEW_FIGHTS) upgrades.cavalry = {
+  weapon: { tool: 0, level: 0, levels: 0, perTool: RIDER_PER_TOOL, names: ["Wooden lance", "Stone lance", "Bronze lance", "Iron lance", "Steel lance"] },
+  armor: { tool: 0, level: 0, levels: 0, perTool: RIDER_PER_TOOL, names: ["Leather saddle", "Quilted cover", "Bronze plates", "Iron plates", "Steel plates"] },
+};
 // What a shared ladder calls its tools when it is the spearmen who wear them: "Bronze armor".
 const gearName = (job, part, tool) => {
   const name = upgrades[job][part].names[tool];
@@ -1081,6 +1086,7 @@ const gearName = (job, part, tool) => {
 };
 const upgradeLevelCosts = [[25, 35, 45], [60, 70, 80], [100, 110, 120], [100, 110, 120], [100, 120, 140]]; // wood
 const upgradeToolCosts = [null, { wood: 100, stone: 40 }, { iron: 10 }, { iron: 20 }, { iron: 40 }];
+const riderToolCosts = [null, { wood: 200 }, { wood: 200, iron: 10 }, { wood: 300, iron: 20 }, { wood: 300, iron: 40 }];
 const emblemCosts = [null, { wood: 200, stone: 40 }, { wood: 400, stone: 80 }];
 [...upgradeToolCosts, ...emblemCosts].filter(Boolean).forEach(withoutStone);
 // Plans are won at camps. Steel gear can't be bought, or spearmen learned, before their plan is found. Whoever has steel knows it.
@@ -1102,8 +1108,16 @@ const knows = job => learned[job] ?? true;
 const needsTown = (job, tool) => ROOMY && job !== "king" && tool === BRONZE && town.stage < 2;
 const toolLocked = (job, tool) => needsTown(job, tool) || job !== "king" && tool === STEEL && !hasPlan("steel");
 const lockReason = (job, tool) => needsTown(job, tool) ? NEW_FIGHTS ? `Hold ${GROWTH[1].camps} camps first` : "Grow into a Town first" : plans.steel.from;
-const toolCost = (job, tool) => (job === "king" ? emblemCosts : upgradeToolCosts)[tool];
-const ladderPoints = ({ tool, level }) => tool * UPGRADE_PER_TOOL + level * UPGRADE_PER_LEVEL;
+const toolCost = (job, tool) => ({ king: emblemCosts, cavalry: riderToolCosts }[job] ?? upgradeToolCosts)[tool];
+const ladderPoints = ({ tool, level, perTool = UPGRADE_PER_TOOL }) => tool * perTool + level * UPGRADE_PER_LEVEL;
+// The first riders come with gear about as good as the spearmen's spears and the swordsmen's shields, so that they never start far behind.
+function equipRiders() {
+  for (const [part, like] of [["weapon", upgrades.spearman.weapon], ["armor", upgrades.swordsman.armor]]) {
+    const ladder = upgrades.cavalry[part];
+    ladder.tool = Math.max(ladder.tool, Math.min(like.tool + 1, Math.round(ladderPoints(like) / ladder.perTool)));
+    while (ladder.tool && toolLocked("cavalry", ladder.tool)) ladder.tool--;
+  }
+}
 // The King has upgrades of his own, so he stays at his starting numbers until `upgrades` has a king entry.
 // What the King multiplies: "gathering" or "might" (warrior attack). 1 when he has no such boost.
 const rulerBoost = (kind, tier = upgrades.king.emblem.tool) => ruler?.[kind]?.[tier] ?? 1;
@@ -4123,9 +4137,6 @@ if (NEW_FIGHTS) {
   document.querySelector("#grow-help span + span").innerHTML = `Win land to grow. <strong>${GROWTH[0].camps} camp</strong> makes a Village, and <strong>${GROWTH[1].camps} camps</strong> make a Town with bronze gear and an army of up to ${ARMY_MOST[2]}. Each holds more wood.`;
   document.querySelector("#help-renown span + span").innerHTML = "The more camps you hold, the <strong>stronger</strong> all your warriors are.";
   document.querySelector("#help-fallen").innerHTML = "Warriors who are <strong>knocked out</strong> wake up at your nearest town hall or outpost after the fight. Each takes <strong>10 food</strong> to heal, or a long rest.";
-  const note = document.createElement("small");
-  note.className = "shared"; note.textContent = "Cavalry too"; note.hidden = true;
-  document.querySelector('[data-ladder="weapon"] .gear-name').append(note);
 }
 // Spearmen always have a card in the Train menu, so its height never changes: an outline, then a gold button to learn them, then
 // their count. The Upgrades menu shows
@@ -4134,6 +4145,7 @@ function refreshSpearmen() {
   const known = learned.spearman, found = hasPlan("spearman"), waiting = found && !known;
   document.querySelector("#train-view").classList.toggle("three", known);
   if (NEW_FIGHTS) barracksPanel.querySelector('[data-warrior-tab="archer"]').hidden = !learned.archer;
+  barracksPanel.querySelector('[data-warrior-tab="cavalry"]').hidden = !learned.cavalry;
   if (NEW_FIGHTS) for (const job of ["archer", "cavalry"]) {
     document.querySelector(`[data-train="${job}"]`).classList.toggle("unknown", !learned[job]);
     document.querySelector(`[data-kind="${job}"]`).hidden = !learned[job] && !countOf(job);
@@ -4185,7 +4197,8 @@ function upgradeEffect(job, part) {
 }
 const gearShare = (job, part, extra = 0) => `+${Math.round(((part === "weapon" ? mightOf : toughnessOf)(job, extra) - 1) * 100)}%`;
 // What the next purchase adds, in points.
-function upgradeGain({ level }) {
+function upgradeGain({ level, levels, perTool }) {
+  if (levels === 0 && perTool) return perTool;
   return level < UPGRADE_LEVELS ? UPGRADE_PER_LEVEL : UPGRADE_PER_TOOL - UPGRADE_LEVELS * UPGRADE_PER_LEVEL;
 }
 function missingSupplies(cost) {
@@ -4212,7 +4225,7 @@ function refreshUpgrades() {
   // Each tab says how many upgrades the village can pay for there. A shield that swordsmen and spearmen share counts on both.
   for (const badge of barracksPanel.querySelectorAll("[data-tab-ready]")) {
     const kind = badge.dataset.tabReady, parts = kind === "king" ? ["emblem"] : kind === "spearman" && !learned.spearman ? ["weapon"] : ["weapon", "armor"];
-    const ready = parts.filter(part => trayOffer(kind, part, "").open).length;
+    const ready = kind === "cavalry" && !learned.cavalry ? 0 : parts.filter(part => trayOffer(kind, part, "").open).length;
     badge.hidden = !ready;
     setText(badge, String(ready));
   }
@@ -4240,7 +4253,7 @@ function refreshUpgrades() {
     const effect = next ? `${upgradeEffect(job, part).replace(" steps", "")}\u00a0→\u00a0${after}` : upgradeEffect(job, part);
     setText(card.querySelector("strong"), gearName(job, part, ladder.tool).split(" and ")[0]);
     const shared = card.querySelector(".shared");
-    if (shared) shared.hidden = part === "weapon" ? job !== "spearman" || !learned.cavalry : job !== "spearman" && !(NEW_FIGHTS && job === "swordsman");
+    if (shared) shared.hidden = job !== "spearman" && !(NEW_FIGHTS && job === "swordsman");
     card.querySelectorAll(".pips").forEach((pips, tool) => {
       const bought = tool < ladder.tool ? levels : tool === ladder.tool ? ladder.level : 0;
       [...pips.children].forEach((pip, index) => pip.classList.toggle("on", index < bought));
@@ -4273,6 +4286,7 @@ function drawToolPath(path, job, part) {
     // Under each tool, a dot for each small level. A King's gear has none, so each tier is a level of its own.
     const label = document.createElement("small");
     if (job === "king") label.textContent = `Level ${tool + 1}`;
+    else if (job === "cavalry") label.textContent = tool ? `+${Math.round(tool * RIDER_PER_TOOL * SHARE_PER_POINT * 100)}%` : "";
     else {
       label.className = "pips";
       label.append(...Array.from({ length: UPGRADE_LEVELS }, () => document.createElement("i")));
@@ -4295,7 +4309,7 @@ function buyUpgrade(job, part) {
   if (job !== "king" && part === "weapon" && ladder.tool > 0) markOpeningProgress("newWeapon");
   updateResourceHud(); refreshBarracks();
   document.querySelector("#training-status").textContent =
-    `${gearName(job, part, ladder.tool)}: ${upgradeEffect(job, part)} for ${job === "king" ? "the King" : "every " + job}.`;
+    `${gearName(job, part, ladder.tool)}: ${upgradeEffect(job, part)} for ${job === "king" ? "the King" : "every " + JOB_NAMES[job][0]}.`;
   needsDraw = true;
 }
 // Warriors the player ordered who haven't started yet, first come, first served. Each needs enough food in store to join, and pays
@@ -4423,7 +4437,7 @@ function trainWarrior(job) {
 // for, each always in the same place. The shield lies under swordsmen and spearmen, who share it. A tap buys it and shows the one after. The button counts those the village can pay for. The full ladders
 // are behind "Full menu".
 const upgradeTray = document.querySelector("#upgrade-tray"), traySpots = [["swordsman", "weapon", "Sword"], ["swordsman", "armor", "Shield"],
-  ["archer", "weapon", "Bow"], ["archer", "armor", "Archer armor"], ["spearman", "weapon", "Spear"], ["king", "emblem", "King"]];
+  ["archer", "weapon", "Bow"], ["archer", "armor", "Archer armor"], ["spearman", "weapon", "Spear"], ...(NEW_FIGHTS ? [["cavalry", "weapon", "Lance"], ["cavalry", "armor", "Boar armor"]] : []), ["king", "emblem", "King"]];
 let trayCheckAt = 0;
 const trayTiles = traySpots.map(([job, part]) => {
   const tile = document.createElement("button");
@@ -4440,6 +4454,7 @@ const trayTiles = traySpots.map(([job, part]) => {
 upgradeTray.querySelector(".tray-groups").append(...trayTiles);
 // What a tile offers now: its name, what it adds, its price, and whether it can be bought.
 function trayOffer(job, part, name) {
+  if (job === "cavalry" && !learned.cavalry) return { tool: 0, title: "Cavalry", gain: "Not found", cost: {}, unknown: true };
   if (job === "spearman" && !learned.spearman) return hasPlan("spearman")
     ? { tool: 0, title: "Spearmen", gain: "Learn", cost: SPEAR_COST, fresh: true, open: !missingSupplies(SPEAR_COST).length }
     : { tool: 0, title: "Spearmen", gain: "Not found", cost: {}, unknown: true };
@@ -4456,6 +4471,7 @@ function refreshUpgradeTray() {
   trayCheckAt = villageTime + .25;
   let ready = 0;
   if (!upgradeTray.hidden) upgradeTray.querySelector('[data-group="spearman"]').classList.toggle("unknown", !hasPlan("spearman") && !learned.spearman);
+  if (NEW_FIGHTS && !upgradeTray.hidden) upgradeTray.querySelector('[data-group="cavalry"]').classList.toggle("unknown", !learned.cavalry);
   traySpots.forEach(([job, part, name], index) => {
     const { tool, title, gain, cost, fresh = false, open = false, unknown = false } = trayOffer(job, part, name), tile = trayTiles[index];
     if (open) ready++;
@@ -4464,7 +4480,7 @@ function refreshUpgradeTray() {
     if (tile.dataset.shown === shown) return;
     tile.dataset.shown = shown;
     drawTool(tile.querySelector("canvas"), job, part, tool);
-    tile.querySelector("small").textContent = gain;
+    tile.querySelector("small").textContent = NEW_FIGHTS ? gain.replace(/ (attack|defense)$/, "") : gain; // five columns leave no room for the word
     showCost(tile.querySelector(".cost"), cost);
     tile.classList.toggle("new-tool", fresh && open);
     tile.classList.toggle("unknown", unknown);
@@ -4722,6 +4738,7 @@ function drawBoar(paint, boar) {
   beastLeg(paint, 9 - stride, 0, 14, 8.6, dark);
   // The dark tufted mane sets the boar apart at a glance.
   smoothOutlined(paint, dark, "M-26 -29 C-29 -33 -27 -37 -23 -35 C-22 -41 -17 -42 -14 -37 C-12 -44 -5 -45 -2 -39 C2 -45 9 -44 10 -37 C15 -38 19 -33 20 -27 C14 -30 8 -27 2 -29 C-8 -32 -17 -28 -26 -29 Z", 1.7);
+  if (boar.barding !== undefined) drawBarding(paint, boar.barding);
   paint.translate(bite - 4 * windup, 5 * windup);
   smoothOutlined(paint, coat, "M8 -29 C6 -36 9 -40 14 -37 C19 -35 20 -31 18 -28 Z", 1.6);
   smoothFill(paint, "#d5a77b", "M11 -31 C10.4 -35 13 -36 16 -31 Z");
@@ -4733,7 +4750,28 @@ function drawBoar(paint, boar) {
   smoothOutlined(paint, "#fffdf1", "M33 -9 C38 -9 41 -15 39.6 -22 C39 -24 37 -23 37 -20 C37.6 -15 35 -13 33 -12.6 Z", 1.1);
   drawEye(paint, 20, -24.6);
   smoothLine(paint, "#3e291d", 2, "M16 -29 L22.6 -27");
+  if (boar.barding >= 3) { // a plate over the brow
+    smoothOutlined(paint, SHIELD_COLORS[boar.barding], "M12 -32.6 C17 -36 25 -31 31 -24.4 C27 -23.6 24 -25.4 21 -28 C18 -29.4 15 -30 12 -32.6 Z", 1.6);
+    if (boar.barding === STEEL) smoothLine(paint, GOLD, 1.6, "M15 -32.4 C20 -31.6 24 -28.4 28 -25.4");
+  }
   paint.restore();
+}
+// What a rider's boar wears on its back: a saddle, a quilted blanket, then plates of bronze, iron and steel.
+function drawBarding(paint, tool) {
+  if (!tool) { smoothOutlined(paint, "#7a4a2f", "M-15 -38 C-10 -35 -4 -35 2 -39 L4 -27 C-2 -24 -11 -24 -16 -27 Z", 1.7); return; }
+  smoothOutlined(paint, SHIELD_COLORS[tool], "M-27 -35 C-18 -41 -2 -42 8 -38 C11 -29 11 -20 8 -13 C-3 -9.6 -18 -9.6 -27 -13 C-31 -20 -31 -29 -27 -35 Z", 1.9);
+  if (tool === 1) { smoothLine(paint, "#e3d2a4", 1.6, "M-23 -33 L-11 -12 M-11 -38 L4 -13 M3 -38 L-11 -12 M-10 -38 L-25 -15"); return; }
+  smoothLine(paint, ink, 1.5, "M-29.6 -27 C-18 -23.6 0 -23.6 10 -27 M-29.4 -19.4 C-18 -16 0 -16 9.6 -19.4");
+  if (tool === STEEL) smoothLine(paint, GOLD, 2.4, "M-26 -14.4 C-17 -11.4 -3 -11.4 7 -14.4");
+  else for (const x of [-22, -10, 2]) ellipse(paint, x, -30.4, 1.5, 1.5, "#f7e3b4");
+}
+// A lance lying flat, held at its middle.
+function drawLance(paint, tool) {
+  const wide = 4.4 + tool * .4, tip = 43 + tool;
+  smoothLine(paint, ink, 5.4, "M-20 0 L31 0");
+  smoothLine(paint, "#b98352", 2.4, "M-20 0 L31 0");
+  smoothOutlined(paint, SWORD_COLORS[tool], `M29 ${-wide} L${tip} 0 L29 ${wide} Z`, 1.6);
+  if (tool >= 2) { smoothLine(paint, ink, 5.4, "M27.6 -3 L27.6 3"); smoothLine(paint, tool === STEEL ? GOLD : "#d9553f", 2.8, "M27.6 -3 L27.6 3"); }
 }
 // Follow moving goals directly when clear, otherwise reuse the terrain-aware pathfinder.
 // Keep a route to a moving target up to date. A blocked target is replaced by the nearest clear spot around it.
@@ -5820,7 +5858,7 @@ function updateFreed() {
 // The armory's prize: every weapon and armor of the warriors gains a small level, or the next tool after the last one, free of charge.
 function improveGear() {
   let improved = false;
-  for (const [job, part] of [["swordsman", "weapon"], ["swordsman", "armor"], ["spearman", "weapon"], ["archer", "weapon"], ["archer", "armor"]]) {
+  for (const [job, part] of [["swordsman", "weapon"], ["swordsman", "armor"], ["spearman", "weapon"], ["archer", "weapon"], ["archer", "armor"], ...(learned.cavalry ? [["cavalry", "weapon"]] : [])]) {
     const ladder = upgrades[job][part], next = nextUpgrade(job, part);
     if (!next || next.locked) continue;
     if (ladder.level < (ladder.levels ?? UPGRADE_LEVELS)) ladder.level++;
@@ -5894,7 +5932,7 @@ function settlerDefeated(enemy) {
   if (!NEW_FIGHTS) showBanner(`${camp.name[0].toUpperCase()}${camp.name.slice(1)} cleared!`,
     [won, rank, grew && "The other camps call in more fighters."].filter(Boolean).join(" "), camp.loot); // the freed villagers and the finds on the map speak for themselves
   if (events.nextAt !== null) events.nextAt = Math.max(events.nextAt, villageTime + EVENT_AFTER_CAMP);
-  if (plan?.learns) { learned[plan.learns] = true; introduce(plan.learns, true); refreshBarracks(); }
+  if (plan?.learns) { learned[plan.learns] = true; if (plan.learns === "cavalry") equipRiders(); introduce(plan.learns, true); refreshBarracks(); }
   else if (plan) showUnlock(plan);
   return `The ${camp.name} is cleared! You win ${lootLabel(camp.loot)}.` + (captives ? ` The ${captives} villagers held there ${NEW_FIGHTS && camp.base === "outpost" ? "settle here" : camp.base ? `will work here if you build ${BASES[camp.base].article} ${BASES[camp.base].label}` : "are on their way to your village"}.` : "");
 }
@@ -10247,7 +10285,6 @@ function drawTool(icon, job, part, tool) {
   outlineScale = 1;
 }
 function drawGear(icon, job, part, tool) {
-  if (job === "cavalry") job = "spearman"; // they share their gear
   icon.width = icon.height = Math.round(40 * Math.min(window.devicePixelRatio || 1, 3));
   const paint = icon.getContext("2d");
   paint.scale(icon.width / 40, icon.height / 40);
@@ -10263,6 +10300,12 @@ function drawGear(icon, job, part, tool) {
     smoothLine(paint, "#72513b", 2.6, "M0 8 L0 15");
     smoothLine(paint, ink, 6.4, "M-7 7.5 L7 7.5");
     smoothLine(paint, HILT_COLORS[tool], 3, "M-7 7.5 L7 7.5");
+  } else if (job === "cavalry" && part === "weapon") {
+    paint.rotate(-.78); paint.translate(-9, 0); paint.scale(.72, .72);
+    drawLance(paint, tool);
+  } else if (job === "cavalry") {
+    paint.translate(-2, 14); paint.scale(.56, .56);
+    drawBoar(paint, { facing: 1, step: 0, coat: "#8d6a4e", mane: "#54402f", biteUntil: 0, hurtUntil: 0, barding: tool });
   } else if (job === "spearman" && part === "weapon") {
     paint.rotate(.7);
     paint.translate(0, 6); paint.scale(.9, .72);
@@ -13591,6 +13634,7 @@ function restoreVillage(save) {
   Object.assign(raid, PLUS && save.raid?.fought === undefined ? { fought: mainCamps.filter(camp => camp.cleared).length > SIEGES[0].after ? 1 : 0 } : save.raid);
   Object.assign(warbands, save.warbands);
   town.stage = Math.min(save.stage ?? 1, GROWTH.length);
+  if (learned.cavalry && !save.upgrades.cavalry) equipRiders(); // saved while riders shared the others' gear
   dressHall();
   for (const animal of save.prey ?? []) if (animal.kind in PREY) addPrey(animal.kind, animal);
   for (const perk of save.perks ?? []) if (perk in PERKS) perks.add(perk);
