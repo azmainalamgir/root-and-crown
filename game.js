@@ -7334,7 +7334,7 @@ function updateHealCard() {
   healCard.querySelector("strong").textContent = `${healing.title}${waiting.length} wounded`;
   const news = healCard.querySelector(".heal-news");
   news.hidden = !healing.news; news.textContent = healing.news;
-  healCard.querySelector(".heal-how").textContent = `${explained.has("wounded") ? "" : "Knocked out, not lost. "}Tap a warrior to heal one for ${RECOVER_FOOD} food. The others recover slowly for free.`;
+  healCard.querySelector(".heal-how").textContent = `${explained.has("wounded") ? "" : "Knocked out warriors wake up at your nearest base. "}Tap a warrior to heal one for ${RECOVER_FOOD} food. The others recover slowly for free.`;
   for (const [i, job] of WARRIOR_JOBS.entries()) {
     const tile = healTiles.children[i], name = JOB_NAMES[job][counts[i] === 1 ? 0 : 1];
     tile.hidden = !counts[i]; tile.disabled = !can;
@@ -8029,10 +8029,10 @@ function takeBlow(enemy, target, fighters, damage) {
     resources.population--;
     emptyPlaces.push(villageTime + MOURNING_SECONDS);
     if (NEW_FIGHTS && noteLoss(target, enemy)) return;
-    if (!fallenExplained) {
+    // In the new fights the card for the wounded says what happens to them.
+    if (!NEW_FIGHTS && !fallenExplained) {
       fallenExplained = true;
-      if (NEW_FIGHTS) showPopup("A warrior is knocked out", `They wake up at your nearest town hall or outpost. You choose whom to heal with food.`, "fox", { still: () => losses.knocked.length > 0 && !losses.homeAt });
-      else showPopup("You lost a warrior", selfTraining.on ? "A new villager will move in soon and train by themselves." : "An untrained villager will move in soon. Train another warrior when you are ready.", "fox");
+      showPopup("You lost a warrior", selfTraining.on ? "A new villager will move in soon and train by themselves." : "An untrained villager will move in soon. Train another warrior when you are ready.", "fox");
     }
     const camp = enemy.site.settlement;
     if (camp?.wall) camp.fallen = (camp.fallen ?? 0) + 1;
