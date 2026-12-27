@@ -4083,6 +4083,7 @@ function refreshSquadSplit() {
   const counts = Object.fromEntries(WARRIOR_JOBS.map(job => [job, countOf(job)])), split = document.querySelector("#squad-split");
   for (const job of WARRIOR_JOBS) spare[job] = inFight() ? 0 : Math.min(spare[job], counts[job]); // some may have fallen
   const free = spareCount();
+  split.style.setProperty("--found", WARRIOR_JOBS.filter(knows).length);
   if (NEW_FIGHTS) split.querySelector("strong").textContent = armySize() > armyMost() ? `Your army: ${armySize()}, full at ${armyMost()}` : `Your army: ${armySize()} of ${armyMost()}`;
   document.querySelector("#squad-free").textContent = inFight() ? "Not during a fight" : free ? `${free} to place` : "Switching is free";
   for (const [job, count] of [...Object.entries(counts), ["free", free]]) {
