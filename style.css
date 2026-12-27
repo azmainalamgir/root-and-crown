@@ -1200,6 +1200,7 @@ button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shad
 .new-fights .train-cards .stats > div { font-size: 12.5px; }
 .new-fights [data-warrior-tab][hidden] { display: none; }
 .new-fights .train-cards .tile-cell { min-width: 0; }
+.new-fights .train-cards .new-kind::after { content: "New"; position: absolute; top: 26px; left: 4px; padding: 0 6px; border: 1.4px solid var(--ink); border-radius: 8px; background: var(--gold); color: var(--ink); font: 850 12.5px/18px Nunito, system-ui, sans-serif; }
 .new-fights .full .train-cards .stats { margin: 0 1px; }
 .new-fights .full .train-cards .stats dt { font-size: 12px; letter-spacing: -.2px; }
 .new-fights .full .train-cards .stats dd { font-size: 13.5px; }
