@@ -1170,3 +1170,4 @@ button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shad
 .new-fights .full .train-cards .stats { margin: 0 1px; }
 .new-fights .full .train-cards .stats dt { font-size: 12px; letter-spacing: -.2px; }
 .new-fights .full .train-cards .stats dd { font-size: 13.5px; }
+#camp-card p[hidden] { display: none; }
