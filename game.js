@@ -45,6 +45,8 @@ const AWAY = { x: chance(0, 0, 80) < .5 ? 1 : -1, y: chance(1, 0, 80) < .5 ? 1 :
 const ROOMY = !PLUS && !OLD_LAYOUT && (freshStart || !savedVillage || savedVillage.layout === "clearing");
 // There the stronghold is a whole badger town (`TOWN_WALL`). A village saved before that keeps the small one.
 const BADGER_TOWN = ROOMY && (freshStart || !savedVillage || Boolean(savedVillage.badgerTown));
+// Its courtyard has room for two armies. A village saved before that keeps the narrow one, with its fighters where they stood.
+const WIDE_COURTYARD = BADGER_TOWN && (freshStart || !savedVillage || Boolean(savedVillage.wideCourtyard));
 // There, too, fights follow the rules in battle.js, where the mix of troops decides, and look as in fights.js. Villages saved before
 // that and New game plus keep the fights they know, and with them the older numbers and camps further down.
 const NEW_FIGHTS = ROOMY && typeof Battle !== "undefined" && (freshStart || !savedVillage || Boolean(savedVillage.newFights));
@@ -1688,7 +1690,10 @@ growLand();
 // way from the town hall to the far edges. They fan out toward the other three corners, and the raccoons swap places in
 // some games. Every defender has the settlement's `level`. Loot is a guess, to tune in play.
 const RAT_TENTS = [[-78, -38], [6, -72], [86, -30]], RACCOON_TENTS = [[-186, -100], [186, -100], [-186, 30], [186, 30]];
-const BADGER_TENTS = [[-282, -128], [282, -128], [-278, 34], [278, 34]];
+// In the wide courtyard the tents stand against the side walls, and the keep farther back, out of the way of the fight. Fewer badgers wait
+// in those tents, since more of them can fight at once there.
+const BADGER_TENTS = WIDE_COURTYARD ? [[-345, -150], [345, -150], [-345, -20], [345, -20]] : [[-282, -128], [282, -128], [-278, 34], [278, 34]];
+const KEEP_BACK = WIDE_COURTYARD ? 60 : 0;
 // The loop that sword-bearers patrol. `along` goes from 0 to 1: just inside the clearing of an open camp, and just
 // outside the wall of a walled one, starting in front.
 function patrolSpot({ radius, wall }, along) {
@@ -1713,20 +1718,21 @@ const inTents = (tents, count, some, role = "archer") => Array.from({ length: co
   return [x + (Math.floor(i / tents.length) - 1) * 14, y + 26, i < some ? role : undefined, "tent"];
 });
 const RACCOON_WALL = { kind: "fence", half: 288, top: -200, bottom: 180, back: 0 };
-// The keep would hide a gate in the middle of the back wall, so it is to one side.
-const BADGER_WALL = { kind: "rampart", half: 402, top: -246, bottom: 228, back: 296, towers: true };
+// The keep would hide a gate in the middle of the back wall, so it is to one side. `gate` is half the width of the front gate, where that
+// is wider than GATE_HALF, so that a large squad doesn't jam in it.
+const BADGER_WALL = { kind: "rampart", half: 402, top: -246, bottom: WIDE_COURTYARD ? 290 : 228, back: 296, gate: WIDE_COURTYARD ? 170 : undefined, towers: true };
 const GATE_HALF = 92, BACK_GATE_HALF = 76, sideGateOf = ({ bottom }) => [bottom - 176, bottom - 30];
 // The badgers' town lies around their keep, behind a wall of its own with the towers on it. Its barracks, forge and houses are there
 // for the look, and guards wait behind their doors. [kind, x, y, side]
 const TOWN_WALL = { kind: "rampart", half: 720, top: -480, bottom: 500, back: 0, towers: true };
 const TOWN_BUILDINGS = [["badger barracks", -555, 345], ["badger barracks", 555, 345], ["forge", -560, -40], ["badger house", -575, -270], ["badger house", -245, -350],
-  ["badger house", 135, -350], ["badger house", 575, -270], ["badger house", 565, -70]];
+  ["badger house", WIDE_COURTYARD ? 235 : 135, -350], ["badger house", 575, -270], ["badger house", 565, -70]];
 const TOWN_ROADS = [[[0, 700], [0, 90]], [[-560, 402], [560, 402]]];
 const STRONGHOLD_WALL = BADGER_TOWN ? TOWN_WALL : BADGER_WALL;
 // The badgers' chieftain keeps to one side of the keep, a different one from game to game, and the gate across from him has no
 // towers. The other three have two each. Sides go front, right, back, left, which is also how the map lies.
 const HELD_SIDE = Math.floor(chance(0, 0, 97) * 4), OPEN_GATE = (HELD_SIDE + 2) % 4, SIDE_NAMES = ["south", "east", "north", "west"];
-const CHIEFTAIN_POST = [[0, 44], [225, -20], [150, -165], [-225, -20]][HELD_SIDE];
+const CHIEFTAIN_POST = [[0, WIDE_COURTYARD ? 30 : 44], [225, -20], WIDE_COURTYARD ? [235, -170] : [150, -165], [-225, -20]][HELD_SIDE];
 function towerSpots(wall) {
   const [high, low] = sideGateOf(wall), { half, top, bottom, back } = wall;
   return [[[-GATE_HALF, bottom], [GATE_HALF, bottom]], [[half, high], [half, low]], [[back - BACK_GATE_HALF, top], [back + BACK_GATE_HALF, top]],
@@ -1798,12 +1804,12 @@ const settlements = [
   raccoonVillage([.58, .13], 4, 1, 6 + plusOnly(2), 1, 50, 3),
   raccoonVillage([.42, .84], 6, 2, 15 + plusOnly(3), 5, 100, 4),
   { name: "badger stronghold", kind: "badger", spot: [.87, .81], level: 4, radius: BADGER_TOWN ? 880 : 530,
-    defenders: [[...CHIEFTAIN_POST, "chieftain"], ...patrol(6, { wall: STRONGHOLD_WALL }, "shieldbearer", 3), ...inTents(BADGER_TENTS, 14, PLUS ? 4 : 3),
-      ...(BADGER_TOWN ? [...keepGuards(KEEP_GUARDS, 4, "keep"), ...keepGuards(CHIEFTAIN_GUARDS, -22, "reserve")]
+    defenders: [[...CHIEFTAIN_POST, "chieftain"], ...patrol(6, { wall: STRONGHOLD_WALL }, "shieldbearer", 3), ...inTents(BADGER_TENTS, WIDE_COURTYARD ? 10 : 14, PLUS ? 4 : 3),
+      ...(BADGER_TOWN ? [...keepGuards(KEEP_GUARDS, 4 - KEEP_BACK, "keep"), ...keepGuards(CHIEFTAIN_GUARDS, -22 - KEEP_BACK, "reserve")]
         : [-60, -36, 36, 60].map(x => [x, -22, Math.abs(x) === 36 ? "shieldbearer" : undefined, "reserve"])),
       ...towerSpots(STRONGHOLD_WALL).map(([x, y]) => [x, y + 9, "archer", undefined, true]),
       ...(BADGER_TOWN ? [...townGuards("shieldbearer", -16), ...townGuards("archer", 16)] : WAR_LAND ? [...moreGuards("shieldbearer", 48), ...moreGuards("archer", 62)] : [])],
-    hall: { kind: "keep", y: -60, size: 1, footprint: [[-160, -56], [160, -56], [160, 14], [-160, 14]] },
+    hall: { kind: "keep", y: -60 - KEEP_BACK, size: 1, footprint: [[-160, -56], [160, -56], [160, 14], [-160, 14]] },
     wall: STRONGHOLD_WALL, ...(BADGER_TOWN && { innerWall: { ...BADGER_WALL, towers: false }, buildings: TOWN_BUILDINGS, roads: TOWN_ROADS }), tents: BADGER_TENTS, chieftainLevel: 5, loot: { food: 120, wood: 350, stone: 180, iron: 60 } },
   // Two small camps lie on the way to the harder ones: raccoons before the smaller village, and badgers before the stronghold. `stop`
   // says which camp they come before, and how near and far from it they may lie. New game plus has less iron elsewhere, so they hold 40 there.
@@ -1838,7 +1844,7 @@ const CAMP_EDGE = 260; // open land between a camp's clearing and the edge of th
 // A wall around a camp, in pieces: open gates in the front, both sides and the back (`back` is its middle), and a taller post at each corner and gate.
 const WALL_PIECE = 48;
 function wallPieces({ x, y, wall }) {
-  const { kind, half, top, bottom, back } = wall, pieces = [], sideGate = sideGateOf(wall), towers = wall.towers ? towerSpots(wall) : [];
+  const { kind, half, top, bottom, back, gate = GATE_HALF } = wall, pieces = [], sideGate = sideGateOf(wall), towers = wall.towers ? towerSpots(wall) : [];
   const add = (part, dx, dy, footprint) => pieces.push({ kind: `${kind} ${part}`, x: x + dx, y: y + dy, size: 1, footprint });
   const across = [[-24, -12], [24, -12], [24, 8], [-24, 8]], down = [[-13, -46], [13, -46], [13, 6], [-13, 6]], post = [[-16, -14], [16, -14], [16, 8], [-16, 8]];
   const run = (from, to, place) => {
@@ -1848,9 +1854,9 @@ function wallPieces({ x, y, wall }) {
   run(-half, back - BACK_GATE_HALF, dx => add("across", dx, top, across));
   run(back + BACK_GATE_HALF, half, dx => add("across", dx, top, across));
   for (const side of [-1, 1]) {
-    run(GATE_HALF, half, dx => add("across", side * dx, bottom, across));
+    run(gate, half, dx => add("across", side * dx, bottom, across));
     run(top, sideGate[0], dy => add("down", side * half, dy + 24, down));
-    for (const [dx, dy] of [[back + side * BACK_GATE_HALF, top], ...[[half, top], [half, sideGate[0]], [half, sideGate[1]], [half, bottom], [GATE_HALF, bottom]].map(([dx, dy]) => [side * dx, dy])]) {
+    for (const [dx, dy] of [[back + side * BACK_GATE_HALF, top], ...[[half, top], [half, sideGate[0]], [half, sideGate[1]], [half, bottom], [gate, bottom]].map(([dx, dy]) => [side * dx, dy])]) {
       add(towers.some(([tx, ty]) => tx === dx && ty === dy) ? "tower" : "post", dx, dy, post);
     }
   }
@@ -5763,18 +5769,22 @@ function drawDangerSigns() {
     ctx.restore();
   }
 }
-// In the badgers' town, those behind the inner wall leave the town to the others. They join once someone comes near that wall or
-// strikes one of them, and nobody can be drawn out of the keep before that.
+// In the badgers' town, whoever walks in through the outer wall raises the alarm, wherever the patrols are. Those behind the inner wall
+// leave the town to the others. They join once someone comes near that wall or strikes one of them, or few of the others are left, and
+// nobody can be drawn out of the keep before that.
 const holdsKeep = ({ site: { settlement: camp, x, y } }) => Boolean(camp?.innerWall) && Math.abs(x - camp.x) < camp.innerWall.half && y > camp.y + camp.innerWall.top && y < camp.y + camp.innerWall.bottom;
 const waitsAtKeep = enemy => holdsKeep(enemy) && !enemy.site.settlement.breached;
 const BREACH_REACH = 60, INNER_REACH = 20; // from outside the inner wall, and well inside it
+const TOWN_GUARDS_FEW = 3;
 function updateBreach(camp, group) {
   if (!camp.innerWall) return;
   camp.breached = alarmed(camp) && (camp.breached || group.some(enemy => holdsKeep(enemy) && enemy.hp < enemy.maxHp) ||
-    someoneWithin(camp, BREACH_REACH));
+    someoneWithin(camp, BREACH_REACH) || inTown(camp) && group.filter(enemy => !holdsKeep(enemy) && !enemy.site.perch).length <= TOWN_GUARDS_FEW);
 }
-const someoneWithin = (camp, reach) => [king, ...workers.filter(isWarrior)].some(({ x, y }) => Math.abs(x - camp.x) < camp.innerWall.half + reach &&
-  y > camp.y + camp.innerWall.top - reach && y < camp.y + camp.innerWall.bottom + reach);
+const someoneWithin = (camp, reach, wall = camp.innerWall, people = [king, ...workers.filter(isWarrior)]) => people.some(({ x, y }) =>
+  Math.abs(x - camp.x) < wall.half + reach && y > camp.y + wall.top - reach && y < camp.y + wall.bottom + reach);
+// A King in the air can still look the town over.
+const inTown = camp => Boolean(camp.innerWall) && someoneWithin(camp, 0, camp.wall, [...flight.airborne ? [] : [king], ...workers.filter(isWarrior)]);
 function leaveShelter(enemy) {
   Object.assign(enemy, { ...enemy.home, inside: false, emergeAt: null, combatPath: null, along: undefined });
   enemy.target = groupOf(enemy).find(ally => ally.target)?.target ?? null;
@@ -5790,7 +5800,7 @@ function updateShelters(camp) {
     });
   // With nobody left outdoors to raise the alarm, except on towers out of range, whoever walks in does, or the last ones would never come out.
   const found = outside.every(enemy => enemy.perched) && group.length && [king, ...workers.filter(isWarrior)].some(({ x, y }) => Math.hypot(x - camp.x, y - camp.y) < camp.radius);
-  if (found || outside.some(enemy => enemy.target)) camp.alarmedAt = villageTime;
+  if (found || group.length && inTown(camp) || outside.some(enemy => enemy.target)) camp.alarmedAt = villageTime;
   updateBreach(camp, group);
   if (alarmed(camp)) {
     callOut("tent");
@@ -13462,7 +13472,7 @@ const VICTORY_DELAY = ANNOUNCE_AFTER + 5.5; // seconds after the last blow, whil
 // Where the squad stands around the King, nearest first.
 const VICTORY_RANKS = [[-46, 26], [46, 26], [-22, 62], [24, 62], [-88, 48], [88, 48], [-66, 76], [68, 76], [-128, 60], [130, 60], [-108, 84], [112, 84]];
 const WINS_KEY = "root-and-crown-wins"; // wins and best time for each King, kept apart from the village so they outlast it
-const VICTORY_VIEW = { half: 212, top: -330, bottom: 140 }; // the land around the camp's middle that must fit
+const VICTORY_VIEW = { half: 212, top: -330 - KEEP_BACK, bottom: 140 - KEEP_BACK }; // the land around the camp's middle that must fit
 
 // The keep changes its banners for the King's, here and on the map from then on.
 function flyOwnColors() {
@@ -13491,7 +13501,7 @@ function paintVictoryScene() {
       paint.drawImage(groundPiece(column, row), column * PIECE - PIECE_RIM, row * PIECE - PIECE_RIM);
     }
   }
-  const x = stronghold.x, y = stronghold.y + 32;
+  const x = stronghold.x, y = stronghold.y + 32 - KEEP_BACK;
   // The kinds of warriors take turns, so that all are seen.
   const kinds = WARRIOR_JOBS.map(job => workers.filter(fox => fox.assignment === job));
   const inTurn = Array.from({ length: Math.max(...kinds.map(kind => kind.length)) }, (_, index) => kinds.map(kind => kind[index])).flat().filter(Boolean);
@@ -13670,7 +13680,7 @@ function describeVillage() {
     enemies: Object.fromEntries(enemySites.filter(site => !site.pack?.warband).map(site => [siteName(site), { respawnAt: site.respawnAt, home: site.home,
       discovered: combat.discovered.has(site), beaten: site.beaten, fellAt: site.enemy ? undefined : site.fellAt, alive: site.enemy && site.enemy.hp > 0 ? pick(site.enemy, ["x", "y", "hp"]) : null }])),
     camps: mainCamps.map(camp => pick(camp, ["x", "y"])),
-    ...(BADGER_TOWN && { badgerTown: true }), ...(NEW_FIGHTS && { newFights: true }),
+    ...(BADGER_TOWN && { badgerTown: true }), ...(WIDE_COURTYARD && { wideCourtyard: true }), ...(NEW_FIGHTS && { newFights: true }),
     ...(ROOMY && { wild: ringSites.map(site => pick(site, ["kind", "x", "y"])), bear: bearDen.x === Infinity ? undefined : pick(bearDen, ["x", "y"]) }),
     stops: Object.fromEntries(settlements.filter(camp => camp.stop).map(camp => [camp.name, pick(camp, ["x", "y"])])),
     bases: bases.slice(1).map(({ camp, progress }) => ({ camp: settlements.indexOf(camp), progress })),
