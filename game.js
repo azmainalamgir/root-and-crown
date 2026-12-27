@@ -170,6 +170,7 @@ const openingProgress = {
   skippedDock: false,
   skippedQuarry: false,
   skippedSpear: false,
+  skippedArcher: false, skippedCavalry: false,
   // Whether the player has ever looked at a villager's job. Until then, early on, villagers say which one they picked.
   sawJobs: false,
 };
@@ -297,7 +298,7 @@ function armyBlocker(size, kind = null) {
     return { text: kind ? NEW_FIGHTS ? `Tap the ${JOB_NAMES[kind][0]} under Train.` : "Tap Train beside them." : `Train ${size} warriors.`, ...openTrain(kind ?? (have(SECOND_JOB) < have("swordsman") ? SECOND_JOB : "swordsman")) };
   const { text, need } = armyStatus(), line = text + ".";
   if (need === "room" && !constructionSites.some(site => site.kind === "cottage" && site.progress < 1)) return { ...buildingBlocker("Cottage", "cottage", Infinity), text: line };
-  return TRAIN_COST[need] ? { text: line, path: { short: [need] } } : { text: line };
+  return { text: line };
 }
 const isHurt = unit => unit.hp < unit.maxHp;
 function squadHurt() {
@@ -476,7 +477,11 @@ function growGoal(stage) {
 }
 // With the new fights the village grows as soon as the player says so, once it holds enough land. That goal comes before any other.
 const growStep = ({ name, news }, stage) => ({ grows: true, done: town.stage > stage, title: `Grow into a ${name}`, hint: news,
-  blocker: () => ({ text: "Your land is large enough.", label: "Grow", act: growHall, urgent: true }) });
+  blocker: () => ({ text: "Your land is large enough.", label: "Open Village", act: () => openVillageDialog(), urgent: true, path: guideTo("villagers", () => growButton) }) });
+// Nobody becomes a new kind of warrior before the player has trained the first, so that they learn where that is.
+const untried = job => NEW_FIGHTS && Boolean(plans[job]) && learned[job] && !selfTraining.mix[job] && !countOf(job);
+const firstOfKind = (job, skips) => ({ basic: true, changes: true, skips, done: openingProgress[skips] || armyFull() || !untried(job), title: `Train your first ${JOB_NAMES[job][0]}`,
+  blocker: () => armyBlocker(1, job), hint: "Then Auto keeps whatever mix you choose." });
 const FIRST_GOAL_AT = 4; // seconds to look around first
 function refreshOpeningGuide() {
   const done = openingProgress;
@@ -527,6 +532,7 @@ function refreshOpeningGuide() {
       hint: "Buy three levels, then the next weapon." },
     { done: done.ratCamp, fights: true, camp: settlements[0], waypoint: () => settlements[0], passes: true, title: "Clear the rat camp", blocker: () => squadBlocker(4),
       hint: NEW_FIGHTS ? "Bring 4 healthy warriors. Win it, and you can grow into a Village." : "Bring 4 healthy warriors. Win iron." },
+    ...(NEW_FIGHTS ? [firstOfKind("archer", "skippedArcher"), firstOfKind("cavalry", "skippedCavalry")] : []),
     // From here on the player looks for the camps: a goal knows only roughly where its camp lies until the King has seen it.
     ...(PLUS ? campsInOrder() : [
       { ...quarryGoal(), changes: true, skips: "skippedQuarry", done: NEW_FIGHTS || done.quarry || done.skippedQuarry || !stoneGone && (Boolean(chosenCamp) || beatenChoices() > 1) },
@@ -797,7 +803,7 @@ function introduce(job, won = false, fought = false) {
   if (explained.has("troop " + job)) return;
   explained.add("troop " + job);
   const card = TROOP_CARDS[job], [title, text] = fought ? card.learned : [card.title, card.text];
-  troopCards.push({ title: won ? `You can train ${JOB_NAMES[job][1]}!` : title, text, draw: canvas => drawTroopCard(canvas, job), open: () => openBarracks(), label: won ? "Open Train" : "Got it", ...(!won && { open() {} }) });
+  troopCards.push({ title: won ? `${capitalized(JOB_NAMES[job][1])} unlocked!` : title, text, draw: canvas => drawTroopCard(canvas, job), open: () => openBarracks(), label: won ? "Open Train" : "Got it", ...(!won && { open() {} }) });
 }
 // The troop with the enemy it beats, under a green tick, and the one it should avoid, under a red cross.
 function drawTroopCard(canvas, job) {
@@ -1025,6 +1031,7 @@ function threatAt(x, y) {
 }
 king.hp = king.maxHp = rulers.stag.health;
 const TRAIN_SECONDS = 10, TRAIN_COST = NEW_FIGHTS ? { food: 20, wood: 20 } : { food: 25 };
+const RECOVER_FOOD = 20; // heals one warrior who was knocked out
 const WILDCAT_POUNCE_SECONDS = .36, WILDCAT_SWIPE_SECONDS = .32;
 // Phones and tablets show no Fight button (the same rule is in style.css), so fights start from farther away there. With a
 // mouse, the button gives that order from a distance, and warriors start by themselves only from close by.
@@ -1109,7 +1116,9 @@ const gearName = (job, part, tool) => {
   const name = upgrades[job][part].names[tool];
   return job === "spearman" && part === "armor" ? name.split(" ")[0] + " armor" : name;
 };
-const upgradeLevelCosts = [[25, 35, 45], [60, 70, 80], [100, 110, 120], [100, 110, 120], [100, 120, 140]]; // wood
+const upgradeLevelCosts = [[25, 35, 45], [60, 70, 80], [100, 110, 120], [100, 110, 120], [100, 120, 140]];
+// In the new fights the small levels of armor take food from bronze on, when there is food to spare, which leaves more wood to build with.
+const levelSupply = (part, tool) => NEW_FIGHTS && part === "armor" && tool >= BRONZE ? "food" : "wood";
 const upgradeToolCosts = [null, { wood: 100, stone: 40 }, { iron: 10 }, { iron: 20 }, { iron: 40 }];
 const riderToolCosts = [null, { wood: 200 }, { wood: 200, iron: 10 }, { wood: 300, iron: 20 }, { wood: 300, iron: 40 }];
 const emblemCosts = [null, { wood: 200, stone: 40 }, { wood: 400, stone: 80 }];
@@ -1752,9 +1761,9 @@ const CAMP_MIXES = {
 };
 const OUTSIDE_SHARE = .3;
 // Every camp but the stronghold becomes a place of the player's once it is won: a building of its own, villagers who were held there and
-// troops who join. [kind of troop, how many]. Numbers are guesses, to tune in play.
+// troops who join, never of the kind that the camp unlocks: the player trains the first of those. [kind of troop, how many]. Numbers are guesses, to tune in play.
 const CAMP_SETTLERS = {
-  "rat camp": { joins: ["archer", 2] }, "larger rat camp": { joins: ["cavalry", 2] }, "raccoon camp": { captives: 2 },
+  "rat camp": { joins: ["spearman", 2] }, "larger rat camp": { joins: ["swordsman", 2] }, "raccoon camp": { captives: 2 },
   "badger lookout": { joins: ["spearman", 3] }, [WAR_CAMPS[1]]: { joins: ["archer", 6] },
 };
 const settled = camp => camp.kind === "badger" && camp.wall && !camp.gear ? camp
@@ -4248,7 +4257,7 @@ if (NEW_FIGHTS) {
   document.querySelector("#help-food").innerHTML = "Each farm needs one villager. Three can <strong>pick berries</strong> at one bush.";
   document.querySelector("#grow-help span + span").innerHTML = `Win land to grow. <strong>${GROWTH[0].camps} camp</strong> lets you grow into a Village, and <strong>${GROWTH[1].camps} camps</strong> into a Town with bronze gear and an army of up to ${ARMY_MOST[2]}. Each holds more wood.`;
   document.querySelector("#help-renown span + span").innerHTML = "The more camps you hold, the <strong>stronger</strong> all your warriors are.";
-  document.querySelector("#help-fallen").innerHTML = "Warriors who are <strong>knocked out</strong> wake up at your nearest town hall or outpost after the fight. Each takes <strong>10 food</strong> to heal, or a long rest.";
+  document.querySelector("#help-fallen").innerHTML = `Warriors who are <strong>knocked out</strong> wake up at your nearest town hall or outpost after the fight. Each takes <strong>${RECOVER_FOOD} food</strong> to heal, or a long rest.`;
 }
 // Spearmen always have a card in the Train menu, so its height never changes: an outline, then a gold button to learn them, then
 // their count. The Upgrades menu shows
@@ -4260,6 +4269,7 @@ function refreshSpearmen() {
   barracksPanel.querySelector('[data-warrior-tab="cavalry"]').hidden = !learned.cavalry;
   if (NEW_FIGHTS) for (const job of ["archer", "cavalry"]) {
     document.querySelector(`[data-train="${job}"]`).classList.toggle("unknown", !learned[job]);
+    document.querySelector(`[data-train="${job}"] [data-order]`).classList.toggle("new-kind", untried(job));
     document.querySelector(`[data-kind="${job}"]`).hidden = !learned[job] && !countOf(job);
   }
   for (const part of document.querySelectorAll("#train-view .spear-part")) {
@@ -4297,7 +4307,7 @@ function learnSpearmen() {
 for (const button of barracksPanel.querySelectorAll("[data-learn]")) button.addEventListener("click", learnSpearmen);
 function nextUpgrade(job, part) {
   const { tool, level, levels = UPGRADE_LEVELS, names } = upgrades[job][part];
-  if (level < levels) return { cost: { wood: upgradeLevelCosts[tool][level] }, label: "Improve" };
+  if (level < levels) return { cost: { [levelSupply(part, tool)]: upgradeLevelCosts[tool][level] }, label: "Improve" };
   if (tool + 1 === names.length) return null;
   const locked = toolLocked(job, tool + 1);
   return { cost: locked ? {} : toolCost(job, tool + 1), label: gearName(job, part, tool + 1), locked };
@@ -4449,8 +4459,9 @@ function changeMix(changes) {
   for (const job of WARRIOR_JOBS) mix[job] = Math.max(0, (total ? mix[job] * size / total : 0) + (changes[job] ?? 0));
 }
 // The kind that is furthest behind its share. With no choice made yet, swordsmen and archers in turn.
+// With the new fights, a kind that was unlocked waits until the player has trained one.
 function nextInMix() {
-  const known = WARRIOR_JOBS.filter(knows), chosen = known.some(job => selfTraining.mix[job] > 0);
+  const known = WARRIOR_JOBS.filter(job => knows(job) && !(NEW_FIGHTS && plans[job] && !selfTraining.mix[job])), chosen = known.some(job => selfTraining.mix[job] > 0);
   const filled = job => (countOf(job) + inLine(job) + 1) / (chosen ? selfTraining.mix[job] : job === "spearman" && !NEW_FIGHTS ? 0 : 1);
   return known.sort((a, b) => filled(a) - filled(b))[0];
 }
@@ -4472,29 +4483,27 @@ function shortFor(have) {
   const name = Object.keys(TRAIN_COST).find(name => have(name) < TRAIN_COST[name]);
   return name && { name, words: `${Math.ceil(TRAIN_COST[name] - have(name))} ${name}` };
 }
-// What the line waits for, in words, whether that is food, room or a villager, and a brief version for the Train menu's title row.
+// What the line waits for, in words, whether that is room or a villager, and a brief version for the Train menu's title row. Everyone in
+// line is already paid for.
 function armyStatus() {
   if (!trainingOrders.length) return { text: trainingLine().length ? "In training" : "Tap a warrior to train one" };
-  const short = shortFor(name => resources[name]);
-  if (canSpareVillager()) return short ? { need: short.name, brief: `Need ${short.words}`, text: `Need ${short.words.replace(" ", " more ")} for the next one` } : { text: "In training" };
+  if (canSpareVillager()) return { text: "In training" };
   if (recruitment.length) {
-    const wait = Math.max(1, Math.ceil(nextRecruitAt() - villageTime)), arrives = `Next villager in ${wait}s`;
-    return short ? { need: short.name, brief: `Need ${short.words}`, text: `Need ${short.words.replace(" ", " more ")}. ${arrives}` }
-      : { need: "villager", brief: `Villager in ${wait}s`, text: arrives };
+    const wait = Math.max(1, Math.ceil(nextRecruitAt() - villageTime));
+    return { need: "villager", brief: `Villager in ${wait}s`, text: `Next villager in ${wait}s` };
   }
   return hasRoom() ? { need: "villager", brief: "On the way", text: "New villagers are on the way" }
     : { need: "room", brief: "Build a cottage", text: "Too few villagers. Build a cottage" };
 }
 // What the next tap on a warrior would do, for the Train menu's title row: how many more can train at once, or what they would wait
 // for. Those already in line count first.
-// What is left of a supply once everyone in line is paid for. Food for the wounded stays aside until the player has decided about them.
-const leftForOrders = name => Math.floor(resources[name]) - (name === "food" && healing.open ? owing().length * RECOVER_FOOD : 0) - trainingOrders.length * TRAIN_COST[name];
+// What is left of a supply for new orders. Food for the wounded stays aside until the player has decided about them.
+const leftForOrders = name => Math.floor(resources[name]) - (name === "food" && healing.open ? owing().length * RECOVER_FOOD : 0);
 const armyFull = () => NEW_FIGHTS && armySize() >= armyMost();
 const canOrder = () => !armyFull() && trainingLine().length + trainingOrders.length < LINE_MOST && !shortFor(leftForOrders);
 function trainingOutlook() {
   if (armyFull()) return { brief: `Full (${armyMost()})`, need: "villager" };
   const { brief, need } = armyStatus(), orders = trainingOrders.length;
-  if (TRAIN_COST[need]) return { brief, need };
   const short = shortFor(leftForOrders);
   if (short) return { brief: `Need ${short.words}`, need: short.name };
   if (need) return { brief, need };
@@ -4503,44 +4512,48 @@ function trainingOutlook() {
   if (!free) return { brief: "Nobody free", need: "villager" };
   return { brief: `${Math.min(free, NEW_FIGHTS ? armyMost() - armySize() : Infinity, ...Object.keys(TRAIN_COST).map(name => Math.floor(leftForOrders(name) / TRAIN_COST[name])))} can train`, need: "ready" };
 }
+// Each warrior is paid for as they join the line, and whoever leaves it is paid back.
+function payForWarriors(count) {
+  for (const [name, amount] of Object.entries(TRAIN_COST)) resources[name] -= amount * count;
+  updateResourceHud();
+}
 function orderWarrior(job) {
   if (!hasBarracks() || !knows(job) || !canOrder()) return;
+  payForWarriors(1);
   changeMix({ [job]: 1 });
   trainingOrders.push(job);
   army.nextCheck = 0;
   document.querySelector("#training-status").textContent = `${capitalized(job)} added to the line`;
   updateArmy(); refreshBarracks(); needsDraw = true;
 }
-// The last one of that kind leaves the line, and the one in training only when nobody waits. Food already paid comes back.
+// The last one of that kind leaves the line, and the one in training only when nobody waits.
 function cancelOrder(job) {
   if (inLine(job)) changeMix({ [job]: -1 });
   const index = trainingOrders.lastIndexOf(job), entries = trainingLine().filter(entry => entry.job === job);
   if (index < 0) { cancelTraining(entries.findLast(entry => !entry.readyAt) ?? entries.at(-1)); return; }
   trainingOrders.splice(index, 1);
+  payForWarriors(-1);
   army.nextCheck = 0;
   document.querySelector("#training-status").textContent = "Training canceled";
   refreshBarracks(); needsDraw = true;
 }
 function updateArmy() {
-  if (villageTime < army.nextCheck || owing().length) return;
+  if (villageTime < army.nextCheck) return;
   army.nextCheck = villageTime + 1;
-  if (hasBarracks() && trainingOrders.length && canSpareVillager() && trainWarrior(trainingOrders[0])) trainingOrders.shift();
-  if (selfTraining.on && hasBarracks() && !trainingOrders.length && armySize() < armyLimit() && canSpareVillager()) trainWarrior(nextInMix());
+  if (hasBarracks() && trainingOrders.length && canSpareVillager() && trainWarrior(trainingOrders[0], true)) trainingOrders.shift();
+  if (selfTraining.on && !healing.open && hasBarracks() && !trainingOrders.length && armySize() < armyLimit() && canSpareVillager()) trainWarrior(nextInMix());
   if (trainingOrders.length && armyStatus().need === "room" && !inFight() && villageTime >= army.roomNoticeAt) {
     army.roomNoticeAt = villageTime + ROOM_NOTICE_EVERY;
     showNotice("Too few villagers to train. Build a cottage.");
   }
-  const { need } = armyStatus();
-  for (const name of ["food", "wood"]) document.querySelector(`#${name}`).parentElement.classList.toggle("short", need === name);
 }
-// Joins the shortest line. Only a few wait at once, so that food isn't tied up.
-function trainWarrior(job) {
+// Joins the shortest line. Only a few wait at once, so that supplies aren't tied up when the village trains by itself.
+function trainWarrior(job, paid = false) {
   const site = finishedBarracks().sort((a, b) => (a.trainingQueue?.length ?? 0) - (b.trainingQueue?.length ?? 0))[0];
-  if (!site || (site.trainingQueue?.length ?? 0) >= LINE_AT_ONCE || missingSupplies(TRAIN_COST).length) return false;
+  if (!site || (site.trainingQueue?.length ?? 0) >= LINE_AT_ONCE || !paid && missingSupplies(TRAIN_COST).length) return false;
   (site.trainingQueue ||= []).push({ fox: null, job });
-  for (const [name, amount] of Object.entries(TRAIN_COST)) resources[name] -= amount;
+  if (!paid) payForWarriors(1);
   enlistTrainees(site);
-  updateResourceHud();
   villageStatus.textContent = "Warrior training queued";
   needsDraw = true;
   return true;
@@ -4660,7 +4673,7 @@ function cancelTraining(entry) {
   const site = constructionSites.find(({ trainingQueue }) => trainingQueue?.includes(entry));
   if (!site) return;
   site.trainingQueue.splice(site.trainingQueue.indexOf(entry), 1);
-  for (const [name, amount] of Object.entries(TRAIN_COST)) resources[name] += amount;
+  payForWarriors(-1);
   const { fox } = entry;
   if (fox) {
     if (fox.task?.type === "train") releaseTask(fox);
@@ -7406,7 +7419,7 @@ function drawPuffs() {
 // Nobody dies in the new fights. Whoever has no health left is knocked out, and wakes up at home once the fight is over, won or lost.
 // They are hurt, and rest by the campfire until they are well. That takes food for each the player picks, and a lot longer for the others. When the whole squad is knocked out, the King comes home with them.
 const HOME_AFTER = 1.4, WAKE_AFTER = 5, WAKE_HEALTH = .4, SIEGE_RANGE = 700;
-const RECOVER_FOOD = 10, SLOW_HEAL_PER_SECOND = 1.5; // guesses, to tune in play
+const SLOW_HEAL_PER_SECOND = 1.5; // a guess, to tune in play
 const losses = { knocked: [], at: 0, foe: null, homeAt: 0 };
 function noteLoss(fox, enemy) {
   losses.knocked.push(fox.assignment); losses.at = villageTime; losses.foe = enemy;
@@ -11444,7 +11457,6 @@ function drawStuckFoxes() {
   }
 }
 
-const ARRIVALS_NAMED = 12;
 function drawRecruitmentIndicator(hall) {
   const x = hall.x;
   const y = hall.y - 157 * HALL_SCALE;
@@ -11465,8 +11477,6 @@ function drawRecruitmentIndicator(hall) {
   ctx.textAlign = "center";
   ctx.fillStyle = "#fff1c7";
   ctx.fillText(String(villagersComing()), x + 27, y - 13);
-  // In words by the door while the village is small, so that a new player knows who the bar is about.
-  if (resources.population < ARRIVALS_NAMED) drawPill(x, hall.y + 34 * HALL_SCALE, `New villager in ${Math.ceil(Math.max(0, nextRecruitAt() - villageTime))}s`, 16);
 }
 
 function trainingQueueGroups(queue) {
@@ -13678,7 +13688,7 @@ function describeVillage() {
     veins: oreVeins.map(vein => pick(vein, ["x", "y", "level", "claimed", "found", "marked"])),
     finds: finds.map(find => pick(find, ["kind", "x", "y", "level", "claimed", "found", "marked"])),
     renown: renown.points,
-    learned, trainingOrders, selfTraining, newcomers, firstFarmMoved,
+    learned, trainingOrders, ordersPaid: true, selfTraining, newcomers, firstFarmMoved,
     chosenCamp: chosenCamp ? siteName(chosenCamp) : undefined,
     crates: crates.map(crate => pick(crate, ["kind", "x", "y", "loot", "broken"])),
     events: describeEvents(),
@@ -13783,6 +13793,11 @@ function restoreVillage(save) {
   });
   // Villages saved while the army had a planned size order the warriors it was still short of.
   trainingOrders.push(...(save.trainingOrders ?? WARRIOR_JOBS.flatMap(job => Array(Math.max(0, (save.armyPlan?.[job] ?? 0) - countOf(job) - inLine(job))).fill(job))));
+  // Warriors in line used to be paid for only as they began to train. Whoever the village can't pay for now leaves the line.
+  if (!save.ordersPaid) {
+    trainingOrders.length = Math.min(trainingOrders.length, ...Object.entries(TRAIN_COST).map(([name, amount]) => Math.floor(resources[name] / amount)));
+    payForWarriors(trainingOrders.length);
+  }
   // Older villages may have more villagers on the way at once, some without a time.
   recruitment.push(...save.recruitment.map(({ readyAt }) => ({ readyAt: readyAt ?? villageTime + ARRIVAL_SECONDS })));
   emptyPlaces.push(...(save.emptyPlaces ?? []));
