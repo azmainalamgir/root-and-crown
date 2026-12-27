@@ -6,10 +6,10 @@
   <meta name="theme-color" content="#432a1c">
   <link rel="icon" href="data:,">
   <title>Root and Crown</title>
-  <link rel="stylesheet" href="style.css?v=7dcfaee4">
+  <link rel="stylesheet" href="style.css?v=9fb2d914">
   <script src="battle.js?v=1cc4b092" defer></script>
   <script src="fights.js?v=15271696" defer></script>
-  <script src="game.js?v=592afa6d" defer></script>
+  <script src="game.js?v=cc2e3b0b" defer></script>
 </head>
 <body>
   <main class="game" aria-label="Root and Crown">
@@ -53,6 +53,7 @@
           <button id="dismiss-opening-guide" type="button">Hide goals</button>
         </div>
       </aside>
+      <aside id="camp-card" class="note" role="status" hidden><div><strong></strong><span class="danger-tag" hidden>Danger</span></div><ul></ul><p></p></aside>
       <aside id="siege-card" class="note" aria-label="Siege" hidden>
         <div><span class="icon siege" aria-hidden="true"></span><strong></strong><b></b></div>
         <div id="siege-foes" role="img"></div>
@@ -69,7 +70,6 @@
     </header>
 
     <p id="banner" class="banner" role="status" hidden><strong></strong><span class="hint"></span></p>
-    <aside id="camp-card" class="note" role="status" hidden><strong></strong><ul></ul><p></p></aside>
     <aside id="heal-card" class="note" role="group" aria-label="Heal the wounded" hidden>
       <strong></strong><p class="heal-news" hidden></p><p class="heal-how"></p>
       <div class="heal-tiles"></div>
@@ -108,6 +108,7 @@
         </ul></section>
         <section class="help-section"><h3>Fighting</h3><ul>
           <li><span class="icon army" aria-hidden="true"></span><span><span class="touch-help"><strong>Walk up to an enemy</strong> and your warriors attack.</span><span class="keyboard-help"><strong>Click an enemy</strong> close by to attack.</span></span></li>
+          <li class="new-village"><span class="icon army" aria-hidden="true"></span><span>Near a camp, <strong>Scout</strong> shows all of it while your warriors wait. Walk toward it to fight.</span></li>
           <li><span class="icon danger" aria-hidden="true"></span><span><strong>Danger:</strong> you would probably lose. Train or upgrade first.</span></li>
           <li><span class="icon upgrade" aria-hidden="true"></span><span>Under <strong>Train</strong>, tap a warrior to train one, for <span id="help-train-cost">25 food</span> and a villager. − and + change your mix.</span></li>
           <li><span class="icon army" aria-hidden="true"></span><span><strong>Auto</strong> trains warriors for you and keeps your mix. It stops when half your people are warriors.</span></li>
@@ -161,6 +162,7 @@
         <button id="trade-action" class="button" type="button" aria-keyshortcuts="P" hidden>Trade <kbd>P</kbd></button>
         <button id="resource-order" class="button" type="button" aria-keyshortcuts="F" hidden>Chop tree</button>
         <button id="claim-camp" class="button" type="button" aria-keyshortcuts="N" hidden></button>
+        <button id="scout-action" class="button" type="button" aria-keyshortcuts="L" aria-pressed="false" hidden><span>Scout</span> <kbd>L</kbd></button>
         <button id="travel-action" class="button" type="button" aria-keyshortcuts="R" hidden>Travel <kbd>R</kbd></button>
         <button id="barracks-action" class="button" type="button" aria-keyshortcuts="E" hidden>Train warriors <kbd>E</kbd></button>
       </div>
@@ -343,6 +345,7 @@
     <div class="sheet-header"><h2 id="map-title">Map</h2><form method="dialog"><button class="close-button" type="submit" aria-label="Close map">×</button></form></div>
     <canvas id="full-map" role="img" aria-label="The land your King has explored, with north at the top"></canvas>
     <p id="map-pin"></p>
+    <div id="map-walk" aria-label="Camps to go back to" hidden></div>
     <div id="travel-list" aria-label="Places to travel to" hidden></div>
     <p id="map-goal" hidden><span class="icon goal" aria-hidden="true"></span><strong></strong></p>
     <ul id="map-key" aria-label="What the marks mean"></ul>

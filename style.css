@@ -295,19 +295,20 @@ kbd { padding: 0 5px; border: 1.05px solid currentColor; border-radius: 5px; fon
 #open-heal { width: 100%; margin-bottom: 10px; }
 #open-heal[hidden] { display: none; }
 /* Who waits at the camp ahead. */
-#camp-card { position: absolute; z-index: 2; top: 118px; left: 50%; width: min(400px, calc(100vw - 20px)); padding: 7px 12px 8px; transform: translateX(-50%); pointer-events: none; }
-#camp-card[hidden], .near-camp #opening-guide { display: none; }
-#camp-card strong { font: 700 19px/1.15 var(--title); }
-#camp-card ul { display: flex; justify-content: space-around; gap: 4px; margin: 0; padding: 0; list-style: none; }
+#camp-card { width: fit-content; max-width: min(400px, calc(100vw - 130px)); padding: 6px 13px 7px; pointer-events: none; }
+#camp-card[hidden], #camp-card .danger-tag[hidden], .near-camp #opening-guide, .game:has(#help:not([hidden])) #camp-card { display: none; }
+#camp-card > div { display: flex; align-items: center; gap: 9px; }
+#camp-card strong { font: 700 17px/1.2 var(--title); }
+#camp-card ul { display: flex; gap: 14px; margin: 3px 0 0; padding: 0; list-style: none; }
 #camp-card li { display: grid; grid-template-columns: auto auto; align-items: center; justify-content: center; column-gap: 3px; text-align: center; }
-#camp-card li canvas { width: 56px; height: 56px; }
-#camp-card li b { font-size: 25px; line-height: 1; }
-#camp-card li small { grid-column: 1 / -1; margin-top: -3px; font-size: 14px; font-weight: 700; }
-#camp-card p { margin: 4px 0 0; text-align: center; font-size: 14.5px; line-height: 1.25; }
+#camp-card li canvas { width: 42px; height: 42px; }
+#camp-card li b { font-size: 20px; line-height: 1; }
+#camp-card li small { grid-column: 1 / -1; margin-top: -2px; font-size: 13.5px; font-weight: 700; }
+#camp-card p { max-width: 260px; margin: 4px 0 0; font-size: 14px; line-height: 1.25; }
 #unlock-card .close-button { position: absolute; top: 3px; right: 4px; border: 0; background: none; }
 
 /* Notices sit in the corner under the goal, clear of the action. The goal always stays. */
-.status-panel, #opening-guide { order: -1; }
+.status-panel, #opening-guide, #camp-card { order: -1; }
 .game-notice {
   max-width: min(290px, calc(100vw - 130px)); padding: 3px 4px; color: #fffbea;
   font-size: 16.5px; font-weight: 850; line-height: 1.25; pointer-events: none !important;
@@ -352,6 +353,9 @@ kbd { padding: 0 5px; border: 1.05px solid currentColor; border-radius: 5px; fon
 #minimap { display: block; width: 100%; height: 100%; }
 #map-dialog { width: min(860px, calc(100% - 24px), max(300px, calc((100dvh - 225px) * 1.465))); }
 #map-pin { margin: 8px 0 0; font-size: 14.5px; font-weight: 600; text-align: center; }
+#map-walk { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 8px; }
+#map-walk .button { min-height: 44px; padding: 0 16px; font-size: 16px; }
+#map-walk[hidden] { display: none; }
 #travel-list { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 10px; }
 #travel-list[hidden] { display: none; }
 #travel-list .button { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 13px 0 9px; font-size: 15px; }
@@ -995,6 +999,14 @@ button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shad
   /* Goals and messages take one line each. */
   .note { border-width: 1.4px; border-radius: 10px; }
   #opening-guide, #event-card, #news-popup { max-width: calc(100vw - var(--edge) * 2 - 44px); }
+  /* The pictures and numbers say enough here, so the camp ahead stays in view. */
+  #camp-card { max-width: calc(100vw - var(--edge) * 2 - 44px); padding: 3px 10px 4px; }
+  #camp-card strong { font-size: 15px; }
+  #camp-card .danger-tag { padding: 1px 7px; }
+  #camp-card ul { gap: 11px; margin-top: 1px; }
+  #camp-card li canvas { width: 29px; height: 29px; }
+  #camp-card li b { font-size: 17px; }
+  #camp-card li small { display: none; }
   #news-popup { padding: 4px 11px 5px 5px; font-size: 13.5px; }
   #news-popup > .icon { width: 25px; height: 28px; }
   #news-popup strong { font-size: 15px; }
@@ -1045,7 +1057,8 @@ button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shad
   .minimap-frame { top: calc(var(--top) + 72px); }
   .round-button { top: calc(var(--top) + 130px); }
   .status-panel { width: calc(100vw - var(--edge) * 2); }
-  #opening-guide, #event-card, #news-popup, #village-alert, .game-notice { max-width: calc(100vw - var(--edge) * 2 - 84px); }
+  #opening-guide, #camp-card, #event-card, #news-popup, #village-alert, .game-notice { max-width: calc(100vw - var(--edge) * 2 - 84px); }
+  #camp-card ul { gap: 7px; }
   #opening-guide:has([aria-expanded="true"]) { max-width: calc(100vw - var(--edge) * 2 - 44px); }
   .main-nav button { font-size: min(13.5px, 3.7vw); }
   .build-card-info strong { font-size: 13.5px; }
