@@ -17,14 +17,14 @@ const Fights = (() => {
     axe: { name: "axes", job: "Slow, but hit hard, swordsmen most of all", look: { kind: "badger" } },
     bowman: { name: "archers", job: "Stand behind the shields", look: { kind: "badger", role: "archer" } },
   };
-  // Each of your troops has its own color, and nobody on your side wears red: that belongs to the enemies, whatever their kind.
+  // Each of your troops has a bright color of its own, as in the village, where villagers wear yellow. Enemies of every kind wear black.
   const COLORS = {
-    swordsman: { name: "gold", cloth: "#e3b83e", dark: "#a8751f", ring: "#e3b83e" },
+    swordsman: { name: "red", cloth: "#c4492f", dark: "#8f3323", ring: "#e0573a" },
     spearman: { name: "blue", cloth: "#4d86a8", dark: "#34607c", trim: "#2f5a78", ring: "#5b9cc4" },
     archer: { name: "green", cloth: "#638f46", dark: "#3f6d31", ring: "#4f8a3c" },
     cavalry: { name: "plum", cloth: "#a9527c", dark: "#7f3a5c", ring: "#b7649a" },
     king: { name: "royal", cloth: "#3f7fd0", dark: "#27559c", trim: "#f4e7bf" },
-    camp: { name: "red", cloth: "#c93a34", dark: "#7f2028", trim: "#7f2028", ring: "#c93a34" },
+    camp: { name: "black", cloth: "#34323c", dark: "#1f1d26", trim: "#55505e", ring: "#26242d" },
   };
   const LEVELS = { rat: 1, raccoon: 2, badger: 3 };
   // Where an arm and its weapon are at this moment of a blow. The rules land it at `lands`, and so does the picture.
@@ -190,7 +190,7 @@ const Fights = (() => {
     if (isKing) { ellipse(ctx, 0, 2, 23, 9, "#ffe28d"); drawAnimal(ctx, { ...unit, team: COLORS.king }); ctx.restore(); return; }
     const ours = unit.side === "squad", { x, y } = knockOffset(unit), pose = poseOf(unit), rides = unit.type === "cavalry", colors = COLORS[ours ? unit.type : "camp"];
     const wide = rides ? 27 : 18, high = rides ? 9 : 7;
-    ellipse(ctx, 0, 2, wide + 2.5, high + 2, ours ? "#fffbe8" : "#7d1f1a");
+    ellipse(ctx, 0, 2, wide + 2.5, high + 2, ours ? "#fffbe8" : "#0f0e13");
     ellipse(ctx, 0, 2, wide, high, colors.ring);
     if (unit.dash) ctx.rotate(.16 * unit.facing);
     if (rides) { ctx.translate(x, y); drawRider(ctx, { ...unit, pose, team: colors }); }
