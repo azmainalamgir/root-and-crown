@@ -48,6 +48,9 @@ const BADGER_TOWN = ROOMY && (freshStart || !savedVillage || Boolean(savedVillag
 // There, too, fights follow the rules in battle.js, where the mix of troops decides, and look as in fights.js. Villages saved before
 // that and New game plus keep the fights they know, and with them the older numbers and camps further down.
 const NEW_FIGHTS = ROOMY && typeof Battle !== "undefined" && (freshStart || !savedVillage || Boolean(savedVillage.newFights));
+// Villages with those fights also have the simpler village: villagers stay where the player's tap puts them (`placeWorker`), land won
+// makes the village grow, and there is no stone, quarry, Dock or side river. The others keep villagers who swap jobs as needs change.
+const withoutStone = amounts => { if (NEW_FIGHTS) delete amounts.stone; return amounts; };
 const RIVER_SHIFT = ROOMY ? -530 : 0;
 // Land between HOME and the two near edges. Rows of the squares that routes are searched on have to stay in line with the home
 // bridge, so heights and margins up and down change in steps of 60.
@@ -76,10 +79,10 @@ const FARM_YIELD = 1.4; // food in each harvest; what is left over waits at the 
 // Homes fill by themselves, one villager at a time for each town hall. The place of a fallen warrior stays empty a while first.
 const ARRIVAL_SECONDS = 15, HALL_ROOM = 5, COTTAGE_ROOM = 4, MOURNING_SECONDS = 45;
 // Every cottage costs more wood than the one before, so the village can't grow without end.
-const COTTAGE_COST = { wood: 100, stone: 20 }, COTTAGE_COST_RISE = 15;
+const COTTAGE_COST = withoutStone({ wood: 100, stone: 20 }), COTTAGE_COST_RISE = 15;
 const FOX_SPEED = 81.07;
 const BRIDGE = { y: 795, halfHeight: 30 };
-const resources = { food: 40, wood: 40, stone: 20, iron: 0, population: 3, capacity: HALL_ROOM };
+const resources = { food: 40, wood: 40, stone: NEW_FIGHTS ? 0 : 20, iron: 0, population: 3, capacity: HALL_ROOM };
 const king = { kind: "stag", x: 1110, y: 760, radius: 12, facing: 1, step: 0 };
 const townHall = { x: 1211, y: 611 };
 const HALL_SCALE = 1.1;
@@ -161,7 +164,7 @@ const openingProgress = {
   secondFarmer: false, mill: false, quarry: false, barracks: false, twoWarriors: false, boar: false, healed: false,
   wildcat: false, newWeapon: false, bear: false, ratCamp: false, gaveJob: false, spearman: false,
   // Not goals: whether the player has ever ordered one by hand. Until then a tree and a rock say that they can be tapped.
-  tappedTree: false, tappedRock: false,
+  tappedTree: false, tappedRock: false, tappedBush: false,
   // The player may leave the hidden places be.
   skippedPlaces: false,
   skippedDock: false,
@@ -255,11 +258,12 @@ function supplyBlocker(cost) {
   if (!missing.length) return null;
   const text = `You need ${missing.join(" and ")}.`;
   const short = Object.keys(cost).filter(name => resources[name] < cost[name]), [resource] = short;
-  if (!idleVillagers() || !["wood", "stone"].includes(resource)) return { text, path: { short } };
-  if (hasWork(resource)) {
-    return { text, urgent: true, path: { short }, ...jobAction(resource, `Assign to ${resource}`) };
+  if (!NEW_FIGHTS && idleVillagers() && ["wood", "stone"].includes(resource)) {
+    return hasWork(resource) ? { text, urgent: true, path: { short }, ...jobAction(resource, `Assign to ${resource}`) }
+      : { text: `${text} Tap ${resource === "wood" ? "trees" : "rocks"} farther away.`, urgent: true, path: { short } };
   }
-  return { text: `${text} Tap ${resource === "wood" ? "trees" : "rocks"} farther away.`, urgent: true, path: { short } };
+  if (!NEW_FIGHTS || resource !== "wood" || countOf("wood")) return { text, path: { short } };
+  return { text: `${text} Tap a tree to send a villager.`, urgent: true, path: { short } };
 }
 // Work starts once a villager gets there, so until then the goal says the same as the label on the site.
 function siteProgress(sites) {
@@ -276,7 +280,8 @@ function buildingBlocker(name, kind, count = 1) {
 }
 function farmBlocker() {
   if (!openingProgress.farm) return buildingBlocker("Farm", "garden");
-  return canTakeJob("food") ? { text: "It needs a farmer.", urgent: true, ...jobAction("food", "Assign a farmer"), path: guideTo("villagers", () => staffButton("food")) }
+  return canTakeJob("food") ? NEW_FIGHTS ? { text: "Tap the farm to send a villager.", urgent: true }
+    : { text: "It needs a farmer.", urgent: true, ...jobAction("food", "Assign a farmer"), path: guideTo("villagers", () => staffButton("food")) }
     : { text: recruitment.length ? "A villager is on the way." : "No villager is free." };
 }
 // The first job a player gives by hand. Wood comes first, since the village always needs more of it.
@@ -292,7 +297,7 @@ function armyBlocker(size, kind = null) {
     return { text: kind ? "Tap Train beside them." : `Train ${size} warriors.`, ...openTrain(kind ?? (have(SECOND_JOB) < have("swordsman") ? SECOND_JOB : "swordsman")) };
   const { text, need } = armyStatus(), line = text + ".";
   if (need === "room" && !constructionSites.some(site => site.kind === "cottage" && site.progress < 1)) return { ...buildingBlocker("Cottage", "cottage", Infinity), text: line };
-  return need === "food" ? { text: line, path: { short: ["food"] } } : { text: line };
+  return TRAIN_COST[need] ? { text: line, path: { short: [need] } } : { text: line };
 }
 const isHurt = unit => unit.hp < unit.maxHp;
 function squadHurt() {
@@ -382,7 +387,7 @@ function campChoiceGoal(done) {
   if (beaten > (beatenBefore ?? beaten)) goalRest = { title: "", startedAt: villageTime, camp: true };
   beatenBefore = beaten;
   const choice = chosenCamp && CAMP_CHOICES.find(({ camp }) => camp === chosenCamp);
-  if (!choice) return { title: PLUS ? "Choose your next camp" : "Roam, or pick a camp", hint: PLUS ? "" : "Explore and collect. Fight camps whenever you are ready.", choices: campChoices(), done };
+  if (!choice) return { title: PLUS ? "Choose your next camp" : "Roam, or pick a camp", hint: PLUS ? "" : NEW_FIGHTS && nextStage() ? growthNeeds() : "Explore and collect. Fight camps whenever you are ready.", choices: campChoices(), done };
   const gate = chosenCamp.everHalved || chosenCamp.tried ? `No towers guard its ${SIDE_NAMES[OPEN_GATE]} gate.` : "Look for the gate without towers.";
   return { ...campGoal(chosenCamp, `the ${choice.name}`, chosenCamp === mainCamps[4] ? gate : choice.hint), changes: true, done };
 }
@@ -477,15 +482,16 @@ function refreshOpeningGuide() {
   // `passes` marks goals that show the player has moved on: reaching one drops every goal before it. `basic` ones are the
   // tutorial, and are left out without it.
   const steps = [
-    { basic: true, done: done.gaveJob, title: "Give a villager a job", blocker: jobBlocker,
-      hint: "They find work, but your word comes first." },
+    NEW_FIGHTS ? { basic: true, done: done.gaveJob, title: "Send a villager to work", blocker: () => ({ text: "Tap a tree or a berry bush." }),
+      hint: "The nearest free villager goes there, and stays in that job." }
+    : { basic: true, done: done.gaveJob, title: "Give a villager a job", blocker: jobBlocker, hint: "They find work, but your word comes first." },
     { basic: true, done: done.secondFarmer, title: done.farm ? "Staff the second farm" : "Build a second farm", blocker: farmBlocker,
       hint: "Each farm needs one villager." },
     { basic: true, done: done.cottage, title: "Build a cottage", blocker: () => buildingBlocker("Cottage", "cottage"),
       hint: "Four more villagers move in." },
     { basic: true, done: done.mill, title: "Build a lumber camp", blocker: () => buildingBlocker("Lumber Camp", "mill"),
       hint: "Build it by trees, far from home." },
-    ...(ROOMY ? [{ ...growGoal(0), passes: true, hint: "Opens the barracks and the quarry. Cottages and rescued villagers add people." }] : []),
+    ...(ROOMY && !NEW_FIGHTS ? [{ ...growGoal(0), passes: true, hint: "Opens the barracks and the quarry. Cottages and rescued villagers add people." }] : []),
     { basic: true, done: done.barracks, passes: true, title: "Build a barracks", blocker: () => buildingBlocker("Barracks", "barracks"),
       hint: "It turns villagers into warriors." },
     { basic: true, done: done.twoWarriors, passes: true, title: `Train 2 warriors (${fighters} / 2)`, blocker: () => armyBlocker(2),
@@ -499,15 +505,15 @@ function refreshOpeningGuide() {
     { basic: true, done: done.newWeapon, title: "Make a better weapon", blocker: weaponBlocker,
       hint: "Buy three levels, then the next weapon." },
     { done: done.ratCamp, fights: true, camp: settlements[0], waypoint: () => settlements[0], passes: true, title: "Clear the rat camp", blocker: () => squadBlocker(4),
-      hint: "Bring 4 healthy warriors. Win iron." },
+      hint: NEW_FIGHTS ? "Bring 4 healthy warriors. Win it, and your camp becomes a Village." : "Bring 4 healthy warriors. Win iron." },
     // From here on the player looks for the camps: a goal knows only roughly where its camp lies until the King has seen it.
     ...(PLUS ? campsInOrder() : [
-      { ...quarryGoal(), changes: true, skips: "skippedQuarry", done: done.quarry || done.skippedQuarry || !stoneGone && (Boolean(chosenCamp) || beatenChoices() > 1) },
+      { ...quarryGoal(), changes: true, skips: "skippedQuarry", done: NEW_FIGHTS || done.quarry || done.skippedQuarry || !stoneGone && (Boolean(chosenCamp) || beatenChoices() > 1) },
       // Camps are open at any time, so whoever goes on without growing is left to it.
-      ...(ROOMY ? [{ ...growGoal(1), done: town.stage > 1 || Boolean(chosenCamp) || beatenChoices() > 0, hint: "Opens bronze gear for the next camps. Warriors count as villagers too." }] : []),
+      ...(ROOMY && !NEW_FIGHTS ? [{ ...growGoal(1), done: town.stage > 1 || Boolean(chosenCamp) || beatenChoices() > 0, hint: "Opens bronze gear for the next camps. Warriors count as villagers too." }] : []),
       campChoiceGoal(beatenChoices() > 0),
       { ...spearGoal(), changes: true, skips: "skippedSpear", done: NEW_FIGHTS || done.spearman || done.skippedSpear || !hasPlan("spearman") || Boolean(chosenCamp) || !campChoices().length },
-      { ...dockGoal(), changes: true, done: Boolean(boat.dock) || done.skippedDock || beatenChoices() > 1 },
+      { ...dockGoal(), changes: true, done: NEW_FIGHTS || Boolean(boat.dock) || done.skippedDock || beatenChoices() > 1 },
       { ...placesGoal(), done: places().length < PLACES_WANTED || done.skippedPlaces || wonPlaces() >= PLACES_WANTED || Boolean(chosenCamp) || campChoices().some(({ camp }) => camp.kind !== "badger") || !campChoices().length },
       campChoiceGoal(mainCamps[4].cleared),
     ]),
@@ -983,7 +989,7 @@ function threatAt(x, y) {
   return 1 + THREAT_SHARES.filter(start => share >= start).length;
 }
 king.hp = king.maxHp = rulers.stag.health;
-const TRAIN_SECONDS = 10, TRAIN_COST = { food: 25 };
+const TRAIN_SECONDS = 10, TRAIN_COST = NEW_FIGHTS ? { food: 20, wood: 20 } : { food: 25 };
 const WILDCAT_POUNCE_SECONDS = .36, WILDCAT_SWIPE_SECONDS = .32;
 // Phones and tablets show no Fight button (the same rule is in style.css), so fights start from farther away there. With a
 // mouse, the button gives that order from a distance, and warriors start by themselves only from close by.
@@ -1066,6 +1072,7 @@ const gearName = (job, part, tool) => {
 const upgradeLevelCosts = [[25, 35, 45], [60, 70, 80], [100, 110, 120], [100, 110, 120], [100, 120, 140]]; // wood
 const upgradeToolCosts = [null, { wood: 100, stone: 40 }, { iron: 10 }, { iron: 20 }, { iron: 40 }];
 const emblemCosts = [null, { wood: 200, stone: 40 }, { wood: 400, stone: 80 }];
+[...upgradeToolCosts, ...emblemCosts].filter(Boolean).forEach(withoutStone);
 // Plans are won at camps. Steel gear can't be bought, or spearmen learned, before their plan is found. Whoever has steel knows it.
 const STEEL = 4, SPEAR_COST = { wood: 100, iron: 10 };
 const plans = {
@@ -1084,7 +1091,7 @@ const learned = NEW_FIGHTS ? { spearman: true, archer: false, cavalry: false } :
 const knows = job => learned[job] ?? true;
 const needsTown = (job, tool) => ROOMY && job !== "king" && tool === BRONZE && town.stage < 2;
 const toolLocked = (job, tool) => needsTown(job, tool) || job !== "king" && tool === STEEL && !hasPlan("steel");
-const lockReason = (job, tool) => needsTown(job, tool) ? "Grow into a Town first" : plans.steel.from;
+const lockReason = (job, tool) => needsTown(job, tool) ? NEW_FIGHTS ? `Hold ${GROWTH[1].camps} camps first` : "Grow into a Town first" : plans.steel.from;
 const toolCost = (job, tool) => (job === "king" ? emblemCosts : upgradeToolCosts)[tool];
 const ladderPoints = ({ tool, level }) => tool * UPGRADE_PER_TOOL + level * UPGRADE_PER_LEVEL;
 // The King has upgrades of his own, so he stays at his starting numbers until `upgrades` has a king entry.
@@ -1369,7 +1376,7 @@ function makeStream(side, from, to, channel) {
 }
 // Two cross the land between HOME and the far corner. The third runs to the near side. In New game plus one runs east in the
 // north, one east in the south, and one west in either.
-const streams = OLD_LAYOUT ? [makeStream(1, -900, -2100, 41), makeStream(1, 2050, 2500, 42), makeStream(-1, 1900, 500, 43)]
+const streams = NEW_FIGHTS ? [] : OLD_LAYOUT ? [makeStream(1, -900, -2100, 41), makeStream(1, 2050, 2500, 42), makeStream(-1, 1900, 500, 43)]
   : PLUS ? [makeStream(1, -1390, -1050, 41), makeStream(1, 2590, 2300, 42), makeStream(-1, ...(AWAY.y > 0 ? [2590, 2250] : [-1390, -1000]), 43)]
   : [makeStream(AWAY.x, farY(.115), farY(.3), 41), makeStream(AWAY.x, farY(.58), farY(.68), 42), makeStream(-AWAY.x, farY(.27), farY(.3), 43)];
 const inStream = (x, y, margin = 0) => streams.some(stream => y > stream.top && y < stream.bottom && stream.has(x) &&
@@ -1431,8 +1438,13 @@ const buildings = [
   { name: "Barracks", kind: "barracks", cost: { wood: 250, stone: 50 }, footprint: [[-77, -38], [85, -38], [85, 23], [-77, 23]] },
   { name: "Dock", kind: "dock", cost: { wood: 120, stone: 30 }, footprint: dockFootprint },
   ...(PLUS ? [{ name: "Tower", kind: "tower", cost: { wood: 120, stone: 40 }, footprint: [[-27, -20], [27, -20], [27, 8], [-27, 8]] }] : []),
-].map(building => ({ ...building, size: BUILDING_SCALE }));
-const GROWTH = [
+].filter(({ kind }) => !NEW_FIGHTS || !["quarry", "dock"].includes(kind))
+  .map(building => ({ ...building, size: BUILDING_SCALE, cost: withoutStone(building.cost) }));
+// With the new fights, holding `camps` camps is all it takes. `room` is how many more villagers move in. Numbers are guesses, to tune in play.
+const GROWTH = NEW_FIGHTS ? [
+  { name: "Village", camps: 1, room: 5, news: "5 more villagers are on their way." },
+  { name: "Town", camps: 3, room: 5, news: "You can now make bronze gear. 5 more villagers are on their way." },
+] : [
   { name: "Village", people: 12, cost: { wood: 500, stone: 100 }, opens: "Opens the barracks and quarry", news: "You can build a barracks and a quarry." },
   { name: "Town", people: 24, cost: { wood: 1500, stone: 200 }, opens: "Opens bronze gear", news: "You can now make bronze gear." },
 ];
@@ -1441,7 +1453,8 @@ const town = { stage: 0 }; // 0 for a camp, 1 for a village and 2 for a town
 const growButton = document.querySelector("#grow-hall");
 const nextStage = () => ROOMY ? GROWTH[town.stage] : undefined;
 const isCamp = () => ROOMY && town.stage === 0;
-const isLocked = building => isCamp() && STAGE_BUILDINGS.includes(building.kind);
+const barracksLocked = () => !NEW_FIGHTS && isCamp();
+const isLocked = building => barracksLocked() && STAGE_BUILDINGS.includes(building.kind);
 const cottage = buildings.find(({ kind }) => kind === "cottage");
 Object.defineProperty(cottage, "cost", { enumerable: true, get() {
   return { ...COTTAGE_COST, wood: COTTAGE_COST.wood + COTTAGE_COST_RISE * constructionSites.filter(site => site.kind === "cottage").length };
@@ -1499,7 +1512,7 @@ const HOME_GROUPS = [
   { kind: "tree", groups: 8, count: 6, away: [290, 490], reach: 100 },
   { kind: "tree", groups: 7, count: 17, away: [690, 850], reach: 215 },
   { kind: "rock", groups: 3, count: 7, away: [600, 720], reach: 120 },
-];
+].filter(({ kind }) => !NEW_FIGHTS || kind === "tree");
 const onHomePath = (x, y) => x < 930 && x > riverX(y) && Math.abs(y - BRIDGE.y) < 60 || x > 1440 && x < 1720 && Math.abs(y - 720) < 80;
 const beyondHall = (x, y) => Math.hypot(x - townHall.x, y - townHall.y);
 function growClearing() {
@@ -1746,8 +1759,12 @@ const settlements = [
       defenders: [...patrol(6, { radius: 240 }, "shieldbearer", 2), ...inTents(RANGE_TENTS, 22, 11)],
       tents: RANGE_TENTS, loot: { food: 200, wood: 100, stone: 60, iron: 50 }, archers: 6 },
   ] : []),
-].map(camp => ({ ...(NEW_FIGHTS ? remanned(settled(camp)) : camp), cleared: false, foughtAt: -Infinity }));
+].map(camp => ({ ...(NEW_FIGHTS ? remanned(settled(camp)) : camp), loot: withoutStone(camp.loot), cleared: false, foughtAt: -Infinity }));
 const landHeld = () => settlements.filter(camp => camp.cleared).length;
+function growthNeeds() {
+  const { camps, name } = nextStage(), more = camps - landHeld();
+  return more > 0 ? `Win ${more}${landHeld() ? " more" : ""} ${more === 1 ? "camp" : "camps"} to grow into a ${name}.` : `Growing into a ${name}.`;
+}
 const mainCamps = settlements.filter(camp => !camp.stop);
 const warCamps = settlements.filter(camp => camp.stop?.war), warCampsLeft = () => warCamps.filter(camp => !camp.cleared);
 const CAMP_SPACING = 1100;
@@ -2777,7 +2794,7 @@ function refreshResourceAction() {
 }
 
 function wildResource(item) {
-  return item.kind === "tree" ? "wood" : item.kind === "rock" ? "stone" : null;
+  return item.kind === "tree" ? "wood" : item.kind === "rock" && !NEW_FIGHTS ? "stone" : null;
 }
 
 function orderHarvest(target = null) {
@@ -2787,8 +2804,9 @@ function orderHarvest(target = null) {
   if (!resource) return;
   if (!target && Math.hypot(resource.x - king.x, resource.y - king.y) >= WORK_RANGE) return;
   openingProgress[resource.kind === "tree" ? "tappedTree" : "tappedRock"] = true;
-  // Ordering a tree or rock that a fox is already working on keeps their progress.
+  // Ordering a tree or rock that a fox is already working on keeps their progress, and they stay in the job.
   if (!resource.queued && resource.claimed?.task?.type === "extract") {
+    if (resource.skin !== "golden tree") placeWorker(resource.claimed, wildResource(resource), resource);
     resource.queued = true;
     harvestOrders.push(resource);
     villageStatus.textContent = resource.kind === "tree" ? "Tree chopping ordered" : "Rock mining ordered";
@@ -2800,6 +2818,7 @@ function orderHarvest(target = null) {
     const fox = resource.claimed;
     if (fox?.pendingOrder?.target === resource) fox.pendingOrder = null;
     if (fox?.task?.type === "extract" && fox.task.target === resource) releaseTask(fox);
+    if (fox?.post && fox.post.x === resource.x && fox.post.y === resource.y) assignWorker(fox, "idle");
     resource.claimed = null;
     resource.queued = false;
     resource.progress = 0;
@@ -2833,6 +2852,7 @@ function tipKind() {
   if (!tipsFit()) return null;
   if (!tutorial) return null;
   if (!openingProgress.tappedTree) return "tree";
+  if (NEW_FIGHTS) return openingProgress.deliveredWood && !openingProgress.tappedBush ? "berries" : null;
   return !openingProgress.tappedRock && openingProgress.deliveredWood ? "rock" : null;
 }
 function updateHarvestTip() {
@@ -2858,15 +2878,16 @@ function updateHarvestTip() {
   const fits = item => item.kind === kind && !item.queued && !item.claimed && inTheOpen(item) && !hidesKing(item);
   const { target } = harvestTip;
   if (target) needsDraw = true;
-  if (target && !(fits(target) && solidIndex.around(target.x, target.y, 1).includes(target))) harvestTip.target = null;
+  const around = (x, y, reach) => kind === "berries" ? openBerries().filter(bush => hasBerries(bush) && Math.hypot(bush.x - x, bush.y - y) <= reach) : solidIndex.around(x, y, reach);
+  if (target && !(fits(target) && around(target.x, target.y, 1).includes(target))) harvestTip.target = null;
   if (harvestTip.target || !due) return;
   const away = item => Math.hypot(item.x - king.x, item.y - king.y);
-  harvestTip.target = solidIndex.around(king.x, king.y, 420).filter(fits).sort((a, b) => away(a) - away(b))[0] ?? null;
+  harvestTip.target = around(king.x, king.y, 420).filter(fits).sort((a, b) => away(a) - away(b))[0] ?? null;
 }
 const tipGlow = () => .6 + .4 * Math.sin(villageTime * 4);
 function drawHarvestTip() {
   const { target } = harvestTip;
-  if (target) drawPill(target.x, target.y + 20, `${TIP_WORD} to ${target.kind === "tree" ? "chop" : "mine"}`, 16);
+  if (target) drawPill(target.x, target.y + 20, `${TIP_WORD} to ${{ tree: "chop", rock: "mine", berries: "pick" }[target.kind]}`, 16);
 }
 
 // What a chopped tree, a mined rock or a beaten enemy leaves for a moment: it fades instead of vanishing. These happen all
@@ -3183,6 +3204,7 @@ function assignWorker(fox, assignment, keepTask = false) {
   if (isWarrior(fox) || fox.assignment === "training") return; // military training is permanent
   fox.auto = false;
   fox.avoid = null;
+  delete fox.post;
   delete fox.waitsAt;
   if (fox.assignment === assignment && assignment !== "idle") return;
   fox.assignment = assignment;
@@ -3293,8 +3315,25 @@ function claimWorkplace(fox, sites) {
   return fox.workplace;
 }
 
+// Someone the player placed goes on with what is closest to that place, and only looks elsewhere once nothing is left around it.
+const POST_REACH = 420;
+function startNearPost(fox, job) {
+  const away = ({ x, y }) => Math.hypot(x - fox.post.x, y - fox.post.y), near = list => list.filter(item => away(item) < POST_REACH).sort((a, b) => away(a) - away(b));
+  if (job === "food") return fox.post.kind === "berries" && startNearestTask(fox, "work", near(berrySpots()));
+  const drops = dropOffSites(job).length, open = [];
+  for (const item of near(wildInReach(job).filter(isUntouched)).slice(0, 6)) {
+    if (!(item.haul?.drops === drops && villageTime < item.haul.until)) {
+      if (haulsLeft <= 0) break;
+      haulsLeft--;
+      measureHaul(item, job);
+    }
+    if (item.haul.length !== Infinity) open.push(item);
+  }
+  return startNearestTask(fox, "extract", open);
+}
 function assignRecurringTask(fox, assignment = fox.assignment) {
   if (assignment === "idle") return false;
+  if (fox.post && !fox.workplace && startNearPost(fox, assignment)) return true;
   if (assignment !== "wood") {
     const site = claimWorkplace(fox, assignment === "food" ? completedFarms() : finishedQuarries());
     if (site) return !site.broken && !site.moved && isUntouched(site) && startNearestTask(fox, "work", [site]);
@@ -3364,7 +3403,7 @@ function tellStoneGone() {
 }
 let stoneCheckAt = 0;
 function noticeStoneGone() {
-  if (stoneGone || isCamp() || villageTime < stoneCheckAt || inFight()) return; // a camp can't build a quarry yet
+  if (NEW_FIGHTS || stoneGone || isCamp() || villageTime < stoneCheckAt || inFight()) return; // a camp can't build a quarry yet
   stoneCheckAt = villageTime + 2;
   // One on the way or still at a rock counts as stone left.
   if (constructionSites.some(site => site.kind === "quarry") || hasWork("stone") || workers.some(fox => fox.assignment === "stone" && (fox.task || fox.load))) return;
@@ -3378,39 +3417,21 @@ function hasWork(job) {
     supplyPiles.some(pile => pile.resource === job);
 }
 
-// Villagers left without a job pick one themselves, and may change it as the village's needs change. A job from the player
-// stays as it is. The first few seconds are the player's, and so is the first order of a new game.
+// Newcomers pick a job themselves: a farm without a villager, or what the player chose for them in the Village menu, or else whatever
+// the village is shortest of.
+// Nobody changes jobs by themselves after that, unless their work runs out. The first few seconds are the player's, and so is the first
+// order of a new game.
 const JOB_WAIT = 5, FIRST_ORDER_WAIT = 30;
-// Wood is what buildings and gear mostly cost, so food and stone only get villagers while they run short. Warriors waiting
-// in line need more food.
-const PLENTY = { get food() { return hasBarracks() ? 300 : 150; }, stone: 120 }, TOO_MUCH = 1.4;
-// How well a supply is doing, counting who works on it. The village uses at least four times as much wood as stone.
-const supplyLevel = job => (resources[job] + 40 * workers.filter(fox => fox.assignment === job).length) / (job === "wood" ? 4 : 1);
-// Training takes woodcutters before farmers, so without this a small village can end up with farmers alone, and no wood for a
-// cottage. One villager stays on wood while it is scarce, unless there is hardly any food. `least` is the food that allows it, but
-// with a few villagers farming one can always be spared: a long line of warriors keeps food near zero however many farm.
-const SCARCE_WOOD = 150; // enough for a cottage or a quarry
-const FARMERS_ENOUGH = 3;
-const needsWoodcutter = (least, others = workers) => resources.wood < SCARCE_WOOD && (resources.food >= least || countOf("food") >= FARMERS_ENOUGH) && hasWork("wood") && !others.some(fox => fox.assignment === "wood");
-// Villagers who picked their own job chop only until the village can afford what comes next, with a little to spare. Then they
-// pick berries. Between WOOD_ENOUGH and the point where they stop, nobody changes jobs, so that they don't run back and forth.
-const WOOD_SPARE = 100, WOOD_ENOUGH = 1.2;
-const woodGoal = () => WOOD_SPARE + Math.max(400, cottage.cost.wood, nextStage()?.cost.wood ?? 0); // 400 for the King's dearest emblem
-// Even then only about half of the village chops, so that food keeps coming in while it saves for something big.
-const WOOD_SHARE = .5;
-const wantsWood = () => resources.wood < woodGoal() && countOf("wood") < WOOD_SHARE * workers.filter(fox => !isWarrior(fox)).length && hasWork("wood");
+// How much of each supply a village uses, compared with the others.
+const JOB_NEEDS = { wood: 3, food: 3 };
+let newcomerJob = null; // "wood" or "food", or null for the shortest supply
+// How well a supply is doing, counting who works on it. In older villages, the village uses at least four times as much wood as stone.
+const supplyLevel = job => NEW_FIGHTS ? (resources[job] + 40 * countOf(job)) / JOB_NEEDS[job] : (resources[job] + 40 * workers.filter(fox => fox.assignment === job).length) / (job === "wood" ? 4 : 1);
 function pickJob(fox) {
-  const open = ["food", "stone", "wood"].filter(job => (job === "wood" ? wantsWood() : hasWork(job)) && !(fox.avoid?.job === job && villageTime < fox.avoid.until));
-  if (open.includes("wood") && needsWoodcutter(3 * TRAIN_COST.food)) return "wood";
-  if (open.includes("food") && resources.food < PLENTY.food && completedFarms().some(farm => !staffOf(farm))) return "food";
-  if (open.includes("wood") && open.includes("stone")) {
-    const spare = finishedQuarries().some(site => !staffOf(site));
-    const stone = supplyLevel("stone"), wood = supplyLevel("wood");
-    return resources.stone < PLENTY.stone && (stone < wood || spare && stone < 2 * wood) ? "stone" : "wood";
-  }
-  if (open.includes("wood")) return "wood";
-  if (open.includes("stone") && supplyLevel("stone") < PLENTY.stone * TOO_MUCH) return "stone";
-  return open.find(job => job !== "stone") ?? ["wood", "stone", "food"].filter(hasWork).sort((a, b) => supplyLevel(a) - supplyLevel(b))[0] ?? null; // nobody stands idle while there is anything to gather
+  if (!NEW_FIGHTS) return pickOwnJob(fox);
+  if (completedFarms().some(farm => !staffOf(farm)) && !(fox.avoid?.job === "food" && villageTime < fox.avoid.until)) return "food"; // a farm without a villager comes first
+  const open = Object.keys(JOB_NEEDS).filter(job => hasWork(job) && !(fox.avoid?.job === job && villageTime < fox.avoid.until));
+  return open.includes(newcomerJob) ? newcomerJob : open.sort((a, b) => supplyLevel(a) - supplyLevel(b))[0] ?? null;
 }
 function takeJob(fox, job) {
   const { avoid } = fox;
@@ -3429,7 +3450,38 @@ function suggestFarm() {
   farmHint.nextAt = villageTime + FARM_HINT_EVERY;
   showNotice("Food is short and every farm is full. Build another Farm.");
 }
+// In older villages, those left without a job pick one and change it as the village's needs change.
+// Wood is what buildings and gear mostly cost, so food and stone only get villagers while they run short. Warriors waiting
+// in line need more food.
+const PLENTY = { get food() { return hasBarracks() ? 300 : 150; }, stone: 120 }, TOO_MUCH = 1.4;
+// Training takes woodcutters before farmers, so without this a small village can end up with farmers alone, and no wood for a
+// cottage. One villager stays on wood while it is scarce, unless there is hardly any food. `least` is the food that allows it, but
+// with a few villagers farming one can always be spared: a long line of warriors keeps food near zero however many farm.
+const SCARCE_WOOD = 150; // enough for a cottage or a quarry
+const FARMERS_ENOUGH = 3;
+const needsWoodcutter = (least, others = workers) => resources.wood < SCARCE_WOOD && (resources.food >= least || countOf("food") >= FARMERS_ENOUGH) && hasWork("wood") && !others.some(fox => fox.assignment === "wood");
+// Villagers who picked their own job chop only until the village can afford what comes next, with a little to spare. Then they
+// pick berries. Between WOOD_ENOUGH and the point where they stop, nobody changes jobs, so that they don't run back and forth.
+const WOOD_SPARE = 100, WOOD_ENOUGH = 1.2;
+const woodGoal = () => WOOD_SPARE + Math.max(400, cottage.cost.wood, nextStage()?.cost.wood ?? 0); // 400 for the King's dearest emblem
+// Even then only about half of the village chops, so that food keeps coming in while it saves for something big.
+const WOOD_SHARE = .5;
+const wantsWood = () => resources.wood < woodGoal() && countOf("wood") < WOOD_SHARE * workers.filter(fox => !isWarrior(fox)).length && hasWork("wood");
+function pickOwnJob(fox) {
+  const open = ["food", "stone", "wood"].filter(job => (job === "wood" ? wantsWood() : hasWork(job)) && !(fox.avoid?.job === job && villageTime < fox.avoid.until));
+  if (open.includes("wood") && needsWoodcutter(3 * TRAIN_COST.food)) return "wood";
+  if (open.includes("food") && resources.food < PLENTY.food && completedFarms().some(farm => !staffOf(farm))) return "food";
+  if (open.includes("wood") && open.includes("stone")) {
+    const spare = finishedQuarries().some(site => !staffOf(site));
+    const stone = supplyLevel("stone"), wood = supplyLevel("wood");
+    return resources.stone < PLENTY.stone && (stone < wood || spare && stone < 2 * wood) ? "stone" : "wood";
+  }
+  if (open.includes("wood")) return "wood";
+  if (open.includes("stone") && supplyLevel("stone") < PLENTY.stone * TOO_MUCH) return "stone";
+  return open.find(job => job !== "stone") ?? ["wood", "stone", "food"].filter(hasWork).sort((a, b) => supplyLevel(a) - supplyLevel(b))[0] ?? null; // nobody stands idle while there is anything to gather
+}
 let nextJobCheck = 0;
+const JOB_NEWS = { wood: "Off to chop", stone: "Off to mine", food: "Off to pick berries" };
 function updateJobs() {
   if (villageTime < nextJobCheck) return;
   nextJobCheck = villageTime + 1;
@@ -3442,8 +3494,21 @@ function updateJobs() {
     const job = pickJob(fox);
     if (!job) continue;
     takeJob(fox, job);
-    if (tutorial && !openingProgress.sawJobs && !openingProgress.twoWarriors && isVisible(fox)) floatEvent(fox.x, fox.y - 70, { food: fox.workplace ? "Off to farm" : "Off to pick berries", wood: "Off to chop", stone: "Off to mine" }[job], "#fff5d7", NEWS_SECONDS);
+    if (tutorial && !openingProgress.twoWarriors && isVisible(fox) && (NEW_FIGHTS || !openingProgress.sawJobs)) floatEvent(fox.x, fox.y - 70, fox.workplace && job === "food" ? "Off to farm" : JOB_NEWS[job], "#fff5d7", NEWS_SECONDS);
   }
+  if (!NEW_FIGHTS) { swapJobs(settled); return; }
+  // A farm without a villager gets a berry picker whom nobody placed there.
+  const farm = completedFarms().find(farm => !staffOf(farm));
+  const picker = farm && workers.filter(fox => fox.auto && picksBerries(fox) && settled(fox)).sort((a, b) => Math.hypot(a.x - farm.x, a.y - farm.y) - Math.hypot(b.x - farm.x, b.y - farm.y))[0];
+  if (picker) takeJob(picker, "food");
+  // Whoever has found nothing to do for a while, placed or not, looks for other work, one a second.
+  const stuck = workers.find(fox => JOB_NEEDS[fox.assignment] && fox.stuckSince && settled(fox) && !fox.workplace?.moved && !fox.workplace?.broken && villageTime - fox.stuckSince > JOB_WAIT);
+  if (!stuck) return;
+  const { assignment } = stuck;
+  assignWorker(stuck, "idle");
+  stuck.avoid = { job: assignment, until: villageTime + 60 };
+}
+function swapJobs(settled) {
   // With every bush bare, the pickers find other work at once instead of standing around.
   if (!berrySpots().length) for (const fox of workers) {
     if (!fox.auto || !picksBerries(fox) || fox.task || !settled(fox)) continue;
@@ -3483,12 +3548,46 @@ function updateJobs() {
   if (berrySpots().length && (resources.wood > woodGoal() * WOOD_ENOUGH && move(on("wood"), "food") ||
       !chop && resources.stone > PLENTY.stone * TOO_MUCH)) move(picked.filter(fox => fox.assignment === "stone"), "food");
 }
-// Everyone free for a new job or training, best choice first: those with least to put down, and farmers and builders last.
+// Everyone free for a new job or training, best choice first: those without a job, then someone gathering what there is most of.
 function freeVillagers({ x, y } = townHall) {
+  if (!NEW_FIGHTS) {
+    const bother = ({ assignment, workplace, load, pendingOrder, task, waitsAt }) =>
+      waitsAt !== undefined ? 3 : task?.type === "build" || pendingOrder?.type === "build" ? 6 : assignment === "food" && workplace ? 5 : pendingOrder || task?.type === "extract" && task.target.queued ? 4
+      : load ? 3 : workplace ? 2 : assignment !== "idle" || task && task.type !== "leave" ? 1 : 0;
+    return workers.filter(isFree).sort((a, b) => bother(a) - bother(b) || Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y));
+  }
+  const plenty = Object.fromEntries(Object.keys(JOB_NEEDS).map(job => [job, supplyLevel(job)]));
   const bother = ({ assignment, workplace, load, pendingOrder, task, waitsAt }) =>
-    waitsAt !== undefined ? 3 : task?.type === "build" || pendingOrder?.type === "build" ? 6 : assignment === "food" && workplace ? 5 : pendingOrder || task?.type === "extract" && task.target.queued ? 4
-    : load ? 3 : workplace ? 2 : assignment !== "idle" || task && task.type !== "leave" ? 1 : 0;
+    waitsAt !== undefined ? 4 : task?.type === "build" || pendingOrder ? 3 : assignment === "idle" ? 0 : 1 - Math.min(.9, (plenty[assignment] ?? 0) / 1e5) + (workplace ? .0002 : 0) + (load ? .0001 : 0);
   return workers.filter(isFree).sort((a, b) => bother(a) - bother(b) || Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y));
+}
+// The free villager who can best walk over to what the player tapped.
+function nearestFree(target) {
+  const effort = fox => Math.hypot(fox.x - target.x, fox.y - target.y) + (fox.assignment === "idle" ? 0 : fox.workplace ? 600 : 200);
+  return workers.filter(fox => isFree(fox) && !isWaiting(fox) && !fox.militia && !fox.pendingOrder && fox.task?.type !== "build").sort((a, b) => effort(a) - effort(b))[0];
+}
+// The player's tap places a villager: from then on they keep this job, and work close to the place that was tapped (`post`).
+function placeWorker(fox, job, { x, y, kind }) {
+  if (!NEW_FIGHTS) return;
+  assignWorker(fox, job, true);
+  fox.workplace = null;
+  fox.post = { x, y, kind };
+  openingProgress.gaveJob = true;
+}
+function tapBush(bush) {
+  if (flight.airborne) { refuse("Land to give orders"); return; }
+  if (bush.trips <= 0) { showNotice("This bush is bare. Its berries grow back."); return; }
+  const pickers = workers.filter(fox => fox.task?.target?.bush === bush), own = pickers.find(fox => fox.auto);
+  if (!own && !hasBerries(bush) || pickers.length >= BERRY_SPOTS.length && !own) { showNotice("Enough villagers pick here already."); return; }
+  const fox = own ?? nearestFree(bush);
+  if (!fox) { refuse("No villager is free"); return; }
+  openingProgress.tappedBush = true;
+  placeWorker(fox, "food", bush);
+  if (!own && fox.task && !fox.load && fox.task.type !== "build") releaseTask(fox);
+  fox.returnHome = false;
+  fox.retryAt = 0;
+  showNews(bush.x, bush.y - 40, "Villager on the way", "A villager is on the way to the berries");
+  refreshOpeningGuide();
 }
 
 function startNearestTask(fox, type, candidates, limit = 3) {
@@ -3518,7 +3617,7 @@ function dispatchWorkOrders(targets, type) {
     });
     // Villagers without a job go first, then those free to change, unless they are much farther away.
     const away = fox => Math.hypot(fox.x - target.x, fox.y - target.y);
-    const effort = new Map(available.map(fox => [fox, away(fox) + (fox.assignment === "idle" ? 0 : fox.assignment === "food" && fox.workplace ? 600 : fox.auto ? 200 : 400)]));
+    const effort = new Map(available.map(fox => [fox, away(fox) + (fox.assignment === "idle" ? 0 : fox.assignment === "food" && fox.workplace ? 600 : fox.auto ? 200 : NEW_FIGHTS ? 900 : 400)]));
     available.sort((a, b) => effort.get(a) - effort.get(b));
     // Someone close by who is about to finish a tree beats a walk from another settlement.
     if (available.length && away(available[0]) > 900 && workers.some(fox => fox.task?.type === "extract" && fox.task.readyAt !== null &&
@@ -3528,7 +3627,7 @@ function dispatchWorkOrders(targets, type) {
       // Someone is often free a moment later, so only a real wait is worth a notice.
       if (type === "extract" && !target.waitNoticed && villageTime - (target.waitingSince ??= villageTime) > 2) {
         target.waitNoticed = true;
-        showNotice("Waiting for a free villager.");
+        showNotice(NEW_FIGHTS ? "Nobody is free. The next free villager will go." : "Waiting for a free villager.");
         waitingOrder = target;
       }
       continue;
@@ -3544,8 +3643,9 @@ function dispatchWorkOrders(targets, type) {
       }
       return sendWorker(fox, type, target);
     });
-    if (assigned >= 0) available.splice(assigned, 1);
-    else target.blockedVersion = terrainVersion;
+    if (assigned >= 0) {
+      if (!building && target.skin !== "golden tree") placeWorker(available[assigned], resource, target);
+    } else target.blockedVersion = terrainVersion;
   }
 }
 
@@ -3667,7 +3767,7 @@ function updateWorkerTask(fox, dt) {
       completeConstruction(task.target, fox);
       return;
     } else {
-      fox.resumeJob = task.target.queued;
+      fox.resumeJob = NEW_FIGHTS ? task.target.skin === "golden tree" : task.target.queued; // everyone else brings the pile home first
       clearWildSource(task.target);
       villageStatus.textContent = task.target.kind === "tree" ? "Tree chopped" : "Rock mined";
     }
@@ -3707,9 +3807,10 @@ function updateWorkers(dt) {
       recruit.parking = campfireSpot(recruit);
       resources.population++;
       recruitment.splice(arriving, 1);
-      explainOnce("arrival", "A villager joined you!", "They come by themselves while homes have room. Cottages add more.", "fox", { basic: true });
+      explainOnce("arrival", "A villager joined you!", NEW_FIGHTS ? "Villagers come to the town hall while homes have room. They help where supplies are lowest." : "They come by themselves while homes have room. Cottages add more.", "fox", { basic: true });
       updateResourceHud();
-      villageStatus.textContent = "New villager arrived"; // the count on the screen shows it
+      floatEvent(recruit.x, recruit.y - 64, "New villager", "#fff5d7", NEWS_SECONDS);
+      villageStatus.textContent = "New villager arrived";
       needsDraw = true;
     }
   }
@@ -3748,10 +3849,10 @@ function updateWorkers(dt) {
       if (!fox.returnHome) fox.retryAt = villageTime + .6;
       continue;
     }
-    // Villagers without a job, and gatherers who picked their own, bring in supplies of any kind.
-    const haulsAll = isFree(fox) && !fox.workplace;
+    // Villagers without a job bring in supplies of any kind, and gatherers whom nobody placed those that no one else would.
+    const hauls = resource => fox.assignment === resource || isFree(fox) && !fox.workplace && (!NEW_FIGHTS || fox.assignment === "idle" || !countOf(resource));
     const piles = supplyPiles.filter(pile => pile.amount > pile.reserved &&
-      pile.blockedVersion !== terrainVersion && (haulsAll || fox.assignment === pile.resource) && !leftToOthers(fox, pile));
+      pile.blockedVersion !== terrainVersion && hauls(pile.resource) && !leftToOthers(fox, pile));
     piles.sort((a, b) => Math.hypot(a.x - fox.x, a.y - fox.y) - Math.hypot(b.x - fox.x, b.y - fox.y));
     if (!startNearestTask(fox, "pickup", piles) && !assignRecurringTask(fox)) {
       fox.retryAt = villageTime + .6;
@@ -3821,7 +3922,7 @@ function showVillageTab(tab) {
     selectedBarracks = nearBarracks() || constructionSites.filter(site => site.kind === "barracks" && site.progress === 1)
       .sort((a, b) => Math.hypot(a.x - king.x, a.y - king.y) - Math.hypot(b.x - king.x, b.y - king.y))[0] || null;
     refreshBarracks();
-  } else { refreshHomes(); refreshStaffing(); }
+  } else { refreshHomes(); refreshStaffing(); refreshNewcomers(); }
   villageDialog.scrollTop = 0;
 }
 // Three of the main buttons share one dialog, so light up the one being shown.
@@ -3850,9 +3951,9 @@ function refreshBarracks() {
   document.querySelector("#barracks-empty").hidden = Boolean(selectedBarracks);
   const broken = constructionSites.some(site => site.kind === "barracks" && site.broken);
   document.querySelector("#barracks-empty p").textContent = broken ? "Broken. Waiting for repairs."
-    : isCamp() ? `Grow into a ${GROWTH[0].name} to build a barracks.` : barracksTab === "upgrades" ? "Build a barracks to unlock upgrades." : "Build a barracks to train warriors.";
+    : barracksLocked() ? `Grow into a ${GROWTH[0].name} to build a barracks.` : barracksTab === "upgrades" ? "Build a barracks to unlock upgrades." : "Build a barracks to train warriors.";
   document.querySelector("#barracks-build").hidden = broken;
-  document.querySelector("#barracks-build").textContent = isCamp() ? "Open Village" : "Open Build";
+  document.querySelector("#barracks-build").textContent = barracksLocked() ? "Open Village" : "Open Build";
   document.querySelector("#barracks-ready").hidden = !selectedBarracks;
   refreshSpearmen();
   refreshHomeGuard();
@@ -3947,6 +4048,12 @@ const warriorCount = (job, count) => `${count} ${JOB_NAMES[job][count === 1 ? 0 
 // In the new fights the Train menu has a place for each of the four troops in the order they are found, and a shadow until then.
 if (NEW_FIGHTS) {
   document.body.classList.add("new-fights");
+  for (const order of document.querySelectorAll("[data-order]")) {
+    order.setAttribute("aria-label", order.getAttribute("aria-label").replace("25 food", costLabel(TRAIN_COST)));
+    const price = order.querySelector(".tile-price"), cost = price.querySelector(".cost");
+    price.replaceChildren(cost); // two supplies leave no room for a word
+    showCost(cost, TRAIN_COST);
+  }
   const names = { cavalry: "Rider" }, cards = document.querySelector(".train-cards"), kinds = document.querySelector(".squad-switch"), split = document.querySelector(".split-bar"), counts = document.querySelector("#squad-count");
   const copy = (element, job) => {
     const made = element.cloneNode(true), swap = text => text.replaceAll("archers", "cavalry").replaceAll("Archers", "Cavalry").replaceAll("Archer", names[job]).replaceAll("archer", job);
@@ -3971,6 +4078,11 @@ if (NEW_FIGHTS) {
 }
 if (NEW_FIGHTS) {
   document.querySelector("#help-build span + span").innerHTML = "Every camp you win is <strong>your land</strong>. An outpost rises there, or you build a town hall for wood, and freed villagers farm the land. At its campfire, tap <strong>Travel</strong> to go to any other place you hold.";
+  document.querySelector("#help-train-cost").textContent = costLabel(TRAIN_COST);
+  document.querySelector("#help-jobs").innerHTML = "<strong>Tap</strong> a tree, berry bush or farm. The nearest free villager works there and stays in that job.";
+  document.querySelector("#help-newcomers").innerHTML = "New villagers go to an empty farm, or join whatever you are shortest of. Choose another job for them under <strong>Village</strong>, or <strong>tap one</strong> to change theirs.";
+  document.querySelector("#help-food").innerHTML = "Each farm needs one villager. Three can <strong>pick berries</strong> at one bush.";
+  document.querySelector("#grow-help span + span").innerHTML = `Win land to grow. <strong>${GROWTH[0].camps} camp</strong> makes a Village, and <strong>${GROWTH[1].camps} camps</strong> make a Town with bronze gear.`;
   document.querySelector("#help-renown span + span").innerHTML = "The more camps you hold, the <strong>stronger</strong> all your warriors are.";
   document.querySelector("#help-fallen").innerHTML = "Warriors who are <strong>knocked out</strong> wake up at your nearest town hall or outpost after the fight. Each takes <strong>10 food</strong> to heal, or a long rest.";
   const note = document.createElement("small");
@@ -4190,14 +4302,19 @@ function spareVillagers() {
   return Math.max(0, Math.min(working - clamp(Math.ceil(resources.population / 4), ...WORKERS_KEPT), workers.filter(isFree).length));
 }
 const canSpareVillager = () => spareVillagers() > 0;
+// What one more warrior still lacks, given how much there is of each supply.
+function shortFor(have) {
+  const name = Object.keys(TRAIN_COST).find(name => have(name) < TRAIN_COST[name]);
+  return name && { name, words: `${Math.ceil(TRAIN_COST[name] - have(name))} ${name}` };
+}
 // What the line waits for, in words, whether that is food, room or a villager, and a brief version for the Train menu's title row.
 function armyStatus() {
   if (!trainingOrders.length) return { text: trainingLine().length ? "In training" : "Tap a warrior to train one" };
-  const short = cost => Math.ceil(cost - resources.food), warrior = short(TRAIN_COST.food);
-  if (canSpareVillager()) return warrior > 0 ? { need: "food", brief: `Need ${warrior} food`, text: `Need ${warrior} more food for the next one` } : { text: "In training" };
+  const short = shortFor(name => resources[name]);
+  if (canSpareVillager()) return short ? { need: short.name, brief: `Need ${short.words}`, text: `Need ${short.words.replace(" ", " more ")} for the next one` } : { text: "In training" };
   if (recruitment.length) {
     const wait = Math.max(1, Math.ceil(nextRecruitAt() - villageTime)), arrives = `Next villager in ${wait}s`;
-    return warrior > 0 ? { need: "food", brief: `Need ${warrior} food`, text: `Need ${warrior} more food. ${arrives}` }
+    return short ? { need: short.name, brief: `Need ${short.words}`, text: `Need ${short.words.replace(" ", " more ")}. ${arrives}` }
       : { need: "villager", brief: `Villager in ${wait}s`, text: arrives };
   }
   return hasRoom() ? { need: "villager", brief: "On the way", text: "New villagers are on the way" }
@@ -4205,21 +4322,21 @@ function armyStatus() {
 }
 // What the next tap on a warrior would do, for the Train menu's title row: how many more can train at once, or what they would wait
 // for. Those already in line count first.
-// The food that nobody in line still has to be paid with.
-const foodForOrders = () => Math.floor(resources.food) - owing().length * RECOVER_FOOD - trainingOrders.length * TRAIN_COST.food;
+// What is left of a supply once everyone in line is paid for.
+const leftForOrders = name => Math.floor(resources[name]) - (name === "food" ? owing().length * RECOVER_FOOD : 0) - trainingOrders.length * TRAIN_COST[name];
 const armyFull = () => NEW_FIGHTS && armySize() >= ARMY_MOST;
-const canOrder = () => !armyFull() && trainingLine().length + trainingOrders.length < LINE_MOST && foodForOrders() >= TRAIN_COST.food;
+const canOrder = () => !armyFull() && trainingLine().length + trainingOrders.length < LINE_MOST && !shortFor(leftForOrders);
 function trainingOutlook() {
   if (armyFull()) return { brief: "Army full", need: "villager" };
   const { brief, need } = armyStatus(), orders = trainingOrders.length;
-  if (need === "food") return { brief, need };
-  const food = foodForOrders();
-  if (food < TRAIN_COST.food) return { brief: `Need ${TRAIN_COST.food - food} food`, need: "food" };
+  if (TRAIN_COST[need]) return { brief, need };
+  const short = shortFor(leftForOrders);
+  if (short) return { brief: `Need ${short.words}`, need: short.name };
   if (need) return { brief, need };
   const free = spareVillagers() - orders - trainingLine().filter(entry => !entry.fox).length;
   if (free < 0) return { brief: `${-free} waiting`, need: "villager" };
   if (!free) return { brief: "Nobody free", need: "villager" };
-  return { brief: `${Math.min(free, Math.floor(food / TRAIN_COST.food))} can train`, need: "ready" };
+  return { brief: `${Math.min(free, ...Object.keys(TRAIN_COST).map(name => Math.floor(leftForOrders(name) / TRAIN_COST[name])))} can train`, need: "ready" };
 }
 function orderWarrior(job) {
   if (!hasBarracks() || !knows(job) || !canOrder()) return;
@@ -4248,7 +4365,8 @@ function updateArmy() {
     army.roomNoticeAt = villageTime + ROOM_NOTICE_EVERY;
     showNotice("Too few villagers to train. Build a cottage.");
   }
-  document.querySelector("#food").parentElement.classList.toggle("short", armyStatus().need === "food");
+  const { need } = armyStatus();
+  for (const name of ["food", "wood"]) document.querySelector(`#${name}`).parentElement.classList.toggle("short", need === name);
 }
 // Joins the shortest line. Only a few wait at once, so that food isn't tied up.
 function trainWarrior(job) {
@@ -4778,6 +4896,7 @@ function placeWaypoint() {
   return next;
 }
 const CART_LOADS = { 1: { wood: 50, stone: 30 }, 2: { wood: 80, stone: 40 }, 3: { wood: 120, stone: 60 }, 4: { wood: 160, stone: 80 } };
+Object.values(CART_LOADS).forEach(withoutStone);
 const LOST_VILLAGERS = 2, CART_REACH = 105, FIND_SPACING = 900;
 // The way from home to each camp in turn, as points. The camps come in the order the goals name them, small ones before theirs.
 function wayFromCampToCamp() {
@@ -5737,6 +5856,7 @@ const BASES = {
   outpost: { name: "Outpost", label: "outpost", article: "an", cost: { wood: 100, stone: 30 }, size: 1.1, footprint: [[-30, -16], [30, -16], [30, 8], [-30, 8]], fire: { down: 84, rx: 104, ry: 50 }, plot: [66, 32], sign: 112, sight: 1700 },
   hall: { name: "Town Hall", label: "town hall", article: "a", cost: NEW_FIGHTS ? { wood: 200 } : { wood: 300, stone: 100 }, size: HALL_SCALE, footprint: cottageFootprint, fire: { down: clearing.y - townHall.y, rx: clearing.rx, ry: clearing.ry }, plot: [118, 46], sign: 168, sight: 1300 },
 };
+withoutStone(BASES.outpost.cost);
 const BASE_SECONDS = 8;
 const baseAt = camp => bases.find(base => base.camp === camp);
 function lightRestFire(camp) {
@@ -5875,6 +5995,7 @@ function foundFarm({ camp, x, y }) {
 }
 function updateBases() {
   settleCamps();
+  growWithLand();
   for (const base of bases) {
     if (base.progress === 1) continue;
     base.progress = base.site.progress = Math.min(1, base.progress + (villageTime - (base.workedAt ?? villageTime)) / BASE_SECONDS);
@@ -7187,6 +7308,7 @@ const BANDS = {
   badger: { open: () => villageBeaten(), size: [12, 22], threat: 3, level: () => warbands.beaten ? 4 : 3, roles: [undefined, "shieldbearer", undefined, "archer"], fromHome: 1900, loot: { food: 60, stone: 20, iron: 5 } },
 };
 const BANDS_AT_ONCE = 5, BADGERS_AT_ONCE = 2, BAND_EVERY = 25, BAND_SPACING = 1000, BAND_CROSSES = 2600, WARBAND_SPEED = 58, WARBAND_STRETCH = [700, 2400], WARBAND_REST = 6;
+for (const { loot } of Object.values(BANDS)) withoutStone(loot);
 const warbands = { out: [], beaten: 0, dueAt: null };
 // Open ground between two distances from a spot, or null after a few tries.
 function someSpot(from, near, far, fits) {
@@ -8178,7 +8300,7 @@ function sailBoat(dt, x, y) {
 const FLOAT_GAP = 1200, FLOAT_REACH = 80, FLOAT_RETURN = 300, FLOAT_NOTICE_RANGE = 260;
 const FLOAT_LOADS = [["wood", 40], ["wood", 40], ["wood", 40], ["stone", 25], ["food", 20]], FLOAT_EXTRA = 10; // more for each threat level
 const floatStretches = [];
-for (let from = WORLD.top + 100; from + FLOAT_GAP <= WORLD.bottom - 100; from += FLOAT_GAP) floatStretches.push({ from });
+if (!NEW_FIGHTS) for (let from = WORLD.top + 100; from + FLOAT_GAP <= WORLD.bottom - 100; from += FLOAT_GAP) floatStretches.push({ from });
 for (const stream of streams) {
   const length = Math.abs((stream.side > 0 ? WORLD.right : WORLD.left) - stream.start) - 100;
   for (let from = 250; from + FLOAT_GAP <= length; from += FLOAT_GAP) floatStretches.push({ stream, from });
@@ -8636,6 +8758,12 @@ function refreshGrowth() {
   const stage = nextStage();
   growButton.hidden = !stage;
   if (!stage) return;
+  if (NEW_FIGHTS) {
+    growButton.disabled = true; // it happens by itself
+    growButton.querySelector("b").textContent = `Next: a ${stage.name}`;
+    growButton.querySelector("small").textContent = growthNeeds();
+    return;
+  }
   const { people, cost, name, opens } = stage, few = resources.population < people;
   const title = `Grow into a ${name}`, text = few ? `${resources.population} of ${people} villagers` : opens;
   for (const [selector, words] of [["b", title], ["small", text]]) { const part = growButton.querySelector(selector); if (part.textContent !== words) part.textContent = words; }
@@ -8650,21 +8778,34 @@ function growBlocker() {
     return { ...buildingBlocker("Cottage", "cottage", Infinity), text };
   }
   const short = supplyBlocker(cost);
-  return short ?? { text: "Your people are ready.", label: "Open Village", act: () => openVillageDialog(), path: guideTo("villagers", () => growButton) };
+  if (short) {
+    const name = Object.keys(cost).find(name => resources[name] < cost[name]);
+    return { ...short, text: short.urgent ? short.text : `${capitalized(name)}: ${Math.floor(resources[name])} of ${cost[name]}. ${town.stage ? "Scout for camps" : "Explore or hunt"} while they gather.` };
+  }
+  return { text: "Your people are ready.", label: "Open Village", act: () => openVillageDialog(), path: guideTo("villagers", () => growButton) };
 }
 function growHall() {
   if (!nextStage()) return;
   const { people, cost, name, news } = nextStage(), before = ["camp", "Village"][town.stage];
-  if (resources.population < people || missingSupplies(cost).length) return;
-  for (const [resource, amount] of Object.entries(cost)) resources[resource] -= amount;
+  if (NEW_FIGHTS) {
+    if (landHeld() < nextStage().camps) return;
+    resources.capacity += nextStage().room;
+  } else {
+    if (resources.population < people || missingSupplies(cost).length) return;
+    for (const [resource, amount] of Object.entries(cost)) resources[resource] -= amount;
+  }
   town.stage++;
   dressHall();
-  closeVillageDialog();
+  if (!NEW_FIGHTS) closeVillageDialog();
   raiseDust(townHall.x, townHall.y + 20, 100);
   showBanner(`Your ${before} is now a ${name}!`, news);
   updateResourceHud(); refreshBarracks();
 }
 growButton.addEventListener("click", growHall);
+// Land makes the village grow by itself, a moment after the news of the camp that was won.
+function growWithLand() {
+  if (NEW_FIGHTS && nextStage() && landHeld() >= nextStage().camps && !inFight() && !announcing() && !villageDialog.open) growHall();
+}
 // The town hall at home wears the look of its stage. It keeps its footprint, so nothing around it has to move.
 function dressHall() {
   Object.assign(scenery.find(item => item.kind === "hall" && item.x === townHall.x && item.y === townHall.y), { grown: town.stage }, getScenerySprite({ kind: "hall", grown: town.stage }));
@@ -8757,12 +8898,14 @@ function useWorkplace(site) {
   if (site.kind === "mill") { openVillageDialog(); return; }
   const worker = staffOf(site), job = site.production.resource;
   if (worker) { openVillageDialog(worker); return; }
-  const fox = freeVillagers(site).find(fox => !fox.workplace);
+  const fox = NEW_FIGHTS ? nearestFree(site) : freeVillagers(site).find(fox => !fox.workplace);
   if (!fox) { refuse("No villager is free"); return; }
   if (fox.assignment === job) fox.auto = false; else assignWorker(fox, job);
   if (fox.task && !fox.load && fox.task.type !== "build") releaseTask(fox);
+  delete fox.post;
   fox.workplace = site;
   fox.retryAt = 0;
+  openingProgress.gaveJob = true;
   showNews(site.x, site.y - 60, "Villager on the way", `A villager is on the way to the ${site.name.toLowerCase()}`);
 }
 
@@ -8789,7 +8932,7 @@ function refreshFoxJobs() {
   const worker = ["wood", "stone", "food"].includes(selectedFox.assignment);
   const idleHere = selectedFox.assignment === "idle" && (!selectedFox.task || selectedFox.task.type === "leave");
   const activity = idleHere ? selectedFox.idleReason || "Picks a job soon" : workerActivity(selectedFox);
-  const text = (worker ? job + " worker" : job) + " · " + activity + (selectedFox.auto ? " · Picked this job" : "");
+  const text = (worker ? job + " worker" : job) + " · " + activity + (selectedFox.auto || !worker ? "" : " · Placed by you");
   const details = document.querySelector("#village-details");
   if (details.textContent !== text) details.textContent = text;
   for (const button of villageDialog.querySelectorAll("[data-job]")) {
@@ -10893,7 +11036,7 @@ function drawFarmStaffing() {
   for (const farm of completedFarms()) {
     if (!isVisible(farm)) continue;
     const staffed = Boolean(staffOf(farm));
-    if (staffed ? Math.hypot(king.x - farm.x, king.y - farm.y) > 170 : resources.food >= PLENTY.food) continue;
+    if (staffed ? Math.hypot(king.x - farm.x, king.y - farm.y) > 170 : resources.food >= (hasBarracks() ? 300 : 150)) continue;
     drawPill(farm.x, footprintBounds(farm, farm.footprint).bottom + 8, staffed ? "1/1 villager" : "Needs a villager");
   }
 }
@@ -10907,6 +11050,7 @@ function drawStuckFoxes() {
   }
 }
 
+const ARRIVALS_NAMED = 12;
 function drawRecruitmentIndicator(hall) {
   const x = hall.x;
   const y = hall.y - 157 * HALL_SCALE;
@@ -10927,6 +11071,8 @@ function drawRecruitmentIndicator(hall) {
   ctx.textAlign = "center";
   ctx.fillStyle = "#fff1c7";
   ctx.fillText(String(villagersComing()), x + 27, y - 13);
+  // In words by the door while the village is small, so that a new player knows who the bar is about.
+  if (resources.population < ARRIVALS_NAMED) drawPill(x, hall.y + 34 * HALL_SCALE, `New villager in ${Math.ceil(Math.max(0, nextRecruitAt() - villageTime))}s`, 16);
 }
 
 function trainingQueueGroups(queue) {
@@ -11378,7 +11524,7 @@ const buildingInfo = {
   cottage: { description: "4 more villagers", detail: "Four more villagers move in, one at a time. Each cottage costs more wood than the last." },
   tower: { description: "Shoots raiders", detail: "Shoots raiders inside its circle. Better bows help it too. You can have four." },
   dock: { description: "Boat travel", detail: "Gives you a boat, and rafts for your warriors. Build it on a riverbank." },
-  barracks: { description: "Train Warriors", detail: "Turns villagers into warriors for good, for 25 food each. Tap as many as you want, and the village trains them." },
+  barracks: { description: "Train Warriors", detail: `Turns villagers into warriors for good, for ${costLabel(TRAIN_COST)} each. Tap as many as you want, and the village trains them.` },
 };
 // A building's artwork in a menu, without the empty strips above and below it.
 function drawBuildingPicture(picture, building) {
@@ -11443,7 +11589,7 @@ for (const [id, menu] of [["#warriors-shortcut", "train"], ["#warriors-role", "t
 document.querySelector("#upgrades-shortcut").addEventListener("click", () => {
   if (ruler) toggleUpgrades();
 });
-document.querySelector("#barracks-build").addEventListener("click", () => isCamp() ? openVillageDialog() : toggleBuild());
+document.querySelector("#barracks-build").addEventListener("click", () => barracksLocked() ? openVillageDialog() : toggleBuild());
 orderButton.addEventListener("click", () => orderHarvest());
 cottageButton.addEventListener("click", () => { closeVillageDialog(); startPlacement(cottage); });
 drawBuildingPicture(cottageButton.querySelector("canvas"), cottage);
@@ -11479,6 +11625,11 @@ for (const row of villageDialog.querySelectorAll("[data-staff]")) {
     button.addEventListener("click", () => changeStaffing(row.dataset.staff, Number(button.dataset.change)));
   }
 }
+const newcomerButtons = document.querySelectorAll("#newcomers [data-newcomers]");
+function refreshNewcomers() {
+  for (const button of newcomerButtons) button.setAttribute("aria-pressed", String((newcomerJob ?? "") === button.dataset.newcomers));
+}
+for (const button of newcomerButtons) button.addEventListener("click", () => { newcomerJob = button.dataset.newcomers || null; refreshNewcomers(); });
 villageDialog.addEventListener("close", () => {
   if (villageDialog.open) return;
   selectedFox = null; selectedBarracks = null;
@@ -11495,6 +11646,7 @@ for (const button of villageDialog.querySelectorAll("[data-job]")) {
 }
 placeButton.addEventListener("click", confirmPlacement);
 document.querySelector("#cancel-building").addEventListener("click", () => closeBuild(true));
+const bushAt = (x, y) => !NEW_FIGHTS ? undefined : openBerries().filter(bush => Math.abs(bush.x - x) <= 38 && y >= bush.y - 44 && y <= bush.y + 24).sort((a, b) => b.y - a.y)[0];
 function resourceAt(x, y) {
   return solidIndex.around(x, y, 110).filter(item => {
     if (!wildResource(item)) return false;
@@ -11531,6 +11683,8 @@ function thingAt(x, y) {
   if (camp) return { type: "camp", target: camp };
   const source = resourceAt(x, y);
   if (source) return { type: "resource", target: source };
+  const bush = bushAt(x, y);
+  if (bush) return { type: "bush", target: bush };
   const hall = halls().find(hall => Math.abs(x - hall.x) <= 82 * HALL_SCALE && y >= hall.y - 90 * HALL_SCALE && y <= hall.y + 23 * HALL_SCALE);
   if (hall) return { type: "hall", target: scenery.find(item => item.kind === "hall" && item.x === hall.x && item.y === hall.y) };
   const barracks = constructionSites.find(site => {
@@ -11563,6 +11717,7 @@ function hoverText({ type, target }) {
     const tree = target.kind === "tree";
     return [target.queued ? (tree ? "Cancel chopping" : "Cancel mining") : tree ? "Chop tree" : "Mine rock", "R to gather around here"];
   }
+  if (type === "bush") return ["Berry bush", target.trips > 0 ? "Send a villager" : "Bare for now"];
   if (type === "workplace") {
     return [target.name, target.kind === "mill" ? "Manage villagers" : staffOf(target) ? "See who works here" : "Send a villager"];
   }
@@ -11636,6 +11791,7 @@ canvas.addEventListener("click", event => {
   else if (thing.type === "trader") openTrade();
   else if (thing.type === "camp") tapCampSpot(thing.target);
   else if (thing.type === "resource") orderHarvest(thing.target);
+  else if (thing.type === "bush") tapBush(thing.target);
   else if (thing.type === "hall") openVillageDialog();
   else if (thing.type === "workplace") useWorkplace(thing.target);
   else { openBarracks(); selectedBarracks = thing.target; refreshBarracks(); }
@@ -11862,8 +12018,9 @@ for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
       resourceTouches.delete(event.pointerId);
       if (type === "pointerup" && !resourceTouch.moved && !placement && !picking && !villageDialog.open &&
           help.hidden && buildMenu.hidden) {
-        const source = resourceAt(...worldPoint(event));
+        const at = worldPoint(event), source = resourceAt(...at), bush = source ? null : bushAt(...at);
         if (source) orderHarvest(source);
+        else if (bush) tapBush(bush);
       }
       return;
     }
@@ -11922,12 +12079,13 @@ const STRANDED_GUARDS = {
 };
 const BEAST_HEALTH = { 1: 900, 2: 1800, 3: 4000, 4: 7500 };
 const BEAST_LOOT = { 1: { wood: 100, stone: 100 }, 2: { wood: 150, stone: 150 }, 3: { wood: 200, stone: 220 }, 4: { wood: 300, stone: 300 } };
+Object.values(BEAST_LOOT).forEach(withoutStone);
 const TRADES = { 1: [30, 100, 60], 2: [40, 160, 100], 3: [60, 240, 150], 4: [80, 320, 200] }; // food, wood and stone worth the same to the trader
 const eventKinds = {
   grove: { title: "Golden grove", news: "Trees near your village turned gold", hint: `Tap a tree: ${GROVE_WOOD} wood each.`, needs: 0 },
   trader: { title: "Traveling trader", news: "On the way to your campfire", hint: "Tap the otter at your campfire to trade.", needs: 0 },
   stranded: { title: "Stranded villagers", news: "Rescue them, and they join you", hint: "Beat the animals to free three villagers.", needs: 2 },
-  beast: { title: "Giant boar", news: "Beat it to win wood and stone", hint: "Tap Dodge when the red circle appears.", needs: 5 },
+  beast: { title: "Giant boar", news: NEW_FIGHTS ? "Beat it to win plenty of wood" : "Beat it to win wood and stone", hint: "Tap Dodge when the red circle appears.", needs: 5 },
 };
 // A trader away from home names the base they visit.
 const eventText = (event, part) => event.visits ? eventKinds[event.kind][part].replace("your campfire", `your ${event.visits}`) : eventKinds[event.kind][part];
@@ -12212,7 +12370,7 @@ function openTrade() {
 // The trader takes whichever supply there is most of, and offers the other two, one at a time or both at once. Never iron, which
 // has to be won. After the first swap the trader waits for the second one, for as long as the visit lasts.
 function showOffers() {
-  const event = events.active, [food, wood, stone] = event.food, worth = { food, wood, stone }, holder = document.querySelector("#trade-offers");
+  const event = events.active, [food, wood, stone] = event.food, worth = withoutStone({ food, wood, stone }), holder = document.querySelector("#trade-offers");
   const taken = event.takes ?? Object.keys(worth).reduce((most, resource) => resources[resource] > resources[most] ? resource : most), price = worth[taken];
   const offered = Object.keys(worth).filter(resource => resource !== taken), left = offered.filter(resource => !event.sold?.[resource]);
   const icon = name => `<span class="icon ${name}" aria-hidden="true"></span>`;
@@ -13058,7 +13216,7 @@ new ResizeObserver(() => { if (victory.dialog.open) paintVictoryScene(); }).obse
 const SAVE_SECONDS = 5;
 let savedAt = 0, saving = !TEST_MAP;
 const pick = (item, names) => Object.fromEntries(names.filter(name => item[name] !== undefined).map(name => [name, item[name]]));
-const WORKER_FIELDS = ["name", "x", "y", "facing", "assignment", "parking", "returnHome", "idleReason", "auto", "hp", "maxHp", "guard", "waitsAt", "rests", "owes", "bed"];
+const WORKER_FIELDS = ["name", "x", "y", "facing", "assignment", "parking", "returnHome", "idleReason", "auto", "post", "hp", "maxHp", "guard", "waitsAt", "rests", "owes", "bed"];
 const BOAT_FIELDS = ["x", "y", "angle", "aboard", "sailingHome", "perch"];
 
 function describeVillage() {
@@ -13070,7 +13228,7 @@ function describeVillage() {
     workers: workers.map(fox => ({ ...pick(fox, WORKER_FIELDS), load: fox.load && cargo(fox.load),
       farm: farms.includes(fox.workplace) ? spotName(fox.workplace) : null, raft: fox.raft ? boat.rafts.indexOf(fox.raft) : null })),
     berries: berryBushes.filter(bush => bush.trips < BUSH_TRIPS).map(bush => ({ spot: spotName(bush), ...pick(bush, ["trips", "ripeAt", "skin"]) })),
-    recruitment, emptyPlaces, knocked: losses.knocked, fallenExplained, explained: [...explained], stoneGone,
+    newcomerJob, recruitment, emptyPlaces, knocked: losses.knocked, fallenExplained, explained: [...explained], stoneGone,
     piles: supplyPiles.map(pile => ({ x: pile.x, y: pile.y, ...cargo(pile) })),
     orders: harvestOrders.map(spotName),
     calledOff: solidLandmarks.filter(item => item.cancelled).map(spotName),
@@ -13138,6 +13296,7 @@ function restoreVillage(save) {
   // Villages saved before the rescued brought their own room get as much as they need.
   newcomers = save.newcomers ?? Math.max(0, save.resources.population - resources.capacity - (save.bases ?? []).filter(({ camp, progress }) => progress === 1 && settlements[camp].base === "hall").length * HALL_ROOM);
   resources.capacity += newcomers;
+  if (NEW_FIGHTS) for (const { room } of GROWTH.slice(0, save.stage ?? 0)) resources.capacity += room;
   for (const { camp, progress } of save.bases ?? []) {
     addBase(settlements[camp], progress);
     if (progress === 1 && settlements[camp].base === "hall") resources.capacity += HALL_ROOM;
@@ -13209,6 +13368,7 @@ function restoreVillage(save) {
   recruitment.push(...save.recruitment.map(({ readyAt }) => ({ readyAt: readyAt ?? villageTime + ARRIVAL_SECONDS })));
   emptyPlaces.push(...(save.emptyPlaces ?? []));
   losses.knocked.push(...(save.knocked ?? []));
+  newcomerJob = save.newcomerJob ?? null;
   fallenExplained = save.fallenExplained ?? false;
   if (save.selfTraining) { selfTraining.on = save.selfTraining.on; Object.assign(selfTraining.mix, save.selfTraining.mix); }
   // Villages saved before there were first-time cards have been through these.
