@@ -1753,6 +1753,9 @@ function remanned(camp) {
   });
   return { ...camp, snared: false, defenders: [...camp.defenders.filter(([, , role]) => role === "chieftain"), ...defenders] };
 }
+// In the new fights the war camps are a level above the other badgers, so that they ask for iron gear, between the bronze of the raccoon
+// villages and the steel of the stronghold.
+const WAR_LEVEL = NEW_FIGHTS ? 5 : 4;
 const settlements = [
   { name: "rat camp", kind: "rat", x: 1120, y: 1345, radius: 150, earlySign: true, defenders: [[-62, 12], [58, 22], [0, 62, "slinger"], ...(PLUS ? [[4, -28]] : [])],
     tents: RAT_TENTS, loot: { food: 60, wood: 60, stone: 30, iron: 25 } },
@@ -1776,11 +1779,11 @@ const settlements = [
     tents: RAT_TENTS, loot: { food: 80, wood: 300, stone: 60, iron: PLUS ? 20 : 30 } },
   // The war camps: one behind a wall around its forge, with many shields, and an open one full of archers. Numbers are guesses, to tune in play.
   ...(WAR_LAND ? [
-    { name: WAR_CAMPS[0], kind: "badger", stop: { war: true }, level: 4, radius: 420, restful: true,
+    { name: WAR_CAMPS[0], kind: "badger", stop: { war: true }, level: WAR_LEVEL, radius: 420, restful: true,
       defenders: [...patrol(6, { wall: ARMORY_WALL }, "shieldbearer", 3), ...inTents(RACCOON_TENTS, 22, 7, "shieldbearer"), [-60, 70, "archer"], [60, 70, "archer"]],
       hall: { kind: "forge", y: -70, size: 1, footprint: [[-58, -30], [58, -30], [58, 4], [-58, 4]] },
       wall: ARMORY_WALL, tents: RACCOON_TENTS, gear: true, loot: { food: 200, wood: 100, stone: 100, iron: 50 } },
-    { name: WAR_CAMPS[1], kind: "badger", stop: { war: true }, level: 4, radius: 240, restful: true,
+    { name: WAR_CAMPS[1], kind: "badger", stop: { war: true }, level: WAR_LEVEL, radius: 240, restful: true,
       defenders: [...patrol(6, { radius: 240 }, "shieldbearer", 2), ...inTents(RANGE_TENTS, 22, 11)],
       tents: RANGE_TENTS, loot: { food: 200, wood: 100, stone: 60, iron: 50 }, archers: 6 },
   ] : []),
