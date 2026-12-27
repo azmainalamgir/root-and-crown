@@ -414,6 +414,8 @@ kbd { padding: 0 5px; border: 1.05px solid currentColor; border-radius: 5px; fon
 .fight-slot #fight-boar { background: var(--parchment); }
 .fight-slot #fight-boar.primary-action { background: var(--red); color: #fffbea; }
 .context-actions #fall-back { background: var(--gold); }
+.context-actions #walk-back { padding-block: 5px; background: var(--gold); line-height: 1.15; }
+.context-actions #walk-back small { display: block; font-size: 13px; font-weight: 600; }
 .fight-slot #fight-boar.dodge {
   position: relative;
   min-height: 66px;
