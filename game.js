@@ -7621,7 +7621,7 @@ function takeBlow(enemy, target, fighters, damage) {
     if (NEW_FIGHTS && noteLoss(target, enemy)) return;
     if (!fallenExplained) {
       fallenExplained = true;
-      if (NEW_FIGHTS) showPopup("A warrior is knocked out", "They wake up at home after the fight and rest by the campfire.", "fox", { still: () => losses.knocked.length && !losses.homeAt });
+      if (NEW_FIGHTS) showPopup("A warrior is knocked out", "They wake up at home after the fight and rest by the campfire.", "fox", { still: () => losses.knocked.length > 0 && !losses.homeAt });
       else showPopup("You lost a warrior", selfTraining.on ? "A new villager will move in soon and train by themselves." : "An untrained villager will move in soon. Train another warrior when you are ready.", "fox");
     }
     const camp = enemy.site.settlement;
