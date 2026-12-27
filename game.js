@@ -474,6 +474,9 @@ function growGoal(stage) {
   const { name, people } = GROWTH[stage], count = resources.population < people ? ` (${resources.population} / ${people})` : "";
   return { done: town.stage > stage, title: `Grow into a ${name}${count}`, blocker: () => nextStage() ? growBlocker() : null };
 }
+// With the new fights the village grows as soon as the player says so, once it holds enough land. That goal comes before any other.
+const growStep = ({ name, news }, stage) => ({ grows: true, done: town.stage > stage, title: `Grow into a ${name}`, hint: news,
+  blocker: () => ({ text: "Your land is large enough.", label: "Grow", act: growHall, urgent: true }) });
 const FIRST_GOAL_AT = 4; // seconds to look around first
 function refreshOpeningGuide() {
   const done = openingProgress;
@@ -483,6 +486,7 @@ function refreshOpeningGuide() {
   // `passes` marks goals that show the player has moved on: reaching one drops every goal before it. `basic` ones are the
   // tutorial, and are left out without it.
   const steps = [
+    ...(NEW_FIGHTS ? GROWTH.map(growStep) : []),
     ...(NEW_FIGHTS ? [
       { basic: true, done: done.tappedTree || done.cottage, title: "Send a villager to chop wood", blocker: () => ({ text: "Tap a tree." }),
         hint: "The nearest free villager goes there, and keeps that job." },
@@ -522,7 +526,7 @@ function refreshOpeningGuide() {
     { basic: true, done: done.newWeapon, title: "Make a better weapon", blocker: weaponBlocker,
       hint: "Buy three levels, then the next weapon." },
     { done: done.ratCamp, fights: true, camp: settlements[0], waypoint: () => settlements[0], passes: true, title: "Clear the rat camp", blocker: () => squadBlocker(4),
-      hint: NEW_FIGHTS ? "Bring 4 healthy warriors. Win it, and your camp becomes a Village." : "Bring 4 healthy warriors. Win iron." },
+      hint: NEW_FIGHTS ? "Bring 4 healthy warriors. Win it, and you can grow into a Village." : "Bring 4 healthy warriors. Win iron." },
     // From here on the player looks for the camps: a goal knows only roughly where its camp lies until the King has seen it.
     ...(PLUS ? campsInOrder() : [
       { ...quarryGoal(), changes: true, skips: "skippedQuarry", done: NEW_FIGHTS || done.quarry || done.skippedQuarry || !stoneGone && (Boolean(chosenCamp) || beatenChoices() > 1) },
@@ -535,11 +539,11 @@ function refreshOpeningGuide() {
       campChoiceGoal(mainCamps[4].cleared),
     ]),
   ].filter(step => tutorial || !step.basic);
-  const passed = steps.findLastIndex(step => step.done && step.passes);
+  const passed = steps.findLastIndex(step => step.done && step.passes), grows = canGrow() && steps.find(step => step.grows && !step.done);
   // The game opens on the woods alone. In the tutorial, goals start after a moment. In older villages that is once the first
   // wood is home, or with the first step beyond it.
   const started = !tutorial || NEW_FIGHTS && villageTime >= FIRST_GOAL_AT || done.deliveredWood || done.cottage || done.mill || passed >= 0;
-  const next = !started ? undefined : quarryFirst(done) ? steps.find(({ skips }) => skips === "skippedQuarry") : steps.find((step, index) => index > passed && !step.done);
+  const next = grows ? grows : !started ? undefined : quarryFirst(done) ? steps.find(({ skips }) => skips === "skippedQuarry") : steps.find((step, index) => index > passed && !step.done && !step.grows);
   document.querySelector("#show-goals").hidden = !openingDismissed || started && !next;
   openingGuide.hidden = !ruler || openingDismissed || !next;
   refreshHealingGoal(tutorial && next?.fights);
@@ -1119,7 +1123,7 @@ const learned = NEW_FIGHTS ? { spearman: true, archer: false, cavalry: false } :
 const knows = job => learned[job] ?? true;
 const needsTown = (job, tool) => ROOMY && job !== "king" && tool === BRONZE && town.stage < 2;
 const toolLocked = (job, tool) => needsTown(job, tool) || job !== "king" && tool === STEEL && !hasPlan("steel");
-const lockReason = (job, tool) => needsTown(job, tool) ? NEW_FIGHTS ? `Hold ${GROWTH[1].camps} camps first` : "Grow into a Town first" : plans.steel.from;
+const lockReason = (job, tool) => needsTown(job, tool) ? NEW_FIGHTS ? canGrow() && town.stage === 1 ? "Grow into a Town first" : `Hold ${GROWTH[1].camps} camps first` : "Grow into a Town first" : plans.steel.from;
 const toolCost = (job, tool) => (job === "king" ? emblemCosts : upgradeToolCosts)[tool];
 const ladderPoints = ({ tool, level }) => tool * UPGRADE_PER_TOOL + level * UPGRADE_PER_LEVEL;
 // The King has upgrades of his own, so he stays at his starting numbers until `upgrades` has a king entry.
@@ -1790,9 +1794,10 @@ const settlements = [
   ] : []),
 ].map(camp => ({ ...(NEW_FIGHTS ? remanned(settled(camp)) : camp), loot: withoutStone(camp.loot), cleared: false, foughtAt: -Infinity }));
 const landHeld = () => settlements.filter(camp => camp.cleared).length;
+const canGrow = () => NEW_FIGHTS && Boolean(nextStage()) && landHeld() >= nextStage().camps;
 function growthNeeds() {
   const { camps, name } = nextStage(), more = camps - landHeld();
-  return more > 0 ? `Win ${more}${landHeld() ? " more" : ""} ${more === 1 ? "camp" : "camps"} to grow into a ${name}.` : `Growing into a ${name}.`;
+  return more > 0 ? `Win ${more}${landHeld() ? " more" : ""} ${more === 1 ? "camp" : "camps"} to grow into a ${name}.` : `You can grow into a ${name} now.`;
 }
 const mainCamps = settlements.filter(camp => !camp.stop);
 const warCamps = settlements.filter(camp => camp.stop?.war), warCampsLeft = () => warCamps.filter(camp => !camp.cleared);
@@ -4139,7 +4144,7 @@ if (NEW_FIGHTS) {
   document.querySelector("#help-jobs").innerHTML = "<strong>Tap</strong> a tree, berry bush or farm. The nearest free villager works there and stays in that job.";
   document.querySelector("#help-newcomers").innerHTML = "New villagers go to an empty farm, or join whatever you are shortest of. Choose another job for them under <strong>Village</strong>, or <strong>tap one</strong> to change theirs.";
   document.querySelector("#help-food").innerHTML = "Each farm needs one villager. Three can <strong>pick berries</strong> at one bush.";
-  document.querySelector("#grow-help span + span").innerHTML = `Win land to grow. <strong>${GROWTH[0].camps} camp</strong> makes a Village, and <strong>${GROWTH[1].camps} camps</strong> make a Town with bronze gear and an army of up to ${ARMY_MOST[2]}. Each holds more wood.`;
+  document.querySelector("#grow-help span + span").innerHTML = `Win land to grow. <strong>${GROWTH[0].camps} camp</strong> lets you grow into a Village, and <strong>${GROWTH[1].camps} camps</strong> into a Town with bronze gear and an army of up to ${ARMY_MOST[2]}. Each holds more wood.`;
   document.querySelector("#help-renown span + span").innerHTML = "The more camps you hold, the <strong>stronger</strong> all your warriors are.";
   document.querySelector("#help-fallen").innerHTML = "Warriors who are <strong>knocked out</strong> wake up at your nearest town hall or outpost after the fight. Each takes <strong>10 food</strong> to heal, or a long rest.";
   const note = document.createElement("small");
@@ -6063,7 +6068,7 @@ function foundFarm({ camp, x, y }) {
 }
 function updateBases() {
   settleCamps();
-  growWithLand();
+  tellOfGrowth();
   for (const base of bases) {
     if (base.progress === 1) continue;
     base.progress = base.site.progress = Math.min(1, base.progress + (villageTime - (base.workedAt ?? villageTime)) / BASE_SECONDS);
@@ -8931,9 +8936,9 @@ function refreshGrowth() {
   growButton.hidden = !stage;
   if (!stage) return;
   if (NEW_FIGHTS) {
-    growButton.disabled = true; // it happens by itself
-    growButton.querySelector("b").textContent = `Next: a ${stage.name}`;
-    growButton.querySelector("small").textContent = growthNeeds();
+    growButton.disabled = !canGrow();
+    growButton.querySelector("b").textContent = canGrow() ? `Grow into a ${stage.name}` : `Next: a ${stage.name}`;
+    growButton.querySelector("small").textContent = canGrow() ? "Your land is large enough." : growthNeeds();
     return;
   }
   const { people, cost, name, opens } = stage, few = resources.population < people;
@@ -8960,7 +8965,7 @@ function growHall() {
   if (!nextStage()) return;
   const { people, cost, name, news } = nextStage(), before = ["camp", "Village"][town.stage];
   if (NEW_FIGHTS) {
-    if (landHeld() < nextStage().camps) return;
+    if (!canGrow()) return;
     resources.capacity += nextStage().room;
   } else {
     if (resources.population < people || missingSupplies(cost).length) return;
@@ -8972,11 +8977,12 @@ function growHall() {
   raiseDust(townHall.x, townHall.y + 20, 100);
   showBanner(`Your ${before} is now a ${name}!`, news);
   updateResourceHud(); refreshBarracks();
+  if (NEW_FIGHTS) { closeVillageDialog(); refreshOpeningGuide(); }
 }
 growButton.addEventListener("click", growHall);
-// Land makes the village grow by itself, a moment after the news of the camp that was won.
-function growWithLand() {
-  if (NEW_FIGHTS && nextStage() && landHeld() >= nextStage().camps && !inFight() && !announcing() && !villageDialog.open) growHall();
+// Whoever has hidden the goals hears once that the land is large enough.
+function tellOfGrowth() {
+  if (openingDismissed && canGrow()) explainOnce("grow " + town.stage, `You can grow into a ${nextStage().name}`, "Tap Village, then Grow.", "home", { still: canGrow });
 }
 // The town hall at home wears the look of its stage. It keeps its footprint, so nothing around it has to move.
 function dressHall() {
