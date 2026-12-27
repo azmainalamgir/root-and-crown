@@ -170,6 +170,7 @@ kbd { padding: 0 5px; border: 1.05px solid currentColor; border-radius: 5px; fon
 #squad-count [data-part="swordsman"] { background: var(--red); }
 #squad-count [data-part="spearman"] { background: #4d86a8; }
 #squad-count [data-part="archer"] { background: var(--green); }
+#squad-count [data-part="cavalry"] { background: #a9527c; }
 #squad-count [data-part="home"] { background: #5d4336; }
 .filling { background-image: linear-gradient(var(--gold) 0 0), linear-gradient(#43302a99 0 0); background-position: 0 100%; background-size: calc(var(--filled) * 100%) 5px, 100% 5px; background-repeat: no-repeat; }
 .roles .caret { width: 7px; height: 7px; margin: -4px 1px 0 3px; border-width: 0 1.75px 1.75px 0; }
@@ -278,6 +279,18 @@ kbd { padding: 0 5px; border: 1.05px solid currentColor; border-radius: 5px; fon
 #unlock-card strong { display: block; padding-right: 34px; font-size: 20px; line-height: 1.15; }
 #unlock-card p { margin-top: 3px; font-size: 14.5px; line-height: 1.3; }
 #unlock-card .button { grid-column: 1 / -1; }
+#unlock-card canvas.wide { grid-column: 1 / -1; justify-self: center; width: 216px; height: 72px; }
+#unlock-card canvas.wide ~ div { grid-column: 1 / -1; }
+/* Who waits at the camp ahead. */
+#camp-card { position: absolute; z-index: 2; top: 118px; left: 50%; width: min(400px, calc(100vw - 20px)); padding: 7px 12px 8px; transform: translateX(-50%); pointer-events: none; }
+#camp-card[hidden], .near-camp #opening-guide { display: none; }
+#camp-card strong { font: 700 19px/1.15 var(--title); }
+#camp-card ul { display: flex; justify-content: space-around; gap: 4px; margin: 0; padding: 0; list-style: none; }
+#camp-card li { display: grid; grid-template-columns: auto auto; align-items: center; justify-content: center; column-gap: 3px; text-align: center; }
+#camp-card li canvas { width: 56px; height: 56px; }
+#camp-card li b { font-size: 25px; line-height: 1; }
+#camp-card li small { grid-column: 1 / -1; margin-top: -3px; font-size: 14px; font-weight: 700; }
+#camp-card p { margin: 4px 0 0; text-align: center; font-size: 14.5px; line-height: 1.25; }
 #unlock-card .close-button { position: absolute; top: 3px; right: 4px; border: 0; background: none; }
 
 /* Notices sit in the corner under the goal, clear of the action. The goal always stays. */
@@ -616,6 +629,7 @@ button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shad
 .split-bar [data-split="swordsman"] { background: var(--red); }
 .split-bar [data-split="spearman"] { background: #4d86a8; }
 .split-bar [data-split="archer"] { background: var(--green); }
+.split-bar [data-split="cavalry"] { background: #a9527c; }
 .split-bar [data-split="free"] { background: repeating-linear-gradient(-45deg, #b9ad97 0 7px, #a99c85 7px 14px); }
 .split-bar span:not([hidden]) ~ span:not([hidden]) { box-shadow: inset 2px 0 var(--ink); }
 .squad-switch { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 7px; margin-top: 6px; }
@@ -626,6 +640,7 @@ button.goal-next, .goal-next > .build-card { border-color: var(--goal); box-shad
 .kind[data-kind="swordsman"] { color: var(--red); }
 .kind[data-kind="spearman"] { color: #235069; }
 .kind[data-kind="archer"] { color: #38591f; }
+.kind[data-kind="cavalry"] { color: #7f3a5c; }
 /* Every next upgrade in a low tray, under the warrior it is for, with the game running above it. */
 #upgrade-tray { position: absolute; z-index: 4; left: var(--left); bottom: var(--above-nav); display: flex; flex-direction: column; width: 430px; height: var(--menu); padding: 0 12px 9px; border: var(--outline); border-radius: 18px; background: var(--parchment); }
 #upgrade-tray[hidden] { display: none; }

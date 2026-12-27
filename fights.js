@@ -197,19 +197,24 @@ const Fights = (() => {
     ctx.drawImage(sprite, item.x - 80 * item.size, item.y - 130 * item.size, 160 * item.size, 160 * item.size);
   }
 
+  // A fighter with the ring in his troop's color, standing at the origin. In the village they carry the gear made so far, so no `gear` is given.
+  function figure(paint, unit, gear) {
+    const ours = unit.side === "squad", { x, y } = knockOffset(unit), pose = poseOf(unit), rides = unit.type === "cavalry", colors = COLORS[ours ? unit.type : "camp"];
+    const wide = rides ? 27 : 18, high = rides ? 9 : 7;
+    ellipse(paint, 0, 2, wide + 2.5, high + 2, ours ? "#fffbe8" : "#0f0e13");
+    ellipse(paint, 0, 2, wide, high, colors.ring);
+    if (unit.dash) paint.rotate(.16 * unit.facing);
+    if (rides) { paint.translate(x, y); drawRider(paint, { ...unit, pose, team: colors }); }
+    else if (ours) drawAnimal(paint, { ...unit, pose, ...(gear && { gear }), team: colors });
+    else drawFoe(paint, { ...unit, pose });
+  }
   function drawUnit(unit, isKing) {
     ctx.save();
     ctx.translate(unit.x, unit.y);
     ctx.scale(.86, .86); // a little smaller than in the village, so that the rows stay apart on a phone
     if (isKing) { ellipse(ctx, 0, 2, 23, 9, "#ffe28d"); drawAnimal(ctx, { ...unit, team: COLORS.king }); ctx.restore(); return; }
-    const ours = unit.side === "squad", { x, y } = knockOffset(unit), pose = poseOf(unit), rides = unit.type === "cavalry", colors = COLORS[ours ? unit.type : "camp"];
-    const wide = rides ? 27 : 18, high = rides ? 9 : 7;
-    ellipse(ctx, 0, 2, wide + 2.5, high + 2, ours ? "#fffbe8" : "#0f0e13");
-    ellipse(ctx, 0, 2, wide, high, colors.ring);
-    if (unit.dash) ctx.rotate(.16 * unit.facing);
-    if (rides) { ctx.translate(x, y); drawRider(ctx, { ...unit, pose, team: colors }); }
-    else if (ours) drawAnimal(ctx, { ...unit, pose, gear: TIER, team: colors });
-    else drawFoe(ctx, { ...unit, pose });
+    const ours = unit.side === "squad";
+    figure(ctx, unit, TIER);
     if (unit.stunnedUntil > villageTime || unit.tiredUntil > villageTime) {
       ctx.font = "800 17px Nunito, system-ui, sans-serif"; ctx.textAlign = "center"; ctx.lineWidth = 4; ctx.strokeStyle = ink;
       ctx.fillStyle = unit.stunnedUntil > villageTime ? "#f7cf57" : "#f6ead0";
@@ -285,5 +290,5 @@ const Fights = (() => {
     smoothOutlined(ctx, "#f6ead0", "M-7 0 L-10 -3.4 L-16 -3.4 L-13.6 0 L-16 3.4 L-10 3.4 Z", 1.5);
     smoothOutlined(ctx, "#dcebf2", "M7 -3.4 L14 0 L7 3.4 Z", 1.5);
   }
-  return { SPEED, TROOPS, FOES, COLORS, view, clear, effects, stick, draw, drawScenery, everyone, warm, drawRider, troopFace, foeFace };
+  return { SPEED, TROOPS, FOES, COLORS, figure, drawSweep, view, clear, effects, stick, draw, drawScenery, everyone, warm, drawRider, troopFace, foeFace };
 })();

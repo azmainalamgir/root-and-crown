@@ -10,7 +10,7 @@ const Battle = (() => {
     // Tough, and each blow also clips up to two others beside the target.
     swordsman: { class: "sword", health: 150, attack: 15, every: 1.15, strike: .2, reach: 46, speed: 128, armor: [3, 4], bonus: { light: 5 }, clips: { others: 2, share: .5 } },
     // Reaches past a friend in front, and stops a charge.
-    spearman: { class: "spear", health: 115, attack: 14, every: 1.25, strike: .16, reach: 76, speed: 124, armor: [1, 1], bonus: { charger: 18, heavy: 4 }, brace: { reach: 80, damage: 40, stun: 1.6, every: 1.5 } },
+    spearman: { class: "spear", health: 115, attack: 14, every: 1.25, strike: .16, reach: 76, speed: 124, armor: [1, 1], bonus: { charger: 18, heavy: 4, beast: 14 }, brace: { reach: 80, damage: 40, stun: 1.6, every: 1.5 } },
     archer: { class: "bow", health: 72, attack: 16, every: 1.45, strike: .42, reach: 240, speed: 118, armor: [0, 0], bonus: { heavy: 8 }, shoots: "arrow" },
     // Rides around to whoever shoots, hits hardest at a gallop, and rides out again for another run instead of standing in a crowd.
     cavalry: { class: "horse", health: 95, attack: 10, every: .95, strike: .14, reach: 52, speed: 185, armor: [1, 1], bonus: { shooter: 10 }, gallop: { speed: 300, from: 170, run: 70, damage: 14, blows: 3 } },
@@ -138,6 +138,21 @@ const Battle = (() => {
     return { x: x - Math.cos(angle) * back - Math.sin(angle) * side, y: y - Math.sin(angle) * back + Math.cos(angle) * side };
   }
 
+  // In the village the fight takes place on real ground, among trees, walls and water, and beside enemies that move by rules of their own,
+  // such as animals and chieftains. `battle.world` answers for all of that, and the practice pages have none. See `clash`.
+  // Large enemies are struck from farther out.
+  const reachOf = (unit, target) => unit.stats.reach + Math.max(0, (target.radius ?? RADIUS) - RADIUS);
+  const seesClear = (battle, unit, target) => !battle.world || battle.world.clearShot(unit, target);
+  // Moves someone by a step, and says whether the ground let them.
+  function shift(battle, unit, dx, dy) {
+    if (!battle.world) { unit.x += dx; unit.y += dy; return true; }
+    const { x, y } = unit;
+    battle.world.travel(unit, dx, dy);
+    return Math.hypot(unit.x - x, unit.y - y) > Math.hypot(dx, dy) * .4;
+  }
+  // A place to ride to, inside the field.
+  const within = ({ field, world }, x, y) => world ? { x, y } : { x: Math.max(50, Math.min(field.width - 50, x)), y: Math.max(90, Math.min(field.height - 60, y)) };
+
   // Words that would lie on top of the same words are left out.
   const say = (battle, unit, text, tone) => {
     battle.said = (battle.said ?? []).filter(old => battle.time < old.at + 1.6);
@@ -148,10 +163,12 @@ const Battle = (() => {
   const covers = (unit, from) => turnBetween(unit.look, angleTo(unit, from)) < SHIELD_ARC;
   function damageOf(from, target, extra = 0) {
     const open = target.type === "shield" && !covers(target, from);
-    return Math.max(LEAST, from.stats.attack + extra + (from.stats.bonus?.[target.stats.class] ?? 0) - (open ? 0 : target.stats.armor[from.stats.shoots ? 1 : 0]));
+    // Better weapons multiply the whole blow and better armor divides it, so that they never change who is good against whom.
+    return Math.max(LEAST, (from.stats.attack + extra + (from.stats.bonus?.[target.stats.class] ?? 0)) * (from.might ?? 1) - (open ? 0 : target.stats.armor[from.stats.shoots ? 1 : 0])) / (target.tough ?? 1);
   }
   function hurt(battle, unit, damage, from, hard = 1) {
     if (unit.hp <= 0) return;
+    if (battle.world?.takes(unit, damage, from)) return;
     const dealt = Math.min(unit.hp, damage), tally = battle.tally[from.type];
     unit.hp -= damage;
     unit.hurtUntil = battle.time + .12;
@@ -160,7 +177,8 @@ const Battle = (() => {
     const away = between(unit, from) || 1;
     unit.knock = { x: (unit.x - from.x) / away * 3 * hard, y: (unit.y - from.y) / away * 3 * hard, at: battle.time };
     // Whoever is struck up close turns to the one who did it, unless already busy with someone in reach.
-    if (!from.stats.shoots && unit.target !== from && !(unit.target?.hp > 0 && between(unit, unit.target) <= unit.stats.reach + 6)) unit.target = from;
+    if (!from.stats.shoots && unit.target !== from && !(unit.target?.hp > 0 && between(unit, unit.target) <= reachOf(unit, unit.target) + 6)) unit.target = from;
+    battle.world?.struck(unit, damage, from);
     if (unit.hp > 0) return;
     const lost = battle.tally[unit.type];
     lost.fell++;
@@ -185,7 +203,7 @@ const Battle = (() => {
     }
     const rode = stats.gallop && unit.run > stats.gallop.run;
     unit.run = 0;
-    if (target.hp <= 0 || between(unit, target) > stats.reach + 16) return;
+    if (target.hp <= 0 || between(unit, target) > reachOf(unit, target) + 16) return;
     if (target.type === "shield" && !covers(target, unit) && !(target.turnedUntil > battle.time)) {
       target.turnedUntil = battle.time + TURN_SECONDS;
       say(battle, target, "From behind!", "best");
@@ -215,7 +233,7 @@ const Battle = (() => {
   // Fighters stay with the one they picked. They look again when that one falls, or now and then while still on the way.
   function pick(battle, unit, rivals, cost) {
     const old = unit.target?.hp > 0 && rivals.includes(unit.target) ? unit.target : null;
-    if (old && (between(unit, old) <= unit.stats.reach + 4 || battle.time < (unit.lookAgainAt ?? 0))) return old;
+    if (old && (between(unit, old) <= reachOf(unit, old) + 4 || battle.time < (unit.lookAgainAt ?? 0))) return old;
     unit.lookAgainAt = battle.time + .45 + battle.random() * .2;
     if (old) old.crowd--;
     const best = cheapest(rivals, rival => cost(rival) - (rival === old ? 45 : 0));
@@ -224,7 +242,7 @@ const Battle = (() => {
   }
   // Runs up, stops dead and strikes.
   function closeIn(battle, unit, target, speed) {
-    if (between(unit, target) > unit.stats.reach) goTo(unit, target, speed);
+    if (between(unit, target) > reachOf(unit, target) || unit.stats.shoots && !seesClear(battle, unit, target)) goTo(unit, target, speed);
     else { unit.planted = true; if (battle.time >= unit.attackAt) begin(battle, unit, target); else if (unit.type !== "shield") unit.look = angleTo(unit, target); }
   }
 
@@ -249,16 +267,19 @@ const Battle = (() => {
         if (away > 4) goTo(unit, place, Math.min(245, 30 + away * 7)); else unit.look = line.angle;
         continue;
       }
-      if (unit.type === "cavalry") { commandRider(battle, unit, near, squad); continue; }
-      if (unit.type === "archer") {
-        // Best against the big slow ones, and arrows do little to a shield in front.
-        const target = pick(battle, unit, near, foe => Math.max(between(unit, foe), 60) + (foe.type === "shield" && covers(foe, unit) ? 130 : 0) - (unit.stats.bonus[foe.stats.class] ? 60 : 0) + foe.hp * .15);
-        closeIn(battle, unit, target);
-        continue;
-      }
-      // The nearest, unless friends stand all around that one already. Slingers and archers are worth a few more steps.
-      closeIn(battle, unit, pick(battle, unit, near, foe => between(unit, foe) + foe.crowd * 30 - (unit.stats.bonus[foe.stats.class] ? 35 : 0) - (foe.stats.shoots ? 60 : 0)));
+      commandFighter(battle, unit, near, squad);
     }
+  }
+  function commandFighter(battle, unit, near, squad) {
+    if (unit.type === "cavalry") { commandRider(battle, unit, near, squad); return; }
+    if (unit.type === "archer") {
+      // Best against the big slow ones, and arrows do little to a shield in front.
+      const target = pick(battle, unit, near, foe => Math.max(between(unit, foe), 60) + (foe.type === "shield" && covers(foe, unit) ? 130 : 0) - (unit.stats.bonus[foe.stats.class] ? 60 : 0) + Math.min(foe.hp, 400) * .15);
+      closeIn(battle, unit, target);
+      return;
+    }
+    // The nearest, unless friends stand all around that one already. Slingers and archers are worth a few more steps.
+    closeIn(battle, unit, pick(battle, unit, near, foe => between(unit, foe) + foe.crowd * (foe.radius > 15 ? 12 : 30) - (unit.stats.bonus[foe.stats.class] ? 35 : 0) - (foe.stats.shoots ? 60 : 0)));
   }
   // Riders wait for the lines to meet, go around the end of theirs, gallop in, strike a few times and ride out for another run.
   function commandRider(battle, unit, foes, squad) {
@@ -274,7 +295,17 @@ const Battle = (() => {
       // Aside of everyone who stands between, if anyone does.
       const angle = angleTo(unit, target), wall = foes.filter(foe => foe !== target && between(foe, unit) < away && turnBetween(angleTo(unit, foe), angle) < .5);
       if (!wall.length || away < 90) { ride.step = "in"; ride.blows = 0; }
-      else {
+      else if (battle.world) {
+        // The same on open ground, where the enemy may lie any way from the King.
+        const { king } = battle, ahead = angleTo(king, target), side = spot => (spot.x - king.x) * -Math.sin(ahead) + (spot.y - king.y) * Math.cos(ahead);
+        ride.side ??= Math.sign(side(unit)) || (unit.index % 2 ? 1 : -1);
+        ride.aroundUntil ??= battle.time + 3.5;
+        const wide = ride.side * Math.min(430, Math.max(...foes.filter(foe => between(foe, target) < 350).map(foe => side(foe) * ride.side)) + 75), deep = between(king, target);
+        const spot = { x: king.x + Math.cos(ahead) * deep - Math.sin(ahead) * wide, y: king.y + Math.sin(ahead) * deep + Math.cos(ahead) * wide };
+        const depth = (unit.x - king.x) * Math.cos(ahead) + (unit.y - king.y) * Math.sin(ahead);
+        if (depth > deep - 30 || battle.time > ride.aroundUntil || !battle.world.open(spot)) { ride.step = "in"; ride.blows = 0; }
+        else { goTo(unit, spot, unit.stats.speed * 1.2); return; }
+      } else {
         ride.side ??= Math.sign(unit.x - battle.king.x) || (unit.index % 2 ? 1 : -1);
         const wide = Math.max(...foes.map(foe => (foe.x - battle.king.x) * ride.side)) + 75;
         const spot = { x: Math.max(50, Math.min(battle.field.width - 50, battle.king.x + wide * ride.side)), y: target.y + (unit.y > target.y ? 30 : -30) };
@@ -282,34 +313,36 @@ const Battle = (() => {
         else { goTo(unit, spot, unit.stats.speed * 1.2); return; }
       }
     }
-    if (away <= unit.stats.reach && ride.blows >= gallop.blows && battle.time >= unit.attackAt) {
+    if (away <= reachOf(unit, target) && ride.blows >= gallop.blows && battle.time >= unit.attackAt) {
       // Out the way it came, where there is room.
       const angle = angleTo(target, unit) + (battle.random() - .5) * .9;
-      ride.spot = { x: Math.max(50, Math.min(battle.field.width - 50, unit.x + Math.cos(angle) * 165)), y: Math.max(90, Math.min(battle.field.height - 60, unit.y + Math.sin(angle) * 165)) };
+      ride.spot = within(battle, unit.x + Math.cos(angle) * 165, unit.y + Math.sin(angle) * 165);
+      if (battle.world && !battle.world.open(ride.spot)) ride.spot = within(battle, unit.x + Math.cos(angle) * 80, unit.y + Math.sin(angle) * 80);
       ride.step = "out"; ride.until = battle.time + 1; unit.target = null;
       return;
     }
-    if (away <= unit.stats.reach && battle.time >= unit.attackAt) ride.blows = (ride.blows || 0) + 1;
-    unit.galloping = away > unit.stats.reach && away < gallop.from || unit.galloping && away > unit.stats.reach;
+    if (away <= reachOf(unit, target) && battle.time >= unit.attackAt) ride.blows = (ride.blows || 0) + 1;
+    unit.galloping = away > reachOf(unit, target) && away < gallop.from || unit.galloping && away > reachOf(unit, target);
     closeIn(battle, unit, target, unit.galloping ? gallop.speed : unit.stats.speed);
   }
 
-  function commandCamp(battle, foes, squad, dt) {
-    if (!battle.engaged || !squad.length) {
+  // `band` holds how a camp fights together: its wall of shields, and since when it has been at it. In the village several may at once.
+  function commandCamp(battle, foes, squad, dt, band = battle) {
+    if (band === battle && (!battle.engaged || !squad.length)) {
       if (battle.open) for (const foe of foes) {
         foe.hp = Math.min(foe.maxHp, foe.hp + foe.maxHp * .25 * dt);
         if (between(foe, foe.post) > 8) goTo(foe, foe.post); else foe.look = Math.PI / 2;
       }
       return;
     }
-    const { wall, camp } = battle, front = nearest(squad, wall), since = battle.time - battle.startedAt;
+    const { wall, camp } = band, front = nearest(squad, wall), since = battle.time - band.startedAt;
     if (camp.advance) {
       if (between(wall, front) > 70) wall.angle += Math.max(-.5 * dt, Math.min(.5 * dt, turnTo(wall.angle, angleTo(wall, front))));
       if (between(wall, front) > 60) { wall.x += Math.cos(wall.angle) * camp.advance * dt; wall.y += Math.sin(wall.angle) * camp.advance * dt; }
     }
     // The wall holds until its fighters have met the squad for a while. Then each goes for whoever is near.
-    if (camp.advance && !battle.metAt && foes.some(foe => foe.type === "shield" && between(foe, nearest(squad, foe)) < 60)) battle.metAt = battle.time;
-    const holds = camp.advance && !(battle.time > battle.metAt + 6) && foes.some(foe => foe.type === "shield") && foes.some(foe => foe.type !== "shield");
+    if (camp.advance && !band.metAt && foes.some(foe => foe.type === "shield" && between(foe, nearest(squad, foe)) < 60)) band.metAt = battle.time;
+    const holds = camp.advance && !(battle.time > band.metAt + 6) && !(since > band.holdsFor) && foes.some(foe => foe.type === "shield") && foes.some(foe => foe.type !== "shield");
     for (const foe of foes) {
       const { stats } = foe;
       if (foe.act || foe.stunnedUntil > battle.time || foe.tiredUntil > battle.time) continue;
@@ -329,7 +362,8 @@ const Battle = (() => {
     const { charge } = foe.stats, { dash } = foe;
     if (dash) {
       const step = charge.speed * dt;
-      foe.x += dash.x * step; foe.y += dash.y * step; dash.left -= step;
+      if (!shift(battle, foe, dash.x * step, dash.y * step)) dash.left = 0; // a tree or a wall ends it
+      dash.left -= step;
       foe.step += dt * 24;
       foe.look = Math.atan2(dash.y, dash.x);
       const spear = squad.find(unit => unit.type === "spearman" && battle.time >= (unit.braceAt ?? 0) && between(unit, foe) < unit.stats.brace.reach);
@@ -380,11 +414,11 @@ const Battle = (() => {
     const { field } = battle;
     for (const unit of units) {
       let vx = 0, vy = 0;
-      const still = unit.act || unit.stunnedUntil > battle.time || unit.tiredUntil > battle.time;
+      const still = unit.act || unit.stunnedUntil > battle.time || unit.tiredUntil > battle.time || unit.heldUntil > battle.time;
       if (unit.shove && battle.time < unit.shove.until) { vx = unit.shove.x; vy = unit.shove.y; }
       else if (unit.goal && !still) {
-        const away = between(unit, unit.goal) || 1;
-        let ux = (unit.goal.x - unit.x) / away, uy = (unit.goal.y - unit.y) / away;
+        const goal = battle.world?.way(unit, unit.goal) ?? unit.goal, away = between(unit, goal) || 1;
+        let ux = (goal.x - unit.x) / away, uy = (goal.y - unit.y) / away;
         // Around whoever stands in the way, always by the same side for a moment, so nobody dithers.
         const inWay = cheapest(units, other => {
           if (other === unit || other === unit.target || !other.planted && other.side === unit.side) return Infinity;
@@ -408,7 +442,7 @@ const Battle = (() => {
       unit.vx = (unit.vx || 0) + (vx - (unit.vx || 0)) * grip;
       unit.vy = (unit.vy || 0) + (vy - (unit.vy || 0)) * grip;
       const pace = Math.hypot(unit.vx, unit.vy);
-      unit.x += unit.vx * dt; unit.y += unit.vy * dt;
+      if (pace) shift(battle, unit, unit.vx * dt, unit.vy * dt);
       if (unit.stats.gallop && unit.galloping) unit.run = (unit.run || 0) + pace * dt; else if (unit.stats.gallop && !unit.act) unit.run = unit.moving ? unit.run || 0 : 0;
       if (!unit.dash) unit.step = unit.moving ? unit.step + pace * dt * .11 : 0;
     }
@@ -420,12 +454,14 @@ const Battle = (() => {
       const away = Math.hypot(dx, dy) || .01;
       if (away >= room) continue;
       const wa = weight(a), wb = weight(b), push = Math.min(room - away, (wa > 6 && wb > 6 ? 70 : 170) * dt), shareA = wb / (wa + wb);
-      a.x -= dx / away * push * shareA; a.y -= dy / away * push * shareA;
-      b.x += dx / away * push * (1 - shareA); b.y += dy / away * push * (1 - shareA);
+      shift(battle, a, -dx / away * push * shareA, -dy / away * push * shareA);
+      shift(battle, b, dx / away * push * (1 - shareA), dy / away * push * (1 - shareA));
     }
     for (const unit of units) {
-      unit.x = Math.max(30, Math.min(field.width - 30, unit.x));
-      unit.y = Math.max(60, Math.min(field.height - 30, unit.y));
+      if (!battle.world) {
+        unit.x = Math.max(30, Math.min(field.width - 30, unit.x));
+        unit.y = Math.max(60, Math.min(field.height - 30, unit.y));
+      }
       const looks = Math.cos(unit.look);
       if (Math.abs(looks) > .3) unit.facing = Math.sign(looks);
       unit.goal = null; unit.planted = false;
@@ -464,6 +500,31 @@ const Battle = (() => {
     const left = side => battle.units.some(unit => unit.side === side);
     if (!left("camp")) battle.result = "won"; else if (!left("squad")) battle.result = "lost";
   }
+  // One step of the fights going on in the village. `squad` are the King's warriors in them and `near` everyone they may strike, some of whom
+  // move by rules of their own. `bands` are the camps and packs that fight by these rules, each with its `foes`, and `prey` everyone those may strike.
+  function clash(battle, { squad, near, bands, prey }, dt) {
+    battle.time += dt;
+    const alive = unit => unit.hp > 0, foes = bands.flatMap(band => band.foes), units = [...squad, ...foes];
+    for (const unit of [...near, ...units, ...prey]) unit.crowd = 0;
+    for (const { target } of units) if (target?.hp > 0) target.crowd = (target.crowd ?? 0) + 1;
+    for (const [side, rivals] of [[squad, near], [foes, prey]]) for (const unit of side) {
+      const { act } = unit;
+      if (!act || unit.hp <= 0) continue;
+      if (!act.landed && battle.time >= act.lands) land(battle, unit, rivals);
+      if (battle.time >= act.ends) unit.act = null;
+    }
+    const left = near.filter(alive), low = left.filter(foe => !foe.high), standing = squad.filter(alive), preyLeft = prey.filter(alive);
+    for (const unit of standing) {
+      const reachable = unit.stats.shoots ? left : low;
+      if (!unit.act && reachable.length) commandFighter(battle, unit, reachable, standing);
+    }
+    if (preyLeft.length) for (const band of bands) commandCamp(battle, band.foes.filter(alive), preyLeft, dt, band);
+    fly(battle, dt);
+    move(battle, units.filter(alive), dt);
+  }
+  const createWorld = (king, world) => ({ time: 0, king, world, random: Math.random, units: [], shots: [], events: [],
+    tally: Object.fromEntries([...JOBS, ...Object.keys(FOES), "king"].map(name => [name, { sent: 0, fell: 0, damage: 0, best: 0, felledBy: {} }])) });
+
   // A King who walks up to the camp and then stands still behind his squad: the least a player can do.
   function simulate(mix, camp, seed, limit = 150) {
     const battle = create(mix, camp, seed), dt = STEP;
@@ -475,6 +536,6 @@ const Battle = (() => {
     return { result: battle.result ?? "timeout", left: battle.units.filter(unit => unit.side === "squad").length, foes: battle.units.filter(unit => unit.side === "camp").length,
       seconds: battle.time - (battle.startedAt ?? 0), tally: battle.tally };
   }
-  return { STEP, SWING, TROOPS, FOES, CAMPS, JOBS, create, createLand, muster, dismiss, recruit, rearm, step, simulate };
+  return { STEP, SWING, TROOPS, FOES, CAMPS, JOBS, damageOf, create, createLand, createWorld, clash, muster, dismiss, recruit, rearm, step, simulate };
 })();
 if (typeof module !== "undefined") module.exports = Battle;
