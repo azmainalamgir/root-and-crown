@@ -2840,6 +2840,10 @@ try { playerZoom = clamp(Number(localStorage.getItem(ZOOM_KEY)) || 1, ...ZOOM_LI
 // a fight starts or the button is tapped again. `amount` goes from 0, the usual view, to 1. Afterward the squad still leaves the camp
 // `held` alone, until the King has come `SCOUT_ADVANCE` closer to it than he stood.
 const scout = { camp: null, near: null, held: null, from: 0, amount: 0, shown: null }; // `near` is the camp that the button would show
+// The view also draws back over a camp while the squad fights it. Then the King may walk, and he always stays in the picture.
+// `withKing` goes from 0, the camp alone, to 1. A pinch hands the view back to the player until that fight is over.
+const campFight = { camp: null, seenAt: -Infinity, withKing: 0, released: false };
+const CAMP_FIGHT_RANGE = 500, CAMP_FIGHT_KEPT = 60, CAMP_FIGHT_LINGERS = 1.5;
 const SCOUT_RANGE = 700, SCOUT_ADVANCE = 40, SCOUT_ZOOM = .3, SCOUT_MARGIN = 45;
 const scoutButton = document.querySelector("#scout-action");
 function campToScout() {
@@ -2851,7 +2855,7 @@ function startScouting() {
   const camp = campToScout();
   if (!camp) return;
   clearInput();
-  Object.assign(scout, { camp, held: camp, from: kingToCamp(camp), shown: camp });
+  Object.assign(scout, { camp, held: camp, from: kingToCamp(camp) });
   combat.skirmish = null;
   if (combat.order === "fight") setSquadOrder("follow");
   // The King turns to the camp, so that the squad lines up behind him, out of its sight.
@@ -2868,9 +2872,18 @@ function updateScouting(dt) {
     const away = kingToCamp(scout.held);
     if (!scout.camp && (attacked || scout.held.cleared || combat.order === "fight" || away < scout.from - SCOUT_ADVANCE || away > SCOUT_RANGE)) scout.held = null;
   }
-  const wanted = scout.camp ? 1 : 0;
+  updateCampFight();
+  const watched = scout.camp ?? (campFight.released ? null : campFight.camp);
+  if (watched && !scout.amount) { scout.shown = watched; campFight.withKing = scout.camp ? 0 : 1; }
+  // From one camp to another, the view first goes back to the King.
+  const wanted = watched && watched === scout.shown ? 1 : 0, kingShown = scout.camp ? 0 : 1;
+  if (scout.amount && campFight.withKing !== kingShown) {
+    campFight.withKing += (kingShown - campFight.withKing) * (1 - Math.exp(-dt * 4));
+    if (Math.abs(kingShown - campFight.withKing) < .002) campFight.withKing = kingShown;
+    needsDraw = true;
+  }
   if (scout.amount !== wanted) {
-    scout.amount += (wanted - scout.amount) * (1 - Math.exp(-dt * 5));
+    scout.amount += (wanted - scout.amount) * (1 - Math.exp(-dt * (scout.camp ? 5 : 3)));
     if (Math.abs(wanted - scout.amount) < .002) scout.amount = wanted;
     needsDraw = true;
   }
@@ -2881,19 +2894,49 @@ function updateScouting(dt) {
     scoutButton.querySelector("span").textContent = scout.camp ? "Done" : "Scout";
   }
 }
+// When the King is suddenly somewhere else, the view doesn't travel across the map after him.
+function dropCampView() { campFight.camp = scout.camp = null; scout.amount = 0; campFight.released = false; }
+// The camp that the squad is fighting, from the moment it charges until shortly after the last blow.
+function updateCampFight() {
+  const fits = camp => camp && !camp.cleared && kingToCamp(camp) < CAMP_FIGHT_RANGE + (camp === campFight.camp ? CAMP_FIGHT_KEPT : 0);
+  const leaves = scout.camp || march || fallingBack || combat.order === "retreat" || flight.airborne || boat.aboard || placement;
+  const foe = leaves ? null : [combat.skirmish, ...combat.enemies].find(enemy => enemy && enemy.hp > 0 && !enemy.site.raid &&
+    (enemy === combat.skirmish || enemy.target) && fits(enemy.site.settlement));
+  if (foe) {
+    if (campFight.camp !== foe.site.settlement) campFight.released = false;
+    campFight.camp = foe.site.settlement;
+    campFight.seenAt = villageTime;
+  } else if (campFight.camp && (leaves || kingToCamp(campFight.camp) > CAMP_FIGHT_RANGE + CAMP_FIGHT_KEPT || villageTime - campFight.seenAt > CAMP_FIGHT_LINGERS)) {
+    campFight.camp = null;
+    campFight.released = false;
+  }
+}
 scoutButton.addEventListener("click", () => scout.camp ? stopScouting() : startScouting());
-// Fits the whole camp between the counts at the top and the buttons at the bottom.
+// Fits the whole camp, and in a fight the King too, between the counts at the top and the buttons at the bottom.
 function lookOverCamp() {
-  const { x, y } = scout.shown, { half, top, bottom } = campEdges(scout.shown), share = scout.amount, upright = camera.fullHeight > camera.fullWidth;
-  const above = upright ? .22 : .12, below = upright ? .2 : .16, wide = (half + SCOUT_MARGIN) * 2, high = bottom - top + SCOUT_MARGIN * 2 + 60; // roofs reach above their place
-  const zoom = clamp(Math.min(camera.fullWidth / wide, camera.fullHeight * (1 - above - below) / high), SCOUT_ZOOM, camera.zoom);
+  const { x, y } = scout.shown, edges = campEdges(scout.shown), share = scout.amount, upright = camera.fullHeight > camera.fullWidth;
+  const above = upright ? .22 : .12, below = upright ? .2 + .08 * campFight.withKing : .16; // in a fight, Dodge is above the orders
+  const view = { left: x - edges.half - SCOUT_MARGIN, right: x + edges.half + SCOUT_MARGIN,
+    top: y + edges.top - SCOUT_MARGIN - 60, bottom: y + edges.bottom + SCOUT_MARGIN }; // roofs reach above their place
+  const reach = (side, beyond) => { view[side] += beyond * campFight.withKing; };
+  reach("left", Math.min(0, king.x - 60 - view.left));
+  reach("right", Math.max(0, king.x + 60 - view.right));
+  reach("top", Math.min(0, king.y - 90 - view.top));
+  reach("bottom", Math.max(0, king.y + 40 - view.bottom));
+  const zoom = clamp(Math.min(camera.fullWidth / (view.right - view.left), camera.fullHeight * (1 - above - below) / (view.bottom - view.top)), SCOUT_ZOOM, camera.zoom);
   const middle = { x: camera.x + camera.width / 2, y: camera.y + camera.height / 2 };
   camera.zoom += (zoom - camera.zoom) * share;
   camera.width = camera.fullWidth / camera.zoom;
   camera.height = camera.fullHeight / camera.zoom;
-  const overX = x, overY = y + (top + bottom) / 2 - 30 - camera.height * (above - below) / 2;
-  camera.x = clamp(middle.x + (overX - middle.x) * share - camera.width / 2, WORLD.left, Math.max(WORLD.left, WORLD.right - camera.width));
-  camera.y = clamp(middle.y + (overY - middle.y) * share - camera.height / 2, WORLD.top - camera.height * above * share, WORLD.bottom + camera.covered * camera.height - camera.height);
+  const overX = (view.left + view.right) / 2, overY = (view.top + view.bottom) / 2 - camera.height * (above - below) / 2;
+  // On the way to and from the camp the King could be left behind, so the view gives way to him.
+  const give = (start, spot, from, to) => start + (clamp(start, spot - to, spot - from) - start) * campFight.withKing;
+  middle.x += (overX - middle.x) * share;
+  middle.y += (overY - middle.y) * share;
+  const left = give(middle.x - camera.width / 2, king.x, 50, camera.width - 50);
+  const top = give(middle.y - camera.height / 2, king.y, camera.height * above * .8, camera.height * (1 - below));
+  camera.x = clamp(left, WORLD.left, Math.max(WORLD.left, WORLD.right - camera.width));
+  camera.y = clamp(top, WORLD.top - camera.height * above * share, WORLD.bottom + camera.covered * camera.height - camera.height);
 }
 function updateCamera() {
   const fits = raidView.camp ? clamp(camera.fullWidth / (raidView.camp.wall.half * 2 + 40), ...RAID_VIEW_ZOOM) : 1;
@@ -7593,6 +7636,7 @@ function updateLosses() {
   wakeFallen(base);
   setSquadOrder("follow");
   combat.skirmish = null; combat.lastBlowAt = -Infinity;
+  dropCampView();
   updateCamera();
   const foes = foesOf(losses.foe);
   healing.title = `${camp?.name ? `The ${camp.name} held` : "Your squad was beaten"}: `;
@@ -8213,7 +8257,7 @@ function takeBlow(enemy, target, fighters, damage) {
   if (target.militia) { target.hp = 0; target.combatPath = null; return; }
   if (target === king) {
     const { fire } = NEW_FIGHTS ? nearestOf(finishedBases(), king) : bases[0];
-    king.x = NEW_FIGHTS ? fire.x : 1210; king.y = NEW_FIGHTS ? fire.y + 26 : 750; king.hp = king.maxHp; boat.walk = fallingBack = march = null;
+    king.x = NEW_FIGHTS ? fire.x : 1210; king.y = NEW_FIGHTS ? fire.y + 26 : 750; king.hp = king.maxHp; boat.walk = fallingBack = march = null; dropCampView();
     if (combat.order !== "defend") {
       for (const fox of fighters) if (!fox.guard) { fox.x = king.x - 20; fox.y = king.y; fox.combatPath = null; }
       setSquadOrder("retreat");
@@ -9708,7 +9752,8 @@ function drawGround() {
     }
   }
   ctx.globalAlpha = 1;
-  const spare = 12 + (scout.near ? campPieces(scout.near).length : 0);
+  const aheadOf = scout.near ?? (scout.amount ? scout.shown : null);
+  const spare = 12 + (aheadOf ? campPieces(aheadOf).length : 0);
   const keep = (right - left + 1) * (bottom - top + 1) + spare;
   for (const pieces of [groundPieces, landTurn?.pieces]) while (pieces?.size > keep) pieces.delete(pieces.keys().next().value);
 }
@@ -12408,7 +12453,7 @@ const fingersApart = ([a, b]) => Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
 // A second finger taps trees while the first one walks. So it is a pinch only once that second finger slides, or when both
 // came down together and either one slides.
 function startsPinch() {
-  if (pinch || fingers.size !== 2 || scout.amount) return false;
+  if (pinch || fingers.size !== 2 || scout.camp || scout.amount && !campFight.camp) return false;
   const [first, second] = fingers.values(), slid = finger => Math.hypot(finger.x - finger.fromX, finger.y - finger.fromY) > PINCH_SLOP;
   return slid(second) || (slid(first) && second.at - first.at < PINCH_TOGETHER * 1000);
 }
@@ -12417,6 +12462,7 @@ function startPinch() {
   touchOrigin = placementTouch = null;
   resourceTouches.clear();
   if (raidView.amount) raidView.released = true;
+  if (campFight.camp) campFight.released = true;
   playerZoom = clamp(camera.zoom, ...ZOOM_LIMITS);
   pinch = { apart: fingersApart([...fingers.values()]), zoom: playerZoom };
 }
@@ -13338,6 +13384,7 @@ function travelTo(base) {
   }
   setSquadOrder("follow");
   stepAside();
+  dropCampView();
   updateCamera();
   // The new place fades in, so that the view doesn't jump.
   travelVeil.classList.remove("lifting"); void travelVeil.offsetWidth; travelVeil.classList.add("lifting");
