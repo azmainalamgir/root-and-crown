@@ -33,8 +33,10 @@ const freshStart = ["new", "new plus", "unreadable"].includes(reloadReason);
 // all sides, and those camps attack the village until they are cleared. See "New game plus" further down. A test map
 // plays it with &plus=1 in the address.
 const PLUS = freshStart ? reloadReason === "new plus" : savedVillage ? savedVillage.layout === "middle" : Boolean(TEST_MAP && ADDRESS.get("plus"));
+// Villages of New game plus saved before it had the new fights keep the game they know: sieges, towers, perks and the older camps.
+const OLD_PLUS = PLUS && !freshStart && Boolean(savedVillage) && !savedVillage.newFights;
 const GAME_NUMBER = TEST_MAP || (!freshStart && savedVillage?.map) || 1 + Math.floor(Math.random() * 999999);
-const WAR_LAND = !PLUS && (freshStart || savedVillage?.map !== GAME_NUMBER || WAR_CAMPS.some(name => savedVillage.stops?.[name]));
+const WAR_LAND = !OLD_PLUS && (freshStart || savedVillage?.map !== GAME_NUMBER || WAR_CAMPS.some(name => savedVillage.stops?.[name]));
 // HOME sits near one corner of the map, a different one from game to game, and the journey leads to the opposite corner.
 // `AWAY` is the way there: 1 for east or south, -1 for west or north. Villages saved before the corner start have no
 // `layout` and keep the larger map they grew on, with HOME in the middle.
@@ -42,7 +44,7 @@ const OLD_LAYOUT = !TEST_MAP && !freshStart && Boolean(savedVillage) && !["corne
 const AWAY = { x: chance(0, 0, 80) < .5 ? 1 : -1, y: chance(1, 0, 80) < .5 ? 1 : -1 };
 // New normal villages stand in an open clearing with the river, the wildlife and the first camps farther off, on a map about a tenth
 // larger. Villages saved with the "corner" layout keep the land they grew on. See "The clearing" below.
-const ROOMY = !PLUS && !OLD_LAYOUT && (freshStart || !savedVillage || savedVillage.layout === "clearing");
+const ROOMY = !OLD_PLUS && !OLD_LAYOUT && (freshStart || !savedVillage || PLUS || savedVillage.layout === "clearing");
 // There the stronghold is a whole badger town (`TOWN_WALL`). A village saved before that keeps the small one.
 const BADGER_TOWN = ROOMY && (freshStart || !savedVillage || Boolean(savedVillage.badgerTown));
 // Its courtyard has room for two armies. A village saved before that keeps the narrow one, with its fighters where they stood.
@@ -61,8 +63,8 @@ const WORLD = OLD_LAYOUT ? { left: -5090, top: -3690, width: 12600, height: 8600
 if (PLUS) {
   // The town hall stands in the middle. The squares that routes are searched on start here, and their rows have to line up
   // with the home bridge as they do in other games, or large animals find no way over it.
-  WORLD.left = -3830;
-  WORLD.top = -2830;
+  WORLD.left = OLD_PLUS ? -3830 : -4330;
+  WORLD.top = OLD_PLUS ? -2830 : -3190;
 } else if (!OLD_LAYOUT) {
   WORLD.left = AWAY.x > 0 ? HOME.left - HOME_MARGIN.x : HOME.right + HOME_MARGIN.x - WORLD.width;
   WORLD.top = AWAY.y > 0 ? HOME.top - HOME_MARGIN.y : HOME.bottom + HOME_MARGIN.y - WORLD.height;
@@ -391,7 +393,7 @@ function campChoiceGoal(done) {
   if (beaten > (beatenBefore ?? beaten)) goalRest = { title: "", startedAt: villageTime, camp: true };
   beatenBefore = beaten;
   const choice = chosenCamp && CAMP_CHOICES.find(({ camp }) => camp === chosenCamp);
-  if (!choice) return { title: PLUS ? "Choose your next camp" : "Roam, or pick a camp", hint: PLUS ? "" : NEW_FIGHTS && nextStage() ? growthNeeds() : "Explore and collect. Fight camps whenever you are ready.", choices: campChoices(), done };
+  if (!choice) return { title: OLD_PLUS ? "Choose your next camp" : "Roam, or pick a camp", hint: OLD_PLUS ? "" : NEW_FIGHTS && nextStage() ? growthNeeds() : "Explore and collect. Fight camps whenever you are ready.", choices: campChoices(), done };
   const gate = chosenCamp.everHalved || chosenCamp.tried ? `No towers guard its ${SIDE_NAMES[OPEN_GATE]} gate.` : "Look for the gate without towers.";
   return { ...campGoal(chosenCamp, `the ${choice.name}`, chosenCamp === mainCamps[4] ? gate : choice.hint), changes: true, done };
 }
@@ -449,7 +451,7 @@ const spearGoal = () => ({ basic: true, title: learned.spearman ? "Train a spear
 const quarryGoal = () => ({ title: "Build a quarry", blocker: () => buildingBlocker("Quarry", "quarry"), hint: stoneGone ? "The stone near home is gone. A quarry never runs out." : "Its stone never runs out. Better gear and town halls need plenty." });
 // Once the rocks near home are gone, the quarry comes before any other goal, unless it comes too early to afford one.
 let stoneGone = false;
-const quarryFirst = done => stoneGone && !isCamp() && !PLUS && (done.barracks || !tutorial) && !done.quarry && !done.skippedQuarry;
+const quarryFirst = done => stoneGone && !isCamp() && !OLD_PLUS && (done.barracks || !tutorial) && !done.quarry && !done.skippedQuarry;
 const dockGoal = () => ({ title: "Build a Dock", waypoint: () => ({ x: riverX(DOCK_GOAL_Y), y: DOCK_GOAL_Y }), blocker: () => buildingBlocker("Dock", "dock"),
   hint: "Sail the rivers to reach far camps fast. Build it on the riverbank." });
 // Before the badgers there is time to roam. Nobody has to.
@@ -537,7 +539,7 @@ function refreshOpeningGuide() {
       hint: NEW_FIGHTS ? "Bring 4 healthy warriors. Win it, and you can grow into a Village." : "Bring 4 healthy warriors. Win iron." },
     ...(NEW_FIGHTS ? [firstOfKind("archer", "skippedArcher"), firstOfKind("cavalry", "skippedCavalry")] : []),
     // From here on the player looks for the camps: a goal knows only roughly where its camp lies until the King has seen it.
-    ...(PLUS ? campsInOrder() : [
+    ...(OLD_PLUS ? campsInOrder() : [
       { ...quarryGoal(), changes: true, skips: "skippedQuarry", done: NEW_FIGHTS || done.quarry || done.skippedQuarry || !stoneGone && (Boolean(chosenCamp) || beatenChoices() > 1) },
       // Camps are open at any time, so whoever goes on without growing is left to it.
       ...(ROOMY && !NEW_FIGHTS ? [{ ...growGoal(1), done: town.stage > 1 || Boolean(chosenCamp) || beatenChoices() > 0, hint: "Opens bronze gear for the next camps. Warriors count as villagers too." }] : []),
@@ -966,7 +968,7 @@ const ENEMY_KINDS = {
   badger: { health: 200, attack: 24, defense: 0, radius: 12, facing: 1, windup: .3, interval: .9, roamSpeed: 44, chaseSpeed: 88, respawn: Infinity, restPerSecond: 8 },
 };
 // New game plus: more health for all three, and extra attack that grows toward the stronghold.
-if (PLUS) for (const [kind, attack] of [["rat", 2], ["raccoon", 4], ["badger", 6]]) {
+if (OLD_PLUS) for (const [kind, attack] of [["rat", 2], ["raccoon", 4], ["badger", 6]]) {
   ENEMY_KINDS[kind].health = Math.round(ENEMY_KINDS[kind].health * 1.2);
   ENEMY_KINDS[kind].attack += attack;
 }
@@ -1146,8 +1148,8 @@ const plans = {
   } : { spearman: { camp: () => mainCamps[1], title: "Spearmen unlocked!", text: "Strong against boars, bears and chieftains.",
     draw: canvas => drawPortrait(canvas, "fox", "spearman"), open: () => { openBarracks(); refreshGoalPath(); }, from: "The larger rat camp has the plan." } }),
   // Whichever raccoon village falls first has it. In New game plus it is always the larger one.
-  steel: { camp: () => PLUS ? mainCamps[3] : mainCamps.filter(camp => camp.kind === "raccoon" && camp.cleared).sort((a, b) => a.foughtAt - b.foughtAt)[0] ?? mainCamps[3], title: "Steel gear unlocked!", text: "The best weapons and armor.",
-    draw: canvas => drawTool(canvas, "swordsman", "weapon", STEEL), open: () => openBarracks("upgrades"), from: PLUS ? "The larger raccoon village has the plan" : "The raccoon villages have the plan" },
+  steel: { camp: () => OLD_PLUS ? mainCamps[3] : mainCamps.filter(camp => camp.kind === "raccoon" && camp.cleared).sort((a, b) => a.foughtAt - b.foughtAt)[0] ?? mainCamps[3], title: "Steel gear unlocked!", text: "The best weapons and armor.",
+    draw: canvas => drawTool(canvas, "swordsman", "weapon", STEEL), open: () => openBarracks("upgrades"), from: OLD_PLUS ? "The larger raccoon village has the plan" : "The raccoon villages have the plan" },
 };
 const hasPlan = name => name === "spearman" && NEW_FIGHTS || plans[name].camp().cleared ||
   name === "steel" && WARRIOR_JOBS.some(job => Object.values(upgrades[job]).some(({ tool }) => tool === STEEL));
@@ -1194,7 +1196,7 @@ const defenseOf = (job, extra = 0) => FIGHTERS[job].defense + upgradePoints(job,
 // around lost villagers is worth one more, and so is each warband. War camps make room for a third rank. New game plus has fewer camps.
 const CAMP_RENOWN = 2, BAND_RENOWN = 1; // for a camp, and for the rats or raccoons around lost villagers
 // A New game plus village from before it had the small camps has less to earn.
-const FEWER_CAMPS = PLUS && !freshStart && savedVillage && !savedVillage.stops?.["raccoon camp"];
+const FEWER_CAMPS = OLD_PLUS && !freshStart && savedVillage && !savedVillage.stops?.["raccoon camp"];
 // In the new fights land takes the place of Renown: the camps held count, and nothing else does.
 const RENOWN_RANKS = (NEW_FIGHTS ? [2, 4, 6] : FEWER_CAMPS ? [3, 6, 9, 10] : WAR_LAND ? [4, 9, 15, 20] : [4, 9, 13, 14]).map((at, index) => ({ at, stat: index % 2 ? "defense" : "attack" }));
 const renown = { points: 0, announced: 0, explained: false, pointUntil: 0 };
@@ -1353,6 +1355,7 @@ const COUNTRIES = PLUS ? {
   rat: { ground: [122, 158, 96], shade: "#58763f", leaves: [["#9c3a35", "#b64c42", "#cf6d5c"], ["#7d3038", "#98404a", "#b35d64"], ["#5a8a4c", "#6f9f5a", "#8fb873"]] },
   raccoon: { ground: [196, 188, 116], shade: "#918a4c", leaves: [["#d9a02c", "#ebbb48", "#f8d982"], ["#c98a2a", "#dfa540", "#f0c46c"], ["#a3933c", "#b9aa50", "#d2c676"]] },
   badger: { ground: [158, 176, 170], shade: "#75897f", leaves: [["#6d5a78", "#836f8e", "#a08cab"], ["#4f6a72", "#63808a", "#839fa8"], ["#7d6468", "#957a7e", "#b2989b"]] },
+  ...(NEW_FIGHTS && { own: { ground: [150, 200, 98], shade: "#6b8745", leaves: [undefined] } }),
 } : {
   rat: { ground: NEW_FIGHTS ? [112, 152, 84] : [126, 172, 92], shade: "#5a8544", leaves: [["#3f8a5c", "#55a26c", "#74b983"]] },
   raccoon: { ground: NEW_FIGHTS ? [182, 176, 96] : [190, 190, 104], shade: "#8f9148", leaves: [["#8f9a3c", "#a8b24c", "#c6cb6c"]] },
@@ -1449,7 +1452,7 @@ function makeStream(side, from, to, channel) {
 // Two cross the land between HOME and the far corner. The third runs to the near side. In New game plus one runs east in the
 // north, one east in the south, and one west in either.
 const streams = NEW_FIGHTS ? [] : OLD_LAYOUT ? [makeStream(1, -900, -2100, 41), makeStream(1, 2050, 2500, 42), makeStream(-1, 1900, 500, 43)]
-  : PLUS ? [makeStream(1, -1390, -1050, 41), makeStream(1, 2590, 2300, 42), makeStream(-1, ...(AWAY.y > 0 ? [2590, 2250] : [-1390, -1000]), 43)]
+  : OLD_PLUS ? [makeStream(1, -1390, -1050, 41), makeStream(1, 2590, 2300, 42), makeStream(-1, ...(AWAY.y > 0 ? [2590, 2250] : [-1390, -1000]), 43)]
   : [makeStream(AWAY.x, farY(.115), farY(.3), 41), makeStream(AWAY.x, farY(.58), farY(.68), 42), makeStream(-AWAY.x, farY(.27), farY(.3), 43)];
 const inStream = (x, y, margin = 0) => streams.some(stream => y > stream.top && y < stream.bottom && stream.has(x) &&
   Math.abs(y - stream.y(x)) < stream.reach(x, margin));
@@ -1509,7 +1512,7 @@ const buildings = [
   { name: "Cottage", kind: "cottage", cost: COTTAGE_COST, footprint: cottageFootprint },
   { name: "Barracks", kind: "barracks", cost: { wood: 250, stone: 50 }, footprint: [[-77, -38], [85, -38], [85, 23], [-77, 23]] },
   { name: "Dock", kind: "dock", cost: { wood: 120, stone: 30 }, footprint: dockFootprint },
-  ...(PLUS ? [{ name: "Tower", kind: "tower", cost: { wood: 120, stone: 40 }, footprint: [[-27, -20], [27, -20], [27, 8], [-27, 8]] }] : []),
+  ...(OLD_PLUS ? [{ name: "Tower", kind: "tower", cost: { wood: 120, stone: 40 }, footprint: [[-27, -20], [27, -20], [27, 8], [-27, 8]] }] : []),
 ].filter(({ kind }) => !NEW_FIGHTS || !["quarry", "dock"].includes(kind))
   .map(building => ({ ...building, size: BUILDING_SCALE, cost: withoutStone(building.cost) }));
 const ARMY_MOST = [40, 40, 50]; // the most warriors with the new fights, for a camp, a village and a town
@@ -1768,7 +1771,7 @@ const moreGuards = (role, down) => Array.from({ length: 7 }, (_, i) => {
 });
 const ARMORY_WALL = { kind: "rampart", half: 300, top: -204, bottom: 188, back: 0 }, RANGE_TENTS = [[-150, -40], [-92, -104], [0, -132], [92, -104], [150, -40]];
 // New game plus has about a tenth more defenders in every camp but the stronghold, and a camp on each side of home.
-const plusOnly = count => PLUS ? count : 0;
+const plusOnly = count => OLD_PLUS ? count : 0;
 // In the new fights every camp has a mix of its own, which some squads suit and others don't: [fighters with blades, their second kind, their
 // third], counted without the chieftain and the towers. Most wait in the tents. Numbers come from scripted fights.
 const CAMP_MIXES = {
@@ -1777,6 +1780,22 @@ const CAMP_MIXES = {
   "badger lookout": { shieldbearer: 7, undefined: 4, archer: 5 },
   [WAR_CAMPS[0]]: { shieldbearer: 14, undefined: 10, archer: 4 }, [WAR_CAMPS[1]]: { shieldbearer: 7, undefined: 6, archer: 16 },
 };
+// New game plus: every game gives each camp one of these mixes instead, so that the squad that won last time may be the wrong one, and
+// its fighters are this much stronger, so that an even squad no longer does. Guesses, to tune in play.
+const PLUS_MIGHT = 1.25;
+const PLUS_MIXES = {
+  "rat camp": [{ undefined: 11, slinger: 1 }, { undefined: 7, slinger: 5 }],
+  "larger rat camp": [{ undefined: 27, slinger: 2 }, { undefined: 16, slinger: 13 }],
+  "raccoon camp": [{ undefined: 10, slinger: 1 }, { undefined: 5, slinger: 6 }],
+  "smaller raccoon village": [{ undefined: 13, slinger: 2 }, { undefined: 7, slinger: 8 }],
+  "larger raccoon village": [{ undefined: 18, slinger: 3 }, { undefined: 9, slinger: 12 }],
+  "badger lookout": [{ shieldbearer: 11, undefined: 2, archer: 3 }, { shieldbearer: 3, undefined: 10, archer: 3 }, { shieldbearer: 4, undefined: 2, archer: 10 }],
+  [WAR_CAMPS[0]]: [{ shieldbearer: 19, undefined: 5, archer: 4 }, { shieldbearer: 7, undefined: 17, archer: 4 }],
+  [WAR_CAMPS[1]]: [{ shieldbearer: 11, undefined: 2, archer: 16 }, { shieldbearer: 2, undefined: 11, archer: 16 }],
+};
+// Who fills the stronghold, in turn: mostly shields, axes or bows.
+const PLUS_TOWN_ROLES = [["shieldbearer", undefined, "shieldbearer", "archer", "shieldbearer"], [undefined, "shieldbearer", undefined, "archer", undefined], ["archer", undefined, "archer", "shieldbearer", "archer"]];
+const mixThisGame = (mixes, number) => mixes[Math.floor(chance(number, 0, 160) * mixes.length)];
 const OUTSIDE_SHARE = .3;
 // Every camp but the stronghold becomes a place of the player's once it is won: a building of its own, villagers who were held there and
 // troops who join, never of the kind that the camp unlocks: the player trains the first of those. [kind of troop, how many]. Numbers are guesses, to tune in play.
@@ -1788,11 +1807,12 @@ const settled = camp => camp.kind === "badger" && camp.wall && !camp.gear ? camp
   : { base: "outpost", ...camp, restful: true, ...CAMP_SETTLERS[camp.name === "rat camp" && camp.level ? "larger rat camp" : camp.name] };
 function remanned(camp) {
   const { kind, level, loot, captives, name } = camp;
-  const mix = CAMP_MIXES[name === "rat camp" && level ? "larger rat camp" : name === "raccoon village" ? (captives > 3 ? "larger " : "smaller ") + name : name];
+  const place = name === "rat camp" && level ? "larger rat camp" : name === "raccoon village" ? (captives > 3 ? "larger " : "smaller ") + name : name;
+  const mix = PLUS && PLUS_MIXES[place] ? mixThisGame(PLUS_MIXES[place], Object.keys(PLUS_MIXES).indexOf(place)) : CAMP_MIXES[place];
   // The stronghold keeps its towers, its keep and who waits where, with fewer in the houses and tents, as each badger is worth more now.
   if (!mix) {
     let tents = 0, turn = 0;
-    const roles = ["shieldbearer", undefined, "archer", "shieldbearer", undefined];
+    const roles = PLUS ? mixThisGame(PLUS_TOWN_ROLES, 20) : ["shieldbearer", undefined, "archer", "shieldbearer", undefined];
     return { ...camp, snared: false, defenders: camp.defenders.filter(([, , , inside]) => inside !== "tent" || tents++ % 3 !== 2).map(([x, y, role, inside, perch]) =>
       [x, y, role === "chieftain" || perch ? role : roles[turn++ % roles.length], inside, perch]) };
   }
@@ -1809,14 +1829,14 @@ function remanned(camp) {
 // villages and the steel of the stronghold.
 const WAR_LEVEL = NEW_FIGHTS ? 5 : 4;
 const settlements = [
-  { name: "rat camp", kind: "rat", x: 1120, y: 1345, radius: 150, earlySign: true, defenders: [[-62, 12], [58, 22], [0, 62, "slinger"], ...(PLUS ? [[4, -28]] : [])],
+  { name: "rat camp", kind: "rat", x: 1120, y: 1345, radius: 150, earlySign: true, defenders: [[-62, 12], [58, 22], [0, 62, "slinger"], ...(OLD_PLUS ? [[4, -28]] : [])],
     tents: RAT_TENTS, loot: { food: 60, wood: 60, stone: 30, iron: 25 } },
   { name: "rat camp", kind: "rat", spot: [.28, .3], level: 2, radius: 160, base: "outpost", earlySign: true, defenders: [...patrol(3, { radius: 160 }), ...inTents(RAT_TENTS, 8 + plusOnly(2), 3, "slinger")],
     tents: RAT_TENTS, loot: { food: 80, wood: 120, stone: 60, iron: 25 }, captives: 2 },
   raccoonVillage([.58, .13], 4, 1, 6 + plusOnly(2), 1, 50, 3),
   raccoonVillage([.42, .84], 6, 2, 15 + plusOnly(3), 5, 100, 4),
   { name: "badger stronghold", kind: "badger", spot: [.87, .81], level: 4, radius: BADGER_TOWN ? 880 : 530,
-    defenders: [[...CHIEFTAIN_POST, "chieftain"], ...patrol(6, { wall: STRONGHOLD_WALL }, "shieldbearer", 3), ...inTents(BADGER_TENTS, WIDE_COURTYARD ? 10 : 14, PLUS ? 4 : 3),
+    defenders: [[...CHIEFTAIN_POST, "chieftain"], ...patrol(6, { wall: STRONGHOLD_WALL }, "shieldbearer", 3), ...inTents(BADGER_TENTS, WIDE_COURTYARD ? 10 : 14, OLD_PLUS ? 4 : 3),
       ...(BADGER_TOWN ? [...keepGuards(KEEP_GUARDS, 4 - KEEP_BACK, "keep"), ...keepGuards(CHIEFTAIN_GUARDS, -22 - KEEP_BACK, "reserve")]
         : [-60, -36, 36, 60].map(x => [x, -22, Math.abs(x) === 36 ? "shieldbearer" : undefined, "reserve"])),
       ...towerSpots(STRONGHOLD_WALL).map(([x, y]) => [x, y + 9, "archer", undefined, true]),
@@ -1825,10 +1845,10 @@ const settlements = [
     wall: STRONGHOLD_WALL, ...(BADGER_TOWN && { innerWall: { ...BADGER_WALL, towers: false }, buildings: TOWN_BUILDINGS, roads: TOWN_ROADS }), tents: BADGER_TENTS, chieftainLevel: 5, loot: { food: 120, wood: 350, stone: 180, iron: 60 } },
   // Two small camps lie on the way to the harder ones: raccoons before the smaller village, and badgers before the stronghold. `stop`
   // says which camp they come before, and how near and far from it they may lie. New game plus has less iron elsewhere, so they hold 40 there.
-  { name: "raccoon camp", kind: "raccoon", prize: PLUS ? undefined : "map", stop: { before: 2, near: 1250, far: 2300 }, level: 3, radius: 150, defenders: [...patrol(3, { radius: 150 }, "trapper", 1), ...inTents(RAT_TENTS, 4, 1)],
-    tents: RAT_TENTS, loot: { food: 60, wood: 80, stone: 40, iron: PLUS ? 20 : 10 } },
+  { name: "raccoon camp", kind: "raccoon", prize: OLD_PLUS ? undefined : "map", stop: { before: 2, near: 1250, far: 2300 }, level: 3, radius: 150, defenders: [...patrol(3, { radius: 150 }, "trapper", 1), ...inTents(RAT_TENTS, 4, 1)],
+    tents: RAT_TENTS, loot: { food: 60, wood: 80, stone: 40, iron: OLD_PLUS ? 20 : 10 } },
   { name: "badger lookout", kind: "badger", stop: { before: 4, near: 1500, far: 2900 }, level: 4, radius: 170, restful: true, defenders: [...patrol(4, { radius: 170 }, "shieldbearer", 2), ...inTents(RAT_TENTS, 6, 3)],
-    tents: RAT_TENTS, loot: { food: 80, wood: 300, stone: 60, iron: PLUS ? 20 : 30 } },
+    tents: RAT_TENTS, loot: { food: 80, wood: 300, stone: 60, iron: OLD_PLUS ? 20 : 30 } },
   // The war camps: one behind a wall around its forge, with many shields, and an open one full of archers. Numbers are guesses, to tune in play.
   ...(WAR_LAND ? [
     { name: WAR_CAMPS[0], kind: "badger", stop: { war: true }, level: WAR_LEVEL, radius: 420, restful: true,
@@ -1981,7 +2001,7 @@ const campEdges = ({ wall, radius }) => wall ?? (radius > 200 ? { half: 180, top
 // Going to one camp must not lead past another that the player may not have beaten yet, or the squad starts a fight on the way. So in
 // new villages the direct ways from home keep `room` clear of the camps of the same step of the game or a later one. The first camp is
 // left out, as everyone beats it first.
-const OFF_ROUTES = !PLUS && !OLD_LAYOUT, ROUTE_ROOM = [420, 300];
+const OFF_ROUTES = !OLD_PLUS && !OLD_LAYOUT, ROUTE_ROOM = [420, 300];
 const stepOf = camp => camp === mainCamps[4] ? 3 : camp === mainCamps[3] || camp.stop?.war || camp.stop?.before === 4 ? 2 : 1;
 const homeRoutes = new Map();
 function keepsRoutesClear(camp, x, y, room) {
@@ -2034,13 +2054,13 @@ const FIRST_CAMP_AWAY = ROOMY ? [1400, 1650] : [1150, 1450], BEAR_CLEAR = 700;
 // The side of home that faces the map's corner stays calm: dangers lie on the way the journey goes, or beside it.
 const awayFromCorner = (x, y) => ((x - townHall.x) * AWAY.x + (y - townHall.y) * AWAY.y) / Math.SQRT2 > -.2 * beyondHall(x, y);
 function placeFirstCamp() {
-  if (PLUS || OLD_LAYOUT || loadedVillage) return;
+  if (OLD_PLUS || OLD_LAYOUT || loadedVillage) return;
   const camp = mainCamps[0], { x: oldX, y: oldY } = camp, room = camp.radius + CAMP_EDGE;
   camp.x = undefined;
   for (let attempt = 0; attempt < 3000 && camp.x === undefined; attempt++) {
     const angle = chance(attempt, 0, 140) * Math.PI * 2, away = FIRST_CAMP_AWAY[0] + chance(attempt, 1, 140) * (FIRST_CAMP_AWAY[1] - FIRST_CAMP_AWAY[0]);
     const x = Math.round(townHall.x + Math.cos(angle) * away), y = Math.round(townHall.y + Math.sin(angle) * away);
-    if (x < WORLD.left + room || x > WORLD.right - room || y < WORLD.top + room || y > WORLD.bottom - room || !campFits(x, y, camp.radius) || ROOMY && !awayFromCorner(x, y)) continue;
+    if (x < WORLD.left + room || x > WORLD.right - room || y < WORLD.top + room || y > WORLD.bottom - room || !campFits(x, y, camp.radius) || ROOMY && !PLUS && !awayFromCorner(x, y)) continue;
     // The way there leads well past the bear, which a first squad can't beat.
     const way = wayOverBridges(clearing, { x, y });
     if (way.length && way.length * WAY_STEP < FIRST_CAMP_AWAY[1] * 1.25 && (ROOMY || way.every(point => Math.hypot(point.x - bearDen.x, point.y - bearDen.y) > BEAR_CLEAR))) Object.assign(camp, { x, y });
@@ -4007,7 +4027,7 @@ function updateWorkers(dt) {
   updateBases();
   if (constructionSites.some(s => s.trainingQueue?.length && isVisible(s))) needsDraw = true;
   dispatchWorkOrders(constructionSites.filter(site => site.progress < 1 && (!site.broken || canBeRepaired(site))), "build");
-  if (PLUS) payForRepairs();
+  if (OLD_PLUS) payForRepairs();
   dispatchWorkOrders(harvestOrders, "extract");
   if (waitingOrder && (waitingOrder.claimed || !harvestOrders.includes(waitingOrder))) hideNotice();
   updateFreed();
@@ -5013,11 +5033,11 @@ function combatMove(unit, target, dt, speed, stop) {
 // Wild packs live between the camps, each kind on its own land. `sizes` is how many live together at each level. Every game puts them in new places.
 // The numbers are guesses, to tune in play.
 const WILD_PACKS = [
-  { kind: "weasel", land: LANDS.woods, sizes: PLUS ? { 2: [4, 5], 3: [7, 8] } : { 2: [4, 5], 3: [6, 7], 4: [8, 9] } },
-  { kind: "porcupine", land: LANDS.meadow, sizes: PLUS ? { 2: [1, 1], 3: [2, 3] } : { 2: [1, 1], 3: [2, 3], 4: [3, 4] } },
+  { kind: "weasel", land: LANDS.woods, sizes: OLD_PLUS ? { 2: [4, 5], 3: [7, 8] } : { 2: [4, 5], 3: [6, 7], 4: [8, 9] } },
+  { kind: "porcupine", land: LANDS.meadow, sizes: OLD_PLUS ? { 2: [1, 1], 3: [2, 3] } : { 2: [1, 1], 3: [2, 3], 4: [3, 4] } },
   { kind: "hawk", land: LANDS.hills, sizes: { 2: [1, 2], 3: [3, 4], 4: [4, 5] } },
 ];
-const PACK_SPACING = PLUS ? 1100 : 1000, TRAIL_WIDTH = 450, PACK_SEARCH_STEP = 300;
+const PACK_SPACING = OLD_PLUS ? 1100 : 1000, TRAIL_WIDTH = 450, PACK_SEARCH_STEP = 300;
 const awayFromBounds = (x, y, { left, right, top, bottom }) => Math.hypot(x - clamp(x, left, right), y - clamp(y, top, bottom));
 // Whether a pack fits here: on open ground, clear of the map's edge, of bridges, and of the land a camp chases over.
 const packFits = (x, y, occupied = settledSpots) => canStand(x, y, 60) && !nearDen(x, y, 700) &&
@@ -5053,7 +5073,7 @@ function placeWildPacks() {
       const x = Math.round((column + chance(column, row, 60)) * PACK_SEARCH_STEP), y = Math.round((row + chance(column, row, 61)) * PACK_SEARCH_STEP);
       const level = threatAt(x, y), hunters = WILD_PACKS.filter(({ sizes }) => sizes[level]);
       // In New game plus only hawks are left at level 4, and they hunt over every kind of land.
-      const wild = PLUS && level === 4 ? hunters[0] : hunters.find(({ land }) => land === landAt(x, y));
+      const wild = OLD_PLUS && level === 4 ? hunters[0] : hunters.find(({ land }) => land === landAt(x, y));
       if (!wild || !packFits(x, y)) continue;
       const [least, most] = wild.sizes[level];
       spots.push({ kind: wild.kind, x, y, count: least + Math.floor(chance(column, row, 62) * (most - least + 1)), turn: chance(column, row, 63) + (nearTrail(x, y) ? 0 : 1) });
@@ -5090,7 +5110,7 @@ const PLACES = {
   forge: { title: "The old forge is yours!", found: "An old forge! Win it for sharper weapons.", text: "All your warriors gain +1 attack.", art: "forge", attack: 1 },
   captured: { title: "The warriors are free!", found: "Captured warriors! Beat their guards.", text: "Three warriors join your squad.", art: "cage" },
 };
-if (!PLUS) FINDS.push(
+if (!OLD_PLUS) FINDS.push(
   { kind: "hoard", level: 2, guards: ["weasel", "porcupine", "weasel", "weasel"] },
   { kind: "den", level: 2, guards: ["bear"] },
   { kind: "captured", level: 2, guards: ["rat", "rat slinger", "rat", "rat", "rat slinger", "rat"] },
@@ -5170,7 +5190,7 @@ const finds = placeFinds();
 const CRATE_HEAPS = [3, 2, 4, 3, 2, 3, 4, 2, 3, 3, 2, 4, 3, 2], IRON_HEAPS = 10, CRATE_LOOT = [{ food: 8 }, { wood: 10 }, { iron: 4 }];
 const CRATE_FROM_HOME = ROOMY ? 600 : 750, HEAP_SPACING = 420;
 // The camps of New game plus lie all around home, so the player often sets out from there. More heaps line those ways, all with iron.
-const HOME_HEAPS = PLUS ? [3, 2, 3, 3, 2, 3, 2, 3] : [], WAR_HEAPS = [3, 4, 3];
+const HOME_HEAPS = OLD_PLUS ? [3, 2, 3, 3, 2, 3, 2, 3] : [], WAR_HEAPS = [3, 4, 3];
 function heapFits(x, y, heaps) {
   const near = (spot, distance) => Math.hypot(spot.x - x, spot.y - y) < distance;
   return !near(townHall, CRATE_FROM_HOME) && !heaps.some(heap => near(heap, HEAP_SPACING)) && !finds.some(find => near(find, 220)) && !oreVeins.some(vein => near(vein, 300)) &&
@@ -5371,9 +5391,9 @@ function returningPack(old) {
         wildPacks.some(pack => pack !== old && near(pack, attempt < RETURN_TRIES ? PACK_SPACING : PACKS_APART)) || finds.some(find => !find.claimed && near(find, 450)) ||
         events.active && near(events.active, 600) || !awayFromVillageAndView({ x, y }) || !packFits(x, y, constructionSites)) continue;
     const hunters = WILD_PACKS.filter(({ sizes }) => sizes[level]), land = landAt(x, y);
-    const wild = PLUS && level === 4 ? hunters[0] : hunters.find(hunter => hunter.land === land);
+    const wild = OLD_PLUS && level === 4 ? hunters[0] : hunters.find(hunter => hunter.land === land);
     if (!wild) continue;
-    if (MIXED_PACKS[level] && !(PLUS && level === 4) && Math.random() < MIXED_SHARE) {
+    if (MIXED_PACKS[level] && !(OLD_PLUS && level === 4) && Math.random() < MIXED_SHARE) {
       const kinds = pickOne(MIXED_PACKS[level]);
       return { kind: kinds[0], kinds, x, y, count: kinds.length };
     }
@@ -5893,7 +5913,7 @@ function updateSnares(fighters) {
 // back, keeps what it won.
 const REGROUPS = 3, REGROUP_AFTER = 1;
 function regroup(camp) {
-  if (!PLUS) return;
+  if (!OLD_PLUS) return;
   const chasing = combat.enemies.some(enemy => enemy.site.settlement === camp && enemy.target);
   if (chasing) { camp.stirredAt ??= villageTime; camp.quietAt = null; return; }
   if (camp.stirredAt == null || camp.halved || fallingBack) return;
@@ -7345,7 +7365,7 @@ const HIGH = new Set(["hawk"]);
 if (NEW_FIGHTS) king.stats = { class: "king", armor: [0, 0], reach: 0 };
 // What the rules need to know about an enemy, beside what the village does.
 function readyFoe(enemy, site) {
-  const { kind, level } = enemy, might = 1 + (level - 1) * SHARE_PER_LEVEL, type = foeType(kind, site.role);
+  const { kind, level } = enemy, might = (1 + (level - 1) * SHARE_PER_LEVEL) * (PLUS && site.settlement ? PLUS_MIGHT : 1), type = foeType(kind, site.role);
   enemy.team = isSettler(enemy) ? Fights.COLORS.camp : undefined;
   if (type) {
     const stats = Battle.FOES[type], health = site.health ?? stats.health * might;
@@ -7790,7 +7810,7 @@ const THORNS = 4, PIERCE_REACH = 90, PIERCE_WIDTH = 28, CALM_SECONDS = 20;
 const siegeWarning = () => SIEGE_WARNING + (perks.has("towers") ? 60 : 0);
 const towerRange = () => TOWER_RANGE * (perks.has("towers") ? 1.3 : 1);
 // The kind of camp a perk is still owed for, if any.
-const owedPerk = () => PLUS ? ["rat", "raccoon"].find(kind => mainCamps.filter(camp => camp.kind === kind && camp.cleared).length >
+const owedPerk = () => OLD_PLUS ? ["rat", "raccoon"].find(kind => mainCamps.filter(camp => camp.kind === kind && camp.cleared).length >
   [...perks].filter(perk => PERKS[perk].camp === kind).length) : undefined;
 // Whether this hit is a warrior's first after a calm spell. Hitting or being hit starts the wait again.
 function strikesFirst(fox) {
@@ -7925,7 +7945,7 @@ function startSiege() {
   raid.fought++;
 }
 function updateRaids() {
-  if (!PLUS) return;
+  if (!OLD_PLUS) return;
   const siege = SIEGES[raid.fought], camp = raidingCamp(), { party, coming } = raid;
   if (coming) {
     if (coming.camp.cleared) { raid.coming = null; raid.fought++; return; } // nobody is left there to come
@@ -8140,7 +8160,7 @@ function changeHomeGuard(job, change) {
 // Who marches with the King and who stays, under the bar that counts each kind: swordsmen on the left, archers on the right.
 function refreshHomeGuard() {
   const panel = document.querySelector("#home-guard");
-  panel.hidden = !PLUS || !workers.some(isWarrior);
+  panel.hidden = !OLD_PLUS || !workers.some(isWarrior);
   if (panel.hidden) return;
   for (const cell of panel.querySelectorAll("[data-guard]")) {
     const job = cell.dataset.guard, all = workers.filter(fox => fox.assignment === job).length;
@@ -8847,7 +8867,7 @@ function update(dt) {
   document.querySelector(".squad-actions").hidden = !counts.warriors;
   // Defend can be given near the town hall, and stays in view while it is the current order.
   // Nobody attacks the village in a normal game, and a squad at rest guards its campfire anyway, so it is for New game plus alone.
-  defendButton.hidden = !PLUS || combat.order !== "defend" && Math.hypot(king.x - nearestFire(king).x, king.y - nearestFire(king).y) > GUARD_RANGE;
+  defendButton.hidden = !OLD_PLUS || combat.order !== "defend" && Math.hypot(king.x - nearestFire(king).x, king.y - nearestFire(king).y) > GUARD_RANGE;
 
   updateWorkers(dt);
   updateArmy();
@@ -9003,7 +9023,7 @@ function breakCrate(crate) {
 const HEAP_EVERY = 75, HEAPS_MOST = 14;
 let nextHeapAt = null;
 function refillCrates() {
-  if (PLUS || stronghold.cleared) return;
+  if (OLD_PLUS || stronghold.cleared) return;
   nextHeapAt ??= villageTime + HEAP_EVERY;
   if (villageTime < nextHeapAt) return;
   nextHeapAt = villageTime + HEAP_EVERY;
@@ -9751,7 +9771,7 @@ function drawStreamRipples(now) {
 // Autumn leaves: orange, red, rust and the last of the green. Yellow is left to the golden grove, so that it still stands out.
 const AUTUMN_LEAVES = [["#d9742f", "#e98f3f", "#f5b265"], ["#b9432f", "#d25a3c", "#e68059"], ["#a8592c", "#c27338", "#d99555"], ["#6f9a4a", "#86ae56", "#a3c26c"]];
 // A tree's palettes to choose from, and which of them it wears.
-const leavesIn = country => country ? COUNTRIES[country].leaves : PLUS ? AUTUMN_LEAVES : [undefined];
+const leavesIn = country => PLUS && (!country || country === "own") ? AUTUMN_LEAVES : country ? COUNTRIES[country].leaves : [undefined];
 const leafOf = (item, palettes) => Math.floor(chance(Math.round(item.x), Math.round(item.y), 95) * palettes.length);
 const TREE_LEAVES = "M-29 -38 C-34 -52 -27 -65 -15 -69 C-6 -77 12 -76 18 -67 C29 -62 34 -48 29 -37 C29 -22 14 -13 2 -16 C-12 -11 -29 -21 -29 -38 Z";
 const TREE_TRUNK = "M-6 -24 L-6.5 -4 C-7 0 -10 2 -8 3.6 C-4 5 4 5 8 3.6 C10 2 7 0 6.5 -4 L6 -24 Z";
@@ -11918,7 +11938,7 @@ function draw(now = 0) {
   // The raider closest to home. In the last minute before a siege it leads the King home, and then to where they are about to appear.
   const raidSpot = (raid.coming ? raid.coming.at - villageTime > 60 ? null : Math.hypot(king.x - clearing.x, king.y - clearing.y) > RAID_KING_HOME ? clearing : raid.coming.starts[0] : raid.party && raiders().reduce((best, enemy) =>
     !best || Math.hypot(enemy.x - clearing.x, enemy.y - clearing.y) < Math.hypot(best.x - clearing.x, best.y - clearing.y) ? enemy : best, null));
-  const raidPointer = PLUS ? showPointer(RAID_SIGN, raidSpot, true) : undefined;
+  const raidPointer = OLD_PLUS ? showPointer(RAID_SIGN, raidSpot, true) : undefined;
   // One of these at a time, so that it is always clear where to go: a campfire for a hurt squad, then a special event, then the goal.
   // The way to the nearest town hall shows beside the others whenever that hall is out of view.
   // A goal to heal leads to the same campfire as the way home, so it takes that sign's place.
@@ -13188,7 +13208,7 @@ function drawPlaceMark(paint, x, y, size) {
 
 const seenCamps = () => settlements.filter(camp => camp.spotted && !camp.cleared && camp !== stronghold);
 // With the goals hidden, the maps alone tell where to look for the camps that are open and not seen yet.
-const campsToFind = () => !openingDismissed || PLUS || !ruler ? [] : (settlements[0].cleared ? campChoices().map(({ camp }) => camp) : [settlements[0]]).filter(camp => !camp.spotted && camp !== stronghold);
+const campsToFind = () => !openingDismissed || OLD_PLUS || !ruler ? [] : (settlements[0].cleared ? campChoices().map(({ camp }) => camp) : [settlements[0]]).filter(camp => !camp.spotted && camp !== stronghold);
 // Draw the part of the world that starts at (left, top) into a map. `scale` is pixels of screen per pixel of world. `mark` sizes
 // the dots and pins, and `icon` is how many of the map's own pixels make one on the page, so that icons look as large on any map.
 function drawMap(target, left, top, scale, mark, icon) {
@@ -13583,7 +13603,7 @@ const wholeMinutes = seconds => Math.max(1, Math.round(seconds / 60));
 // The land is grown while the page loads, so the switch for New game plus loads it again.
 // The choice of a perk waits until the fight is over, the camp's banner has been read and no menu is open.
 const perkDialog = document.querySelector("#perk-dialog"), PERK_DELAY = 5;
-const perkDue = () => PLUS && owedPerk() && !inFight() && !raid.party && !(raid.coming?.at - villageTime < 20) && !placement && buildMenu.hidden && help.hidden &&
+const perkDue = () => OLD_PLUS && owedPerk() && !inFight() && !raid.party && !(raid.coming?.at - villageTime < 20) && !placement && buildMenu.hidden && help.hidden &&
   !villageDialog.open && !announcing() && villageTime - Math.max(...settlements.filter(camp => camp.cleared).map(camp => camp.foughtAt ?? -Infinity)) > PERK_DELAY;
 document.querySelector("#perks-owned").addEventListener("click", () => { renown.pointUntil = 0; document.querySelector("#perks-dialog").showModal(); });
 function perkCard(perk, tag) {
@@ -13741,8 +13761,8 @@ function describeVillage() {
     guardedRest: settlements.findIndex(camp => camp.rest?.fire === guardedFire),
     victorySeen: victory.seen,
     // A siege under way starts over a minute ahead.
-    raid: PLUS ? { fought: raid.fought - (raid.party ? 1 : 0), resumed: raid.party ? 60 : raid.coming ? Math.max(30, raid.coming.at - villageTime) : raid.resumed } : undefined,
-    perks: PLUS ? [...perks] : undefined,
+    raid: OLD_PLUS ? { fought: raid.fought - (raid.party ? 1 : 0), resumed: raid.party ? 60 : raid.coming ? Math.max(30, raid.coming.at - villageTime) : raid.resumed } : undefined,
+    perks: OLD_PLUS ? [...perks] : undefined,
     packs: wildPacks,
     stage: town.stage,
     prey: prey.map(animal => pick(animal, ["kind", "x", "y", "facing", "backAt"])),
@@ -13930,10 +13950,10 @@ function restoreVillage(save) {
     // The earlier Golden-feather draft capped range at 1,400 pixels.
     Object.assign(flight, { airborne: true, perch, range: range === 1400 ? null : range, height, landing });
   }
-  setSquadOrder(PLUS || save.order !== "defend" ? save.order : "follow"); // a normal game no longer has Defend
+  setSquadOrder(OLD_PLUS || save.order !== "defend" ? save.order : "follow"); // a normal game no longer has Defend
   guardedFire = bases[save.guard]?.fire ?? settlements[save.guardedRest]?.rest?.fire ?? clearing;
   // Villages saved before the sieges skip the one whose camps fell long ago.
-  Object.assign(raid, PLUS && save.raid?.fought === undefined ? { fought: mainCamps.filter(camp => camp.cleared).length > SIEGES[0].after ? 1 : 0 } : save.raid);
+  Object.assign(raid, OLD_PLUS && save.raid?.fought === undefined ? { fought: mainCamps.filter(camp => camp.cleared).length > SIEGES[0].after ? 1 : 0 } : save.raid);
   Object.assign(warbands, save.warbands);
   town.stage = Math.min(save.stage ?? 1, GROWTH.length);
   if (learned.cavalry && !save.upgrades.cavalry) equipRiders(); // saved while riders shared the others' gear
