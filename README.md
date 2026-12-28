@@ -282,7 +282,13 @@ Wins and the best time are recorded for each King in this browser under `root-an
 
 ### New game plus
 
-Any recorded win opens **New game plus**, a switch in the choice of King. The village then stands in the middle of autumn woods (`PLUS`, saved as `layout: "middle"`) with the main settlements in the corners around it, each about a tenth larger. Rats, raccoons and badgers have a fifth more health, and 2, 4 and 6 more attack. Animal packs keep 1,100 pixels apart beside the ways from home and from camp to camp, and 8 more heaps of crates, all with iron, lie beside the ways from home (`HOME_HEAPS`). Wins are recorded apart from the normal game. For testing, add `&plus=1` to a `?map=` address.
+Any recorded win opens **New game plus**, a switch in the choice of King. It is the same game with the same fights, land and village, but harder and without the tutorial. The village stands in the middle of autumn woods (`PLUS`, saved as `layout: "middle"`) with the main settlements in the corners around it. Wins are recorded apart from the normal game. For testing, add `&plus=1` to a `?map=` address.
+
+Camps are the challenge (`PLUS_CAMPS`). Every game gives each camp one of two or three mixes of fighters, so the squad that won last time may be the wrong one: raccoon villages are full of chargers or of slingers, and badgers lean toward shields, axes or bows. Fighters are also `might` times as strong as usual, in health and in blows, so that an army of any mix no longer wins. The stronghold has `PLUS_TOWN_ROLES` and `PLUS_TOWN_MIGHT`.
+
+#### New game plus before the new fights
+
+Villages of New game plus saved before that (`OLD_PLUS`) keep the older game, with the older fights, sieges, towers and perks. Rats, raccoons and badgers have a fifth more health there, and 2, 4 and 6 more attack. Animal packs keep 1,100 pixels apart beside the ways from home and from camp to camp, and 8 more heaps of crates, all with iron, lie beside the ways from home (`HOME_HEAPS`).
 
 Two **sieges** hit the village (`SIEGES`), once two and once four main camps are cleared. The weakest camp still standing sends them: 12 raiders from one side, then 24 with a chieftain from two. Each is announced 3 minutes ahead with a banner and a card that shows who is coming, counts down, and then counts the raiders left. No special event starts meanwhile. Raiders go in bands, each for its own building, and hit it for a flat 5. A broken building stops working until a villager repairs it for half its wood, which happens by itself afterwards. They leave after breaking 6 buildings or running out of time. Beating them all wins food, supplies and iron. Nothing is lost for good, and docks are left alone. **Towers** (4 at most) shoot raiders. Warriors on **home guard**, set for each kind in Warriors > Train, stay behind to defend. A siege under way when the game is closed starts over a minute ahead.
 

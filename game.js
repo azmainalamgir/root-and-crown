@@ -30,7 +30,7 @@ const reloadReason = (() => {
 })();
 const freshStart = ["new", "new plus", "unreadable"].includes(reloadReason);
 // New game plus is a harder game that opens once any King has won. HOME sits in the middle of an autumn wood with camps on
-// all sides, and those camps attack the village until they are cleared. See "New game plus" further down. A test map
+// all sides, stronger than usual and with other troops in every game (`PLUS_CAMPS`). A test map
 // plays it with &plus=1 in the address.
 const PLUS = freshStart ? reloadReason === "new plus" : savedVillage ? savedVillage.layout === "middle" : Boolean(TEST_MAP && ADDRESS.get("plus"));
 // Villages of New game plus saved before it had the new fights keep the game they know: sieges, towers, perks and the older camps.
@@ -535,8 +535,8 @@ function refreshOpeningGuide() {
     ]),
     { basic: true, done: done.newWeapon, title: "Make a better weapon", blocker: weaponBlocker,
       hint: "Buy three levels, then the next weapon." },
-    { done: done.ratCamp, fights: true, camp: settlements[0], waypoint: () => settlements[0], passes: true, title: "Clear the rat camp", blocker: () => squadBlocker(4),
-      hint: NEW_FIGHTS ? "Bring 4 healthy warriors. Win it, and you can grow into a Village." : "Bring 4 healthy warriors. Win iron." },
+    { done: done.ratCamp, fights: true, camp: settlements[0], waypoint: () => settlements[0], passes: true, title: "Clear the rat camp", blocker: () => squadBlocker(PLUS ? 6 : 4),
+      hint: NEW_FIGHTS ? `Bring ${PLUS ? 6 : 4} healthy warriors. Win it, and you can grow into a Village.` : "Bring 4 healthy warriors. Win iron." },
     ...(NEW_FIGHTS ? [firstOfKind("archer", "skippedArcher"), firstOfKind("cavalry", "skippedCavalry")] : []),
     // From here on the player looks for the camps: a goal knows only roughly where its camp lies until the King has seen it.
     ...(OLD_PLUS ? campsInOrder() : [
@@ -1780,20 +1780,21 @@ const CAMP_MIXES = {
   "badger lookout": { shieldbearer: 7, undefined: 4, archer: 5 },
   [WAR_CAMPS[0]]: { shieldbearer: 14, undefined: 10, archer: 4 }, [WAR_CAMPS[1]]: { shieldbearer: 7, undefined: 6, archer: 16 },
 };
-// New game plus: every game gives each camp one of these mixes instead, so that the squad that won last time may be the wrong one, and
-// its fighters are this much stronger, so that an even squad no longer does. Guesses, to tune in play.
-const PLUS_MIGHT = 1.25;
-const PLUS_MIXES = {
-  "rat camp": [{ undefined: 11, slinger: 1 }, { undefined: 7, slinger: 5 }],
-  "larger rat camp": [{ undefined: 27, slinger: 2 }, { undefined: 16, slinger: 13 }],
-  "raccoon camp": [{ undefined: 10, slinger: 1 }, { undefined: 5, slinger: 6 }],
-  "smaller raccoon village": [{ undefined: 13, slinger: 2 }, { undefined: 7, slinger: 8 }],
-  "larger raccoon village": [{ undefined: 18, slinger: 3 }, { undefined: 9, slinger: 12 }],
-  "badger lookout": [{ shieldbearer: 11, undefined: 2, archer: 3 }, { shieldbearer: 3, undefined: 10, archer: 3 }, { shieldbearer: 4, undefined: 2, archer: 10 }],
-  [WAR_CAMPS[0]]: [{ shieldbearer: 19, undefined: 5, archer: 4 }, { shieldbearer: 7, undefined: 17, archer: 4 }],
-  [WAR_CAMPS[1]]: [{ shieldbearer: 11, undefined: 2, archer: 16 }, { shieldbearer: 2, undefined: 11, archer: 16 }],
+// New game plus: every game gives each camp one of these mixes instead, so that the squad that won last time may be the wrong one. Its
+// fighters are stronger too, `might` times in health and in blows, so that an army of any mix no longer does. Numbers come from
+// scripted fights, to tune in play.
+const PLUS_CAMPS = {
+  "rat camp": { might: 1.5, mixes: [{ undefined: 11, slinger: 1 }, { undefined: 7, slinger: 5 }] },
+  "larger rat camp": { might: 1.65, mixes: [{ undefined: 27, slinger: 2 }, { undefined: 16, slinger: 13 }] },
+  "raccoon camp": { might: 1.7, mixes: [{ undefined: 10, slinger: 1 }, { undefined: 5, slinger: 6 }] },
+  "smaller raccoon village": { might: 1.9, mixes: [{ undefined: 14, slinger: 1 }, { undefined: 6, slinger: 9 }] },
+  "larger raccoon village": { might: 1.55, mixes: [{ undefined: 19, slinger: 2 }, { undefined: 8, slinger: 13 }] },
+  "badger lookout": { might: 1.9, mixes: [{ shieldbearer: 11, undefined: 2, archer: 3 }, { shieldbearer: 3, undefined: 10, archer: 3 }, { shieldbearer: 4, undefined: 2, archer: 10 }] },
+  [WAR_CAMPS[0]]: { might: 1.4, mixes: [{ shieldbearer: 19, undefined: 5, archer: 4 }, { shieldbearer: 7, undefined: 17, archer: 4 }] },
+  [WAR_CAMPS[1]]: { might: 1.2, mixes: [{ shieldbearer: 11, undefined: 2, archer: 16 }, { shieldbearer: 2, undefined: 11, archer: 16 }] },
 };
 // Who fills the stronghold, in turn: mostly shields, axes or bows.
+const PLUS_TOWN_MIGHT = 1.3;
 const PLUS_TOWN_ROLES = [["shieldbearer", undefined, "shieldbearer", "archer", "shieldbearer"], [undefined, "shieldbearer", undefined, "archer", undefined], ["archer", undefined, "archer", "shieldbearer", "archer"]];
 const mixThisGame = (mixes, number) => mixes[Math.floor(chance(number, 0, 160) * mixes.length)];
 const OUTSIDE_SHARE = .3;
@@ -1808,12 +1809,13 @@ const settled = camp => camp.kind === "badger" && camp.wall && !camp.gear ? camp
 function remanned(camp) {
   const { kind, level, loot, captives, name } = camp;
   const place = name === "rat camp" && level ? "larger rat camp" : name === "raccoon village" ? (captives > 3 ? "larger " : "smaller ") + name : name;
-  const mix = PLUS && PLUS_MIXES[place] ? mixThisGame(PLUS_MIXES[place], Object.keys(PLUS_MIXES).indexOf(place)) : CAMP_MIXES[place];
+  const harder = PLUS ? PLUS_CAMPS[place] : undefined;
+  const mix = harder ? mixThisGame(harder.mixes, Object.keys(PLUS_CAMPS).indexOf(place)) : CAMP_MIXES[place];
   // The stronghold keeps its towers, its keep and who waits where, with fewer in the houses and tents, as each badger is worth more now.
   if (!mix) {
     let tents = 0, turn = 0;
     const roles = PLUS ? mixThisGame(PLUS_TOWN_ROLES, 20) : ["shieldbearer", undefined, "archer", "shieldbearer", undefined];
-    return { ...camp, snared: false, defenders: camp.defenders.filter(([, , , inside]) => inside !== "tent" || tents++ % 3 !== 2).map(([x, y, role, inside, perch]) =>
+    return { ...camp, might: PLUS ? PLUS_TOWN_MIGHT : 1, snared: false, defenders: camp.defenders.filter(([, , , inside]) => inside !== "tent" || tents++ % 3 !== 2).map(([x, y, role, inside, perch]) =>
       [x, y, role === "chieftain" || perch ? role : roles[turn++ % roles.length], inside, perch]) };
   }
   const people = Object.entries(mix).flatMap(([role, count]) => Array.from({ length: count }, (_, i) => ({ role: role === "undefined" ? undefined : role, share: (i + .5) / count }))).sort((a, b) => a.share - b.share);
@@ -1823,7 +1825,7 @@ function remanned(camp) {
     const [x, y] = camp.tents[i % camp.tents.length], row = Math.floor((i - outside) / camp.tents.length);
     return [x + (row % 5 - 2) * 13, y + 26 + Math.floor(row / 5) * 9, role, "tent"];
   });
-  return { ...camp, snared: false, defenders: [...camp.defenders.filter(([, , role]) => role === "chieftain"), ...defenders] };
+  return { ...camp, might: harder?.might ?? 1, snared: false, defenders: [...camp.defenders.filter(([, , role]) => role === "chieftain"), ...defenders] };
 }
 // In the new fights the war camps are a level above the other badgers, so that they ask for iron gear, between the bronze of the raccoon
 // villages and the steel of the stronghold.
@@ -7408,7 +7410,7 @@ const HIGH = new Set(["hawk"]);
 if (NEW_FIGHTS) king.stats = { class: "king", armor: [0, 0], reach: 0 };
 // What the rules need to know about an enemy, beside what the village does.
 function readyFoe(enemy, site) {
-  const { kind, level } = enemy, might = (1 + (level - 1) * SHARE_PER_LEVEL) * (PLUS && site.settlement ? PLUS_MIGHT : 1), type = foeType(kind, site.role);
+  const { kind, level } = enemy, might = (1 + (level - 1) * SHARE_PER_LEVEL) * (site.settlement?.might ?? 1), type = foeType(kind, site.role);
   enemy.team = isSettler(enemy) ? Fights.COLORS.camp : undefined;
   if (type) {
     const stats = Battle.FOES[type], health = site.health ?? stats.health * might;
@@ -12036,6 +12038,7 @@ for (const card of kingPicker.querySelectorAll("[data-king]")) {
 }
 kingPicker.addEventListener("cancel", event => event.preventDefault());
 document.querySelector("#plus-help").hidden = !PLUS;
+for (const item of document.querySelectorAll("#plus-help li")) item.hidden = item.classList.contains("sieges") !== OLD_PLUS;
 document.querySelector("#hunt-help").hidden = document.querySelector("#grow-help").hidden = !ROOMY;
 const buildingInfo = {
   garden: { description: "+Food", detail: "One villager works it and grows food for good." },

@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="style.css?v=a2a0ec6d">
   <script src="battle.js?v=1cc4b092" defer></script>
   <script src="fights.js?v=15271696" defer></script>
-  <script src="game.js?v=38a06878" defer></script>
+  <script src="game.js?v=7edf5d05" defer></script>
 </head>
 <body>
   <main class="game" aria-label="Root and Crown">
@@ -125,10 +125,12 @@
           <li><span class="icon crown" aria-hidden="true"></span><span>The Owl King can <strong>Fly</strong>. His warriors wait where he took off.</span></li>
         </ul></section>
         <section class="help-section" id="plus-help" hidden><h3>New game plus</h3><ul>
-          <li><span class="icon danger" aria-hidden="true"></span><span>Two <strong>sieges</strong> hit your village. You are warned 3 minutes ahead.</span></li>
-          <li><span class="icon build" aria-hidden="true"></span><span>Build <strong>Towers</strong>, come home and tap <strong>Defend</strong>. Beat them all for iron.</span></li>
-          <li><span class="icon wood" aria-hidden="true"></span><span>Broken buildings need half their wood and a villager.</span></li>
-          <li><span class="icon star" aria-hidden="true"></span><span>Each large camp you clear brings a <strong>perk</strong>.</span></li>
+          <li><span class="icon danger" aria-hidden="true"></span><span>Camps lie all around you, and their fighters are <strong>stronger</strong>.</span></li>
+          <li><span class="icon star" aria-hidden="true"></span><span>Each camp brings <strong>other troops every game</strong>. Tap <strong>Scout</strong> to see who waits, then pick your squad.</span></li>
+          <li class="sieges"><span class="icon danger" aria-hidden="true"></span><span>Two <strong>sieges</strong> hit your village. You are warned 3 minutes ahead.</span></li>
+          <li class="sieges"><span class="icon build" aria-hidden="true"></span><span>Build <strong>Towers</strong>, come home and tap <strong>Defend</strong>. Beat them all for iron.</span></li>
+          <li class="sieges"><span class="icon wood" aria-hidden="true"></span><span>Broken buildings need half their wood and a villager.</span></li>
+          <li class="sieges"><span class="icon star" aria-hidden="true"></span><span>Each large camp you clear brings a <strong>perk</strong>.</span></li>
         </ul></section>
         <p class="help-saved">Your village saves itself in this browser. To start over, reload and choose <strong>New village</strong>.</p>
         <section class="help-section keyboard-help"><h3>Keyboard shortcuts</h3>
@@ -395,7 +397,7 @@
           <span class="switch" aria-hidden="true"></span><span><strong>Tutorial</strong><small>Goals that teach the basics.</small></span>
         </button>
         <button id="plus-switch" class="option-switch" type="button" role="switch" aria-checked="false" hidden>
-          <span class="switch" aria-hidden="true"></span><span><strong>New game plus</strong><small>Camps all around, and they attack you.</small></span>
+          <span class="switch" aria-hidden="true"></span><span><strong>New game plus</strong><small>Stronger camps, with new troops each game.</small></span>
         </button>
       </div>
       <div id="replace-note" hidden><p></p><button id="keep-village" class="button" type="button">Go back to my village</button></div>
