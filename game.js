@@ -13697,6 +13697,18 @@ const pick = (item, names) => Object.fromEntries(names.filter(name => item[name]
 const WORKER_FIELDS = ["name", "x", "y", "facing", "assignment", "parking", "returnHome", "idleReason", "auto", "post", "hp", "maxHp", "guard", "waitsAt", "rests", "owes", "bed"];
 const BOAT_FIELDS = ["x", "y", "angle", "aboard", "sailingHome", "perch"];
 
+// A fight that has knocked warriors out goes on after a visit where it was: who beat them, and whether the squad is on its way home.
+function describeLosses() {
+  const { knocked, at, foe, homeAt } = losses;
+  if (!knocked.length) return undefined;
+  return { at, homeAt, foe: foe ? { ...pick(foe, ["x", "y"]), site: foe.site && !foe.site.pack?.warband ? siteName(foe.site) : undefined } : null };
+}
+// Runs once the enemies are back. Villages saved before this wake the fallen at home at once.
+function restoreLosses(saved) {
+  if (!saved) return;
+  const { at, homeAt, foe } = saved, site = foe && enemySites.find(item => siteName(item) === foe.site);
+  Object.assign(losses, { at, homeAt, foe: foe && (site?.enemy ?? { x: foe.x, y: foe.y, site: site ?? {} }) });
+}
 function describeVillage() {
   const farms = completedFarms();
   const cargo = load => pick(load, ["resource", "amount"]);
@@ -13706,7 +13718,7 @@ function describeVillage() {
     workers: workers.map(fox => ({ ...pick(fox, WORKER_FIELDS), load: fox.load && cargo(fox.load),
       farm: farms.includes(fox.workplace) ? spotName(fox.workplace) : null, raft: fox.raft ? boat.rafts.indexOf(fox.raft) : null })),
     berries: berryBushes.filter(bush => bush.trips < BUSH_TRIPS).map(bush => ({ spot: spotName(bush), ...pick(bush, ["trips", "ripeAt", "skin"]) })),
-    newcomerJob, recruitment, emptyPlaces, knocked: losses.knocked, fallenExplained, explained: [...explained], stoneGone,
+    newcomerJob, recruitment, emptyPlaces, knocked: losses.knocked, lost: describeLosses(), fallenExplained, explained: [...explained], stoneGone,
     piles: supplyPiles.map(pile => ({ x: pile.x, y: pile.y, ...cargo(pile) })),
     orders: harvestOrders.map(spotName),
     calledOff: solidLandmarks.filter(item => item.cancelled).map(spotName),
@@ -13910,6 +13922,7 @@ function restoreVillage(save) {
       site.enemy.hp = Math.min(site.enemy.hp, site.enemy.maxHp); // its role may have changed since the save
     }
   }
+  restoreLosses(save.lost);
   flight.readyAt = save.flyReadyAt ?? 0;
   if (save.flight) {
     // Older flights saved the perch as well as a town-hall center. Use the perch for the new range rule.
